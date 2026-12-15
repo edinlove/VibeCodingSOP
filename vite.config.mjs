@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { cpSync, existsSync } from 'node:fs';
 
+const SKIP = new Set(['.DS_Store', '.historylog', 'node_modules', 'dist']);
+
 // 仅用于首次构建验证：把尚未模块化的静态目录复制到 dist。
 // 重构完成后（D4）会改为按模块处理，可删除这个插件。
 function copyStaticDirs() {
@@ -11,9 +13,15 @@ function copyStaticDirs() {
     closeBundle() {
       const dirs = ['assets', 'styles', 'js'];
       for (const dir of dirs) {
-        if (existsSync(resolve(process.cwd(), dir))) {
-          cpSync(resolve(process.cwd(), dir), resolve(process.cwd(), 'dist', dir), { recursive: true });
-        }
+        const src = resolve(process.cwd(), dir);
+        if (!existsSync(src)) continue;
+        cpSync(src, resolve(process.cwd(), 'dist', dir), {
+          recursive: true,
+          filter: (p) => {
+            const name = p.split('/').pop();
+            return !SKIP.has(name) && !name.endsWith('.tmp');
+          },
+        });
       }
     },
   };
