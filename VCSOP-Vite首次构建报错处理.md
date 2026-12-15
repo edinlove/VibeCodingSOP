@@ -225,3 +225,63 @@ export default defineConfig({
 - 构建警告中的 classic-script 提示会在 D1 到 D3 改成 ES modules 后消失。
 - README-CN 的 `pnpm start`、端口 5001、`data/todo` 过时，按计划 C3 修正；现阶段以本文和 `node server.js` 为准。
 - 不要再用 `pnpm install`、`pnpm start`；不要执行 `npm audit fix --force`；不要批准 vsce-sign、keytar 的安装脚本，除非要签名或发布。
+
+## 8. 第二轮日志（2026-12-16 01:21 至 01:22）：环境验证结果
+
+### 8.1 结论
+
+**Vite 环境验证通过，D 阶段的前置条件（构建链可用）已满足。** 只剩一个 CSS 警告（已修），以及一条“后端未启动”造成的代理报错（不是缺陷）。按计划依赖顺序，D1 仍在 C1、C5 通过之后开始，当前先做 A、B、C 阶段。
+
+| # | 日志现象 | 判定 | 处理 |
+|---|---|---|---|
+| 1 | `git branch --show-current` 输出 `dev/frontend-vite` | 分支已建好 | 无 |
+| 2 | `npm ls vite --depth=0` 输出 `vite@8.4.4`，`package.json` 中已固定为精确版本 `8.4.4` | 符合要求 | 无 |
+| 3 | `npm run build` 输出 `✓ 13 modules transformed`、`✓ built in 424ms` | 成功，退出码为 0（`tail` 截掉了退出码，但无报错行） | 无 |
+| 4 | `dist/` 有 `index.html`（413 KB）、`prompt-library.html`、`prompt-optimization.html`、`prompt-historylog.html`、`table-viewer.html`，以及 4 个打包后的 CSS | 5 个页面全部生成 | 无 |
+| 5 | `[vite:css][postcss] @import statements must precede all other statements`，指向 `styles/main.css` 第 25 行 | 位置违规：`@import` 前有 `.global-toast` 规则。浏览器容错，PostCSS 只警告，不影响产物；但会让字体 import 在部分浏览器被忽略 | 已修：把 `@import` 移到 `main.css` 第 1 行，大括号仍为 485/485 |
+| 6 | `http proxy error: /api/config ... ECONNREFUSED 127.0.0.1:5501`，包括 `/api/files/tree`、`/api/prompt/config`、`/api/prompt/library`、`/api/prompt/historylog`、`/api/todo/save` | 运行 `npm run preview` 时没有启动 `node server.js`。Vite 预览会把 `/api` 转发到 5501，后端不在，连接被拒 | 不是缺陷。先在一个终端运行 `node server.js`，再运行 `npm run preview`。见 8.3 |
+| 7 | `/api/todo/save` 在 01:21:19 出现 | 页面打开后触发了自动保存；因为后端不在，保存失败。此时页面没有加载任何 todo 文件，不涉及数据丢失。以后预览时，保存请求会真实写盘，测试用临时副本 | 8.3 第 4 条 |
+
+### 8.2 日志里没有输出但需要确认的两项
+
+日志第 36 到 42 行只看到 `dev/frontend-vite`，`git status --short`、`git diff --stat` 的输出没有显示（可能是空，也可能被终端截断）。请在 Mac 执行：
+
+```bash
+git status --short
+git log --oneline -3
+ls -a | grep -i pnpm
+```
+
+预期：状态干净（或只有 `dist/`、`node_modules/` 这类已忽略项），最新提交包含 `styles/main.css`、`vite.config.mjs`、`package-lock.json`、`.gitignore`；没有任何 `pnpm-*` 文件。如果 `git status` 里出现 `todo/*.md`、`prompt/` 下的改动，说明预览时的自动保存写到了真实数据，请 `git checkout -- todo prompt` 还原，并在后续预览时只用副本。
+
+### 8.3 重新验证（可选，约 3 分钟）
+
+1. 终端 A：
+
+   ```bash
+   cd "/Users/ed/Documents/edwin/Paucode/VibeCodingSOP"
+   node server.js
+   ```
+
+2. 终端 B：
+
+   ```bash
+   cd "/Users/ed/Documents/edwin/Paucode/VibeCodingSOP"
+   npm run build 2>&1 | grep -E "error|warn|built in|@import"
+   npm run preview
+   ```
+
+   预期：`grep` 只剩 classic script 的 `can't be bundled` 警告（可忽略），没有 `error`，没有 `@import` 警告。
+
+3. 浏览器打开 `http://127.0.0.1:4173/index.html`，确认：
+   - 无白屏，Console 无红色报错；
+   - 终端 B 不再出现 `ECONNREFUSED`；
+   - 打开 Markdown 面板、点击画布空白处不崩溃。
+
+4. 结束测试：终端 B `Ctrl + C` 停止预览，终端 A `Ctrl + C` 停止服务。
+
+### 8.4 进入 A 阶段前的约定
+
+- 预览和 dev 模式连接的是**项目根目录**的 `server.js`，保存会直接写 `todo/`、`prompt/`。做 D1 之后的联调时，请先复制一份 `todo/` 作为测试数据，或测试结束后用 `git checkout -- todo prompt` 还原，避免测试数据混入。
+- `dist/index.html` 413 KB 大于源文件（约 269 KB），是因为构建时把内联脚本和样式一并输出；D4 接入 `server.js` 服务 `dist/` 时再评估，不是现在的问题。
+- 下一项工作：A1（统一模板存储路径），随后 A2 到 A5；D1（抽共享层：`core/`、`api/`、`storage/`、`ui/`）在 C1、C5 通过后开始，先补 `node:test` 测试，不改交互。

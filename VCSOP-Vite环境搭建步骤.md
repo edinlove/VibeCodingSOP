@@ -211,7 +211,7 @@ npm run build
 
 预期：
 
-- 输出 `vite v7.x.x`，以及 `building for production...`、`built in ... ms`。
+- 输出 `vite v8.4.4`，以及 `building for production...`、`built in ... ms`。
 - 生成 `dist/`，至少包含：
   - `dist/index.html`
   - `dist/prompt-library.html`
@@ -228,11 +228,13 @@ ls -la dist
 find dist -maxdepth 2 -type f | sort | head -50
 ```
 
-如果报错，记录完整错误信息，先不要改配置，发给我。
+如果报错，记录完整错误信息，先不要改配置，发给我。2026-12-16 已在 Mac 上验证：构建成功，用时 424 ms，5 个页面全部生成；剩余的 `@import` 位置警告已修复（`styles/main.css` 第 1 行），classic script 警告可忽略。
 
 ## 7. 预览与基本验证（5 分钟）
 
 1. 在另一个终端，启动本地服务（需要项目自带 `server.js` 的 5501 端口）：
+
+   > 必须先启动 `node server.js`，再打开预览页面。只运行 `npm run preview` 时，页面能打开，但所有 `/api/*` 请求都会失败（终端打印 `http proxy error ... ECONNREFUSED 127.0.0.1:5501`）。这不是应用缺陷，是后端没启动。
 
 ```bash
 cd "/path/to/VibeCodingSOP"

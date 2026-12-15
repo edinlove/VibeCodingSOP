@@ -61,7 +61,8 @@
           "type": "webview",
           "id": "vibecodingsop.sidebar",
           "name": "控制面板",
-          "contextualTitle": "VibeCodingSOP"
+          "contextualTitle": "VibeCodingSOP",
+          "icon": "assets/icon-logo.png"
         }
       ]
     },
