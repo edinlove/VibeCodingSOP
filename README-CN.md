@@ -1,5 +1,7 @@
 # VibeCodingSOP — Markdown 思维导图编辑器
 
+> 构建命令说明：`npm run build:vscode`、`build:obsidian`、`build:release` 是插件打包，不运行 Vite；Vite 前端构建为 `npm run build`（产物 `dist/`）。独立运行用 `node server.js`（端口 5501）。本文下方“pnpm start”与端口 5001 为旧版说明，待 C3 更新。
+
 一个面向Vibe Coding工作流的思维导图编辑器，支持 Markdown 导入导出、节点元数据管理、Prompt 模板库。同时支持三种运行模式：独立服务端、VS Code 插件、Obsidian 插件。
 
 ## 功能特性

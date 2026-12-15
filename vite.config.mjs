@@ -1,0 +1,58 @@
+import { defineConfig } from 'vite';
+import { resolve } from 'node:path';
+import { cpSync, existsSync } from 'node:fs';
+
+// 仅用于首次构建验证：把尚未模块化的静态目录复制到 dist。
+// 重构完成后（D4）会改为按模块处理，可删除这个插件。
+function copyStaticDirs() {
+  return {
+    name: 'vcsop-copy-static',
+    apply: 'build',
+    closeBundle() {
+      const dirs = ['assets', 'styles', 'js'];
+      for (const dir of dirs) {
+        if (existsSync(resolve(process.cwd(), dir))) {
+          cpSync(resolve(process.cwd(), dir), resolve(process.cwd(), 'dist', dir), { recursive: true });
+        }
+      }
+    },
+  };
+}
+
+const page = (name) => resolve(process.cwd(), name);
+
+export default defineConfig({
+  root: process.cwd(),
+  base: '/',
+  publicDir: false,
+  plugins: [copyStaticDirs()],
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    target: 'chrome100',
+    sourcemap: false,
+    rollupOptions: {
+      input: {
+        index: page('index.html'),
+        library: page('prompt-library.html'),
+        optimization: page('prompt-optimization.html'),
+        historylog: page('prompt-historylog.html'),
+        tableViewer: page('table-viewer.html'),
+      },
+    },
+  },
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      '/api': 'http://127.0.0.1:5501',
+      '/download': 'http://127.0.0.1:5501',
+    },
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
+    strictPort: true,
+  },
+});

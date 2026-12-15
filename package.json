@@ -2,7 +2,7 @@
   "name": "vibecodingsop",
   "displayName": "VibeCodingSOP",
   "description": "思维导图编辑器，支持Markdown导入导出、节点信息管理",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "publisher": "EdPau",
   "license": "MIT",
   "repository": {
@@ -110,9 +110,13 @@
     "package": "vsce package",
     "build:release": "node scripts/build-release.js",
     "build:vscode": "node scripts/build-release.js --vscode-only",
-    "build:obsidian": "node scripts/build-release.js --obsidian-only"
+    "build:obsidian": "node scripts/build-release.js --obsidian-only",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "devDependencies": {
-    "@vscode/vsce": "^2.22.0"
+    "@vscode/vsce": "^2.22.0",
+    "vite": "^8.4.4"
   }
 }

@@ -74,26 +74,22 @@ npm ping
 
 ## 3. 安装 Vite（3 到 5 分钟）
 
-在项目根目录执行：
+在项目根目录执行（已确认可用的版本 8.4.4）：
 
 ```bash
-npm install --save-dev vite@^7.0.0
+npm install --save-dev vite@8.4.4
 ```
 
-如果 npm 提示找不到 7.x，改用：
-
-```bash
-npm install --save-dev vite
-```
-
-然后记录实际安装版本：
+安装后记录实际版本：
 
 ```bash
 npm ls vite --depth=0
 npx vite --version
 ```
 
-预期：`node_modules/` 出现，`package.json` 的 `devDependencies` 新增 `"vite": "^7.x.x"`，根目录出现 `package-lock.json`。
+预期：`node_modules/` 出现，`package.json` 的 `devDependencies` 新增 `"vite": "8.4.4"`，根目录出现 `package-lock.json`。
+
+> 注意：2026-12-16 首次安装时，`vite@^7.0.0` 被 Ctrl+C 中断，随后装成了 8.4.4；Vite 8 在 Node 24.21 上可用，因此本步骤统一固定 8.4.4。不要用 `pnpm` 安装，原因见[报错处理文档](./VCSOP-Vite首次构建报错处理.md)。
 
 **注意：**
 
@@ -113,6 +109,8 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { cpSync, existsSync } from 'node:fs';
 
+const SKIP = new Set(['.DS_Store', '.historylog', 'node_modules', 'dist']);
+
 // 仅用于首次构建验证：把尚未模块化的静态目录复制到 dist。
 // 重构完成后（D4）会改为按模块处理，可删除这个插件。
 function copyStaticDirs() {
@@ -122,9 +120,15 @@ function copyStaticDirs() {
     closeBundle() {
       const dirs = ['assets', 'styles', 'js'];
       for (const dir of dirs) {
-        if (existsSync(resolve(process.cwd(), dir))) {
-          cpSync(resolve(process.cwd(), dir), resolve(process.cwd(), 'dist', dir), { recursive: true });
-        }
+        const src = resolve(process.cwd(), dir);
+        if (!existsSync(src)) continue;
+        cpSync(src, resolve(process.cwd(), 'dist', dir), {
+          recursive: true,
+          filter: (p) => {
+            const name = p.split('/').pop();
+            return !SKIP.has(name) && !name.endsWith('.tmp');
+          },
+        });
       }
     },
   };
@@ -168,7 +172,6 @@ export default defineConfig({
   },
 });
 ```
-
 说明：
 
 - `target: chrome100` 是为了兼容较旧版本的 VSCode webview（Electron 版本较旧）；后续可调整。
@@ -197,6 +200,10 @@ node -e "console.log(require('./package.json').scripts)"
 ```
 
 ## 6. 首次构建验证（3 分钟）
+
+> 构建命令说明：`npm run build` 是 Vite 构建；`npm run build:vscode` 是插件打包，不运行 Vite（README-CN 写的是后者）。首次构建时的 CSS 报错已修复，详见[报错处理文档](./VCSOP-Vite首次构建报错处理.md)。
+
+
 
 ```bash
 npm run build
