@@ -63,47 +63,44 @@
           </button>
         </div>
         <div class="opt-section-body opt-template-body" id="templateBody">
-          <!-- 模板配置选择区（占满剩余空间） -->
-          <div class="opt-template-list-section">
+          <!-- 筛选栏（1A）：选类型/标签/搜索后，下方列表立即显示匹配模板 -->
+          <div class="opt-template-filter">
+            <select class="opt-filter-select" id="tmplFilterType"><option value="">全部类型</option></select>
+            <select class="opt-filter-select" id="tmplFilterTag"><option value="">全部标签</option></select>
+            <input type="text" class="opt-filter-search" id="tmplFilterSearch" placeholder="搜索模板名称" />
+            <label class="opt-filter-check"><input type="checkbox" id="tmplFilterFavorite" /> 仅收藏</label>
+            <button class="opt-filter-btn" id="tmplAddAllBtn" title="把当前筛选结果全部加入已选模板">全部加入</button>
+            <span class="opt-filter-count" id="tmplFilterCount"></span>
+          </div>
+          <!-- 筛选结果：点击行或复选框即加入/移除已选模板 -->
+          <div class="opt-template-list-section" id="tmplResultSection">
             <div class="opt-template-list-header">
-              <span class="opt-template-col" style="width:22%">模板名称</span>
-              <span class="opt-template-col" style="width:16%">模板类型</span>
-              <span class="opt-template-col" style="width:14%">模板标签</span>
-              <span class="opt-template-col" style="width:12%">作用域</span>
-              <span class="opt-template-col" style="width:14%">模板ID</span>
-              <span class="opt-template-col" style="width:14%">版本号</span>
-              <span class="opt-template-col" style="width:8%"></span>
+              <span class="opt-template-col" style="width:6%"></span>
+              <span class="opt-template-col" style="width:34%">模板名称（筛选结果）</span>
+              <span class="opt-template-col" style="width:20%">类型</span>
+              <span class="opt-template-col" style="width:40%">标签</span>
+            </div>
+            <div class="opt-template-list-body" id="tmplResultList"></div>
+          </div>
+          <!-- 已选模板：顺序即导出顺序，可上移/下移/删除 -->
+          <div class="opt-template-list-section opt-selected-section">
+            <div class="opt-template-list-header">
+              <span class="opt-template-col" style="width:30%">已选模板（<b id="selectedCount">0</b>）</span>
+              <span class="opt-template-col" style="width:16%">类型</span>
+              <span class="opt-template-col" style="width:20%">标签</span>
+              <span class="opt-template-col" style="width:12%">ID</span>
+              <span class="opt-template-col" style="width:12%">版本</span>
+              <span class="opt-template-col" style="width:10%"></span>
             </div>
             <div class="opt-template-list-body" id="templateListBody"></div>
           </div>
-          <!-- 常用模板配置区（倒数第二） -->
+          <!-- 常用模板（2A）：换行网格，默认最多 2 行，超出显示“展开（N）/收起” -->
           <div class="opt-favorite-section" id="favoriteSection">
-            <div class="opt-favorite-label">常用模板</div>
-            <div class="opt-favorite-list" id="favoriteList"></div>
-          </div>
-          <!-- 通用模板配置区（底部一行） -->
-          <div class="opt-generic-section">
-            <div class="opt-generic-row">
-              <span class="opt-generic-label-compact">类型</span>
-              <select class="opt-generic-select-compact" id="genericTypeSelect">
-                <option value="">-- --</option>
-              </select>
-              <span class="opt-generic-label-compact">Type名</span>
-              <select class="opt-generic-select-compact" id="genericNameByTypeSelect">
-                <option value="">-- --</option>
-              </select>
-              <span class="opt-generic-label-compact">标签</span>
-              <select class="opt-generic-select-compact" id="genericTagSelect">
-                <option value="">-- --</option>
-              </select>
-              <span class="opt-generic-label-compact">Tag名</span>
-              <select class="opt-generic-select-compact" id="genericNameByTagSelect">
-                <option value="">-- --</option>
-              </select>
-              <button class="opt-icon-btn" id="addTemplateBtn" title="添加模板到配置列表">
-                <img src="assets/icon-list-add.png" alt="添加">
-              </button>
+            <div class="opt-favorite-label">
+              <span>常用模板</span><span class="opt-favorite-count" id="favCount"></span>
+              <button class="opt-favorite-toggle" id="favToggleBtn" style="display:none;">展开</button>
             </div>
+            <div class="opt-favorite-list" id="favoriteList"></div>
           </div>
         </div>
       </div>
@@ -729,21 +726,30 @@
 
     // ==================== 模板配置区 ====================
 
+    // 1A：模板选择改为“筛选栏 + 结果列表 + 已选列表”，筛选结果与已选模板都来自 allTemplates（只含生效模板）
+    var allTemplates = [];
+
     function loadTemplateData() {
       Promise.all([
-        fetch('/api/prompt/config').then(function(r) { return r.json(); }),
-        fetch('/api/prompt/library').then(function(r) { return r.json(); })
+        fetch('/api/prompt/config?_=' + Date.now()).then(function(r) { return r.json(); }),
+        fetch('/api/prompt/library?_=' + Date.now()).then(function(r) { return r.json(); })
       ]).then(function(results) {
         templateConfig = results[0];
         var libData = results[1];
-        templateLibrary = (libData && libData.template) ? libData.template : [];
+        var lib = (libData && libData.template) ? libData.template : [];
         // 只保留启用的模板
-        templateLibrary = templateLibrary.filter(function(t) {
+        allTemplates = lib.filter(function(t) {
           return t.promptTemplateEnabled !== false;
         });
-        renderTemplateList();
-        renderFavoriteSection();
-        populateGenericSelects();
+        templateLibrary = allTemplates;
+        // 模板库变化（改名、编辑）后清空内容缓存，避免用旧路径的旧内容生成 Builder
+        templateContentCache = {};
+        // 重新加载时：保留已选顺序，剔除已禁用/删除的模板，并刷新为最新数据（收藏状态等）
+        selectedTemplates = selectedTemplates.map(function(st) {
+          return allTemplates.filter(function(t) { return t.promptTemplateID === st.promptTemplateID; })[0];
+        }).filter(function(t) { return !!t; });
+        populateFilterSelects();
+        renderTemplateAll();
       }).catch(function(err) {
         console.error('Load template data failed:', err);
         document.getElementById('templateListBody').innerHTML =
@@ -751,10 +757,88 @@
       });
     }
 
+    function renderTemplateAll() {
+      renderTemplateResults();
+      renderTemplateList();
+      renderFavoriteSection();
+    }
+
+    function isSelected(id) {
+      return selectedTemplates.some(function(st) { return st.promptTemplateID === id; });
+    }
+
+    function toggleSelected(t) {
+      if (isSelected(t.promptTemplateID)) {
+        selectedTemplates = selectedTemplates.filter(function(st) { return st.promptTemplateID !== t.promptTemplateID; });
+      } else {
+        selectedTemplates.push(t);
+      }
+      renderTemplateAll();
+    }
+
+    function matchesFilters(t) {
+      var type = document.getElementById('tmplFilterType').value;
+      var tag = document.getElementById('tmplFilterTag').value;
+      var q = document.getElementById('tmplFilterSearch').value.trim().toLowerCase();
+      var favOnly = document.getElementById('tmplFilterFavorite').checked;
+      if (type && t.promptTemplateType !== type) return false;
+      if (tag && !(Array.isArray(t.promptTemplateTags) && t.promptTemplateTags.indexOf(tag) !== -1)) return false;
+      if (favOnly && t.promptTemplateFavorite !== true) return false;
+      if (q) {
+        var s = ((t.promptTemplateTitle || '') + ' ' + (t.promptTemplateID || '') + ' ' + (t.promptTemplateDescription || '')).toLowerCase();
+        if (s.indexOf(q) === -1) return false;
+      }
+      return true;
+    }
+
+    function getFilteredTemplates() {
+      return allTemplates.filter(matchesFilters);
+    }
+
+    function renderTemplateResults() {
+      var container = document.getElementById('tmplResultList');
+      var list = getFilteredTemplates();
+      document.getElementById('tmplFilterCount').textContent = '匹配 ' + list.length + ' / ' + allTemplates.length + ' 个';
+      container.innerHTML = '';
+      if (list.length === 0) {
+        container.innerHTML = '<div class="opt-placeholder" style="padding:6px 4px;font-size:11px;">没有匹配的模板，请调整筛选条件</div>';
+        return;
+      }
+      list.forEach(function(t) {
+        var row = document.createElement('label');
+        row.className = 'opt-template-result-row' + (isSelected(t.promptTemplateID) ? ' is-selected' : '');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'opt-template-result-cb';
+        cb.checked = isSelected(t.promptTemplateID);
+        cb.addEventListener('change', function() { toggleSelected(t); });
+        var name = document.createElement('span');
+        name.className = 'opt-template-col';
+        name.style.width = '34%';
+        name.title = t.promptTemplateTitle || '';
+        name.textContent = (t.promptTemplateFavorite === true ? '★ ' : '') + (t.promptTemplateTitle || t.promptTemplateID);
+        var type = document.createElement('span');
+        type.className = 'opt-template-col';
+        type.style.width = '20%';
+        type.textContent = getTypeName(t.promptTemplateType);
+        var tags = document.createElement('span');
+        tags.className = 'opt-template-col';
+        tags.style.width = '40%';
+        tags.title = (t.promptTemplateTags || []).map(getTagName).join(', ');
+        tags.textContent = (t.promptTemplateTags || []).map(getTagName).join(', ') || '无标签';
+        row.appendChild(cb);
+        row.appendChild(name);
+        row.appendChild(type);
+        row.appendChild(tags);
+        container.appendChild(row);
+      });
+    }
     function renderTemplateList() {
       var container = document.getElementById('templateListBody');
+      var countEl = document.getElementById('selectedCount');
+      if (countEl) countEl.textContent = selectedTemplates.length;
       if (!selectedTemplates || selectedTemplates.length === 0) {
-        container.innerHTML = '<div class="opt-placeholder" style="padding:6px 4px;font-size:11px;">未添加任何模板</div>';
+        container.innerHTML = '<div class="opt-placeholder" style="padding:6px 4px;font-size:11px;">尚未选择模板：在上方筛选结果中勾选，或点击常用模板</div>';
         updateStatTemplates(0);
         return;
       }
@@ -770,17 +854,15 @@
                        t.promptTemplateVersion.patch;
         }
         var typeName = getTypeName(t.promptTemplateType);
-        var tagName = (t.promptTemplateTags && t.promptTemplateTags.length > 0)
-          ? t.promptTemplateTags.join(', ') : '';
+        var tagName = (t.promptTemplateTags || []).map(getTagName).join(', ');
 
         row.innerHTML =
-          '<span class="opt-template-col" style="width:22%" title="' + escapeHtml(t.promptTemplateTitle || '') + '">' + escapeHtml(t.promptTemplateTitle || '') + '</span>' +
+          '<span class="opt-template-col" style="width:30%" title="' + escapeHtml(t.promptTemplateTitle || '') + '">' + escapeHtml(t.promptTemplateTitle || '') + '</span>' +
           '<span class="opt-template-col" style="width:16%">' + escapeHtml(typeName) + '</span>' +
-          '<span class="opt-template-col" style="width:14%" title="' + escapeHtml(tagName) + '">' + escapeHtml(tagName) + '</span>' +
-          '<span class="opt-template-col" style="width:12%">' + escapeHtml(t.promptTemplateScope || '') + '</span>' +
-          '<span class="opt-template-col" style="width:14%">' + escapeHtml(t.promptTemplateID || '') + '</span>' +
-          '<span class="opt-template-col" style="width:14%">' + escapeHtml(versionStr) + '</span>' +
-          '<span class="opt-template-col" style="width:8%"><div class="opt-template-actions">' +
+          '<span class="opt-template-col" style="width:20%" title="' + escapeHtml(tagName) + '">' + escapeHtml(tagName) + '</span>' +
+          '<span class="opt-template-col" style="width:12%">' + escapeHtml(t.promptTemplateID || '') + '</span>' +
+          '<span class="opt-template-col" style="width:12%">' + escapeHtml(versionStr) + '</span>' +
+          '<span class="opt-template-col" style="width:10%"><div class="opt-template-actions">' +
             '<button title="上移" data-action="up" data-index="' + index + '">▲</button>' +
             '<button title="下移" data-action="down" data-index="' + index + '">▼</button>' +
             '<button title="删除" data-action="del" data-index="' + index + '">×</button>' +
@@ -837,25 +919,23 @@
 
     function removeTemplate(index) {
       if (index < 0 || index >= selectedTemplates.length) return;
-      var removed = selectedTemplates.splice(index, 1)[0];
-      renderTemplateList();
-      // 同步常用模板区的复选框状态
-      syncFavoriteCheckbox(removed.promptTemplateID, false);
+      selectedTemplates.splice(index, 1);
+      renderTemplateAll();
     }
 
-    function syncFavoriteCheckbox(templateId, checked) {
-      var cb = document.querySelector('.opt-favorite-item input[data-template-id="' + templateId + '"]');
-      if (cb) cb.checked = checked;
-    }
-
+    // 常用模板（2A）：换行网格，默认最多 2 行，超出显示“展开（N）/收起”
+    var favCollapsed = true;
     function renderFavoriteSection() {
       var container = document.getElementById('favoriteList');
+      var toggleBtn = document.getElementById('favToggleBtn');
       container.innerHTML = '';
-      var favorites = templateLibrary.filter(function(t) {
+      var favorites = allTemplates.filter(function(t) {
         return t.promptTemplateFavorite === true;
       });
+      document.getElementById('favCount').textContent = '（' + favorites.length + '）';
       if (favorites.length === 0) {
-        container.innerHTML = '<span class="opt-placeholder" style="font-size:11px;">无收藏模板</span>';
+        container.innerHTML = '<span class="opt-placeholder" style="font-size:11px;">无收藏模板（在 Library 页点 ♥ 收藏）</span>';
+        if (toggleBtn) toggleBtn.style.display = 'none';
         return;
       }
       favorites.forEach(function(t) {
@@ -863,143 +943,62 @@
         label.className = 'opt-favorite-item';
         var cb = document.createElement('input');
         cb.type = 'checkbox';
-        cb.dataset.templateId = t.promptTemplateID;
-        // 检查是否已在selectedTemplates中
-        cb.checked = selectedTemplates.some(function(st) {
-          return st.promptTemplateID === t.promptTemplateID;
-        });
-        cb.addEventListener('change', function() {
-          onFavoriteChange(t, this.checked);
-        });
+        cb.checked = isSelected(t.promptTemplateID);
+        cb.addEventListener('change', function() { toggleSelected(t); });
         var span = document.createElement('span');
         span.textContent = t.promptTemplateTitle || t.promptTemplateID;
+        span.title = t.promptTemplateTitle || t.promptTemplateID;
         label.appendChild(cb);
         label.appendChild(span);
         container.appendChild(label);
       });
-    }
-
-    function onFavoriteChange(template, checked) {
-      if (checked) {
-        // 如果不在列表中，添加到末尾
-        var exists = selectedTemplates.some(function(st) {
-          return st.promptTemplateID === template.promptTemplateID;
-        });
-        if (!exists) {
-          selectedTemplates.push(template);
+      container.classList.toggle('expanded', !favCollapsed);
+      requestAnimationFrame(function() {
+        var overflow = container.scrollHeight > container.clientHeight + 1;
+        if (toggleBtn) {
+          toggleBtn.style.display = (overflow || !favCollapsed) ? '' : 'none';
+          toggleBtn.textContent = favCollapsed ? ('展开（' + favorites.length + '）') : '收起';
         }
-      } else {
-        // 从列表中移除
-        selectedTemplates = selectedTemplates.filter(function(st) {
-          return st.promptTemplateID !== template.promptTemplateID;
-        });
-      }
-      renderTemplateList();
+      });
     }
 
-    function populateGenericSelects() {
-      // 模板类型下拉
-      var typeSelect = document.getElementById('genericTypeSelect');
-      typeSelect.innerHTML = '<option value="">-- --</option>';
+    document.getElementById('favToggleBtn').addEventListener('click', function() {
+      favCollapsed = !favCollapsed;
+      renderFavoriteSection();
+    });
+
+    // 1A：筛选栏（类型、标签、搜索、仅收藏），下拉只负责筛选，不再有两段式“Type名/Tag名”
+    function populateFilterSelects() {
+      var typeSel = document.getElementById('tmplFilterType');
+      var tagSel = document.getElementById('tmplFilterTag');
+      typeSel.innerHTML = '<option value="">全部类型</option>';
       if (templateConfig && templateConfig.promptTemplateType) {
         templateConfig.promptTemplateType.forEach(function(t) {
-          var opt = document.createElement('option');
-          opt.value = t.id;
-          opt.textContent = t.promptTemplateTypeName || t.id;
-          typeSelect.appendChild(opt);
+          var o = document.createElement('option');
+          o.value = t.id;
+          o.textContent = t.promptTemplateTypeName || t.id;
+          typeSel.appendChild(o);
         });
       }
-      typeSelect.addEventListener('change', onGenericTypeChange);
-
-      // 模板标签下拉
-      var tagSelect = document.getElementById('genericTagSelect');
-      tagSelect.innerHTML = '<option value="">-- --</option>';
+      tagSel.innerHTML = '<option value="">全部标签</option>';
       if (templateConfig && templateConfig.promptTemplateTags) {
         templateConfig.promptTemplateTags.forEach(function(t) {
-          var opt = document.createElement('option');
-          opt.value = t.id;
-          opt.textContent = t.promptTemplateTagName || t.id;
-          tagSelect.appendChild(opt);
+          var o = document.createElement('option');
+          o.value = t.id;
+          o.textContent = t.promptTemplateTagName || t.id;
+          tagSel.appendChild(o);
         });
       }
-      tagSelect.addEventListener('change', onGenericTagChange);
     }
 
-    function onGenericTypeChange() {
-      var typeId = document.getElementById('genericTypeSelect').value;
-      var nameSelect = document.getElementById('genericNameByTypeSelect');
-      nameSelect.innerHTML = '<option value="">-- --</option>';
-      if (!typeId) return;
-      var filtered = templateLibrary.filter(function(t) {
-        return t.promptTemplateType === typeId;
+    function addAllFiltered() {
+      var list = getFilteredTemplates();
+      var added = 0;
+      list.forEach(function(t) {
+        if (!isSelected(t.promptTemplateID)) { selectedTemplates.push(t); added++; }
       });
-      filtered.forEach(function(t) {
-        var opt = document.createElement('option');
-        opt.value = t.promptTemplateID;
-        opt.textContent = t.promptTemplateTitle || t.promptTemplateID;
-        nameSelect.appendChild(opt);
-      });
-    }
-
-    function onGenericTagChange() {
-      var tagId = document.getElementById('genericTagSelect').value;
-      var nameSelect = document.getElementById('genericNameByTagSelect');
-      nameSelect.innerHTML = '<option value="">-- --</option>';
-      if (!tagId) return;
-      var filtered = templateLibrary.filter(function(t) {
-        return t.promptTemplateTags && t.promptTemplateTags.indexOf(tagId) !== -1;
-      });
-      filtered.forEach(function(t) {
-        var opt = document.createElement('option');
-        opt.value = t.promptTemplateID;
-        opt.textContent = t.promptTemplateTitle || t.promptTemplateID;
-        nameSelect.appendChild(opt);
-      });
-    }
-
-    function addTemplateFromGeneric() {
-      var typeNameId = document.getElementById('genericNameByTypeSelect').value;
-      var tagNameId = document.getElementById('genericNameByTagSelect').value;
-      var addedCount = 0;
-
-      if (typeNameId) {
-        var t = templateLibrary.find(function(tpl) {
-          return tpl.promptTemplateID === typeNameId;
-        });
-        if (t) {
-          var exists = selectedTemplates.some(function(st) {
-            return st.promptTemplateID === t.promptTemplateID;
-          });
-          if (!exists) {
-            selectedTemplates.push(t);
-            addedCount++;
-            syncFavoriteCheckbox(t.promptTemplateID, true);
-          }
-        }
-      }
-
-      if (tagNameId) {
-        var t2 = templateLibrary.find(function(tpl) {
-          return tpl.promptTemplateID === tagNameId;
-        });
-        if (t2) {
-          var exists2 = selectedTemplates.some(function(st) {
-            return st.promptTemplateID === t2.promptTemplateID;
-          });
-          if (!exists2) {
-            selectedTemplates.push(t2);
-            addedCount++;
-            syncFavoriteCheckbox(t2.promptTemplateID, true);
-          }
-        }
-      }
-
-      if (addedCount > 0) {
-        renderTemplateList();
-        showToast('已添加 ' + addedCount + ' 个模板');
-      } else {
-        showToast('未选择新模板或已存在');
-      }
+      renderTemplateAll();
+      showToast(added > 0 ? ('已加入 ' + added + ' 个模板') : '筛选结果已全部加入');
     }
 
     // ==================== 模板整合内容生成与导出 ====================
@@ -1022,7 +1021,8 @@
     }
 
     function loadTemplateContents() {
-      // 异步加载所有选中模板的文件内容到缓存
+      // 异步加载所有选中模板的文件内容到缓存；返回失败模板名称数组（为空表示全部成功）
+      var failed = [];
       var promises = selectedTemplates.map(function(t) {
         if (!t.promptTemplateContent || !t.promptTemplateContent.file) {
           templateContentCache[t.promptTemplateID] = '';
@@ -1032,19 +1032,23 @@
           return Promise.resolve();
         }
         var filePath = t.promptTemplateContent.file;
-        // 去掉开头的 ./
-        var apiPath = filePath.replace(/^\.\//, '');
+        // 库中 file 为 ./prompt/template/<名>.md，接口按 WORK_DIR/prompt/template/<名>.md 读取，只发送文件名
+        var apiPath = String(filePath).replace(/\\/g, '/').replace(/^\.\//, '').replace(/^prompt\/template\//i, '');
         return fetch('/api/prompt/template/' + encodeURIComponent(apiPath))
-          .then(function(r) { return r.text(); })
-          .then(function(text) {
-            templateContentCache[t.promptTemplateID] = text;
+          .then(function(r) {
+            return r.text().then(function(text) {
+              if (!r.ok) throw new Error(text || ('HTTP ' + r.status));
+              templateContentCache[t.promptTemplateID] = text;
+            });
           })
           .catch(function(err) {
-            console.error('Load template content failed:', err);
-            templateContentCache[t.promptTemplateID] = '';
+            // 失败时不缓存错误内容，避免把 {"error":...} 写进 Builder 输出
+            console.error('Load template content failed:', t.promptTemplateID, err);
+            delete templateContentCache[t.promptTemplateID];
+            failed.push(t.promptTemplateTitle || t.promptTemplateID);
           });
       });
-      return Promise.all(promises);
+      return Promise.all(promises).then(function() { return failed; });
     }
 
     function exportTemplateIntegration() {
@@ -1052,7 +1056,11 @@
         showToast('没有可导出的模板');
         return;
       }
-      loadTemplateContents().then(function() {
+      loadTemplateContents().then(function(failed) {
+        if (failed.length) {
+          showToast('模板内容加载失败：' + failed.join('、'));
+          return;
+        }
         var content = generateTemplateIntegrationContent();
         var now = new Date();
         var ts = now.getFullYear() +
@@ -1212,7 +1220,11 @@
     }
 
     function builderMd() {
-      loadTemplateContents().then(function() {
+      loadTemplateContents().then(function(failed) {
+        if (failed.length) {
+          showToast('模板内容加载失败：' + failed.join('、') + '，未生成文件');
+          return;
+        }
         var content = buildMdContent();
         if (!content || !content.trim()) {
           showToast('没有可构建的内容');
@@ -1229,8 +1241,9 @@
         var uuidSuffix = uuids.length > 0 ? '-' + uuids.join('-') : '';
         var fileName = 'prompt-' + ts + uuidSuffix + '.md';
         saveToHistoryLog(fileName, content).then(function(res) {
-          showToast('Builder-md 保存成功：' + fileName);
-          sendUpdateJournal(fileName);
+          var saved = (res && res.file) || fileName;
+          showToast('Builder-md 保存成功：' + saved);
+          sendUpdateJournal(saved);
         }).catch(function(err) {
           showToast('Builder-md 保存失败：' + err.message);
         });
@@ -1238,7 +1251,11 @@
     }
 
     function builderJson() {
-      loadTemplateContents().then(function() {
+      loadTemplateContents().then(function(failed) {
+        if (failed.length) {
+          showToast('模板内容加载失败：' + failed.join('、') + '，未生成文件');
+          return;
+        }
         var mdContent = buildMdContent();
         if (!mdContent || !mdContent.trim()) {
           showToast('没有可构建的内容');
@@ -1257,8 +1274,9 @@
         var uuidSuffix = uuids.length > 0 ? '-' + uuids.join('-') : '';
         var fileName = 'prompt-' + ts + uuidSuffix + '.json';
         saveToHistoryLog(fileName, jsonStr).then(function(res) {
-          showToast('Builder-json 保存成功：' + fileName);
-          sendUpdateJournal(fileName);
+          var saved = (res && res.file) || fileName;
+          showToast('Builder-json 保存成功：' + saved);
+          sendUpdateJournal(saved);
         }).catch(function(err) {
           showToast('Builder-json 保存失败：' + err.message);
         });
@@ -1284,7 +1302,17 @@
 
     // 模板配置区事件
     document.getElementById('exportTemplateBtn').addEventListener('click', exportTemplateIntegration);
-    document.getElementById('addTemplateBtn').addEventListener('click', addTemplateFromGeneric);
+    ['tmplFilterType', 'tmplFilterTag', 'tmplFilterFavorite'].forEach(function(id) {
+      document.getElementById(id).addEventListener('change', renderTemplateResults);
+    });
+    document.getElementById('tmplFilterSearch').addEventListener('input', renderTemplateResults);
+    document.getElementById('tmplAddAllBtn').addEventListener('click', addAllFiltered);
+    // 父页面转发：Library 页修改了模板库（收藏/编辑/导入）时重新加载，避免“常用模板”显示旧数据
+    window.addEventListener('message', function(e) {
+      if (e.data && (e.data.type === 'RELOAD_TEMPLATES' || e.data.type === 'TEMPLATE_LIBRARY_UPDATED')) {
+        loadTemplateData();
+      }
+    });
 
     // ==================== 初始化 ====================
     loadFileTree();

@@ -36,7 +36,7 @@
 1. **固定端口**：启动参数改为 5501；`server.on('error')` 处理 `EADDRINUSE`，向用户显示“端口 5501 已被占用，请关闭另一个 VibeCodingSOP 实例后重试”。不自动改端口（改端口会让 origin 变化，暂存丢失）。
 2. **节点 id 即 uuid**：`parseMD`、`createNode` 中把 `node.id` 设为 uuid（读不到时生成），不再使用 `n1`、`n2` 等会话 id；`findNode`、`findParent` 等按 id 查找，不受影响。这是 D-02 的关键修复，改动比服务端暂存小。
 3. **暂存键**：`vcsop.temp.<文件名>.<uuid>`；旧键（`tempSave_nodeInfo_*`）不迁移，测试项目无旧文件需要维护（Q6B），首次升级可清除旧键并提示“已清理旧版暂存”。
-4. **设置**：`vscop.settings` 单个键，存 `maxBackups`、`autoSaveEnabled`、`autoSaveInterval`、样式；启动时读取，并 `POST /api/config/max-backups` 同步给服务端（服务端仍保留内存默认值，重启后由前端再次同步）。
+4. **设置**：不改存储位置，继续沿用现有键（如 `md_max_backups`、自动保存开关等）。端口固定后 origin 不变，设置随浏览器保留；`md_max_backups` 启动时同步给服务端（`POST /api/config/max-backups`），服务端内存默认值重启后由前端再次同步。原计划中的单个 `vcsop.settings` 键未实施（不影响需求）。
 5. **MD 面板暂存**：`vscop.temp.md.<文件名>`，整段 Markdown，关闭/打开恢复。
 6. 已知限制：两个实例同时启动时第二个端口占用失败；两个 Vault 无法同时使用同一端口，文档写明。
 7. 测试：R-DOC-01、R-DOC-02、R-DOC-05。

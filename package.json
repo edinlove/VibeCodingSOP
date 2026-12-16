@@ -114,7 +114,8 @@
     "build:obsidian": "node scripts/build-release.js --obsidian-only",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test test/server.test.js"
   },
   "devDependencies": {
     "@vscode/vsce": "^2.22.0",

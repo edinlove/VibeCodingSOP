@@ -97,3 +97,5 @@ logs/
 
 # Preview files
 .preview
+# 项目内临时文件与验证日志（统一放项目根目录 tmp/）
+tmp/

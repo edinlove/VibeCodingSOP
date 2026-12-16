@@ -1,5 +1,8 @@
 # VibeCodingSOP — Markdown Mind Map Editor
 
+> **Note (2026-12-16):** This English README may be out of date. The Chinese [README.md](./README.md) is the single source of truth for build, packaging, ports (fixed 5501), data directories, and backups. Run `node server.js` (port 5501), not `pnpm start`; Vite build is `npm run build`, plugin packaging is `npm run build:vscode`.
+
+
 [中文 Chinese](https://github.com/edinlove/VibeCodingSOP/blob/main/README-CN.md) | [启动与安装 Chinese](https://github.com/edinlove/VibeCodingSOP/blob/main/README-Config.md)
 
 A mind map editor tailored for the Vibe Coding workflow, supporting Markdown import/export, node metadata management, and a Prompt Template Library. It also offers three runtime modes: standalone server, VS Code extension, and Obsidian plugin.

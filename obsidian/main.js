@@ -4,6 +4,10 @@ const fs = require('fs');
 
 const VIEW_TYPE = 'vibecodingsop-view';
 
+// 固定端口（1B）：保证 iframe 的 origin 稳定，localStorage 暂存与设置在重启后可读。
+// 两个实例（如两个 Vault）同时运行，第二个会因 EADDRINUSE 失败并给出明确提示。
+const VCSOP_PORT = 5501;
+
 /**
  * VibeCodingSOP 自定义视图
  * 在 WorkspaceLeaf 中嵌入 iframe，加载本地 HTTP Server
@@ -210,7 +214,7 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
     }
 
     // 启动 server
-    this.serverInstance = serverModule.startServer(0);
+    this.serverInstance = serverModule.startServer(VCSOP_PORT);
     await this.waitForServer();
     console.log('VibeCodingSOP Server 启动成功，端口:', this.serverPort);
   }
@@ -248,7 +252,11 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
         clearTimeout(timeout);
         this.serverInstance.off('listening', onListening);
         this.serverInstance.off('error', onError);
-        reject(err);
+        if (err && err.code === 'EADDRINUSE') {
+          reject(new Error(`端口 ${VCSOP_PORT} 已被占用，请关闭另一个 VibeCodingSOP 实例（如另一个 Vault 或已打开的 VSCode 插件）后重试。`));
+        } else {
+          reject(err);
+        }
       };
 
       this.serverInstance.on('listening', onListening);

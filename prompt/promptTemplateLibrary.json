@@ -10,7 +10,6 @@
       },
       "promptTemplateType": "Development",
       "promptTemplateTags": [
-        "常用",
         "VC"
       ],
       "promptTemplateScope": "Task",
@@ -19,14 +18,14 @@
         "Kimi2.6"
       ],
       "promptTemplateContent": {
-        "file": "./prompt/template/参考项目-1.0.0-20260605.md"
+        "file": "./prompt/template/参考项目-1.0.0-20261216.md"
       },
       "promptTemplateTypeOrder": 1,
       "promptTemplateEnabled": true,
-      "promptTemplateFavorite": true,
+      "promptTemplateFavorite": false,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "edward",
-        "promptTemplateUpdatedTime": "2026-06-05 13:24:11"
+        "promptTemplateUpdatedTime": "2026-12-16 21:28:27"
       }
     },
     {
@@ -54,7 +53,7 @@
       },
       "promptTemplateTypeOrder": 2,
       "promptTemplateEnabled": true,
-      "promptTemplateFavorite": true,
+      "promptTemplateFavorite": false,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "edward34",
         "promptTemplateUpdatedTime": "2026-06-05 22:00:46"
@@ -88,10 +87,41 @@
       },
       "promptTemplateTypeOrder": 3,
       "promptTemplateEnabled": true,
-      "promptTemplateFavorite": true,
+      "promptTemplateFavorite": false,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "edward3",
         "promptTemplateUpdatedTime": "2026-06-05 22:00:24"
+      }
+    },
+    {
+      "promptTemplateID": "p-4",
+      "promptTemplateTitle": "参考项目a",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 1,
+        "patch": 0
+      },
+      "promptTemplateType": "FormattedOutput",
+      "promptTemplateTags": [
+        "常用",
+        "VC",
+        "WM",
+        "电商"
+      ],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [
+        "Kimi2.6"
+      ],
+      "promptTemplateContent": {
+        "file": "./prompt/template/参考项目a-1.1.0-20261216.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": true,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-16 18:26:30"
       }
     }
   ]

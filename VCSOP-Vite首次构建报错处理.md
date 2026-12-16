@@ -102,9 +102,10 @@ D4 时会把 Vite 构建接入 `build:release` / `build:vscode`：先 `vite buil
 8. **重新构建，确认 CSS 错误消失。**
 
    ```bash
+   mkdir -p ./tmp
    rm -rf dist
-   npm run build 2>&1 | tee /tmp/vcsop-build.log
-   echo "exit: ${PIPESTATUS[0]}"
+   npm run build 2>&1 | tee ./tmp/vcsop-build.log
+   echo "exit: ${pipestatus[1]}"   # zsh；bash 用 ${PIPESTATUS[0]}
    find dist -maxdepth 2 -type f | sort | head -40
    ```
 

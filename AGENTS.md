@@ -97,19 +97,35 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | `/api/prompt/library` | GET | 读取 `prompt/promptTemplateLibrary.json` |
 | `/api/prompt/library` | POST | 保存模板库 JSON（自动备份到 `todo/.bak/`） |
 | `/api/prompt/template` | POST | 保存模板 MD 文件（自动备份到 `todo/.bak/`） |
-| `/api/prompt/template/:file` | GET | 读取单个模板 MD 文件内容 |
+| `/api/prompt/template/:file` | GET | 读取单个模板 MD 文件内容；兼容 `prompt/template/<名>.md`、`./prompt/template/<名>.md` 与裸文件名（路径穿越拒绝） |
 
 ### Prompt Library 模块（prompt-library.html）
 
 | 模块名 | 主要函数 | 职责 |
 |--------|----------|------|
-| 数据获取 | `loadConfig()`, `loadLibrary()` | 从服务器获取配置和模板库 |
-| 分组渲染 | `renderLibrary()` | 按 PromptType 分组，过滤禁用项，收藏置顶 |
-| 分组折叠 | `toggleGroup()` | 展开/收起分组 |
-| 导入流程 | `openImportModal()`, `handleFileSelect()`, `saveTemplate()` | 打开文件、读取 MD、填写元数据、保存入库 |
-| 编辑流程 | `openEditModal()` | 加载现有模板数据到弹窗表单 |
+| 数据获取 | `loadLibrary()` | 一次获取 config 与 library（带 `?_=时间戳`，服务端 `no-store`） |
+| 类型容错 | `normalizeType(type)` | 类型大小写/空白容错，未知类型归 `Unknown`（显示“未分类”） |
+| 分组渲染 | `renderLibrary(preserveState)` | 以“生效模板”为唯一数据源分组；空分组默认隐藏（`#showEmptyGroups` 显示空分组）；分组计数 `.group-count`、顶部汇总 `.library-summary` 与卡片同源；收藏置顶 |
+| 分组折叠 | `.group-header` 点击 | 展开/收起分组 |
+| 导入流程 | `openImportModal()`, 文件选择 `fileInput` | 打开 MD → 填写元数据 → 保存入库 |
+| 编辑流程 | `openEditModal(template)` | 加载现有模板数据到弹窗表单 |
 | ID 生成 | `generateNextId()` | 从现有模板 ID 中累加生成新 ID |
-| 文件名生成 | `generateFileName()` | `标题-版本-日期.md` |
+| 文件名生成 | `sanitizeTitleForFile()` | `标题-版本-日期.md`（与 server.js `sanitizeName` 规则一致） |
+| 刷新通知 | `notifyLibraryUpdated()` | 保存/收藏切换后向父页面发 `postMessage({type:'TEMPLATE_LIBRARY_UPDATED'})` |
+
+### Prompt Optimization 模块（prompt-optimization.html）
+
+| 模块名 | 主要函数 | 职责 |
+|--------|----------|------|
+| 模板数据 | `loadTemplateData()`, `allTemplates` | 加载 config 与 library（只含生效模板）；保留已选顺序并刷新收藏状态 |
+| 筛选栏 | `matchesFilters()`, `getFilteredTemplates()`, `populateFilterSelects()` | 类型/标签/搜索/仅收藏，`#tmplFilterType`、`#tmplFilterTag`、`#tmplFilterSearch`、`#tmplFilterFavorite` |
+| 结果列表 | `renderTemplateResults()` | 直接列出匹配模板，勾选即加入（已选显示为勾选） |
+| 已选列表 | `isSelected()`, `toggleSelected()`, `renderTemplateList()`, `moveTemplateUp/Down()`, `removeTemplate()` | 顺序即导出顺序，可上移/下移/删除 |
+| 批量加入 | `addAllFiltered()` | 把当前筛选结果全部加入已选 |
+| 常用模板 | `renderFavoriteSection()`, `favCollapsed` | 只显示 `promptTemplateFavorite === true` 的生效模板；换行网格，默认 2 行，超出显示展开/收起 |
+| 总渲染 | `renderTemplateAll()` | 结果列表 + 已选列表 + 常用模板一起刷新 |
+| 刷新监听 | `window` `message`（`RELOAD_TEMPLATES`、`TEMPLATE_LIBRARY_UPDATED`） | 父页面通知后重新加载，解决取消收藏后仍显示旧数据 |
+| Builder | `builderMd()`, `builderJson()`, `sendUpdateJournal(fileName)` | Builder-md 生成 `.md`，Builder-json 生成 `.json`（服务端保留扩展名）；journal 引用用服务端返回的实际文件名 |
 
 ### JavaScript 模块（index.html 按行号范围）
 

@@ -76,6 +76,30 @@ body {
 .library-content::-webkit-scrollbar-track { background: #2d2d2d; }
 .library-content::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
 
+/* 汇总条与计数徽章 */
+.library-summary {
+  font-size: 12px;
+  color: #b0b0b0;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+  background: #252526;
+  border-radius: 4px;
+  border-left: 3px solid #4a90d9;
+}
+
+.toolbar-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #b0b0b0;
+  margin-left: auto;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toolbar-check input { cursor: pointer; }
+
 /* Group */
 .template-group {
   margin-bottom: 4px;
@@ -116,9 +140,20 @@ body {
 }
 
 .group-header .group-count {
+  min-width: 18px;
+  text-align: center;
   font-size: 10px;
-  color: #808080;
+  color: #888;
+  background: #3a3a3a;
+  border-radius: 8px;
+  padding: 0 5px;
   margin-left: 2px;
+}
+
+.group-header .group-count.has-items {
+  color: #1e1e1e;
+  background: #4a90d9;
+  font-weight: 700;
 }
 
 .group-header .group-toggle {

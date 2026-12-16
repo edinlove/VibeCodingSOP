@@ -10,6 +10,10 @@ let serverInstance = null;
 let serverPort = null;
 let currentPanel = null;
 
+// 固定端口（1B）：端口不变 → 页面 origin 不变 → localStorage 中的暂存与设置在重启后仍可读。
+// 两个实例同时运行时，第二个会因 EADDRINUSE 失败，并给出明确提示。
+const VCSOP_PORT = 5501;
+
 // ============ 工作目录管理 ============
 
 function getWorkDir(context) {
@@ -95,7 +99,7 @@ async function ensureServer(context) {
   // 设置环境变量
   process.env.MD2MIND_LOG_LEVEL = debugLog ? 'debug' : 'silent';
   process.env.MD2MIND_WORK_DIR = workDir;
-  process.env.DEPLOY_RUN_PORT = '0';
+  process.env.DEPLOY_RUN_PORT = String(VCSOP_PORT);
 
   // 动态加载 server.js
   const extensionPath = context.extensionPath;
@@ -111,7 +115,7 @@ async function ensureServer(context) {
   delete require.cache[require.resolve(actualServerPath)];
   serverModule = require(actualServerPath);
 
-  serverInstance = serverModule.startServer(0);
+  serverInstance = serverModule.startServer(VCSOP_PORT);
 
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Server start timeout')), 10000);
@@ -124,7 +128,11 @@ async function ensureServer(context) {
     });
     serverInstance.on('error', (err) => {
       clearTimeout(timeout);
-      reject(err);
+      if (err && err.code === 'EADDRINUSE') {
+        reject(new Error(`端口 ${VCSOP_PORT} 已被占用，请关闭另一个 VibeCodingSOP 实例（如另一个 Vault 或已打开的插件）后重试。`));
+      } else {
+        reject(err);
+      }
     });
   });
 

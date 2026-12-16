@@ -1,6 +1,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { execSync } = require('child_process');
 
 const PORT = parseInt(process.env.DEPLOY_RUN_PORT || '5501', 10);
@@ -38,22 +39,215 @@ const PROMPT_DIR = path.join(DATA_ROOT, 'prompt');
 const PROMPT_TEMPLATE_DIR = path.join(PROMPT_DIR, 'template');
 const PROMPT_CONFIG_PATH = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
 const PROMPT_LIBRARY_PATH = path.join(PROMPT_DIR, 'promptTemplateLibrary.json');
-let maxBackups = 100;
+let maxBackups = 50;
 const MAX_BODY_SIZE = 20 * 1024 * 1024; // 20MB
 
-// 文件名净化函数
+// ---------- 通用工具（模块级，便于单元测试） ----------
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+function ymd(d) { return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()); }
+
+// 备份时间戳：yyyyMMdd-HHmmss-SSS（毫秒，同一分钟内多次保存不互相覆盖）
+function backupStamp(d) {
+  return ymd(d) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()) + '-' + String(d.getMilliseconds()).padStart(3, '0');
+}
+
+const NEW_BACKUP_RE = /^(.+)\.(\d{8}-\d{6}-\d{3})\.bak$/;
+const LEGACY_BACKUP_RE = /^(.+)_(\d{4}-\d{2}-\d{2}-\d{2}-\d{2})\.(md|json)$/;
+
+// 解析备份文件名：返回 { base, time } 或 null
+function parseBackupName(name) {
+  let m = NEW_BACKUP_RE.exec(name);
+  if (m) {
+    const t = m[2];
+    return {
+      base: m[1],
+      time: new Date(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8), +t.slice(9, 11), +t.slice(11, 13), +t.slice(13, 15), +t.slice(16, 19)).getTime(),
+    };
+  }
+  m = LEGACY_BACKUP_RE.exec(name);
+  if (m) {
+    const t = m[2];
+    return {
+      base: m[1],
+      time: new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13), +t.slice(14, 16)).getTime(),
+    };
+  }
+  return null;
+}
+
+function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
+
+// 严格校验 todo 文件名：只接受单层 .md 文件名，含路径或非法字符直接拒绝
 function sanitizeFileName(name) {
-  if (!name || typeof name !== 'string') return null;
-  // 使用 path.basename 去除路径信息
-  let safe = path.basename(name);
-  // 移除控制字符
-  safe = safe.replace(/[\x00-\x1f\x7f]/g, '');
-  // 确保以 .md 结尾
-  if (!safe.toLowerCase().endsWith('.md')) return null;
-  // 防止空文件名
-  const base = safe.slice(0, -3);
-  if (!base.trim()) return null;
-  return safe;
+  if (!name || typeof name !== 'string' || name.length > 200) return null;
+  if (/[\/\\:*?"<>|\x00-\x1f\x7f]/.test(name)) return null;
+  if (!name.toLowerCase().endsWith('.md')) return null;
+  const base = name.slice(0, -3).trim();
+  if (!base || base.startsWith('.')) return null;
+  return name;
+}
+
+// 净化名称（用于用户输入的标题 → 文件名），非法字符替换为 -，去首尾点与空格，
+// Windows 保留名加 _，超长截断并追加哈希，空名给默认值。与前端 js/common.js 保持一致。
+function sanitizeName(name, fallback) {
+  let s = String(name || '').replace(/[\x00-\x1f\x7f\/\\:*?"<>|]/g, '-');
+  s = s.replace(/^[.\s]+/, '').replace(/[.\s]+$/, '');
+  if (!s) s = fallback || ('untitled-' + ymd(new Date()));
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(s)) s = s.replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i, '$1_');
+  if (s.length > 120) s = s.slice(0, 100) + '-' + crypto.createHash('sha1').update(s).digest('hex').slice(0, 8);
+  return s;
+}
+
+// 用户输入的标题/文件名 → 净化后的 .md 文件名（扩展名大小写不敏感）
+function toMdName(name, fallback) {
+  if (typeof name !== 'string') return null;
+  const s = sanitizeName(name.replace(/\.md$/i, ''), fallback ? String(fallback).replace(/\.md$/i, '') : undefined);
+  return s ? s + '.md' : null;
+}
+
+// 解析 baseDir 内的相对文件名，返回绝对路径；越界或为空返回 null
+function resolveInside(baseDir, name) {
+  if (typeof name !== 'string' || !name) return null;
+  // 只接受相对文件名；绝对路径（如 /etc/a.md、C:\x.md）一律拒绝
+  if (path.isAbsolute(name)) return null;
+  const resolved = path.resolve(baseDir, name);
+  const rel = path.relative(baseDir, resolved);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return resolved;
+}
+
+// 原子写：临时文件与目标同目录 → fsync → rename；失败时删除临时文件，原文件不动
+function writeAtomic(file, data) {
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = path.join(dir, '.' + path.basename(file) + '.' + process.pid + '.' + Date.now() + '.tmp');
+  try {
+    fs.writeFileSync(tmp, data);
+    const fd = fs.openSync(tmp, 'r+');
+    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    try {
+      fs.renameSync(tmp, file);
+    } catch (e) {
+      // Windows 上极少数情况下 rename 覆盖失败：先删原文件再 rename
+      if (process.platform === 'win32' && fs.existsSync(file)) {
+        fs.rmSync(file, { force: true });
+        fs.renameSync(tmp, file);
+      } else {
+        throw e;
+      }
+    }
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    throw e;
+  }
+}
+
+let cleanupTimer = null;
+function scheduleCleanup() {
+  if (cleanupTimer) return;
+  cleanupTimer = setTimeout(function() {
+    cleanupTimer = null;
+    try { cleanupOldBackups(); } catch (e) { logError('backup cleanup error:', e.message); }
+  }, 0);
+  if (cleanupTimer.unref) cleanupTimer.unref();
+}
+
+// 列出某个文件（base 为不含扩展名的文件名）的备份，按时间倒序
+function listBackups(base, bakDir) {
+  const dir = bakDir || BAK_DIR;
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    const info = parseBackupName(name);
+    if (info) {
+      if (info.base !== base) continue;
+      const st = fs.statSync(path.join(dir, name));
+      out.push({ name: name, time: info.time, size: st.size });
+    } else if (name.endsWith('.md') || name.endsWith('.json')) {
+      // 旧版 /api/todo/backup 写入的无时间戳文件，按 mtime 识别
+      if (path.basename(name, path.extname(name)) !== base) continue;
+      const st = fs.statSync(path.join(dir, name));
+      out.push({ name: name, time: st.mtimeMs, size: st.size });
+    }
+  }
+  return out.sort((a, b) => b.time - a.time);
+}
+
+// 备份已有文件；与最新备份内容相同则跳过（自动保存不膨胀）
+function createBackup(srcPath, bakDir) {
+  if (!fs.existsSync(srcPath)) return null;
+  const dir = bakDir || BAK_DIR;
+  fs.mkdirSync(dir, { recursive: true });
+  const content = fs.readFileSync(srcPath);
+  const base = path.basename(srcPath).replace(/\.(md|json)$/i, '');
+  const latest = listBackups(base, dir)[0];
+  if (latest && sha256(fs.readFileSync(path.join(dir, latest.name))) === sha256(content)) {
+    return { backupFile: latest.name, skipped: true };
+  }
+  const name = base + '.' + backupStamp(new Date()) + '.bak';
+  writeAtomic(path.join(dir, name), content);
+  scheduleCleanup();
+  return { backupFile: name, backupPath: path.join(dir, name) };
+}
+
+// 备份一段内容（来自暂存），base 为原文件名（不含扩展名）
+function createBackupContent(base, content, bakDir) {
+  const dir = bakDir || BAK_DIR;
+  fs.mkdirSync(dir, { recursive: true });
+  const buf = Buffer.from(content || '');
+  const latest = listBackups(base, dir)[0];
+  if (latest && sha256(fs.readFileSync(path.join(dir, latest.name))) === sha256(buf)) {
+    return { backupFile: latest.name, skipped: true };
+  }
+  const name = base + '.' + backupStamp(new Date()) + '.bak';
+  writeAtomic(path.join(dir, name), buf);
+  scheduleCleanup();
+  return { backupFile: name, backupPath: path.join(dir, name) };
+}
+
+// 清理备份：按原文件名分组，每组只保留最近 keep 份（默认 maxBackups）
+function cleanupOldBackups(limit, bakDir) {
+  const keep = limit || maxBackups;
+  const dir = bakDir || BAK_DIR;
+  try {
+    if (!fs.existsSync(dir)) return 0;
+    const groups = new Map();
+    for (const name of fs.readdirSync(dir)) {
+      if (name.endsWith('.tmp')) continue;
+      const info = parseBackupName(name);
+      let base;
+      if (info) base = info.base;
+      else if (name.endsWith('.md') || name.endsWith('.json')) base = name.slice(0, -3);
+      else continue;
+      if (!groups.has(base)) groups.set(base, []);
+      groups.get(base).push(name);
+    }
+    let removed = 0;
+    for (const [base, names] of groups) {
+      const sorted = names
+        .map(n => ({ name: n, mtime: fs.statSync(path.join(dir, n)).mtimeMs }))
+        .sort((a, b) => b.mtime - a.mtime);
+      for (const f of sorted.slice(keep)) {
+        fs.unlinkSync(path.join(dir, f.name));
+        removed++;
+      }
+    }
+    if (removed) logInfo('Cleaned up', removed, 'old backups in', dir, '(kept', keep, 'per file)');
+    return removed;
+  } catch (err) {
+    logError('Backup cleanup error:', err.message);
+    return 0;
+  }
+}
+
+function cleanupOldBackupsProd(limit) {
+  try {
+    if (!fs.existsSync(PROD_BAK_DIR)) return;
+    cleanupOldBackups(limit, PROD_BAK_DIR);
+  } catch (err) {
+    logError('Prod backup cleanup error:', err.message);
+  }
 }
 
 logInfo('Server config:', { isProd, DATA_ROOT, TODO_DIR, BAK_DIR });
@@ -149,36 +343,10 @@ const server = http.createServer((req, res) => {
         if (!fs.existsSync(TODO_DIR)) {
           fs.mkdirSync(TODO_DIR, { recursive: true });
         }
-        
-        // 备份原文件（如果存在）
-        if (fs.existsSync(filePath)) {
-          // 确保bak目录存在
-          if (!fs.existsSync(BAK_DIR)) {
-            fs.mkdirSync(BAK_DIR, { recursive: true });
-          }
-          // 生成带时间戳的备份文件名
-          const now = new Date();
-          const timestamp = now.getFullYear() + '-' + 
-            String(now.getMonth() + 1).padStart(2, '0') + '-' + 
-            String(now.getDate()).padStart(2, '0') + '-' + 
-            String(now.getHours()).padStart(2, '0') + '-' + 
-            String(now.getMinutes()).padStart(2, '0');
-          const ext = path.extname(file);
-          const basename = path.basename(file, ext);
-          const backupFile = basename + '_' + timestamp + ext;
-          const backupPath = path.join(BAK_DIR, backupFile);
-          
-          // 复制原文件到备份目录
-          fs.copyFileSync(filePath, backupPath);
-          
-          // 清理旧备份，只保留最近100个
-          cleanupOldBackups();
-          
-          // 记录备份信息
-          backupInfo = { backupFile: backupFile, backupPath: backupPath };
-        }
-        
-        fs.writeFileSync(filePath, content, 'utf-8');
+
+        // 备份原文件（如果存在），再原子写入新内容
+        backupInfo = createBackup(filePath);
+        writeAtomic(filePath, content || '');
         responseSent = true;
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: true, backup: backupInfo }));
@@ -203,65 +371,43 @@ const server = http.createServer((req, res) => {
       let backupInfo = null;
       let responseSent = false;
       try {
-        const { oldFile, newFile, content } = JSON.parse(body);
-        
-        // 参数验证
-        if (!oldFile || !newFile || !oldFile.endsWith('.md') || !newFile.endsWith('.md')) {
+        const parsed = JSON.parse(body);
+        const oldFile = sanitizeFileName(parsed.oldFile);
+        const newFile = toMdName(parsed.newFile, parsed.oldFile);
+        if (!oldFile || !newFile) {
           responseSent = true;
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Invalid file names' }));
           return;
         }
-        if (oldFile.includes('..') || oldFile.includes('/') || newFile.includes('..') || newFile.includes('/')) {
-          responseSent = true;
-          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'Invalid file name characters' }));
-          return;
-        }
-        
-        const oldFilePath = path.join(TODO_DIR, oldFile);
-        const newFilePath = path.join(TODO_DIR, newFile);
-        
-        // 安全检查
-        if (!oldFilePath.startsWith(TODO_DIR) || !newFilePath.startsWith(TODO_DIR)) {
+        const content = parsed.content;
+
+        const oldFilePath = resolveInside(TODO_DIR, oldFile);
+        const newFilePath = resolveInside(TODO_DIR, newFile);
+        if (!oldFilePath || !newFilePath) {
           responseSent = true;
           res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Forbidden' }));
           return;
         }
-        
-        // 确保todo目录存在
-        if (!fs.existsSync(TODO_DIR)) {
-          fs.mkdirSync(TODO_DIR, { recursive: true });
+
+        fs.mkdirSync(TODO_DIR, { recursive: true });
+
+        // 目标文件已存在且与源文件不同：默认不覆盖，返回 409
+        if (oldFile !== newFile && fs.existsSync(newFilePath)) {
+          responseSent = true;
+          res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Target file already exists: ' + newFile, newFile: newFile }));
+          return;
         }
-        
-        // 备份原文件
-        if (fs.existsSync(oldFilePath)) {
-          if (!fs.existsSync(BAK_DIR)) {
-            fs.mkdirSync(BAK_DIR, { recursive: true });
-          }
-          const now = new Date();
-          const timestamp = now.getFullYear() + '-' + 
-            String(now.getMonth() + 1).padStart(2, '0') + '-' + 
-            String(now.getDate()).padStart(2, '0') + '-' + 
-            String(now.getHours()).padStart(2, '0') + '-' + 
-            String(now.getMinutes()).padStart(2, '0');
-          const backupFile = oldFile.replace('.md', '_' + timestamp + '.md');
-          const backupPath = path.join(BAK_DIR, backupFile);
-          
-          fs.copyFileSync(oldFilePath, backupPath);
-          cleanupOldBackups();
-          backupInfo = { backupFile: backupFile, backupPath: backupPath };
-        }
-        
-        // 写入新文件
-        fs.writeFileSync(newFilePath, content || '', 'utf-8');
-        
-        // 删除原文件（如果文件名不同）
+
+        // 先备份原文件，再原子写入新文件，最后删除原文件
+        backupInfo = createBackup(oldFilePath);
+        writeAtomic(newFilePath, content || '');
         if (oldFile !== newFile && fs.existsSync(oldFilePath)) {
           fs.unlinkSync(oldFilePath);
         }
-        
+
         responseSent = true;
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ 
@@ -288,27 +434,20 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       let responseSent = false;
       try {
-        const { file, content } = JSON.parse(body);
-        const safeFile = sanitizeFileName(file);
+        const parsed = JSON.parse(body);
+        const safeFile = sanitizeFileName(parsed.file);
         if (!safeFile) {
           responseSent = true;
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Invalid file name' }));
           return;
         }
-        
-        // 确保.bak目录存在
-        if (!fs.existsSync(BAK_DIR)) {
-          fs.mkdirSync(BAK_DIR, { recursive: true });
-        }
-        
-        const backupPath = path.join(BAK_DIR, safeFile);
-        fs.writeFileSync(backupPath, content || '', 'utf-8');
-        cleanupOldBackups();
-        
+        // 备份名：原文件名（不含扩展名）+ 毫秒时间戳，便于按文件列出与恢复
+        const base = safeFile.replace(/\.md$/i, '');
+        const info = createBackupContent(base, parsed.content);
         responseSent = true;
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: true, backupFile: file }));
+        res.end(JSON.stringify({ success: true, backupFile: info.backupFile }));
       } catch (err) {
         console.error('[backup] Error:', err.message);
         if (!responseSent) {
@@ -320,56 +459,68 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // 清理旧备份文件（本地环境）
-  function cleanupOldBackups(limit) {
-    const keep = limit || maxBackups;
+  // GET /api/todo/backups?file=xxx.md — 列出某个文件的备份（新的毫秒级命名与旧版分钟级命名均可）
+  if (urlPath === '/api/todo/backups' && req.method === 'GET') {
     try {
-      if (!fs.existsSync(BAK_DIR)) return;
-      
-      const files = fs.readdirSync(BAK_DIR)
-        .filter(f => f.endsWith('.md') || f.endsWith('.json'))
-        .map(f => {
-          const stat = fs.statSync(path.join(BAK_DIR, f));
-          return { name: f, mtime: stat.mtime };
-        })
-        .sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
-      
-      if (files.length > keep) {
-        const toDelete = files.slice(keep);
-        toDelete.forEach(f => {
-          fs.unlinkSync(path.join(BAK_DIR, f.name));
-        });
-        logInfo('Cleaned up', toDelete.length, 'old backups in', BAK_DIR, '(kept', keep, ')');
+      const q = new URL(req.url, 'http://localhost').searchParams.get('file');
+      const safeFile = sanitizeFileName(q);
+      if (!safeFile) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Invalid file name' }));
+        return;
       }
+      const base = safeFile.replace(/\.md$/i, '');
+      const list = listBackups(base).map(b => ({ name: b.name, time: new Date(b.time).toISOString(), size: b.size }));
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ file: safeFile, backups: list, maxBackups: maxBackups }));
     } catch (err) {
-      console.error('Backup cleanup error:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message }));
     }
+    return;
   }
 
-  // 清理旧备份文件（生产环境）
-  function cleanupOldBackupsProd(limit) {
-    const keep = limit || maxBackups;
-    try {
-      if (!fs.existsSync(PROD_BAK_DIR)) return;
-      
-      const files = fs.readdirSync(PROD_BAK_DIR)
-        .filter(f => f.endsWith('.md') || f.endsWith('.json'))
-        .map(f => {
-          const stat = fs.statSync(path.join(PROD_BAK_DIR, f));
-          return { name: f, mtime: stat.mtime };
-        })
-        .sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
-      
-      if (files.length > keep) {
-        const toDelete = files.slice(keep);
-        toDelete.forEach(f => {
-          fs.unlinkSync(path.join(PROD_BAK_DIR, f.name));
-        });
-        logInfo('Cleaned up', toDelete.length, 'old prod backups in', PROD_BAK_DIR, '(kept', keep, ')');
+  // POST /api/todo/restore — 从备份恢复：先备份当前文件，再原子写回
+  if (urlPath === '/api/todo/restore' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      try {
+        const parsed = JSON.parse(body);
+        const safeFile = sanitizeFileName(parsed.file);
+        const backupName = parsed.backup;
+        if (!safeFile || typeof backupName !== 'string' || backupName.includes('/') || backupName.includes('\\') || backupName.includes('..')) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Invalid file name' }));
+          return;
+        }
+        const filePath = resolveInside(TODO_DIR, safeFile);
+        const backupPath = resolveInside(BAK_DIR, backupName);
+        if (!filePath || !backupPath) {
+          res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Forbidden' }));
+          return;
+        }
+        // 校验：该备份必须属于这个文件
+        const base = safeFile.replace(/\.md$/i, '');
+        const owned = listBackups(base).some(b => b.name === backupName);
+        if (!owned || !fs.existsSync(backupPath)) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Backup not found for this file' }));
+          return;
+        }
+        const content = fs.readFileSync(backupPath);
+        // 先备份当前文件（若不存在则跳过），再写回
+        const pre = createBackup(filePath);
+        writeAtomic(filePath, content);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true, file: safeFile, restored: backupName, previousBackup: pre ? pre.backupFile : null }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err.message }));
       }
-    } catch (err) {
-      console.error('Prod backup cleanup error:', err.message);
-    }
+    });
+    return;
   }
 
   // GET /api/todo/files-prod — list .md files in prod todo directory
@@ -787,7 +938,7 @@ const server = http.createServer((req, res) => {
       }
       const content = fs.readFileSync(PROMPT_CONFIG_PATH, 'utf-8');
       const config = JSON.parse(content);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(config));
     } catch (err) {
       console.error('Prompt config read error:', err.message);
@@ -801,13 +952,13 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/api/prompt/library' && req.method === 'GET') {
     try {
       if (!fs.existsSync(PROMPT_LIBRARY_PATH)) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ template: [] }));
         return;
       }
       const content = fs.readFileSync(PROMPT_LIBRARY_PATH, 'utf-8');
       const library = JSON.parse(content);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(library));
     } catch (err) {
       console.error('Prompt library read error:', err.message);
@@ -833,10 +984,9 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       try {
         const library = JSON.parse(body);
-        if (!fs.existsSync(PROMPT_DIR)) {
-          fs.mkdirSync(PROMPT_DIR, { recursive: true });
-        }
-        fs.writeFileSync(PROMPT_LIBRARY_PATH, JSON.stringify(library, null, 2), 'utf-8');
+        fs.mkdirSync(PROMPT_DIR, { recursive: true });
+        createBackup(PROMPT_LIBRARY_PATH);
+        writeAtomic(PROMPT_LIBRARY_PATH, JSON.stringify(library, null, 2));
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ success: true }));
       } catch (err) {
@@ -863,18 +1013,23 @@ const server = http.createServer((req, res) => {
     });
     req.on('end', () => {
       try {
-        const { fileName, content } = JSON.parse(body);
-        const safeFile = path.basename(fileName);
-        if (!safeFile || !safeFile.toLowerCase().endsWith('.md')) {
+        const parsed = JSON.parse(body);
+        const safeFile = sanitizeFileName(parsed.fileName);
+        if (!safeFile) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Invalid file name' }));
           return;
         }
-        const filePath = path.join(PROMPT_TEMPLATE_DIR, safeFile);
-        if (!fs.existsSync(PROMPT_TEMPLATE_DIR)) {
-          fs.mkdirSync(PROMPT_TEMPLATE_DIR, { recursive: true });
+        // 读写都使用 WORK_DIR 下的 prompt/template（A1）
+        const filePath = resolveInside(PROMPT_TEMPLATE_DIR, safeFile);
+        if (!filePath) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Forbidden' }));
+          return;
         }
-        fs.writeFileSync(filePath, content, 'utf-8');
+        fs.mkdirSync(PROMPT_TEMPLATE_DIR, { recursive: true });
+        createBackup(filePath);
+        writeAtomic(filePath, parsed.content || '');
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ success: true, file: safeFile }));
       } catch (err) {
@@ -886,15 +1041,69 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // POST /api/prompt/template/rename — 模板文件改名（标题/版本/日期变化时使用，A5 D-04）
+  if (urlPath === '/api/prompt/template/rename' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      try {
+        const parsed = JSON.parse(body);
+        const oldFile = sanitizeFileName(parsed.oldFile);
+        const newFile = toMdName(parsed.newFile, parsed.oldFile);
+        const oldPath = resolveInside(PROMPT_TEMPLATE_DIR, oldFile || '');
+        const newPath = resolveInside(PROMPT_TEMPLATE_DIR, newFile || '');
+        if (!oldPath || !newPath) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Invalid file names' }));
+          return;
+        }
+        if (!fs.existsSync(oldPath)) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Template not found' }));
+          return;
+        }
+        if (oldFile === newFile) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, oldFile: oldFile, newFile: newFile }));
+          return;
+        }
+        if (fs.existsSync(newPath)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Target file already exists: ' + newFile, newFile: newFile }));
+          return;
+        }
+        const backup = createBackup(oldPath);
+        fs.renameSync(oldPath, newPath);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, oldFile: oldFile, newFile: newFile, backup: backup }));
+      } catch (err) {
+        console.error('Prompt template rename error:', err.message);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    });
+    return;
+  }
+
   // GET /api/prompt/template/:file — read a prompt template md file
   if (urlPath.startsWith('/api/prompt/template/') && req.method === 'GET') {
     try {
-      const filePath = decodeURIComponent(urlPath.replace('/api/prompt/template/', ''));
-      // Security: prevent directory traversal
-      const safePath = path.normalize(filePath).replace(/^(\.\.(\/|\\|$))+/, '');
-      const fullPath = path.join(BASE_DIR, safePath);
-      // Ensure the resolved path is still within project root
-      if (!fullPath.startsWith(BASE_DIR)) {
+      let name = decodeURIComponent(urlPath.slice('/api/prompt/template/'.length));
+      // 兼容模板库中 promptTemplateContent.file 的写法（./prompt/template/<名>.md、prompt/template/<名>.md），
+      // 统一取文件名，读取 WORK_DIR/prompt/template/<名>.md。此前只接受单层文件名，导致前端带前缀时返回 400
+      // "Invalid file name"，Builder 把错误 JSON 当成模板内容写进了生成文件。
+      name = name.replace(/\\/g, '/').replace(/^\.\//, '');
+      const tplPrefix = 'prompt/template/';
+      if (name.toLowerCase().indexOf(tplPrefix) === 0) name = name.slice(tplPrefix.length);
+      const safeFile = sanitizeFileName(name);
+      if (!safeFile) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid file name' }));
+        return;
+      }
+      // 读取与写入同一目录（WORK_DIR/prompt/template），A1
+      const fullPath = resolveInside(PROMPT_TEMPLATE_DIR, safeFile);
+      if (!fullPath) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Forbidden' }));
         return;
@@ -930,38 +1139,23 @@ const server = http.createServer((req, res) => {
     });
     req.on('end', () => {
       try {
-        const { file, sourceDir } = JSON.parse(body);
-        const safeFile = path.basename(file);
+        const parsed = JSON.parse(body);
+        const safeFile = sanitizeFileName(parsed.file);
         if (!safeFile) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Invalid file name' }));
           return;
         }
-        const srcDir = sourceDir === 'template' ? PROMPT_TEMPLATE_DIR : PROMPT_DIR;
-        const filePath = path.join(srcDir, safeFile);
-        if (!filePath.startsWith(srcDir)) {
+        const srcDir = parsed.sourceDir === 'template' ? PROMPT_TEMPLATE_DIR : PROMPT_DIR;
+        const filePath = resolveInside(srcDir, safeFile);
+        if (!filePath) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Forbidden' }));
           return;
         }
-        if (!fs.existsSync(BAK_DIR)) {
-          fs.mkdirSync(BAK_DIR, { recursive: true });
-        }
-        const now = new Date();
-        const timestamp = now.getFullYear() + '-' +
-          String(now.getMonth() + 1).padStart(2, '0') + '-' +
-          String(now.getDate()).padStart(2, '0') + '-' +
-          String(now.getHours()).padStart(2, '0') + '-' +
-          String(now.getMinutes()).padStart(2, '0');
-        const ext = path.extname(safeFile);
-        const base = safeFile.slice(0, -ext.length);
-        const backupFile = base + '_' + timestamp + ext;
-        const backupPath = path.join(BAK_DIR, backupFile);
-        if (fs.existsSync(filePath)) {
-          fs.copyFileSync(filePath, backupPath);
-        }
+        const info = createBackup(filePath);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, backup: backupFile }));
+        res.end(JSON.stringify({ success: true, backup: info ? info.backupFile : null }));
       } catch (err) {
         console.error('Prompt backup error:', err.message);
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1041,18 +1235,24 @@ const server = http.createServer((req, res) => {
         excludedPatterns = configData.excluded_patterns || [];
       }
       const queryPath = new URL(req.url, 'http://localhost').searchParams.get('path');
-      const targetPath = queryPath ? path.join(BASE_DIR, queryPath) : BASE_DIR;
-      if (!targetPath.startsWith(BASE_DIR)) {
+      // 工作目录树（A1）：插件模式下 BASE_DIR 是插件代码目录，数据在 WORK_DIR
+      const targetPath = queryPath ? resolveInside(WORK_DIR, queryPath) : WORK_DIR;
+      if (!targetPath) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Access denied' }));
         return;
       }
 
-      function buildTree(dirPath, relPath) {
+      let itemCount = 0;
+      const MAX_DEPTH = 8;
+      const MAX_ITEMS = 2000;
+      function buildTree(dirPath, relPath, depth) {
         const items = [];
+        if (depth > MAX_DEPTH) return items;
         let entries;
         try { entries = fs.readdirSync(dirPath, { withFileTypes: true }); } catch (e) { return items; }
         for (const entry of entries) {
+          if (itemCount >= MAX_ITEMS) break;
           const name = entry.name;
           const itemRelPath = relPath ? relPath + '/' + name : name;
           let excluded = false;
@@ -1062,8 +1262,9 @@ const server = http.createServer((req, res) => {
             }
           }
           if (excluded) continue;
+          itemCount++;
           if (entry.isDirectory()) {
-            const children = buildTree(path.join(dirPath, name), itemRelPath);
+            const children = buildTree(path.join(dirPath, name), itemRelPath, depth + 1);
             items.push({ name: name, type: 'dir', path: itemRelPath, children: children });
           } else {
             items.push({ name: name, type: 'file', path: itemRelPath });
@@ -1072,7 +1273,7 @@ const server = http.createServer((req, res) => {
         return items;
       }
 
-      const tree = buildTree(targetPath, queryPath || '');
+      const tree = buildTree(targetPath, queryPath || '', 0);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(tree));
     } catch (err) {
@@ -1142,12 +1343,27 @@ const server = http.createServer((req, res) => {
         let body = '';
         req.on('data', chunk => body += chunk);
         req.on('end', () => {
-          const data = JSON.parse(body);
-          const fileName = data.fileName || ('prompt-' + now() + '.md');
-          const filePath = path.join(HISTORY_DIR, fileName);
-          fs.writeFileSync(filePath, data.content || '', 'utf-8');
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: true, file: fileName }));
+          try {
+            const data = JSON.parse(body);
+            const rawName = data.fileName || ('prompt-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.md');
+            // 保留扩展名：.md（Builder-md）与 .json（Builder-json）；只对基名净化
+            const extMatch = /\.(md|json)$/i.exec(String(rawName));
+            const ext = extMatch ? extMatch[1].toLowerCase() : 'md';
+            const base = sanitizeName(String(rawName).replace(/\.(md|json)$/i, ''), 'prompt-' + Date.now());
+            const safeName = base + '.' + ext;
+            const filePath = resolveInside(HISTORY_DIR, safeName || '');
+            if (!filePath) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'Invalid file name' }));
+              return;
+            }
+            writeAtomic(filePath, data.content || '');
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true, file: path.basename(filePath) }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: err.message }));
+          }
         });
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1163,8 +1379,9 @@ const server = http.createServer((req, res) => {
     try {
       const HISTORY_DIR = path.join(PROMPT_DIR, '.historylog');
       const fileName = decodeURIComponent(historyLogFileMatch[1]);
-      const filePath = path.join(HISTORY_DIR, fileName);
-      if (!filePath.startsWith(HISTORY_DIR)) {
+      const safeName = sanitizeFileName(fileName) || (/\.json$/i.test(fileName) && /^[^\/\\:*?"<>|]+$/.test(fileName) ? fileName : null);
+      const filePath = resolveInside(HISTORY_DIR, safeName || '');
+      if (!filePath) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Access denied' }));
         return;
@@ -1213,34 +1430,67 @@ const server = http.createServer((req, res) => {
   });
 });
 
+let hourlyTimer = null;
+
 function startServer(customPort) {
   const listenPort = customPort !== undefined ? customPort : PORT;
   server.listen(listenPort, '0.0.0.0', () => {
     const addr = server.address();
     const actualPort = addr ? addr.port : listenPort;
-    console.log(`Server running at http://0.0.0.0:${actualPort}/`);
-    // Schedule hourly cleanup of backup directories
-    setInterval(function() {
-      try {
-        cleanupOldBackups(maxBackups);
-        cleanupOldBackupsProd(maxBackups);
-        if (logLevel !== 'silent') {
-          console.log('Hourly backup cleanup completed. maxBackups =', maxBackups);
+    logInfo(`Server running at http://0.0.0.0:${actualPort}/`);
+    // 每小时清理旧备份；定时器 unref，不阻止进程退出，关闭时清除（P-07）
+    if (!hourlyTimer) {
+      hourlyTimer = setInterval(function() {
+        try {
+          cleanupOldBackups(maxBackups);
+          cleanupOldBackupsProd(maxBackups);
+          if (logLevel !== 'silent') {
+            console.log('Hourly backup cleanup completed. maxBackups =', maxBackups);
+          }
+        } catch (err) {
+          console.error('Hourly backup cleanup error:', err.message);
         }
-      } catch (err) {
-        console.error('Hourly backup cleanup error:', err.message);
-      }
-    }, 60 * 60 * 1000); // every hour
+      }, 60 * 60 * 1000);
+      if (hourlyTimer.unref) hourlyTimer.unref();
+    }
     if (logLevel !== 'silent') {
       console.log('Hourly backup cleanup scheduled');
     }
+  });
+  server.on('close', function() {
+    if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
   });
   return server;
 }
 
 if (require.main === module) {
   var cmdPort = process.argv[2] ? parseInt(process.argv[2], 10) : undefined;
+  server.on('error', function(err) {
+    if (err && err.code === 'EADDRINUSE') {
+      console.error('端口 ' + (cmdPort !== undefined ? cmdPort : PORT) + ' 已被占用。请关闭另一个 VibeCodingSOP 实例后重试。');
+    } else {
+      console.error('Server error:', err && err.message);
+    }
+    process.exit(1);
+  });
   startServer(cmdPort);
 }
 
-module.exports = { startServer, server };
+module.exports = {
+  startServer,
+  server,
+  _internal: {
+    sanitizeFileName,
+    sanitizeName,
+    toMdName,
+    resolveInside,
+    writeAtomic,
+    parseBackupName,
+    backupStamp,
+    listBackups,
+    createBackup,
+    createBackupContent,
+    cleanupOldBackups,
+    MAX_BODY_SIZE,
+  },
+};

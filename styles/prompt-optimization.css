@@ -571,3 +571,107 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   height: 20px;
   flex-shrink: 0;
 }
+
+/* ==================== 模板配置区改版（1A 筛选 + 2A 常用模板折叠） ==================== */
+.opt-template-filter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.opt-filter-select {
+  max-width: 110px;
+  background: #2a2a2a;
+  color: #ccc;
+  border: 1px solid #444;
+  border-radius: 3px;
+  font-size: 11px;
+  padding: 2px 4px;
+}
+.opt-filter-search {
+  flex: 1;
+  min-width: 80px;
+  background: #1e1e1e;
+  border: 1px solid #444;
+  color: #ddd;
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 3px;
+}
+.opt-filter-search:focus { outline: none; border-color: #4a90d9; }
+.opt-filter-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: #bbb;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.opt-filter-btn {
+  background: #3a3a3a;
+  color: #ddd;
+  border: 1px solid #555;
+  border-radius: 3px;
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.opt-filter-btn:hover { background: #505050; }
+.opt-filter-count { font-size: 11px; color: #888; white-space: nowrap; }
+
+#tmplResultSection { flex: 1 1 120px; min-height: 70px; }
+.opt-selected-section { flex: 0 1 auto; max-height: 30%; min-height: 44px; }
+
+.opt-template-result-row {
+  display: flex;
+  align-items: center;
+  padding: 2px 4px;
+  font-size: 11px;
+  color: #ccc;
+  border-bottom: 1px solid #2a2a2a;
+  cursor: pointer;
+}
+.opt-template-result-row:last-child { border-bottom: none; }
+.opt-template-result-row:hover { background: #353535; }
+.opt-template-result-row.is-selected { background: #2c3a4a; color: #e6f0fa; }
+.opt-template-result-cb {
+  width: 14px;
+  height: 14px;
+  margin: 0 4px 0 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* 常用模板：换行网格，默认最多 2 行 */
+.opt-favorite-label { display: flex; align-items: center; gap: 6px; }
+.opt-favorite-count { font-size: 10px; color: #888; }
+.opt-favorite-toggle {
+  margin-left: auto;
+  background: #3a3a3a;
+  color: #ccc;
+  border: 1px solid #555;
+  border-radius: 3px;
+  font-size: 10px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+.opt-favorite-toggle:hover { background: #505050; }
+.opt-favorite-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 52px;
+  overflow: hidden;
+  white-space: normal;
+  padding-bottom: 1px;
+}
+.opt-favorite-list.expanded { max-height: none; }
+.opt-favorite-item span {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

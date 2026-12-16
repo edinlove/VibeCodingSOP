@@ -69,7 +69,7 @@
             <button class="md-tab" id="mdTabPreview" data-tooltip="预览"><img src="assets/icon-preview-node-info.png" alt="预览" /></button>
             <button class="md-tab icon-btn" id="downloadTempMdBtn" data-tooltip="下载暂存"><img src="assets/icon-download-md.png" alt="下载暂存" /></button>
             <button class="md-tab" id="mdTabLog" data-tooltip="日志"><img src="assets/icon-mdsync-log.png" alt="日志" /></button>
-            <div class="icon-btn temp-save-btn md-temp-save" id="tempSaveMdBtn" data-tooltip="暂存"><img src="assets/icon-temporary-save.png" alt="暂存" /></div>
+            <div class="icon-btn temp-save-btn md-temp-save" id="tempSaveMdBtn" data-tooltip="暂存草稿（存浏览器，不写文件）"><img src="assets/icon-temporary-save.png" alt="暂存" /></div>
           </div>
         </div>
         <div class="md-panel-body" id="mdPanelBody">
@@ -115,11 +115,17 @@
               <select class="auto-save-interval" id="maxBackupsSelect">
                 <option value="10">10</option>
                 <option value="50">50</option>
-                <option value="100" selected>100</option>
+                <option value="50" selected>50</option>
                 <option value="200">200</option>
                 <option value="500">500</option>
               </select>
-              <span class="backup-hint" id="backupHint">每小时自动清理旧备份</span>
+              <span class="backup-hint" id="backupHint">每个文件保留最近 N 份备份，按时间倒序</span>
+            </div>
+            <div class="log-backup-config" id="logBackupRestore">
+              <span class="auto-save-label">备份恢复:</span>
+              <select class="auto-save-interval" id="backupListSelect"><option value="">暂无备份</option></select>
+              <button class="auto-save-toggle" id="backupRefreshBtn">刷新</button>
+              <button class="auto-save-toggle" id="backupRestoreBtn">恢复</button>
             </div>
             <div class="log-list" id="logList">
               <div class="log-empty">暂无日志记录</div>
@@ -551,7 +557,7 @@
           <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>删除选中节点</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>清除多选状态</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>打开 Markdown 文件</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>暂存（不覆盖文件）</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>暂存草稿到浏览器（不写文件）</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>撤销</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>重做</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>重做</td></tr>
@@ -657,12 +663,30 @@
     attempt();
   }
 
+  // --- 暂存键（A2）：vcsop.temp.node.<文件名>.<uuid> / vcsop.temp.md.<文件名> ---
+  function tempNodePrefix(fname) { return 'vcsop.temp.node.' + fname + '.'; }
+  function tempNodeKey(fname, nodeId) { return tempNodePrefix(fname) + nodeId; }
+  function tempMdKey(fname) { return 'vcsop.temp.md.' + (fname || 'untitled'); }
+
+  // 旧版 tempSave_* 键不迁移（测试项目），启动时清除一次
+  (function cleanupLegacyTempSaves() {
+    try {
+      var legacy = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('tempSave_') === 0) legacy.push(k);
+      }
+      legacy.forEach(function(k) { localStorage.removeItem(k); });
+      if (legacy.length) console.log('[VibeCodingSOP] 已清理 ' + legacy.length + ' 个旧版暂存键');
+    } catch (e) {}
+  })();
+
   // 计算当前文件的暂存数量
   function countTempSaves(fileName) {
     if (!fileName) return 0;
     var count = 0;
     for (var key in localStorage) {
-      if (key.startsWith('tempSave_') && key.includes('_' + fileName + '_')) {
+      if (key.indexOf(tempNodePrefix(fileName)) === 0) {
         count++;
       }
     }
@@ -714,7 +738,7 @@
   // 获取暂存数据统计
   function getTempSaveStats() {
     var stats = { count: 0, keys: [], totalSize: 0 };
-    var prefix = 'tempSave_';
+    var prefix = 'vcsop.temp.';
     try {
       for (var key in localStorage) {
         if (key.startsWith(prefix)) {
@@ -769,7 +793,9 @@
     var p = inheritPriority || '2️⃣';
     var m = inheritModule || '';
     var t = inheritType || 'R';
-    var node = { id: 'n'+(nextId++), uuid: generateUUID(), title: title||'新节点', seq: s, status:'N', type:t, priority:p, mainline:'🟢', module:m, created:now(), estDays:'0', request:'', nodeInfo:'', journal:'', aiTaskJournal:'', collapsed:false, children:[], _manualPos:false, _x:0, _y:0 };
+    // A2：id 直接用 uuid，节点增删或重新打开文件后暂存键不会串到别的节点
+    var nodeUuid = generateUUID();
+    var node = { id: nodeUuid, uuid: nodeUuid, title: title||'新节点', seq: s, status:'N', type:t, priority:p, mainline:'🟢', module:m, created:now(), estDays:'0', request:'', nodeInfo:'', journal:'', aiTaskJournal:'', collapsed:false, children:[], _manualPos:false, _x:0, _y:0 };
     node.nodeInfo = generateMetadata(node, 0);
     return node;
   }
@@ -857,7 +883,7 @@
     (function walk(node) {
       if (!node) return;
       var currentText = node.nodeInfo || generateMetadata(node);
-      var key = 'tempSave_nodeInfo_' + currentFileName + '_' + node.id;
+      var key = tempNodeKey(currentFileName, node.id);
       safeLocalStorageSet(key, JSON.stringify({ text: currentText, time: Date.now() }));
       (node.children || []).forEach(walk);
     })(data);
@@ -877,7 +903,7 @@
     (function walk(node) {
       if (!node) return;
       var currentText = node.nodeInfo || generateMetadata(node);
-      var key = 'tempSave_nodeInfo_' + currentFileName + '_' + node.id;
+      var key = tempNodeKey(currentFileName, node.id);
       var result = safeLocalStorageSet(key, JSON.stringify({ text: currentText, time: Date.now() }));
       if (result.success) count++;
       (node.children || []).forEach(walk);
@@ -1323,11 +1349,8 @@
     syncPanelFromNode(true);
     updateBasicInfo();
     // Sync markdown panel if open (but not if the update came from textarea itself)
-    if (mdPanelOpen && !mdSyncFromTextarea) {
-      var mdText = exportMD();
-      mdTextarea.value = mdText;
-      updateMdPreview();
-    }
+    refreshMdEditorFromCanvas();
+
   }
 
   // Incremental update: only re-render one node + connections + panel
@@ -1346,6 +1369,9 @@
       syncPanelFromNode();
       updateBasicInfo();
     }
+    // 画布上的节点标题修改后同步 MD 编辑器，避免点“暂存”时用旧文本回退画布
+    refreshMdEditorFromCanvas();
+    scheduleAutoTempSave();
   }
 
   function renderNodes() {
@@ -1498,7 +1524,7 @@
         }
       });
       nameArea.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') { e.preventDefault(); nameArea.blur(); }
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); nameArea.blur(); }
         if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); nameArea.blur(); addChild(); }
       });
       nameArea.addEventListener('paste', function(e) {
@@ -1568,6 +1594,9 @@
         renderConnections();
         node.nodeInfo = generateMetadata(node);
         if (nodeId === selectedId) syncPanelFromNode();
+        // 画布上改状态/优先级等后同步 MD 编辑器，避免点“暂存”时用旧文本回退画布
+        refreshMdEditorFromCanvas();
+        scheduleAutoTempSave();
       });
     });
 
@@ -2034,7 +2063,7 @@
 
     // Step 6: Update temp-save with the new nodeInfo so it stays consistent
     if (currentFileName) {
-      var tempKey = 'tempSave_nodeInfo_' + currentFileName + '_' + nodeId;
+      var tempKey = tempNodeKey(currentFileName, nodeId);
       safeLocalStorageSet(tempKey, JSON.stringify({ text: node.nodeInfo, time: Date.now() }));
     }
 
@@ -2452,18 +2481,36 @@
       (n.children || []).forEach(restoreJournal);
     })(root);
 
-    return root || createNode('根节点');
+    if (!root) root = createNode('根节点');
+    // A2：同一文件内 uuid 重复时重新生成，避免暂存键与节点查找冲突
+    var seenIds = {};
+    (function dedupe(n) {
+      if (seenIds[n.id]) { n.id = generateUUID(); n.uuid = n.id; }
+      seenIds[n.id] = true;
+      (n.children || []).forEach(dedupe);
+    })(root);
+    return root;
   }
 
   // --- Sync helpers ---
+  // 画布 → MD 编辑器单向同步（只在 MD 面板打开、且当前不是 textarea → 画布同步过程中）。
+  // 只读取画布、写入编辑器，不会用旧文本覆盖画布上的修改。
+  function refreshMdEditorFromCanvas() {
+    if (!mdPanelOpen || mdSyncFromTextarea) return;
+    mdTextarea.value = exportMD();
+    mdTextareaDirty = false;
+    updateMdPreview();
+  }
+
   // Sync markdown panel content from canvas data (when data tree changes from panel or temp-save)
   function syncMdPanelFromCanvas() {
     if (!mdPanelOpen) return;
     var mdText = exportMD();
     mdTextarea.value = mdText;
+    mdTextareaDirty = false;
     updateMdPreview();
     // Also store as temp save for md panel
-    var key = 'tempSave_mdPanel_' + (currentFileName || 'untitled');
+    var key = tempMdKey(currentFileName);
     localStorage.setItem(key, JSON.stringify({ text: mdText, time: Date.now() }));
   }
 
@@ -2791,10 +2838,11 @@
 
 	          // Update Markdown panel content
 	          var mdTextarea = document.getElementById('mdTextarea');
-	          mdSyncFromTextarea = true;
-	          mdTextarea.value = exportMD();
-	          updateMdPreview();
-	          mdSyncFromTextarea = false;
+          mdSyncFromTextarea = true;
+          mdTextarea.value = exportMD();
+          mdTextareaDirty = false;
+          updateMdPreview();
+          mdSyncFromTextarea = false;
 
 	          // Update panel title
 	          document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + fname;
@@ -2839,12 +2887,12 @@
 	      return true;
 	    }
 	    // 2. 检查是否有未应用的暂存（localStorage中有但尚未合并到文件）
-	    var tempMdKey = 'tempSave_mdPanel_' + currentFileName;
-	    if (localStorage.getItem(tempMdKey)) return true;
+	    var tempMdKeyVal = tempMdKey(currentFileName);
+	    if (localStorage.getItem(tempMdKeyVal)) return true;
 	    var tempKeys = [];
 	    for (var i = 0; i < localStorage.length; i++) {
 	      var key = localStorage.key(i);
-	      if (key && key.indexOf('tempSave_nodeInfo_' + currentFileName + '_') === 0) {
+	    if (key && key.indexOf(tempNodePrefix(currentFileName)) === 0) {
 	        tempKeys.push(key);
 	      }
     }
@@ -2857,64 +2905,91 @@
 	  }
 
 	  // 保存文件并备份
-	  function saveFileWithBackup(callback) {
-	    if (!currentFileName || !data) {
-	      showToastMsg('没有可保存的文件');
-	      if (callback) callback(false);
-	      return;
-	    }
-	    try {
-	      applyAllTempSaves();
-	      var text = exportMD();
-	      if (!text || text.trim() === '') {
-	        showToastMsg('导出内容为空，保存取消');
-	        if (callback) callback(false);
-	        return;
-	      }
-	      
-	      var currentFileBaseName = currentFileName.replace(/\.md$/i, '');
-	      var rootTitle = (data.title || '').trim();
-	      var needRename = rootTitle && rootTitle !== currentFileBaseName;
-	      var newFileName = needRename ? rootTitle + '.md' : currentFileName;
-	      var apiUrl = currentFileEnv === 'local' ? '/api/todo/save' : '/api/todo/save-prod';
+  // A5 D-16：与 server.js 的 sanitizeName 保持一致（非法字符替换为 -，去首尾点和空格，
+  // Windows 保留名加 _，超长截断，空名给默认值）
+  function sanitizeNameClient(name, fallback) {
+    var s = String(name || '').replace(/[\x00-\x1f\x7f\/\\:*?"<>|]/g, '-');
+    s = s.replace(/^[.\s]+/, '').replace(/[.\s]+$/, '');
+    if (!s) s = fallback || ('untitled-' + new Date().toISOString().slice(0, 10).replace(/-/g, ''));
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(s)) s = s.replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i, '$1_');
+    if (s.length > 120) s = s.slice(0, 120);
+    return s;
+  }
+  function mdFileNameFromTitle(title, fallback) {
+    return sanitizeNameClient(String(title || '').replace(/\.md$/i, ''), fallback) + '.md';
+  }
 
-	      showToastMsg('正在备份并保存...');
-	      
-	      fetch(apiUrl, {
-	        method: 'POST',
-	        headers: { 'Content-Type': 'application/json' },
-	        body: JSON.stringify({
-	          file: currentFileName,
-	          content: text,
-	          newFile: newFileName
-	        })
-	      })
-	        .then(function(r) { return r.json(); })
-	        .then(function(result) {
-	          if (result.error) {
-	            showToastMsg('保存失败: ' + result.error);
-	            if (callback) callback(false);
-	            return;
-	          }
-	          if (needRename && result.renamed) {
-	            currentFileName = newFileName;
-	          }
-	          var backupInfo = result.backup ? '，已备份到 ' + result.backup : '';
-	          showToastMsg('已保存' + backupInfo);
-	          document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + currentFileName;
-	          // 保存数据快照
+  // A5：保存前统一计算改名计划（saveFile 与 saveFileWithBackup 共用）
+  // - 根节点标题（data.title，根节点对象即 data）与当前文件名不同才改名
+  // - 净化后与当前文件名相同（如只差非法字符）则不重复改名
+  function computeRenamePlan() {
+    if (!currentFileName || !data) return { needRename: false, newFileName: currentFileName };
+    var currentFileBaseName = currentFileName.replace(/\.md$/i, '');
+    var rootTitle = String(data.title || '').trim();
+    if (!rootTitle || rootTitle === currentFileBaseName) return { needRename: false, newFileName: currentFileName };
+    var newFileName = mdFileNameFromTitle(rootTitle, currentFileBaseName);
+    if (newFileName === currentFileName) return { needRename: false, newFileName: currentFileName };
+    return { needRename: true, newFileName: newFileName };
+  }
+
+  // 判断一行文本是否像“正文”而不是根标题（避免把 > goal、***、代码块等误当标题）
+  function looksLikeBodyLine(t) {
+    t = String(t || '').trim();
+    return !t || /^(>|#{1,6}\s|\*{3,}|`{3,}|-{3,}|\|)/.test(t) || t === '根节点';
+  }
+  // 保存文件并备份（D-03：需要改名时先调 /api/todo/rename，成功后再更新 currentFileName）
+  function saveFileWithBackup(callback) {
+    if (!currentFileName || !data) {
+      showToastMsg('没有可保存的文件');
+      if (callback) callback(false);
+      return;
+    }
+    try {
+      applyAllTempSaves();
+      var text = exportMD();
+      if (!text || text.trim() === '') {
+        showToastMsg('导出内容为空，保存取消');
+        if (callback) callback(false);
+        return;
+      }
+      var plan = computeRenamePlan();
+      var needRename = plan.needRename;
+      var newFileName = plan.newFileName;
+      var url = needRename ? '/api/todo/rename' : (currentFileEnv === 'local' ? '/api/todo/save' : '/api/todo/save-prod');
+      var payload = needRename
+        ? { oldFile: currentFileName, newFile: newFileName, content: text }
+        : { file: currentFileName, content: text };
+      showToastMsg('正在备份并保存...');
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(function(r) { return r.json().then(function(j) { j._status = r.status; return j; }); })
+        .then(function(result) {
+          if (result.error) {
+            showToastMsg('保存失败: ' + result.error);
+            if (callback) callback(false);
+            return;
+          }
+          if (needRename && result.newFile) {
+            currentFileName = result.newFile;
+          }
+          var backupName = result.backup && result.backup.backupFile ? result.backup.backupFile : '';
+          showToastMsg('已保存' + (backupName ? '，已备份到 .bak/' + backupName : ''));
+          document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + currentFileName;
           saveDataSnapshot();
           if (callback) callback(true);
-	        })
-	        .catch(function(err) {
-	          showToastMsg('保存失败: ' + err.message);
-	          if (callback) callback(false);
-	        });
-	    } catch(e) {
-	      showToastMsg('保存失败: ' + e.message);
-	      if (callback) callback(false);
-	    }
-	  }
+        })
+        .catch(function(err) {
+          showToastMsg('保存失败: ' + err.message);
+          if (callback) callback(false);
+        });
+    } catch(e) {
+      showToastMsg('保存失败: ' + e.message);
+      if (callback) callback(false);
+    }
+  }
 
 	  // 下载文件
 	  function downloadFile(filename, env) {
@@ -3123,7 +3198,8 @@
   function saveFile() {
     try {
       if (!currentFileName && data && data.title) {
-        currentFileName = data.title + '.md';
+        // A5：未打开文件时，文件名也要净化（非法字符 → -），否则服务端会拒绝
+        currentFileName = mdFileNameFromTitle(data.title);
         currentFileEnv = 'local';
       }
       if (!currentFileName) {
@@ -3146,15 +3222,14 @@
       }
       
       // 检查根节点名字是否与当前文件名不同
-      var currentFileBaseName = currentFileName.replace(/\.md$/i, '');
-      var rootTitle = (data.title || '').trim();
-      var needRename = rootTitle && rootTitle !== currentFileBaseName;
+      var plan = computeRenamePlan();
+      var needRename = plan.needRename;
       
       showToastMsg('正在备份原文件...');
       
       if (needRename) {
         // 需要重命名文件
-        var newFileName = rootTitle + '.md';
+        var newFileName = plan.newFileName;
         
         fetch('/api/todo/rename', {
           method: 'POST',
@@ -3165,9 +3240,8 @@
             content: text
           })
         })
-        .then(function(r) { 
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.json(); 
+        .then(function(r) {
+          return r.json().then(function(j) { if (!r.ok && !j.error) throw new Error('HTTP ' + r.status); return j; });
         })
         .then(function(result) {
           if (result.success) {
@@ -3185,7 +3259,7 @@
             showToastMsg(msg);
             
             // 更新当前文件名
-            currentFileName = newFileName;
+            currentFileName = result.newFile || newFileName;
             document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + newFileName;
             
             // 清理暂存
@@ -3720,16 +3794,29 @@
 
     // Ctrl+O - Open
     if (e.ctrlKey && e.key === 'o') { e.preventDefault(); openFile(); return; }
-    // Ctrl+S - Temp Save (暂存，不覆盖文件)
+    // Ctrl+S - 暂存草稿到浏览器（不写文件、不备份，与 MD 面板“暂存”按钮逻辑一致）
     if (e.ctrlKey && e.key === 's') {
       e.preventDefault();
-      // 暂存当前Markdown内容到localStorage
+      if (!currentFileName && data && data.title) {
+        currentFileName = data.title + '.md';
+        currentFileEnv = 'local';
+      }
+      if (!currentFileName) { showToastMsg('请先打开文件'); return; }
+      // 画布内容未被用户在 MD 编辑器里手动改过：只写草稿，绝不反向解析覆盖画布
+      if (!mdTextareaDirty) {
+        var savedCount = tempSaveAllNodes();
+        safeLocalStorageSet(tempMdKey(currentFileName), JSON.stringify({ text: exportMD(), time: Date.now() }));
+        refreshMdEditorFromCanvas();
+        showToastMsg('已暂存 ' + savedCount + ' 个节点（浏览器草稿，未覆盖文件）');
+        return;
+      }
+      // 用户手动编辑过 MD 编辑器：解析回画布
       var text = document.getElementById('mdTextarea').value;
-      var key = 'tempSave_mdPanel_' + (currentFileName || 'untitled');
+      var key = tempMdKey(currentFileName);
       localStorage.setItem(key, JSON.stringify({ text: text, time: Date.now() }));
-      // Sync back to canvas by parsing the MD content
       mdSyncFromTextarea = true;
       var parsed = parseMD(text, data);
+      mdSyncFromTextarea = false; // 无论是否解析成功都复位，避免锁住后续的编辑器同步
       if (parsed) {
         var rawName = currentFileName ? currentFileName.replace(/\.md$/i, '') : '根节点';
         data = parsed;
@@ -3739,7 +3826,8 @@
         selectedIds.clear();
         selectedIds.add(data.id);
         fullRender();
-        mdSyncFromTextarea = false;
+        tempSaveAllNodes(); // 让节点暂存与解析后的树一致，避免下次保存合并旧暂存
+        mdTextareaDirty = false;
       }
       showToastMsg('已暂存（未覆盖文件）');
       return;
@@ -3821,7 +3909,7 @@
     }
     
     // 检查是否有暂存内容
-    var key = 'tempSave_mdPanel_' + currentFileName;
+    var key = tempMdKey(currentFileName);
     var saved = localStorage.getItem(key);
     if (!saved) {
       if (callback) callback();
@@ -3832,16 +3920,12 @@
       var data = JSON.parse(saved);
       var content = data.text || '';
       
-      // 生成备份文件名
-      var rootName = window.data && window.data.title ? window.data.title : currentFileName.replace(/\.md$/i, '');
-      var timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      var backupFileName = rootName + '_' + timestamp + '.md';
-      
+            
       // 备份到服务器.bak目录
       fetch('/api/todo/backup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file: backupFileName, content: content })
+        body: JSON.stringify({ file: currentFileName, content: content })
       })
       .then(function(res) { 
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -3849,7 +3933,7 @@
       })
       .then(function(result) {
         if (result.success) {
-          console.log('暂存已备份: ' + backupFileName);
+          console.log('暂存已备份: ' + (result.backupFile || currentFileName));
         }
         if (callback) callback();
       })
@@ -4239,6 +4323,7 @@
   var mdTextarea = document.getElementById('mdTextarea');
   var mdPanelOpen = false;
   var mdEditMode = true; // true=编辑, false=预览
+  var mdTextareaDirty = false; // true = MD 编辑器内容被用户手动修改过（暂存时才允许 parseMD 回写画布）
 
   // 预处理元数据代码块，转换为折叠结构
   function preprocessMetadataBlocks(mdText) {
@@ -4331,12 +4416,14 @@
   var mdSyncTimer = null;
   var mdSyncFromTextarea = false; // guard to prevent circular updates
   mdTextarea.addEventListener('input', function() {
+    mdTextareaDirty = true; // 用户手动改过 MD 编辑器：暂存时才允许反向解析回画布
     clearTimeout(mdSyncTimer);
     mdSyncTimer = setTimeout(function() {
       saveState();
       mdSyncFromTextarea = true;
       data = parseMD(mdTextarea.value, data);
-      if (currentFileName) {
+      // A5：保留用户在 MD 编辑器里改过的根标题（首行），只在首行不像标题时回退为文件名
+      if (currentFileName && looksLikeBodyLine(data.title)) {
         data.title = currentFileName.replace(/\.md$/i, '');
       }
       refreshSeq();
@@ -4513,7 +4600,7 @@
   var autoSavePaused = false;
   var autoSaveLogs = [];
   var maxLogs = 100;
-  var maxBackups = parseInt(localStorage.getItem('md_max_backups')) || 100;
+  var maxBackups = parseInt(localStorage.getItem('md_max_backups')) || 50;
   var maxBackupsSelect = document.getElementById('maxBackupsSelect');
   if (maxBackupsSelect) maxBackupsSelect.value = String(maxBackups);
 
@@ -4566,8 +4653,53 @@
     autoSaveIntervalSelect.value = autoSaveIntervalTime;
     // 更新日志列表
     renderLogList();
+    refreshBackupList();
   }
 
+  // A4：备份列表与恢复（当前文件的 .bak 备份，按时间倒序）
+  function refreshBackupList() {
+    var sel = document.getElementById('backupListSelect');
+    if (!sel) return;
+    if (!currentFileName) { sel.innerHTML = '<option value="">请先打开文件</option>'; return; }
+    fetch('/api/todo/backups?file=' + encodeURIComponent(currentFileName))
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.error) { sel.innerHTML = '<option value="">' + res.error + '</option>'; return; }
+        if (!res.backups || !res.backups.length) { sel.innerHTML = '<option value="">暂无备份</option>'; return; }
+        sel.innerHTML = res.backups.map(function(b) {
+          var d = new Date(b.time);
+          var label = d.toLocaleString() + ' · ' + (b.size / 1024).toFixed(1) + ' KB';
+          return '<option value="' + b.name + '">' + label + '</option>';
+        }).join('');
+      })
+      .catch(function() { sel.innerHTML = '<option value="">读取备份失败</option>'; });
+  }
+
+  (function bindBackupRestore() {
+    var refreshBtn = document.getElementById('backupRefreshBtn');
+    var restoreBtn = document.getElementById('backupRestoreBtn');
+    if (!refreshBtn || !restoreBtn) return;
+    refreshBtn.addEventListener('click', refreshBackupList);
+    restoreBtn.addEventListener('click', function() {
+      var sel = document.getElementById('backupListSelect');
+      var name = sel && sel.value;
+      if (!currentFileName || !name) { showToastMsg('请先选择要恢复的备份'); return; }
+      if (!window.confirm('恢复 todo/' + currentFileName + ' 到备份：\n' + name + '\n\n当前内容会先自动备份，再被覆盖。继续吗？')) return;
+      fetch('/api/todo/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file: currentFileName, backup: name })
+      })
+        .then(function(r) { return r.json().then(function(j) { if (!r.ok && !j.error) throw new Error('HTTP ' + r.status); return j; }); })
+        .then(function(res) {
+          if (res.error) { showToastMsg('恢复失败: ' + res.error); return; }
+          clearTempSavesForFile(currentFileName);
+          showToastMsg('已恢复到 ' + name);
+          if (typeof loadTodoFile === 'function') loadTodoFile(currentFileName);
+        })
+        .catch(function(err) { showToastMsg('恢复失败: ' + err.message); });
+    });
+  })();
   // 渲染日志列表
   function renderLogList() {
     if (autoSaveLogs.length === 0) {
@@ -4787,6 +4919,7 @@
       var mdText = exportMD();
       if (!mdTextarea.value || mdTextarea.value !== mdText) {
         mdTextarea.value = mdText;
+        mdTextareaDirty = false;
       }
       updateMdPreview();
       // 调整画布视图，确保选中节点在可视区域内
@@ -6003,6 +6136,8 @@
         var optFrame = document.getElementById('promptOptimizationFrame');
         if (optFrame && optFrame.contentWindow && optFrame.contentWindow.document && optFrame.contentWindow.document.readyState === 'complete') {
           sendOptimizationNodeData();
+          // 切回 Optimization 时重新加载模板库，避免常用模板/模板列表显示旧数据
+          try { optFrame.contentWindow.postMessage({ type: 'RELOAD_TEMPLATES' }, '*'); } catch (e) {}
         }
       }
       // 切换选项卡激活状态
@@ -6084,6 +6219,12 @@
     } else if (event.data.type === 'REQUEST_NODES') {
       // iframe 加载完成后请求节点数据
       sendOptimizationNodeData();
+    } else if (event.data.type === 'TEMPLATE_LIBRARY_UPDATED') {
+      // Library 页修改了模板库（收藏/编辑/导入），通知 Optimization 页重新加载
+      var optFrame = document.getElementById('promptOptimizationFrame');
+      if (optFrame && optFrame.contentWindow) {
+        try { optFrame.contentWindow.postMessage({ type: 'RELOAD_TEMPLATES' }, '*'); } catch (e) {}
+      }
     }
   });
 
@@ -6320,7 +6461,7 @@
         return;
       }
       // 获取暂存内容
-      var key = 'tempSave_mdPanel_' + currentFileName;
+      var key = tempMdKey(currentFileName);
       var saved = localStorage.getItem(key);
       if (!saved) {
         showToastMsg('没有暂存内容可下载');
@@ -6367,17 +6508,28 @@
         showToastMsg('请先打开文件');
         return;
       }
-      // 暂存Markdown内容
+      // 安全分支：MD 编辑器内容不是用户手动改的（画布编辑、刚打开面板），
+      // 不从 textarea 反向解析，避免用旧文本覆盖画布上较新的修改
+      if (!mdTextareaDirty) {
+        var nodeCount = tempSaveAllNodes();
+        var canvasMd = exportMD();
+        var r0 = safeLocalStorageSet(tempMdKey(currentFileName), JSON.stringify({ text: canvasMd, time: Date.now() }));
+        if (!r0.success) { showToastMsg('暂存失败：' + r0.error); return; }
+        refreshMdEditorFromCanvas();
+        showToastMsg('已暂存 ' + nodeCount + ' 个节点（浏览器草稿，未覆盖文件）');
+        return;
+      }
+      // 用户手动编辑了 MD 编辑器：解析回画布（与原来行为一致）
       var text = document.getElementById('mdTextarea').value;
-      var key = 'tempSave_mdPanel_' + currentFileName;
+      var key = tempMdKey(currentFileName);
       var result = safeLocalStorageSet(key, JSON.stringify({ text: text, time: Date.now() }));
       if (!result.success) {
         showToastMsg('暂存失败：' + result.error);
         return;
       }
-      // Sync back to canvas by parsing the MD content
       mdSyncFromTextarea = true;
       var parsed = parseMD(text, data);
+      mdSyncFromTextarea = false; // 无论是否解析成功都复位，避免锁住后续的编辑器同步
       if (parsed) {
         // 保留当前根节点标题（可能已被用户修改），不要强制覆盖为文件名
         var currentRootTitle = data.title;
@@ -6395,17 +6547,19 @@
         selectedIds.clear();
         selectedIds.add(data.id);
         fullRender();
-        mdSyncFromTextarea = false;
+        tempSaveAllNodes(); // 让节点暂存与解析后的树一致，避免下次保存合并旧暂存
+        mdTextareaDirty = false;
       }
       showToastMsg('已暂存Markdown内容（未覆盖文件）');
     } catch(e) {
+      mdSyncFromTextarea = false;
       showToastMsg('暂存失败：' + e.message);
     }
   });
 
   // Restore temp saves when selecting a node
   function restoreTempSave(nodeId) {
-    var key = 'tempSave_nodeInfo_' + currentFileName + '_' + nodeId;
+    var key = tempNodeKey(currentFileName, nodeId);
     var saved = localStorage.getItem(key);
     if (saved) {
       try {
@@ -6420,8 +6574,8 @@
     var keysToRemove = [];
     for (var i = 0; i < localStorage.length; i++) {
       var key = localStorage.key(i);
-      if (key && (key.indexOf('tempSave_nodeInfo_' + fname + '_') === 0 ||
-                  key === 'tempSave_mdPanel_' + fname)) {
+      if (key && (key.indexOf(tempNodePrefix(fname)) === 0 ||
+                  key === tempMdKey(fname))) {
         keysToRemove.push(key);
       }
     }
@@ -6430,7 +6584,7 @@
 
   // Apply all temp-saved content to the data tree before saving
   function applyAllTempSaves() {
-    var prefix = 'tempSave_nodeInfo_' + currentFileName + '_';
+    var prefix = tempNodePrefix(currentFileName);
     for (var i = 0; i < localStorage.length; i++) {
       var key = localStorage.key(i);
       if (key && key.indexOf(prefix) === 0) {
