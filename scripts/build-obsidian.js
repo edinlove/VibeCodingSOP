@@ -48,6 +48,17 @@ const dirsToCopy = [
   { src: 'prompt', dst: 'prompt' }
 ];
 
+// C4：不进入发布包的目录名与文件名后缀（系统垃圾、日志、缓存、构建产物）
+const SKIP_NAMES = new Set([
+  '.DS_Store', '.historylog', '.bak', '__pycache__', 'node_modules',
+  'dist', 'release', 'obsidian-dist', 'tmp', 'coverage', '.git', 'logs'
+]);
+const SKIP_SUFFIXES = ['.tmp', '.pyc', '.log', '.swp'];
+function shouldSkip(entry) {
+  if (SKIP_NAMES.has(entry.name)) return true;
+  return SKIP_SUFFIXES.some(s => entry.name.endsWith(s));
+}
+
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -95,7 +106,9 @@ function copyDir(src, dst) {
 
   function walk(currentSrc, currentDst) {
     const entries = fs.readdirSync(currentSrc, { withFileTypes: true });
+    let skipped = 0;
     for (const entry of entries) {
+      if (shouldSkip(entry)) { skipped++; continue; }
       const srcEntry = path.join(currentSrc, entry.name);
       const dstEntry = path.join(currentDst, entry.name);
       if (entry.isDirectory()) {
@@ -105,6 +118,7 @@ function copyDir(src, dst) {
         fs.copyFileSync(srcEntry, dstEntry);
       }
     }
+    if (skipped) console.log(`[SKIP] ${path.relative(PROJECT_ROOT, currentSrc)}: 跳过 ${skipped} 项（.DS_Store/.historylog/.bak/*.tmp 等）`);
   }
 
   walk(srcPath, dstPath);

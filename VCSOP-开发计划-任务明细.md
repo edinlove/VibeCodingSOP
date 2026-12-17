@@ -300,7 +300,7 @@ function writeAtomic(file, data) {
 
 **序列化规则**
 
-1. 字段顺序固定：`schema`、`id`、`title`、`meta`（priority、status、module、estDays、mainline、created、tags）、`journal`。
+1. 字段顺序固定：`schema`、`id`、`title`、`meta`（priority、status、module、estDays、mainline、created；2026-12-17 起移除 tags，旧文件中的 tags 读取时忽略、保存不再写出）、`journal`。
 2. 2 空格缩进，LF，UTF-8，NFC，文件末尾单个换行。
 3. 标题层级由树深度决定；正文原样保留（去首尾空行）。
 4. 解析与序列化往返幂等：`serialize(parse(serialize(parse(text)))) === serialize(parse(text))`。
@@ -333,6 +333,8 @@ function writeAtomic(file, data) {
 4. 删除 `.coze/` 目录，`.gitignore` 加 `.coze/`。
 
 **完成标准**：旧路由不存在；“网络生产环境”标签不存在；`/api/files/tree` 正常。
+
+**实施记录（2026-12-17）**：server.js 已删 `isProd/COZE_PROJECT_ENV/DATA_ROOT=/tmp/PROD_BAK_DIR/cleanupOldBackupsProd/files-prod/read-prod/save-prod/archive-prod/upload env/Coze /download`；upload 改 `writeAtomic` 并累积 bodySize；`/api/config` 只返回 `workDir/localTodoDir/maxBackups`；顺带修复 `/api/todo/archive` 双 `data` 监听导致请求体重复拼接的缺陷。index.html 已删文件选择器 prod tab、`currentFileEnv` 等全部 prod 分支、设置面板 prod 字段，日志面板选择文件按钮改用 `showFilePicker()`。`config.json` 仅保留 `debugLog`。代码扫描（含 Python/esprima 语法解析）无残留；Python 语法检查只作辅助，以 Mac 上 `node --check` 为准。
 
 **回归点**：R-MNT-01、R-DOC-01。
 

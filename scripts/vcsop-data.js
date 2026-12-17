@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const { scanMetadataBlocks, validateNodeV2 } = require('../js/parser.js');
 
 const TOOL = { name: 'vcsop-data', version: '1.0' };
 const PACKAGE_NAME = 'vcsop-package';
@@ -259,13 +260,43 @@ function rewriteTodoText(text) {
   const out = [];
   const refs = [];
   let changed = false;
+  let fence = null;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    if (/^```vcsop\s*$/i.test(line)) {
+    if (fence) {
+      // 旧版元数据（UUID:: / AITaskJournal::）写在普通 ``` 围栏内，
+      // 围栏内只改 AITaskJournal 行，其他内容原样保留。
+      const fm = line.match(/^(\s*\w*AITaskJournal)::(.*)$/);
+      if (fm) {
+        const r = rewriteLegacyRefs(fm[2]);
+        if (r.changed) {
+          out.push(fm[1] + '::' + r.value);
+          for (const x of r.refs) refs.push(x);
+          changed = true;
+          i++;
+          continue;
+        }
+      }
+      out.push(line);
+      const close = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+      if (close && close[1][0] === fence.char && close[1].length >= fence.length) fence = null;
+      i++;
+      continue;
+    }
+    const open = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (open && (open[1][0] !== '`' || open[2].indexOf('`') === -1) && open[2].trim() !== 'vcsop') {
+      fence = { char: open[1][0], length: open[1].length };
+      out.push(line);
+      i++;
+      continue;
+    }
+    if (open && (open[1][0] !== '`' || open[2].indexOf('`') === -1) && open[2].trim() === 'vcsop') {
       let j = i + 1;
       const block = [];
-      while (j < lines.length && !/^```\s*$/.test(lines[j])) { block.push(lines[j]); j++; }
+      const closeRe = new RegExp('^ {0,3}' + (open[1][0] === '`' ? '`' : '~') + '{' + open[1].length + ',}[ \\t]*$');
+      while (j < lines.length && !closeRe.test(lines[j])) { block.push(lines[j]); j++; }
+      if (j >= lines.length) { for (const l of lines.slice(i)) out.push(l); break; }
       let obj = null;
       try { obj = JSON.parse(block.join('\n')); } catch (_) { obj = null; }
       if (obj && Array.isArray(obj.journal)) {
@@ -276,9 +307,9 @@ function rewriteTodoText(text) {
           return n;
         });
         if (JSON.stringify(obj.journal) !== before) {
-          out.push('```vcsop');
+          out.push(open[1] + 'vcsop');
           for (const l of JSON.stringify(obj, null, 2).split('\n')) out.push(l);
-          out.push('```');
+          out.push(open[1]);
           i = j + 1;
           changed = true;
           continue;
@@ -430,18 +461,36 @@ function verifyPackage(input) {
 
 function collectRefs(text) {
   const refs = [];
-  const re = /```vcsop\s*\n([\s\S]*?)\n```/g;
-  let m;
-  while ((m = re.exec(text)) !== null) {
+  for (const block of scanMetadataBlocks(text)) {
+    if (block.error) continue;
     try {
-      const obj = JSON.parse(m[1]);
+      const obj = JSON.parse(block.json);
       if (obj && Array.isArray(obj.journal)) obj.journal.forEach(r => { if (typeof r === 'string' && r) refs.push(r); });
     } catch (_) { /* 解析错误由 doctor 报告 */ }
   }
-  const lm = text.match(/^\s*\w*AITaskJournal::(.*)$/m);
-  if (lm) {
+  // Legacy references are optional compatibility only (Q6B: no old data
+  // required). Legacy AITaskJournal:: lines also sit inside plain ``` fences,
+  // so scan every line; vcsop JSON lines never start with AITaskJournal::.
+  const scanLegacy = (line) => {
+    const lm = line.match(/^\s*\w*AITaskJournal::(.*)$/);
+    if (!lm) return;
     const mm = lm[1].match(/\[\[([^\]]+)\]\]/g) || [];
     mm.forEach(s => refs.push(s.slice(2, -2)));
+  };
+  let fence = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    if (fence) {
+      const close = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+      if (close && close[1][0] === fence.char && close[1].length >= fence.length) fence = null;
+      else scanLegacy(line);
+      continue;
+    }
+    const open = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (open && (open[1][0] !== '`' || open[2].indexOf('`') === -1)) {
+      fence = { char: open[1][0], length: open[1].length };
+      continue;
+    }
+    scanLegacy(line);
   }
   return refs;
 }
@@ -626,10 +675,9 @@ function importPackage(zipPath, opts) {
 
 function extractV2Blocks(text) {
   const out = [];
-  const re = /```vcsop\s*\n([\s\S]*?)\n```/g;
-  let m;
-  while ((m = re.exec(text)) !== null) {
-    try { out.push({ obj: JSON.parse(m[1]) }); } catch (e) { out.push({ error: e.message }); }
+  for (const block of scanMetadataBlocks(text)) {
+    if (block.error) { out.push({ error: block.error }); continue; }
+    try { out.push({ obj: JSON.parse(block.json) }); } catch (e) { out.push({ error: e.message }); }
   }
   return out;
 }
@@ -654,10 +702,27 @@ function doctor(workDir) {
         if (b.error) { add('error', 'todo/' + f, 'invalid-json', 'vcsop 块不是合法 JSON：' + b.error); continue; }
         const o = b.obj || {};
         if (o.schema !== 2) add('error', 'todo/' + f, 'bad-schema', 'schema 缺失或不是 2');
+        // 先按迁移规则把 ../prompt、绝对路径等规范化为工作目录相对引用，
+        // 再严格校验；无法规范化的引用单独报 bad-journal。
+        const forCheck = Object.assign({}, o);
+        const badRefs = [];
+        if (Array.isArray(o.journal)) {
+          forCheck.journal = [];
+          for (const r of o.journal) {
+            if (typeof r !== 'string') { forCheck.journal.push(r); continue; }
+            const n = rewriteRef(r);
+            if (!n || n.charAt(0) === '/' || /^[a-z][a-z0-9+.-]*:/i.test(n)) { badRefs.push(r); continue; }
+            forCheck.journal.push(n);
+          }
+          if (badRefs.length) add('error', 'todo/' + f, 'bad-journal', 'journal 引用不是工作目录相对路径：' + badRefs.join(', '));
+        }
+        const checked = validateNodeV2(forCheck);
+        for (const problem of checked.errors) add('error', 'todo/' + f, 'invalid-v2', problem);
         if (!o.id) add('error', 'todo/' + f, 'missing-uuid', '节点缺少 id（uuid）');
         else {
-          if (seenIds.has(o.id)) add('error', 'todo/' + f, 'duplicate-uuid', 'uuid 重复：' + o.id + '（另见 ' + seenIds.get(o.id) + '）');
-          else seenIds.set(o.id, 'todo/' + f);
+          const id = String(o.id).toLowerCase();
+          if (seenIds.has(id)) add('error', 'todo/' + f, 'duplicate-uuid', 'uuid 重复：' + id + '（另见 ' + seenIds.get(id) + '）');
+          else seenIds.set(id, 'todo/' + f);
         }
         if (!o.title) add('warn', 'todo/' + f, 'missing-title', '节点缺少 title');
         if (o.journal !== undefined && !Array.isArray(o.journal)) add('error', 'todo/' + f, 'bad-journal', 'journal 不是数组');

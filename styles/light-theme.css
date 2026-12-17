@@ -1,0 +1,309 @@
+/* VCSOP 亮色主题（6C 试验特性，由设置面板切换，body.vcsop-light 开关）
+ * 只作用于主窗口（index.html）的画布与面板；Table / Prompt 等 iframe 子页面仍为深色。
+ * 6C 对比度修正：main.css 中约 130 条硬编码深色规则（背景 #1e1e1e/#252525/#2d2d2d、文字 #808080/#a0a0a0、
+ * 白线/白字提示、网格线）在亮色下改为浅色底 + 深色文字 + 深灰边框；画布连线由 SVG presentation attribute
+ * （JS 设置 #ffffff/#e02020）覆盖为 CSS stroke（深灰 #4a4a4a / 深红 #c02020）。
+ * 保持深色底白字的元素：悬停提示（.toast、[data-tooltip]::after）——深底浅字对比度足够。 */
+
+body.vcsop-light {
+  --bg-page: #eef0f3;
+  --bg-module: #ffffff;
+  --bg-editable: #ffffff;
+  --bg-input: #ffffff;
+  --text-editable: #1a1a1a;
+  --text-title: #111111;
+  --text-label: #333333;
+  --text-non-editable: #4a4a4a;
+  --text-placeholder: #8a8a8a;
+  --border-separator: #c8c8c8;
+  --bg-button: #e4e6e9;
+  --bg-button-hover: #d2d5d9;
+  --border-mainline-red: #c02020;
+  background: var(--bg-page);
+  color: #1a1a1a;
+}
+
+/* ---------- 页面容器 / 工具栏 ---------- */
+body.vcsop-light .page-container,
+body.vcsop-light .mindmap-canvas { background: var(--bg-page); }
+body.vcsop-light .canvas-content { background: transparent; }
+body.vcsop-light .left-toolbar { background: #e4e6e9; border-right-color: var(--border-separator); }
+body.vcsop-light .toolbar-btn:hover { background: #d2d5d9; }
+body.vcsop-light .global-toast { background: rgba(40, 40, 40, 0.94); color: #ffffff; }
+
+/* ---------- 面板容器 ---------- */
+body.vcsop-light .md-panel,
+body.vcsop-light .info-panel,
+body.vcsop-light .node-info-panel,
+body.vcsop-light .todolist-panel,
+body.vcsop-light .table-view-panel,
+body.vcsop-light .prompt-panel,
+body.vcsop-light .settings-panel,
+body.vcsop-light .module {
+  background: var(--bg-module);
+  color: #1a1a1a;
+  border-color: var(--border-separator);
+}
+body.vcsop-light .module-title,
+body.vcsop-light .md-panel-header,
+body.vcsop-light .node-info-panel-header,
+body.vcsop-light .settings-panel-header,
+body.vcsop-light .settings-group-title {
+  color: #111111;
+  border-color: var(--border-separator);
+}
+body.vcsop-light .settings-group-title .settings-source,
+body.vcsop-light .settings-field label,
+body.vcsop-light .settings-note { color: #555555; }
+body.vcsop-light .settings-toggle-row label { color: #222222; }
+body.vcsop-light .settings-value {
+  background: #ffffff;
+  color: #333333;
+  border-color: var(--border-separator);
+}
+body.vcsop-light .settings-effect-note {
+  color: #7a4b00;
+  background: rgba(255, 193, 7, 0.18);
+  border-color: rgba(180, 130, 0, 0.45);
+}
+body.vcsop-light .settings-btn {
+  background: #e4e6e9;
+  color: #1a1a1a;
+  border-color: #b8b8b8;
+}
+body.vcsop-light .settings-btn:hover { background: #d2d5d9; }
+body.vcsop-light .settings-panel-header .settings-close-btn { color: #555555; }
+body.vcsop-light .settings-panel-header .settings-close-btn:hover { color: #c02020; }
+body.vcsop-light .settings-toggle { background: #b8bcc2; }
+body.vcsop-light .settings-toggle::after { background: #ffffff; }
+body.vcsop-light .settings-toggle:checked { background: #4a90d9; }
+
+/* ---------- 表单控件 ---------- */
+body.vcsop-light .config-input,
+body.vcsop-light .config-select,
+body.vcsop-light .node-textarea,
+body.vcsop-light .node-info-textarea,
+body.vcsop-light .md-textarea,
+body.vcsop-light .md-node-textarea,
+body.vcsop-light .metadata-content,
+body.vcsop-light .settings-panel select,
+body.vcsop-light .auto-save-interval {
+  background: #ffffff;
+  color: #1a1a1a;
+  border-color: #bbbbbb;
+}
+body.vcsop-light .md-textarea,
+body.vcsop-light .node-info-textarea,
+body.vcsop-light .md-node-textarea { color: #1a1a1a; }
+body.vcsop-light .md-textarea::placeholder,
+body.vcsop-light .node-info-textarea::placeholder,
+body.vcsop-light .node-textarea::placeholder { color: #8a8a8a; }
+body.vcsop-light .config-input:focus,
+body.vcsop-light .config-select:focus,
+body.vcsop-light .node-textarea:focus,
+body.vcsop-light .node-info-textarea:focus,
+body.vcsop-light .md-textarea:focus {
+  border-color: #4a7fc9;
+  box-shadow: 0 0 0 2px rgba(74, 127, 201, 0.25);
+}
+body.vcsop-light .config-label { color: #333333; }
+body.vcsop-light .button-area { background-color: #e4e6e9; }
+body.vcsop-light .icon-item:hover,
+body.vcsop-light .type-icon-item:hover { border-color: #4a7fc9; }
+body.vcsop-light .icon-item.selected,
+body.vcsop-light .type-icon-item.selected { border-color: #4a7fc9; box-shadow: 0 0 0 1px #4a7fc9; }
+body.vcsop-light .node-dropdown-arrow { color: #555555; }
+body.vcsop-light .node-dropdown-trigger:hover { border-color: #4a7fc9; }
+body.vcsop-light .node-dropdown-item.selected { background: #d6e4ff; color: #111111; }
+
+/* ---------- Markdown / 节点信息 / 元数据面板 ---------- */
+body.vcsop-light .md-preview-content code,
+body.vcsop-light .md-node-preview-content code,
+body.vcsop-light .node-info-preview-content code {
+  background: #eef1f5;
+  color: #8a2b2b;
+}
+body.vcsop-light .md-preview-content pre,
+body.vcsop-light .md-node-preview-content pre,
+body.vcsop-light .node-info-preview-content pre,
+body.vcsop-light .md-node-textarea,
+body.vcsop-light .modal-md-content pre {
+  background: #f3f5f8;
+  color: #1a1a1a;
+  border: 1px solid #dcdcdc;
+}
+body.vcsop-light .md-preview-content blockquote,
+body.vcsop-light .md-node-preview-content blockquote,
+body.vcsop-light .node-info-preview-content blockquote {
+  border-left-color: #9aa3ad;
+  color: #444444;
+}
+body.vcsop-light .md-preview-toc,
+body.vcsop-light .md-node-preview-toc,
+body.vcsop-light .node-info-preview-toc {
+  background: #f3f5f8;
+  color: #111111;
+  border-left-color: var(--border-separator);
+}
+body.vcsop-light .md-node-header,
+body.vcsop-light .log-header,
+body.vcsop-light .log-auto-save-status,
+body.vcsop-light .log-backup-config,
+body.vcsop-light .todolist-search-bar {
+  background: #f3f5f8;
+  border-color: var(--border-separator);
+}
+body.vcsop-light .todolist-search-bar { border-bottom-color: #bbbbbb; }
+body.vcsop-light .md-node-tab,
+body.vcsop-light .modal-tab {
+  background: #e4e6e9;
+  color: #333333;
+  border-color: #bbbbbb;
+}
+body.vcsop-light .md-node-tab:hover,
+body.vcsop-light .modal-tab:hover { background: #d2d5d9; }
+body.vcsop-light .md-node-tab.active,
+body.vcsop-light .modal-tab.active { background: #c9cdd3; color: #111111; border-color: #999999; }
+body.vcsop-light .toc-toggle-btn { background: #e4e6e9; border-color: #bbbbbb; color: #333333; }
+body.vcsop-light .toc-toggle-btn:hover { background: #d2d5d9; }
+body.vcsop-light .md-node-empty,
+body.vcsop-light .node-info-empty { color: #666666; }
+body.vcsop-light .md-preview-resize-handle,
+body.vcsop-light .md-node-preview-resize-handle,
+body.vcsop-light .node-info-preview-resize-handle { background: #c4c8ce; }
+body.vcsop-light .md-preview-resize-handle:hover,
+body.vcsop-light .md-node-preview-resize-handle:hover,
+body.vcsop-light .node-info-preview-resize-handle:hover,
+body.vcsop-light .node-info-resize-handle:hover,
+body.vcsop-light .node-info-resize-handle.dragging { background: #9aa3ad; }
+body.vcsop-light .metadata-collapsible {
+  background: #f3f5f8;
+  border-color: #b8c4d8;
+}
+body.vcsop-light .metadata-label { color: #2f3f8a; }
+body.vcsop-light .metadata-content { border-top-color: #b8c4d8; }
+body.vcsop-light .metadata-content pre { background: #ffffff; color: #1a1a1a; }
+
+/* ---------- 日志 / TodoList ---------- */
+body.vcsop-light .log-item,
+body.vcsop-light .info-row,
+body.vcsop-light .basic-info-content { color: #222222; }
+body.vcsop-light .log-item:hover { background: #eef1f5; }
+body.vcsop-light .backup-hint { color: #666666; }
+body.vcsop-light .auto-save-indicator.status-off { color: #555555; }
+body.vcsop-light .auto-save-indicator.status-on { color: #1a7f6a; }
+body.vcsop-light .auto-save-indicator.status-saving,
+body.vcsop-light .auto-save-indicator.status-paused { color: #8a6d00; }
+body.vcsop-light .auto-save-toggle.paused { background: #c9cdd3; color: #1a7f6a; }
+body.vcsop-light #todolistControls .todolist-search-select,
+body.vcsop-light #todolistControls .todolist-search-input,
+body.vcsop-light .todolist-search-bar select,
+body.vcsop-light .todolist-search-bar input,
+body.vcsop-light .todolist-search-bar button {
+  background: #ffffff;
+  color: #1a1a1a;
+  border-color: #bbbbbb;
+}
+body.vcsop-light .todolist-search-bar button:hover { background: #e4e6e9; }
+body.vcsop-light .todolist-group-title { color: #2f3f8a; }
+body.vcsop-light .todolist-group-toggle:hover { background: #e4e6e9; }
+body.vcsop-light .todolist-empty { color: #666666; }
+
+/* ---------- 文件选择器 / 弹窗 / 确认框 ---------- */
+body.vcsop-light .modal-container,
+body.vcsop-light .confirm-box,
+body.vcsop-light .confirm-dialog,
+body.vcsop-light .file-picker-panel {
+  background: #ffffff;
+  color: #1a1a1a;
+  border-color: #b8b8b8;
+}
+body.vcsop-light .modal-md-content {
+  background: #ffffff;
+  color: #1a1a1a;
+  border-color: var(--border-separator);
+}
+body.vcsop-light .confirm-dialog-header { color: #111111; border-bottom-color: #d8d8d8; }
+body.vcsop-light .confirm-dialog-content { color: #333333; }
+body.vcsop-light .confirm-btn.cancel { background: #e4e6e9; color: #333333; }
+body.vcsop-light .confirm-btn.cancel:hover { background: #d2d5d9; }
+body.vcsop-light .file-picker-header { border-bottom-color: #d8d8d8; color: #111111; }
+body.vcsop-light .file-picker-close { color: #555555; }
+body.vcsop-light .file-picker-close:hover { color: #c02020; }
+body.vcsop-light .file-picker-empty { color: #666666; }
+body.vcsop-light .file-picker-item { border-bottom-color: #e6e6e6; }
+body.vcsop-light .file-picker-item:hover { background: #eef1f5; }
+body.vcsop-light .file-picker-item-name { color: #1a1a1a; }
+body.vcsop-light .file-picker-item-meta,
+body.vcsop-light .file-picker-item-time { color: #555555; }
+body.vcsop-light .file-picker-tabs,
+body.vcsop-light .file-picker-upload-section {
+  background: #f3f5f8;
+  border-bottom-color: #d8d8d8;
+}
+body.vcsop-light .file-picker-tab { color: #555555; }
+body.vcsop-light .file-picker-tab:hover { color: #111111; }
+body.vcsop-light .file-picker-tab.active { color: #111111; border-bottom-color: #2f6fbf; }
+body.vcsop-light .fp-upload-btn { background: #e4e6e9; color: #1a1a1a; }
+body.vcsop-light .fp-upload-btn:hover { background: #d2d5d9; }
+body.vcsop-light .fp-selected-file,
+body.vcsop-light .fp-progress-text { color: #444444; }
+body.vcsop-light .fp-progress-container { background: #e4e6e9; }
+body.vcsop-light .fp-action-btn:hover { background: #e4e6e9; }
+body.vcsop-light .file-picker-tooltip {
+  background: #ffffff;
+  color: #1a1a1a;
+  border-color: #b8b8b8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+body.vcsop-light .batch-count { color: #333333; border-bottom-color: #d8d8d8; }
+
+/* ---------- 快捷键面板 ---------- */
+body.vcsop-light .shortcut-panel {
+  background: #ffffff;
+  border-color: #b8b8b8;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+body.vcsop-light .shortcut-table { color: #222222; }
+body.vcsop-light .shortcut-table th { color: #444444; border-bottom-color: #d0d0d0; }
+body.vcsop-light .shortcut-table td { border-bottom-color: #eeeeee; }
+body.vcsop-light .shortcut-table kbd {
+  background: #eef1f5;
+  color: #111111;
+  border-color: #b8b8b8;
+}
+body.vcsop-light .zoom-btn { color: #333333; }
+body.vcsop-light .zoom-btn:hover { background: #e4e6e9; }
+
+/* ---------- 思维导图节点 ---------- */
+body.vcsop-light .mindmap-node { background: #ffffff; color: #111111; border-color: #5a5a8a; }
+body.vcsop-light .mindmap-node .node-name-area,
+body.vcsop-light .mindmap-node .node-title-text { color: #111111; }
+body.vcsop-light .node-seq { color: #555555; }
+body.vcsop-light .node-name-area.is-placeholder { color: #777777; }
+body.vcsop-light .mindmap-node.done-bg,
+body.vcsop-light .mindmap-node.cancel-bg { background-color: rgba(160, 160, 160, 0.22); }
+body.vcsop-light .mindmap-node.done-bg .node-name-area,
+body.vcsop-light .mindmap-node.cancel-bg .node-name-area { color: #555555; }
+body.vcsop-light .mindmap-node.has-children.collapsed::after { background: #555555; }
+body.vcsop-light .mindmap-node.selected { outline-color: #1e6fd9; box-shadow: 0 0 0 2px #e04040, 0 0 12px rgba(224, 64, 64, 0.4) !important; }
+
+/* ---------- 画布连线（SVG presentation attribute 由 CSS 覆盖） ---------- */
+body.vcsop-light .connections-svg path.normal-path { stroke: #4a4a4a !important; }
+body.vcsop-light .connections-svg path.mainline-path { stroke: #c02020 !important; }
+
+/* ---------- 画布网格（theme-enhanced.css 深色网格的亮色覆盖） ---------- */
+body.vcsop-light.style-grid-bg .mindmap-canvas {
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.16) 1px, transparent 1px) !important;
+  background-size: 40px 40px !important;
+  background-position: 0 0 !important;
+}
+
+/* ---------- 日志查看器（设置 → 诊断与日志） ---------- */
+body.vcsop-light .log-viewer-panel { background: #ffffff; color: #1a1a1a; border-color: #b8b8b8; }
+body.vcsop-light .log-viewer-header { border-bottom-color: #d8d8d8; color: #111111; }
+body.vcsop-light .log-viewer-path { color: #555555; border-bottom-color: #e6e6e6; }
+body.vcsop-light .log-viewer-body { background: #f3f5f8; color: #1a1a1a; }
+body.vcsop-light .settings-log-path { color: #333333; background: #f3f5f8; border-color: #c8c8c8; }

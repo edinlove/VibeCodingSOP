@@ -69,11 +69,11 @@ node scripts/build-obsidian.js --install=/Users/ed/Documents/edwin/Edaily/.obsid
 
 | 配置项 | 类型 | 说明 |
 |--------|------|------|
-| `isProd` | boolean | 是否生产环境（自动判断） |
-| `currentWorkDir` | string | 当前工作目录 |
-| `localTodoDir` | string | 本地开发环境 todo 文件存放路径 |
-| `prodTodoDir` | string | 生产环境 todo 文件存放路径（`/tmp/todo`） |
-| `debugLog` | boolean | 调试日志开关 |
+| `debugLog` | boolean | **debug 级**日志开关（info/warn/error 始终写入 `server.log`；环境变量 `MD2MIND_LOG_LEVEL` 优先）；前端「设置 → 诊断与日志」可切换，`POST /api/config/debug` 原子写回并保留其他键 |
+
+> C2 起删除 `isProd`、`currentWorkDir`、`localTodoDir`、`prodTodoDir`（Coze 遗留）。工作目录由启动参数决定：插件调用 `startServer(port, workDir)`；独立运行使用环境变量 `MD2MIND_WORK_DIR`，缺省为 `server.js` 所在目录。`/api/config` 返回 `debugLog`、`workDir`、`localTodoDir`、`maxBackups`、`logLevel`、`logDir`、`serverLog`、`clientLog`（后三者指向 `<workDir>/logs/`）。
+
+日志接口（方案 A）：`POST /api/log`（前端上报，≤64KB，JSON `{level,msg,data}`，成功 204）；`GET /api/log/tail?stream=server|client&lines=200`（读取末尾行，lines 最大 500）；每个文件 5MB 轮转、保留 5 份（`server.log.1`~`.5`）。`logs/` 已在 `.gitignore`、`.vscodeignore`、`build-obsidian.js`、`vite.config.mjs` 中排除，不打包、不迁移。
 
 ---
 

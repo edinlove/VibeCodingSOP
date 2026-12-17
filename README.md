@@ -8,7 +8,8 @@
 
 ### 思维导图核心
 - **Markdown 双向转换**：支持从 Markdown 导入生成思维导图，也支持将思维导图导出为 Markdown
-- **节点元数据**：每个节点支持 Status、Priority、Mainline、Module、AITaskJournal 等元数据字段
+- **节点元数据（C1）**：标题、结构化 meta、正文与 journal 分开存储；Type/Status/Priority/Mainline/Module/Created/EstDays 仍从原控件编辑，元数据 JSON 为只读视图
+- **正文编辑**：右侧“正文（Markdown）”直接编辑 `body`；MD 面板中裸 ATX 标题会被识别为子节点，正文标题请放在代码围栏内
 - **拖拽与布局**：支持节点拖拽、自动对齐布局、缩放平移
 - **批量操作**：框选多节点、批量编辑
 - **撤销/重做**：完整的历史记录栈
@@ -19,14 +20,14 @@
 - **模板管理**：支持导入、编辑、禁用 Prompt 模板
 - **分组展示**：按 PromptType 自动分组，支持常用（标签“常用”或已收藏）置顶
 - **版本控制**：模板支持版本号管理，自动备份历史版本
-- **Builder 功能**：一键将选中的节点信息生成为 Markdown/JSON，自动追加到节点元数据
-- **History Log**：记录所有 Builder 生成的文件，支持追加到节点正文
+- **Builder 功能（C1）**：按选中顺序输出真实 v2 节点与模板数据包，journal 追加到元数据数组，不写入正文
+- **History Log**：记录 Builder 生成文件，路径为工作目录相对的 `prompt/.historylog/<文件名>`
 - **模板选择（Optimization 页）**：顶部按“类型 / 标签 / 关键词 / 仅常用”筛选，筛选结果直接列出并带复选框，勾选即加入“已选模板”；“常用模板”包括标签含“常用”或已收藏的生效模板，换行展示，超过 2 行显示“展开/收起”。标签“常用”与收藏任一开启即计入；两者都关闭才移除。Library 与 Optimization 使用同一判断，保存标签或收藏后自动重新加载，见 [常用标签同步修复记录](./VCSOP-Prompt常用标签同步修复.md)
 
 ### Builder 输出文件
 
 - Builder-md 生成 `prompt-<时间>-<节点UUID后8位>.md`（Markdown）。
-- Builder-json 生成 `prompt-<时间>-<节点UUID后8位>.json`（原生 JSON，内容为 `markdownToJson()` 的结果）。
+- Builder-json 生成 `prompt-<时间>-<节点UUID后8位>.json`，内容为 `{schema:2,kind:"vcsop-builder",version:1,nodes,templates,workspace}`；Builder-md 顶部附同结构 vcsop 围栏，后面保留模板、元数据与工作目录的可读内容。该数据包不是 `todo/*.md` 单根树文档，不能直接作为 `parseDocument` 输入。
 - 文件存放在 `WORK_DIR/prompt/.historylog/`，服务端会保留 `.md` 与 `.json` 扩展名（只对文件名基名做净化），不会出现 `.json.md`。
 - 节点 journal 中记录的链接使用服务端返回的实际文件名，点击可直接打开。
 - 若生成文件里出现 `{"error":"Invalid file name"}`，说明模板内容读取失败（模板库 `file` 字段带 `prompt/template/` 前缀，接口已兼容，2026-12-16 修复）。请重启 `node server.js`，删除旧的错误文件后重新 Builder；修复后模板读取失败时 Builder 会提示“模板内容加载失败”，不会再生成文件。
@@ -37,7 +38,7 @@
 - **Obsidian 插件**：Ribbon Icon 集成，WorkspaceLeaf iframe 嵌入，支持桌面端（Mac/Windows）
 
 ### 其他功能
-- **Table 视图**：独立页面展示节点表格（Tabulator.js）
+- **Table 视图**：独立页面展示节点表格（Tabulator.js，**只读**：编辑统一在画布/右侧信息栏；面板打开时节点数据变化自动同步）
 - **自动保存**：定时自动保存到文件
 - **本地备份**：保存前自动备份到 `todo/.bak/`
 - **主题切换**：支持增强主题（通过设置开关控制）
@@ -113,7 +114,7 @@ node server.js    # 启动本地服务，端口 5501
 | `npm run build:vscode` | **插件打包**：生成 `.vsix`（不运行 Vite） | `release/vibecodingsop-{version}.vsix` |
 | `npm run build:obsidian` | 插件打包：生成 Obsidian 插件目录（不运行 Vite） | `release/vibecodingsop/` |
 | `npm run build:release` | 两个插件一起打包（不运行 Vite） | 同上 |
-| `npm test` | `node --test test/server.test.js test/vcsop-data.test.js`，运行阶段 A/B 的单元、接口与迁移工具测试（Node 24 不支持只写目录名 `node --test test`） | 无 |
+| `npm test` | `node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js`，运行格式、接口与迁移工具测试（Node 24 不支持只写目录名 `node --test test`） | 无 |
 
 注意：
 
@@ -184,7 +185,8 @@ release/
 │   ├── build-vscode.js         # VS Code 构建
 │   ├── build-obsidian.js       # Obsidian 构建
 │   └── vcsop-data.js           # 数据迁移工具（export/verify/import/doctor/rollback，零依赖）
-├── test/                       # 自动测试（server.test.js、vcsop-data.test.js）
+├── test/                       # 自动测试（parser.test.js、server.test.js、vcsop-data.test.js）
+├── js/parser.js                # schema 2 共享解析/校验/序列化，经典脚本 + CommonJS
 ├── release/                    # 构建产物（自动生成，不入 git）
 ├── data/                       # 运行时数据（自动生成）
 │   └── todo/
@@ -196,13 +198,22 @@ release/
 
 | 字段 | 说明 | 示例值 |
 |------|------|--------|
-| UUID | 唯一标识符 | `a1b2c3d4` |
-| ID | 节点编号 | `n1`, `n1.1` |
-| Status | 状态 | N=new, O=ongoing, D=done, U=update, C=cancel |
-| Priority | 优先级 | 1️⃣~5️⃣，默认 2️⃣ |
-| Mainline | 主线标记 | true/false |
-| Module | 模块名 | 继承父节点 |
-| AITaskJournal | 任务日志引用 | `[[../prompt/.historylog/xxx.md]]` |
+| id / uuid | 唯一 UUID，小写规范；不再使用 n1 编号 | `11111111-1111-4111-8111-111111111111` |
+| meta.type | R/F/P | R=requirement，F=feature，P=prompt |
+| meta.status | 状态 | N=new, O=ongoing, D=done, U=update, C=cancel |
+| meta.priority | 优先级 | 1️⃣~5️⃣，默认 2️⃣ |
+| meta.mainline | 主线标记 | 🔴/🟢，默认 🟢 |
+| meta.module / estDays / created | 模块、预估天数、创建时间 | 创建时间为日期，可保留原 `YYYY-MM-DD HH:mm`。2026-12-17 起 meta 不再包含 `tags`：旧文件中的 `tags` 读取时忽略，保存时不再写出 |
+| journal | 任务日志相对引用数组 | `prompt/.historylog/prompt-20261216.json` |
+| body | 节点正文 | 围栏外正文；request/description 是运行时别名 |
+
+## 数据格式 v2（C1，2026-12-17 起）
+
+每个节点由标题行、紧邻的 ` ```vcsop ` JSON 块与可选正文组成；子节点标题层级由 `#` 推导，根为 `#`，最深 6 级。JSON 核心字段固定为 `schema,id,title,meta,journal,body`，`body` 供 Builder 结构化读取；文件正文在围栏之外，journal 不会追加到正文。不兼容旧格式，不维护旧 `UUID::`、`AITaskJournal::` 或 `nodeInfo` 文件（Q6B）。迁移工具中的旧行识别只保留为引用检查兼容路径，不执行旧格式转换。
+
+元数据文本框与“节点信息全文”弹窗只读，不反向解析文本；标题仍可在画布、右侧 Title 中编辑，正文通过右侧“正文（Markdown）”编辑。保存/导出共用 `js/parser.js`。标题须为单行且非空，首尾空格会清理；为避免 Markdown 封闭标题歧义，不允许以空格加 `#` 结尾。正文裸 ATX 标题会被当成子节点，标题示例请放代码围栏；`***`、表格、嵌套列表保留为正文。JSON 缺失/无效、缺 uuid 不可修复、重复 uuid、深度溢出、非法字段或类型错误会阻止保存并保留原文，自动保存与 journal 追加也拒绝写坏文件。MD 面板显示原始全文，可修复 JSON 后重新解析。代码围栏内伪 vcsop 不参与扫描；vcsop 围栏名称在正文中保留。
+
+`body` JSON 字段是文件正文的结构化镜像；手工修改造成双份不一致时会警告，并以文件围栏外正文为准。正常应用编辑和 Builder 读取保持一致。
 
 ## 三平台运行模式对比
 
@@ -253,7 +264,9 @@ release/
 - 构建脚本（`scripts/`）
 - 构建产物（`release/`、`dist/`、`.coze/`、`*.vsix`）
 - 工具与文档（`vite.config.mjs`、`VCSOP-*.md`、`pnpm-workspace.yaml`、`package-lock.json`、`.vite/`）
-- 备份与临时文件（`**/.historylog/**`、`**/.DS_Store`、`**/*.tmp`）
+- 备份、临时文件与日志（`**/.historylog/**`、`**/.bak/**`、`**/.migrate-backup-*/**`、`**/.DS_Store`、`**/*.tmp`、`**/__pycache__/**`、`**/*.pyc`、`tmp/`、`coverage/`、`test/`、`logs/`）
+
+Obsidian 构建（`scripts/build-obsidian.js`）与 Vite 静态目录复制（`vite.config.mjs`）使用同一类排除规则：目录名 `.DS_Store`、`.historylog`、`.bak`、`__pycache__`、`node_modules`、`dist`、`release`、`obsidian-dist`、`tmp`、`coverage`、`.git`，以及后缀 `.tmp`、`.pyc`、`.log`、`.swp` 均不进入发布包。发布后可在 Mac 上自查：`find release -name '.historylog' -o -name '.bak' -o -name '.DS_Store' -o -name '*.tmp' -o -name '__pycache__'` 应无输出。
 
 ## 端口、数据目录与备份（2026-12-16 起）
 
@@ -275,7 +288,7 @@ release/
 - 所有写入均为**原子写**（同目录临时文件 → fsync → rename），保存失败不会留下半截文件，原文件不动。
 - 备份：`todo/.bak/`。每次保存前备份原文件，命名 `<原文件名>.<yyyyMMdd-HHmmss-SSS>.bak`（毫秒，同一分钟内多次保存不会互相覆盖）；内容与最新备份相同时跳过；**按文件各保留最近 N 份**（默认 50，日志面板“保存日志数”可调）；旧版分钟级命名仍可读取。
 - 恢复：Markdown 面板 → 日志 Tab → “备份恢复”，选择备份后点击“恢复”；恢复前会自动备份当前文件，并清除该文件的节点暂存，避免下一次保存把旧暂存合并回来。
-- 暂存（工具栏、节点信息栏、MD 面板的“暂存”按钮及 `Ctrl+S`）：把画布上所有节点的草稿和 MD 面板草稿写入**浏览器 localStorage**，用于编辑中途离开、刷新、关闭浏览器或重启服务后恢复草稿。它**不写 `todo/*.md`、不生成 `.bak`、不产生保存日志**，所以日志不会增加、磁盘文件不受影响；只有工具栏“保存”（或自动保存）才会落盘并备份。
+- 暂存（工具栏、节点信息栏、MD 面板的“暂存”按钮及 `Ctrl+S`）：节点草稿保存为 `{schema:2,node:<v2节点对象>,time}` 写入**浏览器 localStorage**，打开文件时只按 uuid 合并合法的 body/meta/journal 字段。暂存**不写 `todo/*.md`、不生成 `.bak`、不产生保存日志**；只有“保存”或自动保存才落盘并备份。格式错误文件的原文保护和暂存是两回事，坏原文仍禁止保存。
   - 暂存键：节点暂存键 `vcsop.temp.node.<文件名>.<uuid>`，MD 面板暂存键 `vcsop.temp.md.<文件名>`；节点 id 即 uuid，节点增删或重新打开文件后暂存不会串到别的节点。旧版 `tempSave_*` 键启动时清除（不迁移）。暂存与设置**不随迁移带走**。
 - 暂存不会覆盖画布上的修改：只有用户在 MD 编辑器里手动改过内容，点“暂存”才会把编辑器内容解析回画布；否则只保存画布当前状态（2026-12-16 修复，此前会用旧编辑器文本回退画布修改）。
   - 自 2026-12-17（B6）起，编辑过程中不再把暂存快照回灌节点；只有打开文件时合并草稿。**工具栏保存、备份保存、自动保存成功后清理该文件暂存**，避免旧草稿下次打开时覆盖新文件。打开文件本身不再生成新的暂存。
@@ -317,29 +330,76 @@ node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时
 - **索引缓存（B3）**：`GET /api/todo/files` 仅在目录 mtime 变化（或 1 秒 TTL 到期）时重新 `readdir+stat`；服务端写入（原子写）后立即失效，外部新增/删除文件也会在下次请求刷新。文件数超过 5000 时日志打印警告。historylog 列表/搜索只对 mtime 变化的文件重新读取并缓存小写文本（>2MB 的文件不缓存，搜索时按需读取）；写入后清空缓存，搜索立即反映新内容；超过 5000 个文件打印警告。API 响应内容与格式不变。
 - **静态资源（B4）**：HTML/CSS/JS/JSON/SVG/MD 带 `ETag`（`W/"<mtimeMs36>-<size36>"`）与 `Last-Modified`，浏览器下次请求带 `If-None-Match` 命中返回 `304`（无响应体）；`Cache-Control: no-cache`（允许缓存但每次校验，修改后立即生效；不再 `no-store`）。文本类型 >1KB 且客户端接受 gzip 时返回 gzip（内存缓存，键为路径+mtime，最多 64 项），带 `Content-Encoding: gzip` 与 `Vary: Accept-Encoding`。**API 响应不 gzip、不加缓存头**（保持原有语义）。
 - **iframe 懒加载（B5）**：主页面 `index.html` 的 Table 视图、Prompt 的 Optimization/HistoryLog/Library 三个 iframe 初始不带 `src`，首次点击对应按钮/Tab 才加载；已加载的不重载。`prompt-optimization` 的消息链（`SELECTED_NODES_DATA`、`REQUEST_NODES`、`RELOAD_TEMPLATES`、`UPDATE_JOURNAL`、`TEMPLATE_LIBRARY_UPDATED`）保持不变。首屏不再请求 4 个 iframe 页面与 Tabulator。
-- **Tabulator 本地化（B5）**：`table-viewer.html` 本地优先加载 `assets/vendor/tabulator.min.js`、`tabulator.min.css`（5.5.2），文件不存在时回退 unpkg CDN。下载步骤见 [assets/vendor/README.md](./assets/vendor/README.md)（Mac 上用 curl，项目根目录执行）。未下载 vendor 时功能可用（需网络），R-PERF-06 在验证清单中标记“跳过”。
+- **Tabulator 本地化（B5）**：`table-viewer.html` 本地优先加载 `assets/vendor/tabulator.min.js`、`tabulator.min.css`（5.5.2），文件不存在时回退 unpkg CDN。**2026-12-18 起 Table 视图只读**：列定义无编辑器，所有行统一深色底（`#1e1e1e`）+ 亮色文字，ID 前后列不再有色差（Tabulator 默认奇数行灰白底、白字白底已用 `!important` 覆盖）；`index.html` 在 `fullRender()`/`refreshNodeViews()` 后 300ms 防抖推送 `updateData`（仅 Table 面板打开且 iframe 就绪时），子页面保留表头筛选/滚动位置；**点击行不选中**（不可选中、不高亮，不切换右侧信息栏，选中节点只在画布/右侧信息栏进行）。下载步骤见 [assets/vendor/README.md](./assets/vendor/README.md)（Mac 上用 curl，项目根目录执行）。未下载 vendor 时功能可用（需网络），R-PERF-06 在验证清单中标记“跳过”。
 
 ## 节点同步与 TodoList（B6，2026-12-17 起）
 
-- 唯一数据源是节点字段；节点元数据、右侧配置、画布、MD 面板、TodoList 是派生视图。元数据首行编辑会同步标题；Type 改变后按 requirement/feature/prompt 当前前缀重写元数据；解析兼容任意前缀的旧行。
+- 唯一数据源是节点字段；节点元数据、右侧配置、画布、MD 面板、TodoList 是派生视图。C1 起元数据框为只读 JSON，首行改标题请在右侧 Title/画布标题编辑；Type 改变后 JSON 的 `meta.type` 与文本前缀不再共用真源。
 - 三个元数据 textarea 各自记录 `dataset.ownerId`：聚焦中切换节点不会把旧文本写到新节点；节点删除后的失焦解析丢弃。
 - 排序默认值：主线/进行中按优先级 5→1，同级按 Created 早→晚；超时按逾期天数从多到少。排序手动选择后切 tab 保留；搜索 tab 不显示排序/筛选。
-- 已知限制：MD 面板仍以画布导出为准，节点编辑会覆盖手动编辑的未保存 MD 文本；Builder 追加 journal 时若正聚焦同一节点 textarea，失焦会覆盖追加内容。需要保留时先退出编辑/先暂存。
-- 验证：见 [B 阶段验证清单](./VCSOP-B阶段验证清单.md) 第 6 节 R-SYNC-01 到 R-SYNC-14；方案见 [节点同步问题分析与修复方案](./VCSOP-节点同步问题分析与修复方案.md)。B6.1 只加 `skipCanvasTitle`，解决画布标题 contentEditable 光标回行首；R-SYNC-13/14 为光标与元数据标题回归。本机无 Node，尚未运行语法检查或浏览器验证，需在 Mac 上验证。
+- 已知限制：MD 面板自动同步以画布导出为准，节点编辑可能覆盖手动编辑的未保存 MD 文本；需要保留时先退出编辑/先暂存。C1 元数据 JSON 只读，正文使用独立入口，不再出现 journal 追加后失焦反向解析覆盖。
+- 验证：B 阶段已由用户确认完成；C1 编码及首轮自动测试失败修复已完成，Mac 复测待执行；C2（prod 接口与前端 prod 分支删除）编码完成、待 Mac 复测，清单见 [C1 格式 v2 验证清单](./VCSOP-C1格式v2验证清单.md)。画布标题光标与元数据首行编辑两条 B6 历史行为说明保留在 [节点同步问题分析与修复方案](./VCSOP-节点同步问题分析与修复方案.md)，C1 改为只读视图后以右侧标题编辑为准。
 
 ## 自动测试
 
 ```bash
-node --check server.js && node --check scripts/vcsop-data.js && node --check test/vcsop-data.test.js
+node --check js/parser.js && node --check server.js && node --check scripts/vcsop-data.js && node --check test/parser.test.js && node --check test/vcsop-data.test.js
 mkdir -p ./tmp
-npm test 2>&1 | tee ./tmp/vcsop-test.log
-echo "exit: ${PIPESTATUS[0]}"
+set -o pipefail
+npm test 2>&1 | tee ./tmp/vcsop-c1-test.log
+rc=$?
+echo "exit: $rc"
+set +o pipefail
 ```
 
-- 当前为 `node --test test/server.test.js test/vcsop-data.test.js`（Node 24 不支持只写目录名 `node --test test`）。
-- 预期：server 21 项（A1–A5、B3、B4）+ vcsop-data 16 项，共 **37 项通过**（以 `./tmp/vcsop-test.log` 为准；有失败请连同失败名称与堆栈反馈）。
-- 临时目录全部在 `./tmp/` 下，测试结束自动清理；不会写系统 `/tmp`。
+- 当前为 `node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js`（Node 24 不支持只写目录名 `node --test test`）。
+- 首次实跑（2026-12-17，`./tmp/vcsop-c1-test.log`）：69 项，37 通过、32 失败（parser 29、server 21、vcsop-data 19）。已按日志修复：`js/parser.js` 的 `normalizeNodeV2`/`serializeNodeV2` 无限递归、`parseError` 取值、6 级深度边界、未知元数据字段校验、`journal: null` 回退、未闭合围栏检测；测试断言改为按只读 JSON 视图 `JSON.parse(r.meta)` 取值；`scripts/vcsop-data.js` 链接重写与 doctor 校验。修复后数量仍以 Mac 复测的 `./tmp/vcsop-c1-test.log` 为准，尚未宣称通过。
+- 第二轮实跑：69 项，66 通过、3 失败（均在 parser）。已修复：根节点 `_parseWarnings` 同步文档级警告；`normalizeMeta` 取值改为节点运行时字段优先（修复"画布改 Type 后保存被旧 JSON 视图改回"）；坏 `body` 类型测试改为按"保留原文 + parseError + 禁止保存"设计断言。
+- 第三轮实跑（2026-12-17 16:05，用户 Mac，Node v24.21.0）：`syntax exit: 0`，**69 项全部通过、0 失败，`test exit: 0`**。当时基线为 69 项（parser 29、server 21、vcsop-data 19）。
+- 2026-12-17 17:09 新增 1 项 parser 用例“旧版 v1 文件（首行无 # 标题）拒绝解析”；2026-12-17 22:20（6C）新增 1 项 server 用例“readProjectConfig：读取 debugLog，容忍注释与坏 JSON”；2026-12-17 23:45（日志方案 A）新增 3 项 server 用例（`/api/log` 写入与 tail 读取、非法/超长 body 与访问日志、5MB 轮转保留 5 份）。**预期基线 74 项**（parser 30、server 25、vcsop-data 19），待 Mac 复测确认。
+- **打开文件修复（2026-12-17，仅改 `index.html`）**：打开旧版 v1 文件（首行无 `# 标题`，如 `todo/A.md`）会被解析器按设计拒绝（Q6B 不兼容旧格式），树带 `parseError` 时 `exportMD()` 必然抛错。原逻辑在该状态下再点“打开/新建”会弹“保存并备份”，点保存必然出现“保存失败: 首行必须是根节点标题…”。现新增 `hasFormatErrors()`：格式错误的树不再弹保存确认，直接打开/新建并提示“已放弃未保存的修改”；`saveFile()`、`saveFileWithBackup()` 入口也先拦截并提示“已禁止保存，请在 MD 面板修复格式”。打开坏文件时的提示改为“文件格式有误（常见原因：旧版 v1 文件，或首行不是 # 标题）…”。旧版文件不会自动转换，需要人工补全首行 `# 标题` 与 vcsop 元数据块。
+- **UI 整改（2026-12-17，改 `index.html`、`styles/main.css`、`table-viewer.html`、`js/parser.js`、`prompt-optimization.html`、`test/parser.test.js`）**：(1) 右侧“正文（Markdown）”模块默认折叠，标题栏有展开/折叠按钮（复用节点配置信息的图标），展开后文本框填满模块，底部不再留空；(2) 节点 meta 去掉 `tags`（旧文件读取时忽略、保存不再写出；模板库 `promptTemplateTags` 不受影响）；(3) 右侧模块外边距 8→4px、内边距 3→2px，间距更紧凑；(4) Table 视图白底输入框/下拉框改黑字，单元格与表头对比度提高，表头文字被截断时鼠标悬停显示完整标题；(5) 去掉 Ctrl+ 快捷键（Ctrl+O/S/Z/Y/Shift+Z/=/−）及快捷键面板对应行，撤销/重做改为画布右下角 ↶/↷ 按钮，Ctrl+点击多选保留；(6) 设置面板扩展 6C 已实施，见下文「设置面板（6C）」。
+- 临时目录全部在 `./tmp/` 下，测试结束自动清理；不会写系统 `/tmp`。运行时的应用日志写到工作目录 `logs/`（见下文「日志」），不属于测试临时产物。
 - B6/B6.1 只改 `index.html` 与 `styles/main.css`；2026-12-17 自动测试修复另改 `scripts/vcsop-data.js` 与 `test/server.test.js` 的 Vary 断言，见 [B 阶段自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。修复后需重新运行测试，前端 R-SYNC-01..14 仍需手工验证。
+
+## 设置面板（6C，2026-12-17 起）
+
+左侧工具栏「设置」按钮打开的面板分为七组：运行信息、保存与备份、备份恢复、显示、外观、行为、诊断。自动保存间隔、每个文件保留备份数与备份恢复已从 Markdown 面板的“日志”tab 迁入；日志 tab 只保留自动保存状态、同步暂停按钮与日志列表。所有设置只存在本机浏览器 localStorage（键见下表），**不写 `todo/`、`prompt/` 业务数据**；诊断开关写入项目根 `config.json` 的 `debugLog`。默认值与旧行为完全一致：13px、深色、节点 130/60/16、正文默认折叠、Ctrl+点击多选开、新建节点默认“跟随父节点”（`md_default_type` / `md_default_priority` 留空）。
+
+| 分组 | 项 | 存储 / 接口 | 默认 | 说明 |
+|---|---|---|---|---|
+| 运行信息 | 工作目录、Todo 目录、Prompt 目录 | 只读 | — | 来自 `/api/config`，由插件工作目录决定，无需手工修改 |
+| 保存与备份 | 自动保存间隔 | 不持久化 | 900 秒 | 30 秒 / 2 / 5 / 15 / 60 分钟；刷新页面回到 15 分钟 |
+| 保存与备份 | 每个文件保留备份数 | `md_max_backups` + `/api/config/max-backups` | 50 | 10 / 50 / 200 / 500 |
+| 保存与备份 | 立即备份当前文件 | — | — | 调用 `saveFileWithBackup()`（保存 + `.bak`） |
+| 备份恢复 | 当前文件备份下拉、刷新、恢复 | `/api/todo/backups`、`/api/todo/restore` | — | 恢复前会先自动备份当前内容 |
+| 显示 | 优先级色带、状态色带、网格背景 | `md_style_*` | 开 | 立即生效、刷新保留 |
+| 显示 | 正文默认展开 | `md_body_open` | 关 | 下次打开页面时生效 |
+| 外观 | 字体大小 | `md_font_size` | 13 | 12 / 13 / 14 px（右侧信息栏与设置面板） |
+| 外观 | 主题 | `md_theme` | dark | 亮色为试验：只作用于主窗口画布与面板，Table / Prompt 子页面仍为深色 |
+| 外观 | 节点宽度、水平间距、垂直间距 | `md_node_width`、`md_h_gap`、`md_v_gap` | 130 / 60 / 16 | 修改后 `window.vcsopLayout.set()` 重新布局；不影响文件格式 |
+| 行为 | 新建节点默认 Type / Priority | `md_default_type`、`md_default_priority` | 跟随父节点（空） | 留空=新建节点继承父节点（根节点回退 R / 2️⃣）；选 R/F/P、1-5 后所有新建节点（含根节点与子节点）都使用该固定值。2026-12-17 修正：原实现是“先继承父节点、父节点为空才用默认值”，导致父节点为 F 时选 R/P 不生效 |
+| 行为 | Ctrl + 点击多选节点 | `md_ctrl_multi` | 开 | 关闭后 Ctrl+点击只单选 |
+| 诊断与日志 | 调试日志（debug 级详细日志） | `config.json` 的 `debugLog`，`POST /api/config/debug` | false | 环境变量 `MD2MIND_LOG_LEVEL` 优先；写回时保留其他键。info/warn/error 始终写入 server.log，debug 级（每个请求等）只在开启时写 |
+| 诊断与日志 | 日志存放路径 / 复制日志目录 | `/api/config` 的 `logDir/serverLog/clientLog` | — | `<workDir>/logs/server.log`、`<workDir>/logs/client.log` |
+| 诊断与日志 | 查看 server.log / client.log（最近 200 行） | `GET /api/log/tail?stream=server\|client&lines=200` | — | 弹窗展示，支持刷新、Esc/点遮罩关闭 |
+
+实现要点：`index.html` 的 `#settingsPanel` 位于主脚本之前；`readSetting()/writeSetting()` 读写 localStorage，`initSettingsExtra()` 在 `DOMContentLoaded` 绑定；`server.js` 的 `logLevel` 改为 `let` 并由 `applyDebugLogFromConfig()` 读取；亮色主题样式在 `styles/light-theme.css`（`body.vcsop-light`）。
+
+## 日志（方案 A：server.log + client.log，2026-12-17 起）
+
+目的：出问题时能按文件、按功能快速定位，同时不把节点正文写进日志。日志目录是**运行时数据**，位于工作目录下：独立运行/VS Code 为项目根 `./logs/`，Obsidian 为 `Vault/<dataDir>/logs/`（默认 `EdPau3/logs/`）；`.gitignore` 已含 `logs/`，`.vscodeignore`、`build-obsidian.js`、`vite.config.mjs` 均排除 `logs/`，迁移工具只导出 `todo/` 与 `prompt/`，不含日志。
+
+| 文件 | 写入方 | 记录内容 |
+|---|---|---|
+| `server.log` | `server.js` 的 `logInfo/logWarn/logError/logDebug` | 启动与工作目录（`Server config`）、非 GET 的 API 写操作与 4xx/5xx（`res.on('finish')`：POST 成功记 info，4xx 记 warn，5xx 记 error；GET 成功不记）、备份/清理、配置变更（debugLog）、调试级时每个请求 |
+| `client.log` | 前端 `clientLog()` → `POST /api/log` | 解析失败、保存失败（`addLog('failed')` 与 `showToastMsg` 的“保存失败/加载失败/备份…”）、Builder journal 追加与被拒绝、设置变更（`md_*` 键）、调试开关切换、`window.onerror`、`unhandledrejection` |
+
+- 格式：JSON Lines，每行 `{"t": ISO 时间, "level": debug|info|warn|error, "msg": 摘要, "data": 摘要对象或 null}`；msg ≤ 2000 字符、data ≤ 4000 字符；**不记录节点正文**，只记文件名/uuid/错误摘要。
+- 轮转：每个文件达到 5MB（`LOG_MAX_BYTES`）时轮转为 `server.log.1`，旧档依次后移，保留 5 份（`LOG_KEEP`，`.1`~`.5`）。写入失败只忽略，不影响保存等主流程。
+- `POST /api/log`：前端上报，body 上限 64KB（超出 413），非法 JSON 400，未知 level 归为 info；`GET /api/log/tail?stream=server|client&lines=200`：返回 `{stream, file, lines[]}`（lines 为原始行字符串，最多 500 行）。
+- 设置面板「诊断与日志」：显示日志路径、复制日志目录、查看最近 200 行（server/client）；调试日志开关只控制 debug 级，info/warn/error 始终记录。
+- 验证用例 LOG-01..06 见 [设置与日志整改验证](./VCSOP-设置与日志整改验证.md)。
 
 ## 许可证
 

@@ -59,11 +59,17 @@
 | R-FMT-01 | 解析普通 v2 文档（多级标题） | 树结构、字段正确；无警告（C1） | |
 | R-FMT-02 | 正文含代码块，代码块里有 `#` 开头的行 | 不被当作标题；围栏状态正确（C1） | |
 | R-FMT-03 | 正文含嵌套列表、表格、多行段落 | 原样保留（C1） | |
-| R-FMT-04 | 标题级别跳变（`#` 到 `###`） | 补齐中间层级并警告；不丢内容（C1） | |
-| R-FMT-05 | 缺元数据块或 JSON 无效 | 节点标记 parseError，原文保留，不丢弃（C1） | |
+| R-FMT-04 | 标题级别跳变（`#` 到 `###`） | 接到最近合法父节点并警告，不新增占位节点；不丢内容（C1） | |
+| R-FMT-05 | 根/任意子节点缺元数据块或 JSON 无效 | parseError，完整原文保留；保存、自动保存、journal 追加均阻止（C1） | |
 | R-FMT-06 | 解析、序列化往返（含中文、emoji、超长正文、`***` 文本） | 幂等：往返后结果一致（C1） | |
 | R-FMT-07 | 点击 Builder 追加多条 journal 引用 | `journal` 数组追加；正文不变（C1） | |
 | R-FMT-08 | 导出 MD 与保存文件对比 | 同一序列化逻辑，内容一致（C1） | |
+| R-FMT-09 | 三个元数据框及节点全文弹窗输入文字 | 全部只读，不跳光标、不反向修改节点；右侧 Title 可编辑且同步（C1、B6 回归） | |
+| R-FMT-10 | 右侧“正文（Markdown）”编辑引用块、多行段落、`***` | 只更新 body/派生 JSON；画布标题与光标不动；保存往返一致（C1） | |
+| R-FMT-11 | 正文写裸 `# 标题` 或裸 vcsop 围栏 | 保存提示“请放入代码围栏”，不静默当成正文；代码围栏内可保存（C1） | |
+| R-FMT-12 | Builder-md/json 查看 journal 与文件内容 | journal 数组增加且正文不变；json 为 vcsop-builder 包，不能当 todo 单根树导入（C1） | |
+| R-FMT-13 | 暂存、关闭插件、重新打开同 uuid 文件 | 仅合并合法 v2 body/meta/journal，不串 uuid，不恢复旧 nodeInfo（C1） | |
+| R-FMT-14 | 迁移 doctor 输入非法 meta/journal/大小写重复 uuid | 报告 error；正文围栏内伪 vcsop 不参与链接改写（C1） | |
 
 ## 5. 迁移（G）
 
@@ -96,9 +102,14 @@
 | ID | 步骤 | 预期 | 结果 |
 |---|---|---|---|
 | R-MNT-01 | 访问旧 prod 路由，查看文件选择器 | 路由不存在；“网络生产环境”标签不存在；`/api/files/tree` 正常（C2） | |
+| R-MNT-01b | `curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5501/api/todo/files-prod`、`.../api/todo/read-prod`、`.../api/todo/save-prod`、`.../api/todo/archive-prod`、`.../download` | 均返回 404（C2） | |
+| R-MNT-01c | `curl -s http://localhost:5501/api/config` | 只有 `debugLog/workDir/localTodoDir/maxBackups`，无 `isProd`、`prodTodoDir`（C2） | |
+| R-MNT-01d | 打开文件选择器：打开、新建、保存、改名、下载、归档备份、上传 MD、备份恢复 | 全部正常；归档后文件进入 `todo/.bak/`（C2 顺带修复了 archive 重复读取请求体） | |
+| R-MNT-01e | 项目根执行 `grep -rn -E "files-prod\|read-prod\|save-prod\|archive-prod\|isProd\|currentFileEnv\|COZE_PROJECT_ENV" --include=*.js --include=*.html --include=*.json --include=*.mjs . --exclude-dir=node_modules --exclude-dir=release --exclude-dir=dist --exclude-dir=tmp` | 无输出（构建脚本的 `execSync` 不算） | |
 | R-MNT-02 | 打开所有页面，查看控制台 | 无报错（D 阶段后重跑） | |
 | R-MNT-03 | 对照 AGENTS.md、README-CN、README-Config 的端口、目录、路径、函数索引 | 与实际一致；无 AI 残留（C3） | |
 | R-MNT-04 | 解压 vsix，查看 obsidian-dist | 不含 `release/`、`.historylog`、`.DS_Store`、`test.md`（C4） | |
+| R-MNT-04b | `find release -name '.historylog' -o -name '.bak' -o -name '.DS_Store' -o -name '*.tmp' -o -name '__pycache__' -o -name '*.log'` | 无输出（C4） | |
 | R-MNT-05 | 在 main 上构建 | 成功；产物版本号一致（C6） | |
 
 ## 8. 重构回归（G，D 阶段）

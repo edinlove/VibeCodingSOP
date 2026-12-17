@@ -7,7 +7,8 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 ## 技术栈
 
 - 前端：原生 HTML/CSS/JavaScript
-- 依赖：marked.js（Markdown 渲染，通过 CDN 引入）
+- 格式：vcsop schema 2（不兼容旧格式）；`js/parser.js` 为经典脚本 UMD，无 DOM/Node 外部依赖，C1 不迁移到 ESM，D1 才做模块化适配
+- 依赖：marked.js（本地 `assets/marked.min.js`）；Vite 8.4.4 为开发依赖，当前五页构建产物 `dist/` 尚未接入插件发布（D4）
 - 第三方：Tabulator 5.5.2（`assets/vendor/` 本地优先，缺失时回退 unpkg CDN；仅 Table 视图使用）
 - 存储：localStorage（暂存）+ 文件系统（持久化）
 - 运行模式：独立 HTTP Server / VS Code 插件（Extension Host + iframe）/ Obsidian 插件（Electron + iframe，桌面端 only）
@@ -35,6 +36,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 │   ├── vendor/                 # 可选第三方本地文件（tabulator.min.js/.css，见 README.md）
 │   └── ...                     # 各类功能图标（详见 assets/ 目录）
 ├── js/
+│   ├── parser.js               # C1 v2 解析/校验/序列化/围栏扫描，浏览器与 CommonJS 共用
 │   ├── config.js               # 全局配置参数（已内联到 index.html，保留参考）
 │   ├── toc.js                  # 目录生成工具
 │   └── utils.js                # 通用工具函数
@@ -58,7 +60,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 │   ├── build-obsidian.js       # Obsidian 插件打包脚本（复制前端资源到 obsidian-dist/）
 │   ├── build-release.js / build-vscode.js  # 插件打包脚本
 │   └── vcsop-data.js           # 数据迁移工具（export/verify/import/doctor/rollback，零依赖）
-├── test/                       # 自动测试（server.test.js、vcsop-data.test.js）
+├── test/                       # 自动测试（parser.test.js、server.test.js、vcsop-data.test.js）
 ├── tmp/                        # 验证日志与临时产物（gitignore，可整体删除；不写系统 /tmp）
 ├── docs/                       # 文档
 │   └── obsidian-plugin-assessment.md  # Obsidian 插件可行性评估报告
@@ -108,6 +110,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | `/api/prompt/library` | POST | 保存模板库 JSON（自动备份到 `todo/.bak/`） |
 | `/api/prompt/template` | POST | 保存模板 MD 文件（自动备份到 `todo/.bak/`） |
 | `/api/prompt/template/:file` | GET | 读取单个模板 MD 文件内容；兼容 `prompt/template/<名>.md`、`./prompt/template/<名>.md` 与裸文件名（路径穿越拒绝） |
+| `/api/config/debug` | POST | 6C：写 `config.json` 的 `debugLog`（保留其他键），重载日志级别；返回 `debugLog/logLevel` |
 | `/api/todo/files` | GET | 列出 `todo/*.md`（name/size/modified）；目录 mtime 变化或 1s TTL 到期才重建（B3） |
 | `/api/prompt/historylog` | GET | 分页列出 historylog；关键词搜索只读 mtime 变化的文件（B3），`searchType=uuid` 按文件名 |
 | 静态文件 | GET | `ETag`/`Last-Modified`、`If-None-Match` → 304；文本资源 >1KB 且接受 gzip 时压缩（B4）；API 响应不受影响 |
@@ -122,11 +125,32 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 链接重写 | `rewriteRef()` / `rewriteTodoText()` / `rewriteLibrary()` | 幂等；只改 v2 `vcsop` 块 `journal`、旧版 `AITaskJournal::` 行的 `[[...]]`/`](...)`、模板库 `file`；正文与 URL 不改 |
 | 导出/校验 | `exportPackage()` / `verifyPackage()` | `manifest.json`（package/version/schema/createdAt/appVersion/platform/files[sha256]/counts/tool，最后写）+ `data/**`；默认不带 `.bak`、`.DS_Store`、`*.tmp` |
 | 导入 | `importPackage()` | 校验 → 目标非空需 `--merge` → 备份 `.migrate-backup-<ts>/` → 净化/NFC → 原子写 staging → 链接重写 → 替换 → 校验 → JSON 报告（`./tmp/migrate-report-<ts>.json`，`--report` 可指定） |
-| 体检 | `doctor()` | 悬空库引用、孤儿模板、缺失/重复 uuid、重复文件名（大小写/NFC）、非法字符、失效 journal 链接、v2 字段、备份目录大小；**仅 error 使 ok=false/退出码 1；孤儿模板、缺 title 为 warn，warn/info 不失败**；悬空 journal/模板引用为 error |
+| 体检 | `doctor()` | 复用 `scanMetadataBlocks()` / `validateNodeV2()`：非法 meta/journal、UUID（大小写去重）、正文保留围栏、schema/JSON、悬空引用、文件名、孤儿模板与备份统计；仅 error 使 ok=false/退出码 1，warn/info 不失败；不转换旧格式 |
 | 回滚 | `rollback()` | 当前 `todo/`、`prompt/` 移到 `.migrate-failed-<ts>/`，备份内容移回 |
 | CLI | `main(argv)` | 子命令 export/verify/import/doctor/rollback；退出码 0 成功、1 校验失败、2 用法/目标非空 |
 
-测试：`test/vcsop-data.test.js`（zip/CRC/UTF-8、导出→校验→导入、篡改检测、大小写冲突、NFC、链接重写幂等、doctor、rollback、CLI）；`npm test` 为 `node --test test/server.test.js test/vcsop-data.test.js`，临时目录在项目根 `tmp/` 下并自动清理。2026-12-17 首次自动测试 31/37，6 项失败已修复待 Mac 复测，见 [自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。
+测试：`test/vcsop-data.test.js`（zip/CRC/UTF-8、导出→校验→导入、篡改检测、大小写冲突、NFC、链接重写幂等、doctor、rollback、CLI）；`npm test` 为 `node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js`，临时目录在项目根 `tmp/` 下并自动清理。B 阶段已由用户确认完成；C1 首轮 Mac 实跑 69 项（37 通过、32 失败，parser 29/server 21/vcsop-data 19），已按日志修复 `js/parser.js` 无限递归、`parseError` 取值、深度/未知字段/`journal: null`/未闭合围栏校验、测试断言按 `JSON.parse(r.meta)` 取值，以及 `scripts/vcsop-data.js` 链接重写与 doctor；修复后待 Mac 复测，未宣称通过。日志为 `./tmp/vcsop-c1-test.log`，不写系统 `/tmp`。
+
+### C2：Coze/prod 遗留清理（2026-12-17 起）
+
+- `server.js`：删除 `isProd`、`COZE_PROJECT_ENV`、`/tmp` 数据根、`PROD_BAK_DIR`、`cleanupOldBackupsProd()`、`files-prod`/`read-prod`/`save-prod`/`archive-prod`、上传的 `env` 字段与 `targetEnv`、Coze `/download`（`git ls-files` + tar + `/tmp`，同时移除 `child_process`）；`DATA_ROOT` 恒为 `WORK_DIR`；上传改用 `writeAtomic`，`bodySize` 累积上限 `MAX_BODY_SIZE`；`/api/config` 只返回 `workDir/localTodoDir/maxBackups`；启动日志打印 `WORK_DIR/TODO_DIR/BAK_DIR/PROMPT_DIR`。
+- `/api/todo/archive` 修复：原代码注册两个 `req.on('data')`，请求体被重复拼接导致 `JSON.parse` 失败；文件不存在返回 404。
+- `index.html`：删除“网络生产环境”tab、`currentFileEnv/currentTab/prodSelectedFile/switchTab/updateTabDisplay`、`loadTodoFileWithEnv`、`pendingOpenEnv/pendingArchiveEnv`、`uploadFile(env)`、`saveFileWithBackup` 的 `save-prod` 分支、`appConfig.isProd`、`addLog` 的 prod 分支、设置面板“网络生产环境 todo 文件夹”；日志面板选择文件按钮改为 `showFilePicker()`（原代码引用不存在的 `filePickerList` 元素）；`/api/config` 初始化不再读 `isProd`，Prompt 路径固定 `workDir/prompt/`。
+- `config.json` 只保留 `debugLog`；`config.js` 工作目录由 `startServer(port, workDir)` 或 `MD2MIND_WORK_DIR` 决定。
+
+### 共享格式 parser（js/parser.js，C1）
+
+| 模块名 | 主要函数 | 职责 |
+|---|---|---|
+| 解析 | `parseDocument()` | `# 标题` + ```vcsop JSON``` + 正文；标题层级推导树，围栏内标题不解析；JSON title/id 优先，缺/重复 uuid 修复并警告；坏 JSON/字段/深度保留完整 raw（BOM 除外），parseError 禁止保存 |
+| 序列化 | `serializeDocument()` / `serializeNodeV2()` | 固定 schema/id/title/meta/journal/body 顺序、meta 顺序、2 空格 JSON、NFC/LF；无效树抛 Error；缺 id 可生成，生成重复 id 二次校验拒绝 |
+| 校验 | `validateNodeV2()` | 严格 UUID/Type/Status/meta 字段/journal/正文保留围栏/6 级深度/重复 id；运行时字段优先，meta/nodeInfo 只是派生 JSON |
+| 编辑 | `addJournal()` / `appendJournal()` | 只改 journal[] 数组，不改正文；相对路径校验、去重、幂等，围栏内伪 vcsop 不参与改写 |
+| 围栏扫描 | `scanMetadataBlocks()` | 共享扫描器，支持 ` 与 ~ 围栏及长度关闭规则；返回 JSON 行范围/未闭合错误，迁移工具只改真实元数据 |
+
+### C1 页面接入与错误保护
+
+`index.html` 已引入 parser；`createNode()`、`generateMetadata()`、`parseMD()`、`exportMD()`、`collectFormatErrors()`、`previewMD()`、新建文件统一使用 v2。三个元数据 textarea 与节点全文弹窗只读，右侧 `nodeBodyTextarea` 是正文编辑入口（`applyPanelBody()`），不重建画布、不跳光标。暂存快照为 `{schema:2,node:<v2 object>,time}`，恢复仅按 uuid 合并合法 body/meta/journal。坏根/子节点保护完整原文，MD 面板可修复，但保存/自动保存/窗口隐藏保存/Builder journal 追加均被阻止。Builder 输出 `kind:'vcsop-builder'` 数据包，非 todo 单根树文档。正文裸 ATX 标题与保留 vcsop 围栏必须放代码围栏；不要恢复 nodeInfo 反向解析。详见 [C1 计划](./VCSOP-C1格式v2执行计划.md)、[C1 验证清单](./VCSOP-C1格式v2验证清单.md)。
 
 ### server.js 缓存与静态资源（B3/B4）
 
@@ -142,6 +166,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 |--------|----------|------|
 | iframe 懒加载 | `ensureIframeLoaded(id)`、捕获阶段 `click` 监听 | Table 与 Prompt 三页 iframe 初始无 `src`（用 `data-src`），首次点按钮/Tab 才加载，已加载不重载；Optimization 消息链（SELECTED_NODES_DATA / REQUEST_NODES / RELOAD_TEMPLATES / UPDATE_JOURNAL / TEMPLATE_LIBRARY_UPDATED）不变 |
 | Tabulator 本地化 | `window.__vcsopStartTableApp` / `window.__vcsopTableApp` | 本地 `assets/vendor/tabulator.min.js/.css` 优先，失败回退 CDN；加载完成才执行表格代码并发送 `iframeReady`（不再依赖 window load） |
+| Table 视图只读（2026-12-18） | `COLUMNS`（无 editor）、`renderRows()`、`scheduleTableUpdate()` | 表格只读展示节点；父页面 `fullRender`/`refreshNodeViews` 后 300ms 防抖推送 `updateData`（面板打开且 iframe 就绪）；子页面 `renderRows` 保留表头筛选/滚动位置；点击行无选中/高亮（`selectable`、`rowClick`、`highlightNode` 已删除）；已删除 `cellEdited`/`tempSave`/暂存按钮与编辑器；所有行深色底亮色文字 |
 
 ### Prompt Library 模块（prompt-library.html）
 
@@ -315,6 +340,19 @@ var EST_H = 58;     // 估计高度
 - TodoList：`activeTodolistTab`、`showTodolistControls`、`todolistSortMode`、`filterTodolistNodes`、`sortTodolistNodes`、`renderActiveTodolist`；`#todolistControls` 排序/筛选控件；样式在 styles/main.css。
 - 验证：见 [VCSOP-B阶段验证清单.md](./VCSOP-B阶段验证清单.md) 第 6 节 R-SYNC-01 到 R-SYNC-14（13 画布标题光标、14 元数据标题回归）；方案见 [VCSOP-节点同步问题分析与修复方案.md](./VCSOP-节点同步问题分析与修复方案.md)。
 
+### UI 整改（2026-12-17 起）
+
+- 右侧信息栏“正文（Markdown）”模块（`#nodeBodyModule`）默认折叠（`.collapsed`），标题栏 `#toggleBodyBtn` 展开/折叠，展开后 textarea 填满模块（样式在 styles/main.css 末尾“正文模块折叠 & 信息栏紧凑化”）；多选时仍用 `style.display='none'` 隐藏。
+- `hasFormatErrors()`：当前树有 `parseError` 或 `validateNodeV2` 不通过时返回 true；`openFileFromPicker`/新建按钮遇到它不弹“保存并备份”直接打开/新建，`saveFile`/`saveFileWithBackup` 入口拦截。
+- 节点 meta 去掉 `tags`（parser.js `META_KEYS` 不再含它；旧文件中的 tags 读取时忽略、保存不写出）。模板库的 `promptTemplateTags` 是另一套概念，不受影响。
+- Ctrl+ 组合键（Ctrl+O/S/Z/Y/Shift+Z/=/−）已移除，快捷键面板只列单键与 Shift+Enter；撤销/重做改用画布右下角 `#undoBtn`/`#redoBtn`。Ctrl+点击多选保留。
+- Table 视图（table-viewer.html）：表头筛选框白底黑字，表头深灰底白字；表头文字被截断时鼠标悬停显示完整标题（`.vcsop-header-tip`），移开即隐藏。**2026-12-18 起只读**：所有行统一深色底（`#1e1e1e`）+ 亮色文字，ID 前后列无色差；无单元格编辑器、无“暂存”按钮；节点数据变化自动推送 `updateData`（300ms 防抖，保留筛选/滚动位置）；点击行不选中、不切换右侧信息栏。
+- 设置面板（6C，2026-12-17）：`#settingsPanel` 移到主脚本之前，分七组（运行信息 / 保存与备份 / 备份恢复 / 显示 / 外观 / 行为 / 诊断）。自动保存间隔、备份数、备份恢复从 MD 日志面板迁入（保留原元素 id，`refreshBackupList()`、`bindBackupRestore()` 等 JS 不变）；日志面板只留状态、`#autoSaveToggleBtn` 同步暂停、日志列表。
+- 新 localStorage 键：`md_font_size`、`md_theme`、`md_node_width`、`md_h_gap`、`md_v_gap`、`md_body_open`、`md_default_type`、`md_default_priority`、`md_ctrl_multi`；辅助函数 `readSetting()/writeSetting()`、`applyFontSize()`、`applyTheme()`、`applyBodyDefault()`、`applyLayoutFromSettings()`、`syncSettingsExtraUI()`、`initSettingsExtra()`（DOMContentLoaded 绑定）。默认值与旧行为一致，不写 todo/prompt 数据。
+- 节点宽度/间距：`NODE_W/H_GAP/V_GAP` 仍是闭包 `var`，`window.vcsopLayout.set({nodeW,hGap,vGap})` 修改后 `fullRender()` 重新布局；`js/config.js` 的 CONFIG 只是默认值参考，不随设置变化。
+- 字体大小：`body.vcsop-font-12` / `vcsop-font-14` 覆盖右侧信息栏与设置面板字号（main.css 末尾）；亮色主题：`styles/light-theme.css` 的 `body.vcsop-light`（试验，iframe 子页面仍深色）。
+- `server.js`：`logLevel` 改为 `let`，启动时 `applyDebugLogFromConfig()` 读 `config.json` 的 `debugLog`（环境变量优先）；新增 `POST /api/config/debug`（只接受布尔 `debugLog`，`writeAtomic` 写回 `config.json` 并保留其他键）；`/api/config` 返回 `debugLog`（布尔）与 `logLevel`。详见 README「设置面板（6C）」。
+
 ## 全局变量说明
 
 ```javascript
@@ -345,7 +383,7 @@ var autoSaveInterval = null; // 自动保存定时器
 当前配置值已内联到 index.html 中，修改时请注意两边同步。
 
 `config.json` 是运行时配置文件：
-- `debugLog`: 调试日志开关（boolean）
+- `debugLog`: 调试日志开关（boolean）；环境变量 `MD2MIND_LOG_LEVEL` 优先；设置面板「诊断」可切换（`POST /api/config/debug`）
 
 ## 开发指南
 
@@ -365,7 +403,8 @@ var V_GAP = 16;    // 垂直间距
 
 ### VS Code 插件相关
 - **修改模板存储路径**：`server.js` 中 `PROMPT_DIR` 和 `PROMPT_TEMPLATE_DIR`
-- **修改备份保留数量**：`server.js` 中 `maxBackups`（默认100，与MD备份共用）
+- **修改备份保留数量**：`server.js` 中 `maxBackups`（默认50，与MD备份共用）
+- **修改日志位置/轮转**：`server.js` 中 `LOG_DIR`（`<WORK_DIR>/logs`，随 `configureWorkDir` 重置）、`LOG_MAX_BYTES`（5MB）、`LOG_KEEP`（5）；日志函数 `logInfo/logWarn/logError/logDebug` 与 `writeLogLine/readLogTail/rotateLogIfNeeded`；前端 `clientLog()` 在 `index.html` 6C 设置段
 - **修改配置/库文件名**：`server.js` 中 `PROMPT_CONFIG_FILE` / `PROMPT_LIBRARY_FILE`
 - **修改模板卡片样式**：`styles/prompt-library.css` 中 `.template-card`
 - **修改弹窗表单字段**：`prompt-library.html` 中 `#importModal` 表单
@@ -431,8 +470,7 @@ var V_GAP = 16;    // 垂直间距
 
 ### Builder 功能
 - [ ] Builder-md / Builder-json 点击后生成文件
-- [ ] 生成的文件自动追加到节点 frontmatter 的 AITaskJournal
-- [ ] 生成的文件引用自动追加到节点正文最后（*** 之前）
+- 生成的文件引用自动追加到节点 journal 数组（C1：不再写入正文）
 - [ ] 多次点击 Builder 正确追加多条引用
 - [ ] 节点正文不会被覆盖
 
@@ -476,3 +514,18 @@ var V_GAP = 16;    // 垂直间距
 | `currentFileName` | String | 当前文件名 | 读写 |
 | `currentServer` | Object | VS Code 模式下运行的 HTTP Server 实例 | 只读（extension.js） |
 | `currentWorkDir` | String | VS Code 模式下当前工作目录 | 只读（extension.js） |
+| `window.__vcsopLogPaths` | Object | 设置面板从 `/api/config` 读到的 `{dir,server,client}` 日志路径 | 只读（index.html） |
+
+## 日志（方案 A：双文件，2026-12-17 起）
+
+| 模块 | 函数 | 职责 |
+|---|---|---|
+| server.js 日志核心 | `writeLogLine(stream, level, msg, data)` / `rotateLogIfNeeded(file)` / `readLogTail(stream, lines)` / `logPath(stream)` | JSON Lines 写入 `<WORK_DIR>/logs/server.log|client.log`；5MB 轮转保留 5 份；写失败忽略；`LOG_DIR` 在 `configureWorkDir()` 中重置 |
+| server.js 日志级别 | `logDebug/logInfo/logWarn/logError` | 控制台 + 文件；debug 仅 `logLevel==='debug'`；info/warn/error 始终写文件；`res.on('finish')` 记录非 GET API 与 4xx/5xx |
+| 日志接口 | `POST /api/log`（≤64KB，204/400/413）、`GET /api/log/tail?stream=server|client&lines=200`（≤500 行） | 前端上报与查看 |
+| 前端上报 | `clientLog(level,msg,data)`（sendBeacon/fetch keepalive）、`showLogViewer(stream)`、`copyTextToClipboard(text)` | 解析/保存/API/Builder/设置变更/未捕获异常只记摘要，不记正文 |
+| 设置面板 | `loadSettings()` 写 `#settingsLogDir`；按钮 `settingsCopyLogDirBtn`/`settingsViewServerLogBtn`/`settingsViewClientLogBtn` | 显示路径、复制、查看最近 200 行 |
+
+- 忽略名单：`.gitignore`（已有 `logs/`）、`.vscodeignore`（`logs/**`）、`scripts/build-obsidian.js` 与 `vite.config.mjs` 的 `SKIP` 含 `logs`。
+- 行为设置修正：`md_default_type`/`md_default_priority` 留空=跟随父节点；`createNode()` 顺序为“设置固定值 → 继承父节点 → R/2️⃣”。
+- 自动测试：`test/server.test.js` 新增 LOG 3 项，预期基线 74 项。

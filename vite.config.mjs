@@ -2,7 +2,11 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { cpSync, existsSync } from 'node:fs';
 
-const SKIP = new Set(['.DS_Store', '.historylog', 'node_modules', 'dist']);
+const SKIP = new Set([
+  '.DS_Store', '.historylog', '.bak', '__pycache__', 'node_modules',
+  'dist', 'release', 'obsidian-dist', 'tmp', 'coverage', '.git', 'logs',
+]);
+const SKIP_SUFFIXES = ['.tmp', '.pyc', '.log', '.swp'];
 
 // 仅用于首次构建验证：把尚未模块化的静态目录复制到 dist。
 // 重构完成后（D4）会改为按模块处理，可删除这个插件。
@@ -18,8 +22,8 @@ function copyStaticDirs() {
         cpSync(src, resolve(process.cwd(), 'dist', dir), {
           recursive: true,
           filter: (p) => {
-            const name = p.split('/').pop();
-            return !SKIP.has(name) && !name.endsWith('.tmp');
+            const name = p.split(/[\\/]/).pop();
+            return !SKIP.has(name) && !SKIP_SUFFIXES.some(s => name.endsWith(s));
           },
         });
       }
@@ -55,7 +59,6 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': 'http://127.0.0.1:5501',
-      '/download': 'http://127.0.0.1:5501',
     },
   },
   preview: {

@@ -3,7 +3,6 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
-const { execSync } = require('child_process');
 
 const PORT = parseInt(process.env.DEPLOY_RUN_PORT || '5501', 10);
 const BASE_DIR = __dirname;
@@ -12,11 +11,32 @@ const BASE_DIR = __dirname;
 // 独立部署仍可用 MD2MIND_WORK_DIR 或默认 BASE_DIR（插件代码目录）。
 let WORK_DIR = process.env.MD2MIND_WORK_DIR || BASE_DIR;
 
-// 日志级别控制：debug | info | silent，通过环境变量 MD2MIND_LOG_LEVEL 或 config.json 设置
-const logLevel = process.env.MD2MIND_LOG_LEVEL || 'info';
-function logDebug(...args) { if (logLevel === 'debug') console.log('[DEBUG]', ...args); }
-function logInfo(...args)  { if (logLevel === 'info' || logLevel === 'debug') console.log(...args); }
-function logError(...args) { console.error(...args); }
+// 日志级别控制：debug | info | silent。环境变量 MD2MIND_LOG_LEVEL 优先，其次读取 config.json 的 debugLog（6C：设置面板可切换）
+let logLevel = process.env.MD2MIND_LOG_LEVEL || 'info';
+function configJsonPath() { return path.join(BASE_DIR, 'config.json'); }
+// 读取 config.json（去掉注释）；文件缺失或 JSON 损坏时返回 {}，不影响服务启动
+function readProjectConfig(file) {
+  const p = file || configJsonPath();
+  if (!fs.existsSync(p)) return {};
+  try {
+    const c = fs.readFileSync(p, 'utf-8');
+    return JSON.parse(c.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')) || {};
+  } catch (_) { return {}; }
+}
+function applyDebugLogFromConfig() {
+  if (process.env.MD2MIND_LOG_LEVEL) return; // 环境变量优先
+  const cfg = readProjectConfig();
+  logLevel = cfg.debugLog === true ? 'debug' : 'info';
+}
+applyDebugLogFromConfig();
+// 日志方案 A：<WORK_DIR>/logs/ 下双文件 JSON Lines。
+// server.log：服务端事件（info/warn/error 始终写；debug 仅在 debugLog 开启时写）
+// client.log：前端上报（POST /api/log：解析失败、保存失败、API 失败、Builder 生成、设置变更、未捕获异常）
+// 每个文件 5MB 轮转，保留 5 份 .1~.5；写失败只忽略，不影响主流程。
+function logDebug(...args) { if (logLevel === 'debug') { console.log('[DEBUG]', ...args); writeLogLine('server', 'debug', fmtArgs(args)); } }
+function logInfo(...args)  { if (logLevel === 'info' || logLevel === 'debug') console.log(...args); writeLogLine('server', 'info', fmtArgs(args)); }
+function logWarn(...args)  { console.warn(...args); writeLogLine('server', 'warn', fmtArgs(args)); }
+function logError(...args) { console.error(...args); writeLogLine('server', 'error', fmtArgs(args)); }
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -36,19 +56,61 @@ const GZIP_MIN_BYTES = 1024;
 const GZIP_CACHE_MAX = 64;
 const gzipCache = new Map();
 
-// 在生产环境中使用/tmp目录存储数据
-const isProd = process.env.COZE_PROJECT_ENV === 'PROD';
-let DATA_ROOT = isProd ? '/tmp' : WORK_DIR;
+// C2：只有单机本地数据目录（WORK_DIR），不再有 /tmp 生产环境
+let DATA_ROOT = WORK_DIR;
 
 let TODO_DIR = path.join(DATA_ROOT, 'todo');
 let BAK_DIR = path.join(TODO_DIR, '.bak');
-const PROD_BAK_DIR = '/tmp/todo/.bak';
 let PROMPT_DIR = path.join(DATA_ROOT, 'prompt');
 let PROMPT_TEMPLATE_DIR = path.join(PROMPT_DIR, 'template');
 let PROMPT_CONFIG_PATH = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
 let PROMPT_LIBRARY_PATH = path.join(PROMPT_DIR, 'promptTemplateLibrary.json');
+let LOG_DIR = path.join(DATA_ROOT, 'logs');
+const LOG_MAX_BYTES = 5 * 1024 * 1024;
+const LOG_KEEP = 5;
+const LOG_LEVELS = ['debug', 'info', 'warn', 'error'];
+const CLIENT_LOG_MAX_BODY = 64 * 1024;
 let maxBackups = 50;
 const MAX_BODY_SIZE = 20 * 1024 * 1024; // 20MB
+
+// ---------- 双文件日志（方案 A） ----------
+function fmtArgs(args) {
+  return args.map(a => typeof a === 'string' ? a : (() => { try { return JSON.stringify(a); } catch (_) { return String(a); } })()).join(' ');
+}
+function logPath(stream) {
+  return path.join(LOG_DIR, (stream === 'client' ? 'client' : 'server') + '.log');
+}
+function rotateLogIfNeeded(file) {
+  let st;
+  try { st = fs.statSync(file); } catch (_) { return; }
+  if (!st.isFile() || st.size < LOG_MAX_BYTES) return;
+  try { fs.unlinkSync(file + '.' + (LOG_KEEP + 1)); } catch (_) {}
+  for (let i = LOG_KEEP; i >= 1; i--) {
+    const from = i === 1 ? file : file + '.' + (i - 1);
+    try { fs.renameSync(from, file + '.' + i); } catch (_) {}
+  }
+}
+function writeLogLine(stream, level, msg, data) {
+  try {
+    if (!LOG_DIR) return;
+    if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR, { recursive: true });
+    const file = logPath(stream);
+    rotateLogIfNeeded(file);
+    let dataStr = null;
+    if (data !== undefined && data !== null) {
+      try { dataStr = JSON.stringify(data); } catch (_) { dataStr = String(data); }
+      if (dataStr && dataStr.length > 4000) dataStr = dataStr.slice(0, 4000) + '…';
+    }
+    const line = JSON.stringify({ t: new Date().toISOString(), level, msg: String(msg).slice(0, 2000), data: dataStr });
+    fs.appendFileSync(file, line + '\n', 'utf-8');
+  } catch (_) { /* 日志写入失败不影响主流程 */ }
+}
+function readLogTail(stream, lines) {
+  let content = '';
+  try { content = fs.readFileSync(logPath(stream), 'utf-8'); } catch (_) { return []; }
+  const all = content.split('\n').filter(Boolean);
+  return all.slice(-lines);
+}
 
 // ---------- 通用工具（模块级，便于单元测试） ----------
 
@@ -143,13 +205,14 @@ function configureWorkDir(workDir) {
     throw new Error('服务工作目录无效：需要非空路径');
   }
   WORK_DIR = path.resolve(nextWorkDir);
-  DATA_ROOT = isProd ? '/tmp' : WORK_DIR;
+  DATA_ROOT = WORK_DIR;
   TODO_DIR = path.join(DATA_ROOT, 'todo');
   BAK_DIR = path.join(TODO_DIR, '.bak');
   PROMPT_DIR = path.join(DATA_ROOT, 'prompt');
   PROMPT_TEMPLATE_DIR = path.join(PROMPT_DIR, 'template');
   PROMPT_CONFIG_PATH = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
   PROMPT_LIBRARY_PATH = path.join(PROMPT_DIR, 'promptTemplateLibrary.json');
+  LOG_DIR = path.join(DATA_ROOT, 'logs');
   todoFilesIndex = { dirMtimeMs: -1, files: [], at: 0 };
   todoFilesIndexDirty = true;
   historyTextCache = new Map();
@@ -345,19 +408,21 @@ function cleanupOldBackups(limit, bakDir) {
   }
 }
 
-function cleanupOldBackupsProd(limit) {
-  try {
-    if (!fs.existsSync(PROD_BAK_DIR)) return;
-    cleanupOldBackups(limit, PROD_BAK_DIR);
-  } catch (err) {
-    logError('Prod backup cleanup error:', err.message);
-  }
-}
-
-logInfo('Server config:', { isProd, DATA_ROOT, TODO_DIR, BAK_DIR });
+logInfo('Server config:', { WORK_DIR, TODO_DIR, BAK_DIR, PROMPT_DIR, LOG_DIR });
 
 const server = http.createServer((req, res) => {
   let urlPath = req.url.split('?')[0];
+  logDebug('request', req.method, urlPath);
+  // 服务端访问日志：非 GET 的 API（写操作）记 info，>=400 记 warn/error；GET 成功不记，避免噪音
+  res.on('finish', () => {
+    try {
+      if (!urlPath.startsWith('/api/') || urlPath === '/api/log' || urlPath === '/api/log/tail') return;
+      const st = res.statusCode;
+      if (st < 400 && req.method === 'GET') return;
+      const lvl = st >= 500 ? 'error' : (st >= 400 ? 'warn' : 'info');
+      writeLogLine('server', lvl, req.method + ' ' + urlPath, { status: st });
+    } catch (_) {}
+  });
 
   // --- Todo File APIs ---
 
@@ -622,140 +687,21 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // GET /api/todo/files-prod — list .md files in prod todo directory
-  if (urlPath === '/api/todo/files-prod' && req.method === 'GET') {
-    const PROD_TODO_DIR = '/tmp/todo';
-    try {
-      if (!fs.existsSync(PROD_TODO_DIR)) {
-        fs.mkdirSync(PROD_TODO_DIR, { recursive: true });
-      }
-      const files = fs.readdirSync(PROD_TODO_DIR)
-        .filter(f => f.endsWith('.md'))
-        .map(f => {
-          const stat = fs.statSync(path.join(PROD_TODO_DIR, f));
-          return { name: f, size: stat.size, modified: stat.mtime };
-        });
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ files }));
-    } catch (err) {
-      console.error('[files-prod] Error:', err.message);
-      try {
-        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: err.message }));
-      } catch(e) {}
-    }
-    return;
-  }
-
-  // GET /api/todo/read-prod?file=xxx — read a file from prod todo directory
-  if (urlPath === '/api/todo/read-prod' && req.method === 'GET') {
-    const PROD_TODO_DIR = '/tmp/todo';
-    const params = new URL(req.url, 'http://localhost');
-    const file = params.searchParams.get('file');
-    const safeFile = sanitizeFileName(file);
-    if (!safeFile) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: 'Invalid file name' }));
-      return;
-    }
-    const filePath = path.join(PROD_TODO_DIR, safeFile);
-    if (!filePath.startsWith(PROD_TODO_DIR)) {
-      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: 'Forbidden' }));
-      return;
-    }
-    try {
-      const content = fs.readFileSync(filePath, 'utf-8');
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ file, content }));
-    } catch (err) {
-      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: 'File not found' }));
-    }
-    return;
-  }
-
-  // POST /api/todo/save-prod — save content to a file in prod todo directory
-  if (urlPath === '/api/todo/save-prod' && req.method === 'POST') {
-    const PROD_TODO_DIR = '/tmp/todo';
-    const PROD_BAK_DIR = path.join(PROD_TODO_DIR, '.bak');
-    let body = '';
-    req.on('data', chunk => { body += chunk; });
-    req.on('end', () => {
-      let backupInfo = null;
-      let responseSent = false;
-      try {
-        const { file, content, newFile } = JSON.parse(body);
-        const targetFile = sanitizeFileName(newFile || file);
-        if (!targetFile) {
-          responseSent = true;
-          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'Invalid file name' }));
-          return;
-        }
-        const filePath = path.join(PROD_TODO_DIR, targetFile);
-        if (!filePath.startsWith(PROD_TODO_DIR)) {
-          responseSent = true;
-          res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'Forbidden' }));
-          return;
-        }
-        if (!fs.existsSync(PROD_TODO_DIR)) {
-          fs.mkdirSync(PROD_TODO_DIR, { recursive: true });
-        }
-        
-        // 备份原文件（如果存在）
-        if (fs.existsSync(filePath)) {
-          if (!fs.existsSync(PROD_BAK_DIR)) {
-            fs.mkdirSync(PROD_BAK_DIR, { recursive: true });
-          }
-          const now = new Date();
-          const timestamp = now.getFullYear() + '-' + 
-            String(now.getMonth() + 1).padStart(2, '0') + '-' + 
-            String(now.getDate()).padStart(2, '0') + '-' + 
-            String(now.getHours()).padStart(2, '0') + '-' + 
-            String(now.getMinutes()).padStart(2, '0');
-          const backupFile = targetFile.replace('.md', '_' + timestamp + '.md');
-          const backupPath = path.join(PROD_BAK_DIR, backupFile);
-          fs.copyFileSync(filePath, backupPath);
-          backupInfo = { backupFile, backupPath };
-        }
-        
-        fs.writeFileSync(filePath, content, 'utf-8');
-        
-        // 如果重命名，删除旧文件
-        if (newFile && newFile !== file && fs.existsSync(path.join(PROD_TODO_DIR, file))) {
-          fs.unlinkSync(path.join(PROD_TODO_DIR, file));
-        }
-        
-        responseSent = true;
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: true, backup: backupInfo, renamed: newFile !== file }));
-      } catch (err) {
-        console.error('[save-prod] Error:', err.message);
-        if (!responseSent) {
-          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: err.message }));
-        }
-      }
-    });
-    return;
-  }
-
   // POST /api/todo/upload — upload file to todo directory
   if (urlPath === '/api/todo/upload' && req.method === 'POST') {
-    const PROD_TODO_DIR = '/tmp/todo';
-    
     let body = [];
     let isFormData = false;
-    
-    req.on('data', chunk => { 
-      body.push(chunk); 
-      if (chunk.length > 10 * 1024 * 1024) { // 10MB threshold
+    let bodySize = 0;
+
+    req.on('data', chunk => {
+      bodySize += chunk.length;
+      if (bodySize > MAX_BODY_SIZE) {
         res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: 'File too large' }));
         req.destroy();
+        return;
       }
+      body.push(chunk);
     });
     
     req.on('end', () => {
@@ -777,8 +723,7 @@ const server = http.createServer((req, res) => {
         
         let uploadedFileName = 'unknown.md';
         let uploadedContent = '';
-        let targetEnv = 'local';
-        
+
         for (const part of parts) {
           const headerEnd = part.indexOf('\r\n\r\n');
           if (headerEnd === -1) continue;
@@ -791,10 +736,6 @@ const server = http.createServer((req, res) => {
             if (nameMatch) {
               uploadedFileName = nameMatch[1];
             }
-          }
-          
-          if (headers.includes('name="env"')) {
-            targetEnv = content.trim();
           }
           
           if (headers.includes('name="file"') && !headers.includes('filename=')) {
@@ -816,13 +757,9 @@ const server = http.createServer((req, res) => {
         }
         uploadedFileName = safeUploadedName;
         
-        // Determine target directory
-        const targetDir = targetEnv === 'prod' ? PROD_TODO_DIR : TODO_DIR;
-        
-        // Ensure directory exists
-        if (!fs.existsSync(targetDir)) {
-          fs.mkdirSync(targetDir, { recursive: true });
-        }
+        // C2：只有本地 todo/ 目标目录
+        const targetDir = TODO_DIR;
+        fs.mkdirSync(targetDir, { recursive: true });
         
         // Handle filename conflict
         let finalFileName = uploadedFileName;
@@ -835,7 +772,7 @@ const server = http.createServer((req, res) => {
         }
         
         const filePath = path.join(targetDir, finalFileName);
-        fs.writeFileSync(filePath, uploadedContent, 'utf-8');
+        writeAtomic(filePath, uploadedContent);
         
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: true, filename: finalFileName }));
@@ -852,7 +789,6 @@ const server = http.createServer((req, res) => {
   // POST /api/todo/archive — archive and backup a file in local todo
   if (urlPath === '/api/todo/archive' && req.method === 'POST') {
     let body = '';
-    req.on('data', chunk => { body += chunk; });
     let bodySize = 0;
     req.on('data', chunk => { 
       bodySize += chunk.length;
@@ -887,6 +823,13 @@ const server = http.createServer((req, res) => {
         if (!fs.existsSync(BAK_DIR)) {
           fs.mkdirSync(BAK_DIR, { recursive: true });
         }
+
+        if (!fs.existsSync(filePath)) {
+          responseSent = true;
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'File not found' }));
+          return;
+        }
         
         // Generate timestamped backup filename
         const now = new Date();
@@ -899,14 +842,10 @@ const server = http.createServer((req, res) => {
         const backupPath = path.join(BAK_DIR, backupFile);
         
         // Copy file to backup
-        if (fs.existsSync(filePath)) {
-          fs.copyFileSync(filePath, backupPath);
-        }
-        
+        fs.copyFileSync(filePath, backupPath);
+
         // Delete original file
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
+        fs.unlinkSync(filePath);
         
         cleanupOldBackups();
         
@@ -921,107 +860,6 @@ const server = http.createServer((req, res) => {
         }
       }
     });
-    return;
-  }
-
-  // POST /api/todo/archive-prod — archive and backup a file in prod todo
-  if (urlPath === '/api/todo/archive-prod' && req.method === 'POST') {
-    const PROD_TODO_DIR = '/tmp/todo';
-    const PROD_BAK_DIR = path.join(PROD_TODO_DIR, '.bak');
-    let body = '';
-    let bodySize = 0;
-    req.on('data', chunk => {
-      bodySize += chunk.length;
-      if (bodySize > MAX_BODY_SIZE) {
-        if (!res.headersSent) {
-          res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'Request too large' }));
-        }
-        return;
-      }
-      body += chunk;
-    });
-    req.on('end', () => {
-      let responseSent = false;
-      try {
-        const { file } = JSON.parse(body);
-        const safeFile = sanitizeFileName(file);
-        if (!safeFile) {
-          responseSent = true;
-          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'Invalid file name' }));
-          return;
-        }
-        
-        const filePath = path.join(PROD_TODO_DIR, safeFile);
-        if (!filePath.startsWith(PROD_TODO_DIR)) {
-          responseSent = true;
-          res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'Forbidden' }));
-          return;
-        }
-        
-        if (!fs.existsSync(PROD_BAK_DIR)) {
-          fs.mkdirSync(PROD_BAK_DIR, { recursive: true });
-        }
-        
-        // Generate timestamped backup filename
-        const now = new Date();
-        const timestamp = now.getFullYear() + '-' + 
-          String(now.getMonth() + 1).padStart(2, '0') + '-' + 
-          String(now.getDate()).padStart(2, '0') + '-' + 
-          String(now.getHours()).padStart(2, '0') + '-' + 
-          String(now.getMinutes()).padStart(2, '0');
-        const backupFile = safeFile.replace('.md', '_' + timestamp + '.md');
-        const backupPath = path.join(PROD_BAK_DIR, backupFile);
-        
-        // Copy file to backup
-        if (fs.existsSync(filePath)) {
-          fs.copyFileSync(filePath, backupPath);
-        }
-        
-        // Delete original file
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
-        
-        responseSent = true;
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: true, backup: backupFile }));
-      } catch (err) {
-        console.error('[archive-prod] Error:', err.message);
-        if (!responseSent) {
-          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: err.message }));
-        }
-      }
-    });
-    return;
-  }
-
-  // /download — dynamically create and serve a tar.gz of all project files
-  if (urlPath === '/download') {
-    try {
-      const tmpArchive = '/tmp/project-export.tar.gz';
-      // Get all tracked files from git
-      const files = execSync('git ls-files', { cwd: BASE_DIR, encoding: 'utf-8' })
-        .trim().split('\n').filter(Boolean);
-      // Create tar.gz from git-tracked files
-      execSync(`tar -czf "${tmpArchive}" ${files.map(f => '"' + f.replace(/"/g, '\\"') + '"').join(' ')}`, { cwd: BASE_DIR, stdio: 'pipe' });
-      const stat = fs.statSync(tmpArchive);
-      res.writeHead(200, {
-        'Content-Type': 'application/octet-stream',
-        'Content-Disposition': 'attachment; filename="project.tar.gz"',
-        'Content-Length': stat.size,
-      });
-      const stream = fs.createReadStream(tmpArchive);
-      stream.pipe(res);
-      stream.on('end', () => { try { fs.unlinkSync(tmpArchive); } catch(e) {} });
-    } catch (err) {
-      console.error('Download error:', err.message);
-      res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end('Failed to generate download');
-    }
     return;
   }
 
@@ -1264,6 +1102,49 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // GET /api/log/tail?stream=server|client&lines=200 — 读取日志末尾若干行（原始 JSON Lines，供设置面板展示）
+  if (urlPath === '/api/log/tail' && req.method === 'GET') {
+    const q = new URL(req.url, 'http://localhost').searchParams;
+    const stream = q.get('stream') === 'client' ? 'client' : 'server';
+    let lines = parseInt(q.get('lines'), 10);
+    if (!(lines > 0)) lines = 200;
+    if (lines > 500) lines = 500;
+    try {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ stream, file: logPath(stream), lines: readLogTail(stream, lines) }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
+  }
+
+  // POST /api/log — 前端上报（client.log），上限 64KB；只记摘要，不记节点正文
+  if (urlPath === '/api/log' && req.method === 'POST') {
+    let body = '';
+    let size = 0;
+    req.on('data', chunk => { size += chunk.length; if (size <= CLIENT_LOG_MAX_BODY) body += chunk; });
+    req.on('end', () => {
+      if (size > CLIENT_LOG_MAX_BODY) {
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'log body too large' }));
+        return;
+      }
+      let parsed;
+      try { parsed = JSON.parse(body); } catch (_) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid log body' }));
+        return;
+      }
+      const level = LOG_LEVELS.indexOf(parsed && parsed.level) >= 0 ? parsed.level : 'info';
+      const msg = String((parsed && parsed.msg) || '').slice(0, 2000) || '(empty)';
+      writeLogLine('client', level, msg, parsed ? parsed.data : null);
+      res.writeHead(204);
+      res.end();
+    });
+    return;
+  }
+
   // /api/config — Read project configuration
   if (urlPath === '/api/config') {
     try {
@@ -1277,17 +1158,44 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ...config,
-        isProd: isProd,
+        debugLog: config.debugLog === true,
         workDir: WORK_DIR,
         localTodoDir: path.join(WORK_DIR, 'todo'),
-        prodTodoDir: '/tmp/todo',
-        maxBackups: maxBackups
+        maxBackups: maxBackups,
+        logLevel: logLevel,
+        logDir: LOG_DIR,
+        serverLog: logPath('server'),
+        clientLog: logPath('client')
       }));
     } catch (err) {
       console.error('Config read error:', err.message);
       res.writeHead(500, { 'Content-Type': 'text/plain' });
       res.end('Failed to read config');
     }
+    return;
+  }
+
+  // /api/config/debug — 6C：诊断开关，写入 config.json 的 debugLog（保留其他键，原子写）
+  if (urlPath === '/api/config/debug' && req.method === 'POST') {
+    let body = '';
+    let size = 0;
+    req.on('data', chunk => { size += chunk.length; if (size <= 64 * 1024) body += chunk; });
+    req.on('end', () => {
+      try {
+        const parsed = JSON.parse(body);
+        if (typeof parsed.debugLog !== 'boolean') throw new Error('debugLog must be boolean');
+        const cfg = readProjectConfig();
+        cfg.debugLog = parsed.debugLog;
+        writeAtomic(configJsonPath(), JSON.stringify(cfg, null, 2) + '\n');
+        applyDebugLogFromConfig();
+        logInfo('debugLog updated to', cfg.debugLog, '(logLevel=' + logLevel + ')');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, debugLog: cfg.debugLog, logLevel: logLevel }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    });
     return;
   }
 
@@ -1572,7 +1480,6 @@ function startServer(customPort, workDir) {
       hourlyTimer = setInterval(function() {
         try {
           cleanupOldBackups(maxBackups);
-          cleanupOldBackupsProd(maxBackups);
           if (logLevel !== 'silent') {
             console.log('Hourly backup cleanup completed. maxBackups =', maxBackups);
           }
@@ -1624,5 +1531,15 @@ module.exports = {
     createBackupContent,
     cleanupOldBackups,
     MAX_BODY_SIZE,
+    readProjectConfig,
+    configJsonPath,
+    writeLogLine,
+    readLogTail,
+    rotateLogIfNeeded,
+    logPath,
+    getLogDir: () => LOG_DIR,
+    LOG_MAX_BYTES,
+    LOG_KEEP,
+    CLIENT_LOG_MAX_BODY,
   },
 };

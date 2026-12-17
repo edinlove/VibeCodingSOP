@@ -70,7 +70,7 @@
 完整定义见[任务明细](./VCSOP-开发计划-任务明细.md)的 C1。要点：
 
 - 文件为 Markdown，每个节点由“标题 + `vcsop` 围栏 JSON 块 + 正文”组成；树结构由标题层级推导，同级按文档顺序。
-- JSON 字段：`schema`（2）、`id`（uuid）、`title`、`meta`（priority、status、module、estDays、mainline、created、tags）、`journal`（文件路径数组）、`children`（子节点 id 顺序，可选）。
+- JSON 字段：`schema`（2）、`id`（uuid）、`title`、`meta`（type、priority、status、module、estDays、mainline、created、tags）、`journal`（相对文件路径数组）、`body`（结构化正文）；子节点由标题层级推导，不写 `children` id 顺序字段。Builder 另输出 vcsop-builder 数据包。
 - `journal` 只存引用路径（相对工作目录，如 `prompt/.historylog/x.md`），不再写入正文；正文只放用户内容。
 - 不兼容旧格式：解析器遇到旧格式给出明确错误，不做转换。
 - 写回规则：确定性序列化（固定字段顺序、2 空格缩进），UTF-8、NFC、LF；解析错误时保留原文件并提示，不静默丢弃。
@@ -109,7 +109,19 @@
 | C5 | 回归测试（阶段 A、B、C），修复发现的问题 | 全部 | 2.5 小时 | 见回归测试清单 | 必测项全部通过 |
 | C6 | 合并 git 分支、确认发布来源、产出 vsix 与 obsidian-dist | A-06 | 0.75 小时 | git、产物 | main 可构建；产物版本号一致 |
 
+### 阶段 C 当前状态（2026-12-17 16:10）
+
+| 任务 | 状态 | 说明 |
+|---|---|---|
+| C1 | 自动测试通过（69/69）；新增打开文件修复，预期 70 项待复测；UI 回归待用户执行 | 第三轮用户 Mac 实跑：`syntax exit: 0`，69 项 69 过 0 败，`test exit: 0`；修复根节点 `_parseWarnings` 同步与 `normalizeMeta` 运行时字段优先；17:10 修复打开旧版 v1 文件后弹“保存并备份”必然失败的问题（新增 `hasFormatErrors()`，坏树不弹确认、禁止保存）；C1 UI 回归见用户配合清单步骤 4 |
+| C2 | 编码完成，待 Mac 复测 | prod 路由/前端分支/`isProd`/`/tmp`/`config.json` 已删；顺带修复 `/api/todo/archive` 重复 data 监听缺陷；全项目代码扫描仅剩构建脚本 `execSync` |
+| C3 | 进行中 | README、README-Config、AGENTS、C1 计划/清单、审查总览已同步；全项目代码旧路径扫描无 `/workspace`、`.coze` 残留（`promptTemplateConfig.json` 用户排除模式除外）；用户配合清单见 [C2 到 C4 用户配合清单](./VCSOP-C2到C4用户配合清单.md) |
+| C4 | 编码完成，待 Mac 构建自查 | `build-obsidian.js` 与 `vite.config.mjs` 统一排除 `.DS_Store/.historylog/.bak/__pycache__/*.tmp/*.pyc/*.log/*.swp/node_modules/dist/release/obsidian-dist/tmp/coverage/.git`；`.vscodeignore` 增加 `tmp/`、`test/`、`.bak`、`.migrate-backup-*`、`__pycache__`、`*.pyc`；Vite 代理删除已删除的 `/download` |
+| C5/C6 | 未开始 | 等 C1–C4 复测通过后执行 |
+
 ### 阶段 D：前端模块化重构（第 4 到 6 天，约 18 小时，F1A、F2A 已确认）
+
+> 当前状态（2026-12-17 22:27）：C 阶段功能验收已由用户确认基本完成；D 阶段开始前先执行前置冒烟用例 SM-01～SM-12，通过后从 D1 开始，详见 [D 阶段前置检查清单](./VCSOP-D阶段前置检查清单.md)。
 
 目标：把 `index.html` 约 6,756 行的单体 JS 与其他页面拆成模块，提升可维护性；**功能与交互逻辑保持不变**，不新增功能。
 
@@ -148,14 +160,14 @@ D 阶段总估算约 18 小时（F1A、F2A，均已确认）。
 | A3 | 0.75 小时 | 已验证 | 2026-12-16 | 2026-12-16 | 原子写 |
 | A4 | 2 小时 | 已验证 | 2026-12-16 | 2026-12-16 | 毫秒备份、去重、按文件保留、恢复面板 |
 | A5 | 1.5 小时 | 已验证 | 2026-12-16 | 2026-12-16 | 改名一致性、模板改名、409、文件名净化 |
-| B1 | 4 小时 | 待验证（已编码） | 2026-12-16 | | scripts/vcsop-data.js：export/verify/import/doctor/rollback；首次自动测试 31/37，6 失败已修复待 Mac 复测 |
-| B2 | 1 小时 | 待验证（已编码） | 2026-12-16 | | 链接重写（幂等，v2 journal 与旧版 AITaskJournal 行均兼容） |
-| B3 | 1.5 小时 | 待验证（已编码） | 2026-12-16 | | 文件列表与 historylog 索引缓存 |
-| B4 | 1 小时 | 待验证（已编码） | 2026-12-16 | | ETag/304、gzip；API 不变；Vary 测试断言已修正（标准值 Accept-Encoding） |
-| B5 | 0.5 小时 | 待验证（已编码） | 2026-12-16 | | iframe 懒加载；Tabulator 本地优先（vendor 需用户下载） |
-| B6 | 2 小时 | 待验证（已编码） | 2026-12-17 | | 单一数据源、ownerId、编辑不回写、暂存降级、TodoList 排序/筛选；R-SYNC-01..14（含 B6.1 画布标题光标修复） |
-| C1 | 5 小时 | 未开始 | | | 数据格式 v2 |
-| C2 | 0.75 小时 | 未开始 | | | |
+| B1 | 4 小时 | 已验证（用户确认） | 2026-12-16 | 2026-12-17 | 用户确认 B 阶段验证完成；迁移工具与测试交付，C1 继续补强 v2 校验 |
+| B2 | 1 小时 | 已验证（用户确认） | 2026-12-16 | 2026-12-17 | 用户确认 B 阶段验证完成 |
+| B3 | 1.5 小时 | 已验证（用户确认） | 2026-12-16 | 2026-12-17 | 文件列表与 historylog 索引缓存 |
+| B4 | 1 小时 | 已验证（用户确认） | 2026-12-16 | 2026-12-17 | ETag/304、gzip，API 不变 |
+| B5 | 0.5 小时 | 已验证（用户确认） | 2026-12-16 | 2026-12-17 | iframe 懒加载，Tabulator 本地优先/回退 |
+| B6 | 2 小时 | 已验证（用户确认） | 2026-12-17 | 2026-12-17 | 单一真源、ownerId、TodoList 排序/筛选；用户确认 B 阶段完成 |
+| C1 | 5 小时 | 进行中（自动测试已通过） | 2026-12-17 | | v2 parser、只读元数据、独立正文编辑、journal 分离、坏原文保护、Builder v2；Mac 自动测试 69/69 通过；C1 UI 回归待执行 |
+| C2 | 0.75 小时 | 进行中（编码完成，待复测） | 2026-12-17 | | prod 路由/前端/配置已删；待 curl 与 UI 检查 |
 | C3 | 1.5 小时 | 未开始 | | | |
 | C4 | 0.5 小时 | 未开始 | | | |
 | C5 | 2.5 小时 | 未开始 | | | |
@@ -230,4 +242,11 @@ D 阶段总估算约 18 小时（F1A、F2A，均已确认）。
 | 2026-12-16 | 用户反馈“阶段 A 基本上测试通过，可以开展下一阶段”；A1 到 A5 与 Prompt 面板整改标记“已验证” |
 | 2026-12-16 | 阶段 B 编码完成（B1 到 B5，一次交付）：新增 `scripts/vcsop-data.js`（零依赖 zip/manifest/sha256/导出导入/链接重写/doctor/rollback）与 `test/vcsop-data.test.js`；server.js 增加文件列表与 historylog 索引缓存（B3）、静态资源 ETag/304 与 gzip（B4）；index.html 的 Table 与 Prompt 三页 iframe 改为懒加载（B5）；table-viewer.html 改为 Tabulator 本地优先、CDN 回退；新增 assets/vendor/README.md（下载步骤，由用户在 Mac 执行）；`npm test` 改为两文件、预期 37 项；新增 B 阶段验证清单与实现笔记；README 增加迁移、缓存、测试章节。待用户在 Mac 验证 |
 | 2026-12-17 | B6 编码完成（用户选 1A + 2A）：节点字段成为唯一真源；移除编辑中的暂存回读；新增 ownerId 防串节点；元数据首行标题可编辑且光标不跳；Type 任意前缀解析；Module/标题即时同步；TodoList 排序/筛选下拉与当前 tab 自动刷新；保存成功清理暂存；新增 R-SYNC-01..12 验证清单。B6 未改 server.js、迁移工具、测试文件，`npm test` 仍预期 37 项；本机无 Node，待用户 Mac 验证 |
-| 2026-12-17 | B6.1 修复画布标题光标回行首（新增 skipCanvasTitle，不重写正在编辑的文本节点）；新增 R-SYNC-13/14，B6 验证范围扩为 01..14；首轮自动测试 31/37、6 项失败：Vary 断言要求 gzip（应为 Accept-Encoding）、doctor 把 orphan warn 判失败、merge 冲突路径缺目录前缀、大小写改名后报告校验仍读原路径。已修迁移工具与测试断言，悬空引用仍为 error；尚未 Mac 复测，B 阶段保持“待验证” |
+| 2026-12-17 | B6.1 修复画布标题光标回行首（新增 skipCanvasTitle，不重写正在编辑的文本节点）；新增 R-SYNC-13/14，B6 验证范围扩为 01..14；修复迁移工具 Vary 断言、doctor warn 契约、merge 路径与改名报告路径；用户后续确认 B 阶段验证完成，B1–B6 标记已验证（用户确认） |
+| 2026-12-17 | C1 编码完成、待 Mac 验证：schema 2 共享 parser，标题/meta/journal/body 分离，元数据 JSON 与节点全文只读，右侧正文独立编辑；整树坏格式原文保护并阻止所有保存、自动保存、journal 写入；Builder 改为结构化 vcsop-builder 数据包；迁移工具复用围栏扫描与严格校验；README/AGENTS/计划同步，新增 C1 验证清单；本机无 Node，未声称自动测试或构建通过 |
+| 2026-12-17 | C1 自动测试通过：用户 Mac 第三轮实跑 69 项 69 过 0 败，`syntax exit: 0`、`test exit: 0`。第二轮 3 项失败修复：根节点 `_parseWarnings` 同步文档级警告；`normalizeMeta` 取值改为节点运行时字段优先（真实缺陷：画布改 Type 后保存被旧 meta JSON 改回）；坏 body 类型测试改为按设计断言。C3 顺带修复 README-EN 指向已删除 README-CN 的链接。下一步：用户配合清单步骤 2 到 5（C2 后端、C2 UI、C1 UI 回归、C4 构建自查） |
+| 2026-12-17 | 打开文件缺陷修复（用户反馈：打开旧版 v1 文件后再打开/新建，点“保存并备份”报“保存失败: 首行必须是根节点标题…”）：`index.html` 新增 `hasFormatErrors()`，`openFileFromPicker`/新建按钮遇到格式错误树不再弹保存确认，直接打开/新建并提示已放弃修改；`saveFile`/`saveFileWithBackup` 入口拦截；坏文件提示补充“旧版 v1 文件或首行缺 # 标题”说明。新增 parser 用例，`npm test` 预期 70 项。旧版 v1 文件不自动转换（Q6B），需在 MD 面板手工补全首行 |
+| 2026-12-17 | UI 整改（用户第 4 轮反馈）：正文模块默认折叠；meta 去掉 tags；右侧模块紧凑化；Table 视图对比度与表头悬停提示；移除 Ctrl+ 快捷键（撤销/重做改按钮）；设置面板扩展 6C（用户选 C：扩展配置） |
+| 2026-12-17 | 设置面板 6C 编码完成（用户选 6C）：七组设置；日志面板减负；`server.js` 的 debugLog 真正生效并新增 `POST /api/config/debug`；亮色主题试验（`styles/light-theme.css`）；节点宽度/间距可调并重新布局；默认值与旧行为一致。新增 server 用例 1 项，自动测试预期 71 项，待 Mac 复测 |
+| 2026-12-17 | 6C 后续 4 项修正（用户反馈，前置 SM 检查已通过）：(1) 亮色主题对比度：重写 `styles/light-theme.css`（约 130 条硬编码深色规则覆盖、深灰边框/深色文字、连线深灰/主线深红、网格深色线）；(2) 新建节点默认 Type/Priority 修正：新增“跟随父节点（默认）”选项，固定值优先于继承（根因：原实现 `inheritType || 设置 || R`，父节点为 F 时设置被绕过）；(3) Table 视图表头：Tabulator 运行时默认 CSS 后加载导致 ID 前列白字白底，注入 `!important` 深灰底白字表头；(4) 日志方案 A（用户选 A：双文件）：`<WORK_DIR>/logs/server.log` + `client.log`，JSON Lines、5MB×5 轮转、`POST /api/log`、`GET /api/log/tail`、设置面板“诊断与日志”（路径/复制/查看最近 200 行）；`logs/` 加入 `.gitignore`（已有）、`.vscodeignore`、build/vite SKIP。新增 server 用例 3 项，自动测试预期 74 项，待 Mac 复测 |
+| 2026-12-18 | Table 视图只读与配色（用户反馈：奇数行灰白底白字看不清、ID 前后列底色不同；Table 编辑节点后画布不更新）：评估后同意只读——父页面 `cellEdited` 仅改节点字段，未经过 B6 `applyFieldToNode`（撤销/继承/nodeInfo 重生成/重绘缺失），易埋数据不一致。实施：`table-viewer.html` 去掉所有 `editor`、`cellEdited`、`tempSave`、暂存按钮，统一深色底亮色文字（`!important` 覆盖 Tabulator 奇数行 `#f7f7f7`）；`index.html` 删除 `cellEdited`/`tempSave` 消息分支，新增 `scheduleTableUpdate()`（`fullRender`/`refreshNodeViews` 后 300ms 防抖推送 `updateData`）；子页面 `renderRows` 保留筛选/滚动位置。不改 server/测试，`npm test` 仍预期 74 项。**2026-12-18 00:25 追加**：用户反馈 Table 点击行像选中、没必要 → 去掉行选中（删除 `rowClick`→`nodeSelected`、`selectable`、`highlightNode`、选中样式；`index.html` 删除 `nodeSelected` 分支），表格仅展示，悬停提亮保留 |

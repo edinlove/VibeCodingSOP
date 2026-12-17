@@ -2019,6 +2019,15 @@ html, body {
 }
 
 /* --- 节点信息模块 --- */
+.node-body-module {
+  flex: 0 0 140px;
+  min-height: 110px;
+}
+
+.node-body-textarea {
+  min-height: 80px;
+}
+
 .module-node {
   flex: 1;
   display: flex;
@@ -3184,4 +3193,115 @@ button,
   padding: 1px 2px;
   box-sizing: border-box;
   font-size: 11px;
+}
+
+/* ===== 正文模块折叠 & 信息栏紧凑化（2026-12-17） ===== */
+.module { margin-bottom: 4px; padding: 2px; }
+.module-title { padding-bottom: 1px; margin-bottom: 1px; }
+#moduleRow, #createdRow, #estDaysRow { margin-bottom: 2px; }
+.node-body-module { display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; }
+.node-body-module:not(.collapsed) { flex: 0 0 170px; min-height: 110px; }
+.node-body-module.collapsed .node-body-textarea { display: none; }
+.node-body-module .node-body-textarea { flex: 1 1 auto; min-height: 0; height: auto; width: 100%; display: block; margin: 0; }
+
+/* ===== 6C：设置面板扩展（字体大小、新控件；默认值不改变现有外观） ===== */
+body.vcsop-font-12 .module-title { font-size: 12px; }
+body.vcsop-font-12 .config-label { font-size: 12px; }
+body.vcsop-font-12 .config-input { font-size: 12px; }
+body.vcsop-font-12 .config-select { font-size: 12px; }
+body.vcsop-font-12 .info-label { font-size: 12px; }
+body.vcsop-font-12 .info-row { font-size: 12px; }
+body.vcsop-font-12 .basic-info-content { font-size: 12px; }
+body.vcsop-font-12 .settings-group { font-size: 12px; }
+body.vcsop-font-12 .settings-value { font-size: 12px; }
+body.vcsop-font-12 .settings-note { font-size: 12px; }
+body.vcsop-font-12 .settings-field label { font-size: 12px; }
+body.vcsop-font-12 .log-item { font-size: 12px; }
+body.vcsop-font-12 .md-textarea { font-size: 12px; }
+body.vcsop-font-12 .node-textarea { font-size: 12px; }
+body.vcsop-font-12 .node-info-tabs { font-size: 12px; }
+body.vcsop-font-12 .todolist-tab { font-size: 12px; }
+body.vcsop-font-14 .module-title { font-size: 14px; }
+body.vcsop-font-14 .config-label { font-size: 14px; }
+body.vcsop-font-14 .config-input { font-size: 14px; }
+body.vcsop-font-14 .config-select { font-size: 14px; }
+body.vcsop-font-14 .info-label { font-size: 14px; }
+body.vcsop-font-14 .info-row { font-size: 14px; }
+body.vcsop-font-14 .basic-info-content { font-size: 14px; }
+body.vcsop-font-14 .settings-group { font-size: 14px; }
+body.vcsop-font-14 .settings-value { font-size: 14px; }
+body.vcsop-font-14 .settings-note { font-size: 14px; }
+body.vcsop-font-14 .settings-field label { font-size: 14px; }
+body.vcsop-font-14 .log-item { font-size: 14px; }
+body.vcsop-font-14 .md-textarea { font-size: 14px; }
+body.vcsop-font-14 .node-textarea { font-size: 14px; }
+body.vcsop-font-14 .node-info-tabs { font-size: 14px; }
+body.vcsop-font-14 .todolist-tab { font-size: 14px; }
+.settings-panel-header .settings-close-btn {
+  background: none;
+  border: none;
+  color: #808080;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+  transition: color 0.15s;
+}
+.settings-panel-header .settings-close-btn:hover { color: #e04040; }
+.settings-btn {
+  background: var(--bg-editable);
+  color: var(--text-editable);
+  border: 1px solid var(--border-separator);
+  border-radius: 4px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.settings-btn:hover { background: var(--bg-button-hover); }
+.settings-grow { flex: 1; min-width: 0; width: 100%; }
+.settings-panel .auto-save-interval { min-width: 120px; }
+
+/* ===== 6C 日志方案 A：设置面板日志路径与查看器 ===== */
+.settings-log-path {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b0b0b0;
+  background: var(--bg-input, #1e1e1e);
+  border: 1px solid var(--border-separator);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+.settings-log-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.log-viewer-overlay {
+  position: fixed; inset: 0; z-index: 100000;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+.log-viewer-overlay.open { display: flex; }
+.log-viewer-panel {
+  width: 90vw; height: 80vh;
+  display: flex; flex-direction: column;
+  background: #252526; color: #dddddd;
+  border: 1px solid #555555; border-radius: 6px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.log-viewer-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 10px; font-weight: 600; color: #e0e0e0;
+  border-bottom: 1px solid #444444;
+}
+.log-viewer-actions { display: flex; gap: 6px; }
+.log-viewer-path {
+  padding: 3px 10px; font-family: Menlo, Consolas, monospace; font-size: 11px; color: #999999;
+  border-bottom: 1px solid #333333; word-break: break-all;
+}
+.log-viewer-body {
+  flex: 1; min-height: 0; margin: 0; padding: 8px 10px; overflow: auto;
+  background: #1e1e1e; color: #d4d4d4;
+  font-family: Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5;
+  white-space: pre-wrap; word-break: break-all;
 }

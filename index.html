@@ -4,9 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>思维导图</title>
-    <link rel="stylesheet" href="/styles/main.css?v=2026053102" />
+    <link rel="stylesheet" href="/styles/main.css?v=2026121701" />
     <link rel="stylesheet" href="/styles/table-viewer.css?v=2026053102" />
     <link rel="stylesheet" href="/styles/theme-enhanced.css?v=2026053103" id="themeEnhancedLink" />
+    <link rel="stylesheet" href="/styles/light-theme.css?v=2026121701" />
     <!-- Tabulator CSS -->
     <link href="https://unpkg.com/tabulator-tables@5.5.2/dist/css/tabulator.min.css" rel="stylesheet">
     <script src="assets/marked.min.js" defer></script>
@@ -100,32 +101,9 @@
             </div>
             <div class="log-auto-save-status" id="logAutoSaveStatus">
               <span class="auto-save-label">自动保存:</span>
-              <span class="auto-save-indicator" id="autoSaveIndicator" class="status-off">已关闭</span>
-              <select class="auto-save-interval" id="autoSaveIntervalSelect">
-                <option value="30">30s</option>
-                <option value="120">120s</option>
-                <option value="300">300s</option>
-                <option value="900" selected>900s</option>
-                <option value="3600">3600s</option>
-              </select>
+              <span class="auto-save-indicator status-off" id="autoSaveIndicator">已关闭</span>
               <button class="auto-save-toggle" id="autoSaveToggleBtn">同步暂停</button>
-            </div>
-            <div class="log-backup-config" id="logBackupConfig">
-              <span class="auto-save-label">保存日志数:</span>
-              <select class="auto-save-interval" id="maxBackupsSelect">
-                <option value="10">10</option>
-                <option value="50">50</option>
-                <option value="50" selected>50</option>
-                <option value="200">200</option>
-                <option value="500">500</option>
-              </select>
-              <span class="backup-hint" id="backupHint">每个文件保留最近 N 份备份，按时间倒序</span>
-            </div>
-            <div class="log-backup-config" id="logBackupRestore">
-              <span class="auto-save-label">备份恢复:</span>
-              <select class="auto-save-interval" id="backupListSelect"><option value="">暂无备份</option></select>
-              <button class="auto-save-toggle" id="backupRefreshBtn">刷新</button>
-              <button class="auto-save-toggle" id="backupRestoreBtn">恢复</button>
+              <span class="backup-hint">自动保存间隔、备份数与备份恢复已移入左侧「设置」</span>
             </div>
             <div class="log-list" id="logList">
               <div class="log-empty">暂无日志记录</div>
@@ -141,7 +119,7 @@
               <div class="md-node-empty" id="mdNodeEmpty">需选中节点才能显示节点信息全文</div>
               <div class="md-node-container" id="mdNodeContainer" style="display:none;">
                 <div class="md-node-edit-area" id="mdNodeEditArea">
-                  <textarea class="md-node-textarea" id="mdNodeTextarea" placeholder="节点信息全文"></textarea>
+                  <textarea class="md-node-textarea" id="mdNodeTextarea" readonly title="v2 JSON只读视图，请编辑Title和结构化字段"></textarea>
                 </div>
                 <div class="md-node-preview-container" id="mdNodePreviewContainer" style="display:none;">
                   <div class="md-node-preview-content" id="mdNodePreviewContent"></div>
@@ -168,7 +146,7 @@
         <div class="node-info-panel-body" id="nodeInfoPanelBody">
           <div class="node-info-empty" id="nodeInfoEmpty">需选中节点才能显示节点信息全文</div>
           <div class="node-info-container" id="nodeInfoContainer" style="display:none;">
-            <textarea class="node-info-textarea" id="nodeInfoTextarea" placeholder="节点信息全文"></textarea>
+            <textarea class="node-info-textarea" id="nodeInfoTextarea" readonly title="v2 JSON只读视图，请编辑Title和结构化字段"></textarea>
             <div class="node-info-preview-container" id="nodeInfoPreviewContainer" style="display:none;">
               <div class="node-info-preview-content" id="nodeInfoPreviewContent"></div>
               <div class="node-info-preview-resize-handle"></div>
@@ -184,18 +162,12 @@
         </div>
       </div>
 
-      <!-- 文件选择面板 -->
+      <!-- 文件选择面板（C2：只保留本地 todo/，已删除网络生产环境 tab） -->
       <div class="file-picker-overlay" id="filePickerOverlay" style="display:none;">
         <div class="file-picker-panel" id="filePickerPanel">
           <div class="file-picker-header">
             <span>打开文件</span>
           </div>
-          <!-- 选项卡 -->
-          <div class="file-picker-tabs">
-            <button class="file-picker-tab active" data-tab="local" id="tabLocal">本地环境 - todo/</button>
-            <button class="file-picker-tab" data-tab="prod" id="tabProd">网络生产环境 - tmp/todo/</button>
-          </div>
-          <!-- 本地环境选项卡内容 -->
           <div class="file-picker-tab-content active" id="tabLocalContent">
             <div class="file-picker-upload-section">
               <div class="file-picker-upload-row">
@@ -212,24 +184,6 @@
               </div>
             </div>
             <div class="file-picker-list" id="filePickerListLocal"></div>
-          </div>
-          <!-- 网络生产环境选项卡内容 -->
-          <div class="file-picker-tab-content" id="tabProdContent">
-            <div class="file-picker-upload-section">
-              <div class="file-picker-upload-row">
-                <button class="fp-upload-btn" id="prodSelectFileBtn" data-tooltip="选择文件"><img src="assets/icon-mdfolder-open.png" alt="选择文件" /></button>
-                <span class="fp-selected-file" id="prodSelectedFile">未选择文件</span>
-              </div>
-              <div class="file-picker-upload-row">
-                <button class="fp-upload-btn primary" id="prodUploadBtn" data-tooltip="上传文件"><img src="assets/icon-uploadmdfile.png" alt="上传" /></button>
-                <div class="fp-progress-container" id="prodProgressContainer" style="display:none;">
-                  <div class="fp-progress-bar" id="prodProgressBar"></div>
-                </div>
-                <span class="fp-progress-text" id="prodProgressText">0%</span>
-                <span class="fp-upload-status" id="prodUploadStatus"></span>
-              </div>
-            </div>
-            <div class="file-picker-list" id="filePickerListProd"></div>
           </div>
         </div>
       </div>
@@ -378,6 +332,8 @@
           <div class="zoom-btn" id="alignLayoutBtn" data-tooltip="对齐布局"><img src="assets/icon-node-restore.png" alt="对齐布局" /></div>
           <div class="zoom-btn" id="relayoutBtn" data-tooltip="重新布局"><img src="assets/icon-relayout.png" alt="重新布局" /></div>
           <div class="zoom-btn" id="switchPosBtn" data-tooltip="变换位置"><img src="assets/icon-node-switchlayer.png" alt="变换位置" /></div>
+          <div class="zoom-btn" id="undoBtn" data-tooltip="撤销">↶</div>
+          <div class="zoom-btn" id="redoBtn" data-tooltip="重做">↷</div>
           <div class="zoom-btn" id="shortcutBtn" data-tooltip="快捷键"><img src="assets/icon-shortcut-key.png" alt="快捷键" /></div>
         </div>
         <div class="panel-toggle-float" id="togglePanelBtn" data-tooltip="关信息栏">
@@ -522,6 +478,16 @@
           </div><!-- /configInfoContent -->
         </div>
 
+        <div class="module node-body-module collapsed" id="nodeBodyModule">
+          <div class="module-title module-title-with-btn">
+            <span>正文（Markdown）</span>
+            <div class="btn-group">
+              <div class="icon-btn expand-node-btn" id="toggleBodyBtn" data-tooltip="展开正文"><img src="assets/icon-infobar-add.png" alt="展开" /><span class="toast">展开正文</span></div>
+            </div>
+          </div>
+          <textarea class="node-textarea node-body-textarea" id="nodeBodyTextarea" title="保存到 body，不参与节点标题扫描；正文标题请放在代码围栏内"></textarea>
+        </div>
+
         <div class="module module-node" id="nodeMetaModule">
           <div class="module-title module-title-with-btn">
             <span>节点元数据</span>
@@ -531,7 +497,7 @@
               <div class="icon-btn expand-node-btn" id="expandNodeInfoBtn" data-tooltip="展开节点信息"><img src="assets/icon-expand-text.png" alt="展开" /></div>
             </div>
           </div>
-          <textarea class="node-textarea" id="nodeTextarea" placeholder="节点信息全文"></textarea>
+          <textarea class="node-textarea" id="nodeTextarea" readonly title="v2 JSON只读视图，请编辑Title和结构化字段"></textarea>
         </div>
       </div>
 
@@ -581,20 +547,205 @@
           <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>添加兄弟节点（上方）</td></tr>
           <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>删除选中节点</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>清除多选状态</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>打开 Markdown 文件</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>暂存草稿到浏览器（不写文件）</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>撤销</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>重做</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>重做</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>=</kbd></td><td>放大画布</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>-</kbd></td><td>缩小画布</td></tr>
         </tbody>
       </table>
     </div>
 
-    <script src="js/config.js"></script>
+      <!-- 设置面板（6C：运行信息 / 保存与备份 / 备份恢复 / 显示 / 外观 / 行为 / 诊断；默认值与旧行为一致） -->
+    <div class="settings-panel" id="settingsPanel">
+      <div class="settings-panel-header">
+        <span>设置</span>
+        <button class="settings-close-btn" id="settingsCloseBtn" title="关闭">×</button>
+      </div>
+      <div class="settings-panel-body" id="settingsPanelBody">
+        <!-- 运行信息 -->
+        <div class="settings-env-status" id="settingsEnvStatus">
+          <span class="env-indicator"></span>
+          <span class="env-text">加载中...</span>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-title">运行信息</div>
+          <div class="settings-field">
+            <label>工作目录</label>
+            <div class="settings-value" id="settingsWorkDir">加载中...</div>
+          </div>
+          <div class="settings-field">
+            <label>Todo 目录</label>
+            <div class="settings-value" id="settingsLocalTodoDir">加载中...</div>
+          </div>
+          <div class="settings-field">
+            <label>Prompt 目录</label>
+            <div class="settings-value" id="settingsPromptDir">加载中...</div>
+          </div>
+          <div class="settings-note">以上路径由插件工作目录决定，随运行环境自动确定，无需手工修改。</div>
+        </div>
+        <!-- 保存与备份 -->
+        <div class="settings-group">
+          <div class="settings-group-title">保存与备份</div>
+          <div class="settings-field">
+            <label>自动保存间隔</label>
+            <select class="auto-save-interval" id="autoSaveIntervalSelect">
+              <option value="30">30 秒</option>
+              <option value="120">2 分钟</option>
+              <option value="300">5 分钟</option>
+              <option value="900" selected>15 分钟</option>
+              <option value="3600">60 分钟</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label>每个文件保留备份数</label>
+            <select class="auto-save-interval" id="maxBackupsSelect">
+              <option value="10">10</option>
+              <option value="50" selected>50</option>
+              <option value="200">200</option>
+              <option value="500">500</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label>立即备份当前文件</label>
+            <button class="settings-btn" id="settingsBackupNowBtn">立即备份</button>
+          </div>
+          <div class="settings-note">备份保存在 todo/.bak/，每个文件保留最近 N 份；内容未变化时不重复备份。</div>
+        </div>
+        <!-- 备份恢复 -->
+        <div class="settings-group">
+          <div class="settings-group-title">备份恢复（当前打开的文件）</div>
+          <div class="settings-field">
+            <select class="auto-save-interval settings-grow" id="backupListSelect"><option value="">暂无备份</option></select>
+          </div>
+          <div class="settings-field">
+            <button class="settings-btn" id="backupRefreshBtn">刷新</button>
+            <button class="settings-btn" id="backupRestoreBtn">恢复</button>
+          </div>
+          <div class="settings-note">恢复前会先自动备份当前内容，再覆盖文件。</div>
+        </div>
+        <!-- 显示 -->
+        <div class="settings-group">
+          <div class="settings-group-title">显示</div>
+          <div class="settings-toggle-grid">
+            <div class="settings-field settings-toggle-row">
+              <label>优先级色带</label>
+              <input type="checkbox" id="stylePriorityBand" class="settings-toggle" checked />
+            </div>
+            <div class="settings-field settings-toggle-row">
+              <label>状态色带</label>
+              <input type="checkbox" id="styleStatusBand" class="settings-toggle" checked />
+            </div>
+            <div class="settings-field settings-toggle-row">
+              <label>画布网格背景</label>
+              <input type="checkbox" id="styleGridBg" class="settings-toggle" checked />
+            </div>
+            <div class="settings-field settings-toggle-row">
+              <label>正文默认展开</label>
+              <input type="checkbox" id="settingsBodyOpen" class="settings-toggle" />
+            </div>
+          </div>
+          <div class="settings-effect-note">
+            <strong>生效说明：</strong>样式开关立即生效并刷新后保留；「正文默认展开」在下次打开页面时生效（默认折叠）。
+          </div>
+        </div>
+        <!-- 外观 -->
+        <div class="settings-group">
+          <div class="settings-group-title">外观</div>
+          <div class="settings-field">
+            <label>字体大小</label>
+            <select class="auto-save-interval" id="settingsFontSize">
+              <option value="12">12 px</option>
+              <option value="13" selected>13 px</option>
+              <option value="14">14 px</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label>主题</label>
+            <select class="auto-save-interval" id="settingsTheme">
+              <option value="dark" selected>深色（默认）</option>
+              <option value="light">亮色（试验）</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label>节点宽度</label>
+            <select class="auto-save-interval" id="settingsNodeWidth">
+              <option value="110">110 px</option>
+              <option value="130" selected>130 px</option>
+              <option value="150">150 px</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label>节点水平间距</label>
+            <select class="auto-save-interval" id="settingsHGap">
+              <option value="40">40 px</option>
+              <option value="60" selected>60 px</option>
+              <option value="80">80 px</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label>节点垂直间距</label>
+            <select class="auto-save-interval" id="settingsVGap">
+              <option value="10">10 px</option>
+              <option value="16" selected>16 px</option>
+              <option value="24">24 px</option>
+            </select>
+          </div>
+          <div class="settings-note">亮色主题为试验特性：只作用于主窗口的画布与面板，Table / Prompt 子页面仍为深色。节点尺寸修改后画布会重新布局。</div>
+        </div>
+        <!-- 行为 -->
+        <div class="settings-group">
+          <div class="settings-group-title">行为</div>
+          <div class="settings-field">
+            <label>新建节点默认 Type</label>
+            <select class="auto-save-interval" id="settingsDefaultType">
+              <option value="">跟随父节点（默认）</option>
+              <option value="R">R（需求）</option>
+              <option value="F">F（功能）</option>
+              <option value="P">P（提示）</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label>新建节点默认 Priority</label>
+            <select class="auto-save-interval" id="settingsDefaultPriority">
+              <option value="">跟随父节点（默认）</option>
+              <option value="1️⃣">1️⃣</option>
+              <option value="2️⃣">2️⃣</option>
+              <option value="3️⃣">3️⃣</option>
+              <option value="4️⃣">4️⃣</option>
+              <option value="5️⃣">5️⃣</option>
+            </select>
+          </div>
+          <div class="settings-toggle-grid">
+            <div class="settings-field settings-toggle-row">
+              <label>Ctrl + 点击多选节点</label>
+              <input type="checkbox" id="settingsCtrlMulti" class="settings-toggle" checked />
+            </div>
+          </div>
+          <div class="settings-note">“跟随父节点”：新建节点继承父节点的 Type / Priority；选择固定值（R/F/P、1-5）后，所有新建节点（含根节点与子节点）都使用该值。</div>
+        </div>
+        <!-- 诊断 -->
+        <div class="settings-group">
+          <div class="settings-group-title">诊断与日志</div>
+          <div class="settings-toggle-grid">
+            <div class="settings-field settings-toggle-row">
+              <label>调试日志（debug 级详细日志，config.json: debugLog）</label>
+              <input type="checkbox" id="settingsDebugLog" class="settings-toggle" />
+            </div>
+          </div>
+          <div class="settings-note" id="settingsDebugLogNote">开启后 server.log 额外记录 debug 级详细日志（如每个请求）；info/warn/error 始终记录。写入 config.json，重启后保持。环境变量 MD2MIND_LOG_LEVEL 优先。</div>
+          <div class="settings-field">
+            <label>日志存放路径</label>
+            <div class="settings-log-path" id="settingsLogDir">-</div>
+          </div>
+          <div class="settings-log-buttons">
+            <button class="settings-btn" id="settingsCopyLogDirBtn">复制日志目录</button>
+            <button class="settings-btn" id="settingsViewServerLogBtn">查看 server.log（最近 200 行）</button>
+            <button class="settings-btn" id="settingsViewClientLogBtn">查看 client.log（最近 200 行）</button>
+          </div>
+          <div class="settings-note">双文件（JSON Lines）：server.log 记服务端事件（启动、工作目录、API 写操作与 4xx/5xx、备份、配置变更）；client.log 记前端事件（解析失败、保存失败、API 失败、Builder 生成、设置变更、未捕获异常）。每个文件 5MB 轮转，保留 5 份（.1~.5）。只记文件名/uuid/错误摘要，不记节点正文。</div>
+        </div>
+      </div>
+    </div>
+  <script src="js/config.js"></script>
     <script src="js/utils.js"></script>
     <script src="js/toc.js"></script>
+    <script src="js/parser.js"></script>
     <script>
 // ==================== MIND MAP ENGINE ====================
 (function() {
@@ -605,6 +756,19 @@
   var H_GAP = CONFIG.H_GAP;
   var V_GAP = CONFIG.V_GAP;
   var EST_H = CONFIG.EST_H;
+  // 6C：节点宽度 / 间距可调（设置面板写入后由 vcsopLayout.set 重新布局；默认值与 CONFIG 一致）
+  window.vcsopLayout = {
+    set: function(o) {
+      if (!o) return;
+      var changed = false;
+      if (+o.nodeW > 0 && +o.nodeW !== NODE_W) { NODE_W = +o.nodeW; changed = true; }
+      if (+o.hGap >= 0 && +o.hGap !== H_GAP) { H_GAP = +o.hGap; changed = true; }
+      if (+o.vGap >= 0 && +o.vGap !== V_GAP) { V_GAP = +o.vGap; changed = true; }
+      if (changed && typeof data !== 'undefined' && data) {
+        try { fullRender(); } catch (e) { console.error('重新布局失败', e); }
+      }
+    }
+  };
 
   // --- State ---
   var nextId = 1;
@@ -815,12 +979,14 @@
 
   function createNode(title, seq, inheritPriority, inheritModule, inheritType) {
     var s = (seq !== undefined) ? seq : ++seqCounter;
-    var p = inheritPriority || '2️⃣';
+    // 6C 修正：设置中选了固定值（R/F/P、1-5）时优先于继承；选“跟随父节点”（空值）才继承
+    var p = readSetting('md_default_priority') || inheritPriority || '2️⃣';
     var m = inheritModule || '';
-    var t = inheritType || 'R';
+    var t = readSetting('md_default_type') || inheritType || 'R';
     // A2：id 直接用 uuid，节点增删或重新打开文件后暂存键不会串到别的节点
     var nodeUuid = generateUUID();
-    var node = { id: nodeUuid, uuid: nodeUuid, title: title||'新节点', seq: s, status:'N', type:t, priority:p, mainline:'🟢', module:m, created:now(), estDays:'0', request:'', nodeInfo:'', journal:'', aiTaskJournal:'', collapsed:false, children:[], _manualPos:false, _x:0, _y:0 };
+    var node = { id: nodeUuid, uuid: nodeUuid, title: title||'新节点', seq: s, status:'N', type:t, priority:p, mainline:'🟢', module:m, created:now(), estDays:'0', request:'', description:'', nodeInfo:'', journal:[], aiTaskJournal:'', collapsed:false, children:[], _manualPos:false, _x:0, _y:0 };
+    node = VCSOPParser.normalizeNodeV2(node).node;
     node.nodeInfo = generateMetadata(node, 0);
     return node;
   }
@@ -828,91 +994,10 @@
   // --- Priority Default ---
   var DEFAULT_PRIORITY = '2️⃣';
 
-  function extractRequestFromNodeInfo(text) {
-    if (!text) return '';
-    var firstIdx = text.indexOf('```\n');
-    if (firstIdx === -1) firstIdx = text.indexOf('```');
-    if (firstIdx === -1) return text;
-    var afterStart = firstIdx + 3;
-    if (text.charCodeAt(afterStart) === 10) afterStart++;
-    var lines = text.substring(afterStart).split('\n');
-    var endLineIdx = -1;
-    for (var i = 0; i < lines.length; i++) {
-      if (lines[i].trim() === '```') {
-        endLineIdx = i;
-        break;
-      }
-    }
-    if (endLineIdx === -1) return text;
-    var reqLines = lines.slice(endLineIdx + 1);
-    var reqPart = reqLines.join('\n').replace(/^\n+/, '').replace(/\n+$/, '');
-    if (reqPart.endsWith('***')) reqPart = reqPart.slice(0, -3).replace(/\n+$/, '');
-    return reqPart;
-  }
-
-  function extractCodeBlockFromNodeInfo(text) {
-    if (!text) return null;
-    var firstIdx = text.indexOf('```\n');
-    if (firstIdx === -1) firstIdx = text.indexOf('```');
-    if (firstIdx === -1) return null;
-    var afterStart = firstIdx + 3;
-    if (text.charCodeAt(afterStart) === 10) afterStart++;
-    var lines = text.substring(afterStart).split('\n');
-    var codeLines = [];
-    for (var i = 0; i < lines.length; i++) {
-      if (lines[i].trim() === '```') {
-        return codeLines.join('\n');
-      }
-      codeLines.push(lines[i]);
-    }
-    return null;
-  }
-
-  // 从节点全文提取标题：首行（非空）；根节点可无 #；子节点允许 #/## 前缀
-  function extractTitleFromNodeInfo(node, text) {
-    if (!text) return null;
-    var lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i].trim();
-      if (!line) continue;
-      if (/^```/.test(line) || /^>/.test(line) || /^\*\*\*/.test(line)) return null;
-      var m = line.match(/^#{1,6}\s+(.+)$/);
-      if (m) return m[1].trim();
-      if (line.charAt(0) === '#') return null;
-      return line;
-    }
-    return null;
-  }
-
+  // C1: JSON textarea is a read-only view, not an input parser. All edits go
+  // through the structured fields (B6 cursor/ownerId protections remain).
   function syncCodeBlockFieldsToNode(node, text) {
-    var reqPart = extractRequestFromNodeInfo(text);
-    node.request = reqPart;
-    var parsedTitle = extractTitleFromNodeInfo(node, text);
-    if (parsedTitle) node.title = parsedTitle;
-    var codeBlock = extractCodeBlockFromNodeInfo(text);
-    if (codeBlock) {
-      var codeLines = codeBlock.split('\n');
-      for (var k = 0; k < codeLines.length; k++) {
-        var ci = codeLines[k].indexOf('::');
-        if (ci === -1) continue;
-        var mkey = codeLines[k].substring(0, ci).trim();
-        var mval = codeLines[k].substring(ci + 2).trim();
-        // B6：按后缀识别字段，Type R→P 后旧文本里的 requirement* 也能正确解析；
-        // 写出时仍由 generateMetadata 按当前 type 统一使用 requirement/feature/prompt 前缀。
-        var suffixMatch = mkey.match(/^(?:[A-Za-z]*?)(Status|Priority|Mainline|Module|UUID|Created|EstDays|AITaskJournal)$/i);
-        if (!suffixMatch) continue;
-        var mfield = suffixMatch[1];
-        if (mfield === 'Status') node.status = STATUS_REVERSE[mval] || 'N';
-        else if (mfield === 'Priority') { if (mval) node.priority = mval; }
-        else if (mfield === 'Mainline') node.mainline = mval || '🟢';
-        else if (mfield === 'Module') node.module = mval || '';
-        else if (mfield === 'UUID') { if (mval) node.uuid = mval; }
-        else if (mfield === 'Created') node.created = mval || '';
-        else if (mfield === 'EstDays') node.estDays = mval || '0';
-        else if (mfield === 'AITaskJournal') node.aiTaskJournal = mval || '';
-      }
-    }
-    node.nodeInfo = generateMetadata(node);
+    if (node && !(node.parseError && node.parseError.length)) generateMetadata(node);
   }
 
   var autoTempSaveTimer = null;
@@ -926,14 +1011,14 @@
   function doAutoTempSave() {
     if (!currentFileName && data && data.title) {
       currentFileName = data.title + '.md';
-      currentFileEnv = 'local';
     }
     if (!currentFileName || !data) return;
     (function walk(node) {
       if (!node) return;
+      if (node.parseError && node.parseError.length) return;
       var currentText = node.nodeInfo || generateMetadata(node);
       var key = tempNodeKey(currentFileName, node.id);
-      safeLocalStorageSet(key, JSON.stringify({ text: currentText, time: Date.now() }));
+      safeLocalStorageSet(key, JSON.stringify({ schema: 2, node: JSON.parse(currentText), time: Date.now() }));
       (node.children || []).forEach(walk);
     })(data);
   }
@@ -941,7 +1026,6 @@
   function tempSaveAllNodes() {
     if (!currentFileName && data && data.title) {
       currentFileName = data.title + '.md';
-      currentFileEnv = 'local';
     }
     if (!currentFileName) {
       showToastMsg('请先打开文件');
@@ -951,9 +1035,10 @@
     var count = 0;
     (function walk(node) {
       if (!node) return;
+      if (node.parseError && node.parseError.length) return;
       var currentText = node.nodeInfo || generateMetadata(node);
       var key = tempNodeKey(currentFileName, node.id);
-      var result = safeLocalStorageSet(key, JSON.stringify({ text: currentText, time: Date.now() }));
+      var result = safeLocalStorageSet(key, JSON.stringify({ schema: 2, node: JSON.parse(currentText), time: Date.now() }));
       if (result.success) count++;
       (node.children || []).forEach(walk);
     })(data);
@@ -961,53 +1046,16 @@
   }
 
   function generateMetadata(node, level) {
-    var typeLabel = TYPE_LABELS[node.type] || 'requirement';
-    var statusLabel = STATUS_LABELS[node.status] || 'new';
-    var parentTitle = '';
-    var pTitleNode = findParentNode(data, node.id);
-    if (pTitleNode) {
-      parentTitle = pTitleNode.title || '';
-      if (parentTitle.length > 20) parentTitle = parentTitle.substring(0, 20) + '...';
-    }
-    if (level === undefined) {
-      level = 0;
-      if (data && node.id !== data.id) {
-        var foundLevel = getLevel(data, node.id, 0);
-        if (foundLevel >= 0) level = foundLevel;
-      }
-    }
-    var heading = '';
-    if (level === 0) {
-      heading = (node.title || '') + '\n\n';
-    } else {
-      var hashes = new Array(level + 2).join('#');
-      heading = hashes + ' ' + (node.title || '') + '\n\n';
-    }
-    var tpl = heading;
-    tpl += '```\n';
-    tpl += typeLabel + 'UUID::' + (node.uuid || '') + '\n';
-    tpl += typeLabel + 'ID::' + node.id + '\n';
-    tpl += typeLabel + 'Priority::' + (node.priority||'') + '\n';
-    tpl += typeLabel + 'Mainline::' + (node.mainline||'') + '\n';
-    tpl += typeLabel + 'Status::' + statusLabel + '\n';
-    tpl += typeLabel + 'Module::' + (node.module||'') + '\n';
-    tpl += typeLabel + 'Created::' + (node.created||'') + '\n';
-    tpl += typeLabel + 'EstDays::' + (node.estDays||'0') + '\n';
-    tpl += typeLabel + 'AITaskJournal::' + (node.aiTaskJournal||'') + '\n';
-    tpl += '```\n';
-
-    var reqText = node.request !== undefined ? node.request : (node.description || '');
-    if (reqText) {
-      tpl += '\n' + reqText + '\n';
-    } else if (node.type === 'R') {
-      tpl += '\n> goal & principle\n>\n> description\n>\n\n***\n';
-    } else if (node.type === 'F') {
-      tpl += '\n> userStory\n>\n> useCases\n>\n\n***\n';
-    } else if (node.type === 'P') {
-      tpl += '\n> request\n>\n\n***\n';
-    }
-
-    return tpl;
+    if (!node) return '';
+    // Never import a stale meta textarea/JSON view. Structured node fields
+    // remain the sole truth source for canvas, panel and TodoList updates.
+    node.id = node.uuid = node.uuid || node.id;
+    var view = VCSOPParser.serializeNodeV2(node);
+    node.meta = view;
+    node.nodeInfo = view;
+    node.aiTaskJournal = (node.journal || []).join('\n');
+    node.body = node.request = node.description = node.body || node.request || '';
+    return view;
   }
 
   function refreshMetadata(nodeId) {
@@ -1397,6 +1445,7 @@
     // Sync markdown panel if open (but not if the update came from textarea itself)
     refreshMdEditorFromCanvas();
     scheduleTodolistRefresh();
+    scheduleTableUpdate();
     if (!opts || !opts.skipTempSave) scheduleAutoTempSave();
   }
 
@@ -1522,7 +1571,7 @@
       if (e.target.closest('.node-dropdown')) return;
       if (e.target.closest('.node-collapse-toggle')) return;
       var id = el.getAttribute('data-id');
-      selectNode(id, e.ctrlKey || e.metaKey);
+      selectNode(id, readSetting('md_ctrl_multi') !== '0' && (e.ctrlKey || e.metaKey));
       // Allow drag for the primary selected node (even in multi-select, only drag the clicked one)
       isDragging = true;
       dragNodeId = id;
@@ -1558,7 +1607,8 @@
         if (node) {
           saveState();
           var titleSpan = nameArea.querySelector('.node-title-text');
-          node.title = titleSpan ? titleSpan.textContent : nameArea.textContent;
+          node.title = (titleSpan ? titleSpan.textContent : nameArea.textContent).replace(/[\r\n]+/g, ' ');
+          if (titleSpan && /[\r\n]/.test(titleSpan.textContent)) titleSpan.textContent = node.title;
           if (id === selectedId) {
             document.getElementById('titleInput').value = node.title;
           }
@@ -1744,6 +1794,11 @@
   var toastTimer = null;
   function showToastMsg(msg, duration) {
     duration = duration || 2000;
+    // 方案 A：失败类提示同步写入 client.log（只记摘要）
+    try {
+      if (/^(保存失败|加载失败|备份|恢复失败|重命名失败|上传失败|删除失败)/.test(String(msg))) clientLog('error', msg, { file: typeof currentFileName !== 'undefined' ? (currentFileName || '') : '' });
+      else if (/失败/.test(String(msg))) clientLog('warn', msg);
+    } catch (e) {}
     var toast = document.getElementById('globalToast');
     if (!toast) return;
     toast.textContent = msg;
@@ -2026,6 +2081,27 @@
   }
 
   // 用节点字段刷新所有派生视图；聚焦中的 textarea 不回写，保持光标
+  function refreshJsonViews(node) {
+    ['nodeTextarea', 'nodeInfoTextarea', 'mdNodeTextarea'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.readOnly = true;
+      if (document.activeElement !== el) el.value = node.nodeInfo;
+      el.dataset.ownerId = node.id;
+    });
+  }
+
+  function applyPanelBody(value) {
+    var node = getSelected();
+    if (!node || selectedIds.size > 1 || (node.parseError && node.parseError.length)) return;
+    saveState();
+    node.body = node.request = node.description = value;
+    generateMetadata(node); // derived JSON only; do not reverse-parse any textarea
+    refreshJsonViews(node);
+    scheduleAutoTempSave();
+    scheduleRefreshMdEditor();
+  }
+
   function refreshNodeViews(node, opts) {
     opts = opts || {};
     if (!node) return;
@@ -2054,13 +2130,12 @@
       setElValueIfIdle('createdInput', node.created || '');
       var est = document.getElementById('estDaysSelect');
       if (est) est.value = node.estDays || '0';
-      ['nodeTextarea', 'nodeInfoTextarea', 'mdNodeTextarea'].forEach(function(id) {
-        var el = document.getElementById(id);
-        if (!el) return;
-        if (document.activeElement === el) return; // 正在编辑的 textarea 不回写，保持光标
-        if (el.value !== node.nodeInfo) el.value = node.nodeInfo;
-        el.dataset.ownerId = node.id; // 失焦时按 ownerId 写回，不写到新选中节点
-      });
+      var bodyEl = document.getElementById('nodeBodyTextarea');
+      var bodyModule = document.getElementById('nodeBodyModule');
+      if (bodyEl && document.activeElement !== bodyEl) bodyEl.value = node.body || '';
+      if (bodyEl) bodyEl.dataset.ownerId = node.id;
+      if (bodyModule) bodyModule.style.display = '';
+      refreshJsonViews(node);
       setConfigButtonStates(node);
       var biJournal = document.getElementById('biJournal');
       if (biJournal) biJournal.textContent = formatJournalDisplay(node.journal);
@@ -2068,12 +2143,15 @@
     }
     scheduleRefreshMdEditor();
     scheduleTodolistRefresh();
+    scheduleTableUpdate();
   }
 
   function syncPanelFromNode(skipTempRestore) {
     var node = getSelected();
     if (!node) return;
-    if (selectedIds.size > 1) { syncBatchPanel(); return; }
+    var bodyModule = document.getElementById('nodeBodyModule');
+    if (selectedIds.size > 1) { if (bodyModule) bodyModule.style.display = 'none'; syncBatchPanel(); return; }
+    if (bodyModule) bodyModule.style.display = '';
     refreshNodeViews(node, { replaceCanvas: false });
   }
 
@@ -2106,61 +2184,31 @@
     document.getElementById('biLevelOrder').textContent = isRootNode?0:(getLevelOrder(data, node.id)+1);
     document.getElementById('biExpand').textContent = (!node.children || node.children.length===0)?'false':(node.collapsed?'false':'true');
     document.getElementById('biSonsCount').textContent = node.children?node.children.length:0;
-    var journalVal = node.journal || '';
+    var journalVal = Array.isArray(node.journal) ? node.journal : [];
     document.getElementById('biJournal').textContent = formatJournalDisplay(journalVal);
   }
 
-  function formatJournalDisplay(journalStr) {
-    if (!journalStr) return '-';
-    return journalStr.replace(/\[\[([^\]]*)\]\]/g, '$1').replace(/ *\| *\[打开文件\]\([^)]*\)/g, '');
+  function formatJournalDisplay(journal) {
+    if (!journal || !journal.length) return '-';
+    return (Array.isArray(journal) ? journal : [journal]).join('\n');
   }
 
   function updateNodeJournal(nodeId, fileName, filePath) {
     if (!data) return;
     var node = findNode(data, nodeId);
     if (!node) return;
-    var entry = '[[' + fileName + ']] | [打开文件](' + filePath + ')';
-
-    // B6：节点字段已是唯一真源（面板输入/textarea 输入都会即时写回），不再读取旧输入框
-
-    // Step 2: Append journal reference to node.aiTaskJournal
-    if (!node.aiTaskJournal) {
-      node.aiTaskJournal = entry;
-    } else if (node.aiTaskJournal.indexOf(entry) === -1) {
-      node.aiTaskJournal += ',' + entry;
-    }
-
-    // Step 3: Append journal reference to node.journal
-    if (!node.journal) {
-      node.journal = entry;
-    } else if (node.journal.indexOf(entry) === -1) {
-      node.journal += ',' + entry;
-    }
-
-    // Step 4: Append journal reference to node.request (before *** or at end)
-    var req = node.request || '';
-    if (req.indexOf(entry) === -1) {
-      var separatorIdx = req.indexOf('***');
-      if (separatorIdx >= 0) {
-        var before = req.substring(0, separatorIdx).replace(/\n+$/, '');
-        var after = req.substring(separatorIdx);
-        req = before + '\n\n' + entry + '\n\n' + after;
-      } else {
-        req = req ? (req.replace(/\n+$/, '') + '\n\n' + entry) : entry;
-      }
-      node.request = req;
-    }
-
-    // Step 5: Regenerate node.nodeInfo with all updates applied
-    node.nodeInfo = generateMetadata(node);
-
-    // Step 6: Update temp-save with the new nodeInfo so it stays consistent
+    var formatErrors = collectFormatErrors(data);
+    if (formatErrors.length) { clientLog('warn', 'Builder journal 被拒绝（格式错误）', { node: nodeId, file: fileName }); showToastMsg('文件格式有误，禁止追加 journal：' + formatErrors.join('；')); return; }
+    try {
+      var relativePath = filePath || ('prompt/.historylog/' + fileName);
+      VCSOPParser.addJournal(node, relativePath);
+    } catch (e) { clientLog('error', 'Builder journal 写入失败：' + e.message, { node: nodeId }); showToastMsg('Journal 更新失败：' + e.message); return; }
+    clientLog('info', 'Builder journal 追加', { node: nodeId, file: fileName });
+    // Save a structured snapshot, not the old nodeInfo text or body references.
     if (currentFileName) {
       var tempKey = tempNodeKey(currentFileName, nodeId);
-      safeLocalStorageSet(tempKey, JSON.stringify({ text: node.nodeInfo, time: Date.now() }));
+      safeLocalStorageSet(tempKey, JSON.stringify({ schema: 2, node: JSON.parse(node.nodeInfo), time: Date.now() }));
     }
-
-    // Step 7: Refresh UI
     if (nodeId === selectedId) {
       syncPanelFromNode();
       updateBasicInfo();
@@ -2168,6 +2216,7 @@
     document.getElementById('biJournal').textContent = formatJournalDisplay(node.journal);
     updateNodeInfoPanelContent();
     syncMdPanelFromCanvas();
+    scheduleAutoTempSave();
   }
 
   // --- Panel Input Events ---
@@ -2241,7 +2290,6 @@
     if (!node || selectedIds.size > 1) return;
     panelSyncGuard = true;
     try {
-      syncCodeBlockFieldsToNode(node, el.value);
       node.nodeInfo = generateMetadata(node);
       if (document.activeElement !== el) el.value = node.nodeInfo;
       el.dataset.ownerId = node.id;
@@ -2253,7 +2301,7 @@
   // textarea 输入 / 失焦 / 聚焦：聚焦时若已切换节点，先显示新节点内容
   function bindMetadataTextarea(el) {
     if (!el) return;
-    el.addEventListener('input', function() { onMetadataTextareaInput(el); });
+    el.readOnly = true;
     el.addEventListener('blur', function() { normalizeMetadataTextarea(el); });
     el.addEventListener('focus', function() {
       var n = getSelected();
@@ -2333,6 +2381,19 @@
   function setupPanelEvents() {
     var titleInputEl = document.getElementById('titleInput');
     titleInputEl.addEventListener('input', function() { applyPanelField('title', titleInputEl.value); });
+    var bodyInputEl = document.getElementById('nodeBodyTextarea');
+    bodyInputEl.addEventListener('input', function() { applyPanelBody(bodyInputEl.value); });
+    bodyInputEl.addEventListener('blur', function() {
+      var node = resolveTextareaOwner(bodyInputEl);
+      if (node && document.activeElement !== bodyInputEl) bodyInputEl.value = node.body || '';
+    });
+    bodyInputEl.addEventListener('focus', function() {
+      var node = getSelected();
+      if (node && bodyInputEl.dataset.ownerId !== node.id) {
+        bodyInputEl.value = node.body || '';
+        bodyInputEl.dataset.ownerId = node.id;
+      }
+    });
     var moduleInputEl = document.getElementById('moduleInput');
     moduleInputEl.addEventListener('input', function() { applyPanelField('module', moduleInputEl.value); });
     var createdInputEl = document.getElementById('createdInput');
@@ -2534,208 +2595,46 @@
 
   // --- MD Parser ---
   function parseMD(text, existingTree) {
-    var lines = text.split('\n');
-    var root = null;
-    var stack = []; // {node, level}
-    var currentNode = null;
-    var currentLevel = -1;
-    var inCodeBlock = false;
-    var reqLines = [];
-
-    // Build lookup maps from existing tree
     var existingMap = {};
-    var uuidMap = {};
     if (existingTree) {
-      (function traverse(n, lv) {
-        var key = lv + '|' + n.type + '|' + n.title;
-        existingMap[key] = n;
-        if (n.uuid) uuidMap[n.uuid] = n;
-        (n.children || []).forEach(function(c) { traverse(c, lv + 1); });
-      })(existingTree, 0);
+      (function traverse(n) {
+        if (n.uuid) existingMap[n.uuid] = n;
+        (n.children || []).forEach(traverse);
+      })(existingTree);
     }
-
-    // Pattern: # todo-requirement::Title  or  ## todo-feature::Title  etc.
-    var todoHeadingPattern = /^(#{1,6})\s+(?:todo-)?(requirement|feature|prompt)::(.+)$/;
-    // Pattern 2: ## Title (simple heading without todo prefix)
-    var simpleHeadingPattern = /^(#{1,6})\s+(.+)$/;
-
-    function savePrevReq() {
-      if (currentNode && reqLines.length) {
-        var req = reqLines.join('\n').trim();
-        if (req) currentNode.request = req;
+    var parsed, nextSeq = 1;
+    try { parsed = VCSOPParser.parseDocument(text); }
+    catch (e) {
+      parsed = { root: VCSOPParser.normalizeNodeV2({ title: '格式错误', body: '', parseError: [e.message], raw: text }).node, warnings: [e.message] };
+      clientLog('warn', '解析失败：' + e.message, { file: currentFileName || '' });
+    }
+    var warnings = parsed.warnings.slice();
+    function assemble(node) {
+      var normalized = VCSOPParser.normalizeNodeV2(node).node;
+      var old = existingMap[normalized.uuid];
+      normalized.seq = nextSeq++;
+      normalized.collapsed = false;
+      normalized._manualPos = false;
+      normalized._x = 0;
+      normalized._y = 0;
+      if (old && old.uuid === normalized.uuid) {
+        ['seq', 'collapsed', '_manualPos', '_x', '_y', '_customWidth', '_truncText'].forEach(function(k) {
+          if (Object.prototype.hasOwnProperty.call(old, k)) normalized[k] = old[k];
+        });
       }
-      reqLines = [];
-    }
-
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i];
-
-      // Check for heading pattern first
-      var headingMatch = line.match(todoHeadingPattern);
-      
-      // If no todo-heading match, try simple heading
-      if (!headingMatch) {
-        var simpleMatch = line.match(simpleHeadingPattern);
-        if (simpleMatch) {
-          // Convert simple heading to equivalent format
-          // Array format: [fullMatch, hashes, type, title]
-          headingMatch = [line, simpleMatch[1], null, simpleMatch[2]];
-        }
+      normalized.request = normalized.description = normalized.body;
+      normalized.journal = normalized.journal || [];
+      normalized.children = (node.children || []).map(assemble);
+      generateMetadata(normalized);
+      if (normalized.parseError && normalized.parseError.length) {
+        console.error('VCSOP v2 format error:', normalized.parseError.join('；'));
       }
-
-      if (headingMatch) {
-        // Save previous node's request
-        savePrevReq();
-
-        var level = headingMatch[1].length - 1; // # = 0, ## = 1, etc.
-        var typeLabel = headingMatch[2];
-        var title = headingMatch[3].trim();
-        var typeVal = typeLabel ? (TYPE_REVERSE[typeLabel.trim()] || 'R') : 'R';
-        var node = createNode(title, null, null, null, typeVal);
-        // Try to preserve existing node by level|type|title
-        var existKey = level + '|' + typeVal + '|' + title;
-        var existingNode = existingMap[existKey];
-        if (existingNode) {
-          node.id = existingNode.id;
-          node.uuid = existingNode.uuid;
-          node.created = existingNode.created;
-        }
-        node.nodeInfo = generateMetadata(node, level);
-        currentNode = node;
-        currentLevel = level;
-        inCodeBlock = false;
-
-        if (level === 0 || !root) {
-          root = node;
-          stack = [{ node: node, level: 0 }];
-        } else {
-          // Find parent: walk up stack until we find a node with lower level
-          while (stack.length > 1 && stack[stack.length - 1].level >= level) stack.pop();
-          var parent = stack[stack.length - 1].node;
-          // Inherit priority and module from parent
-          if (parent.priority && parent.priority !== DEFAULT_PRIORITY) node.priority = parent.priority;
-          if (parent.module) node.module = parent.module;
-          parent.children.push(node);
-          stack.push({ node: node, level: level });
-        }
-      } else if (!root && line.trim() && !line.startsWith('```')) {
-        // First non-empty, non-code-block line before any heading is root title (new format)
-        savePrevReq();
-        var node = createNode(line.trim(), null, null, null, 'R');
-        node.nodeInfo = generateMetadata(node, 0);
-        currentNode = node;
-        currentLevel = 0;
-        inCodeBlock = false;
-        root = node;
-        stack = [{ node: node, level: 0 }];
-      } else if (currentNode && line.trim() === '```') {
-        inCodeBlock = !inCodeBlock;
-        // Don't add code fence markers to request
-      } else if (inCodeBlock && currentNode) {
-        // Parse metadata lines like: requirementID::n1, requirementStatus::ongoing, etc.
-        var metaMatch = line.match(/^(requirement|feature|prompt)(\w+)::(.*)$/);
-        if (metaMatch) {
-          var typePrefix = metaMatch[1];
-          var key = metaMatch[2];
-          var val = metaMatch[3];
-          if (key === 'UUID') {
-            currentNode.type = TYPE_REVERSE[typePrefix] || 'R';
-          }
-          switch (key) {
-            case 'Status':
-              currentNode.status = STATUS_REVERSE[val] || 'N';
-              break;
-            case 'Priority':
-              if (val) currentNode.priority = val;
-              break;
-            case 'Mainline':
-              currentNode.mainline = val || '🟢';
-              break;
-            case 'Module':
-              currentNode.module = val || '';
-              break;
-            case 'Created':
-              currentNode.created = val || '';
-              break;
-            case 'EstDays':
-              currentNode.estDays = val || '0';
-              break;
-            case 'UUID':
-              if (val) {
-                currentNode.uuid = val;
-                if (uuidMap[val]) {
-                  currentNode.id = uuidMap[val].id;
-                  currentNode.created = uuidMap[val].created;
-                }
-              }
-              break;
-          }
-        } else {
-          var fallbackMatch = line.match(/^(\S+?)(UUID|ID|Status|Priority|Mainline|Module|Created|EstDays|AITaskJournal)::(.*)$/);
-          if (fallbackMatch) {
-            var fKey = fallbackMatch[2];
-            var fVal = fallbackMatch[3];
-            switch (fKey) {
-              case 'Status':
-                currentNode.status = STATUS_REVERSE[fVal] || 'N';
-                break;
-              case 'Priority':
-                if (fVal) currentNode.priority = fVal;
-                break;
-              case 'Mainline':
-                currentNode.mainline = fVal || '🟢';
-                break;
-              case 'Module':
-                currentNode.module = fVal || '';
-                break;
-              case 'Created':
-                currentNode.created = fVal || '';
-                break;
-              case 'EstDays':
-                currentNode.estDays = fVal || '0';
-                break;
-              case 'UUID':
-                if (fVal) {
-                  currentNode.uuid = fVal;
-                  if (uuidMap[fVal]) {
-                    currentNode.id = uuidMap[fVal].id;
-                    currentNode.created = uuidMap[fVal].created;
-                  }
-                }
-                break;
-              case 'AITaskJournal':
-                if (fVal) currentNode.aiTaskJournal = fVal;
-                break;
-            }
-          }
-        }
-      } else if (currentNode && !inCodeBlock) {
-        // Everything outside code block and not a heading is request content
-        reqLines.push(line);
-      }
+      return normalized;
     }
-    savePrevReq();
-
-    // Update nodeInfo for all nodes with parsed data
-    function updateNodeInfo(node, level) {
-      node.nodeInfo = generateMetadata(node, level);
-      node.children.forEach(function(child) { updateNodeInfo(child, level + 1); });
-    }
-    if (root) updateNodeInfo(root, 0);
-
-    (function restoreJournal(n) {
-      if (n.aiTaskJournal && !n.journal) n.journal = n.aiTaskJournal;
-      (n.children || []).forEach(restoreJournal);
-    })(root);
-
-    if (!root) root = createNode('根节点');
-    // A2：同一文件内 uuid 重复时重新生成，避免暂存键与节点查找冲突
-    var seenIds = {};
-    (function dedupe(n) {
-      if (seenIds[n.id]) { n.id = generateUUID(); n.uuid = n.id; }
-      seenIds[n.id] = true;
-      (n.children || []).forEach(dedupe);
-    })(root);
+    var root = assemble(parsed.root);
+    root._parseWarnings = warnings;
+    root.parseWarnings = warnings.slice();
+    if (warnings.length) console.warn('VCSOP v2 warnings:', warnings);
     return root;
   }
 
@@ -2744,7 +2643,7 @@
   // 只读取画布、写入编辑器，不会用旧文本覆盖画布上的修改。
   function refreshMdEditorFromCanvas() {
     if (!mdPanelOpen || mdSyncFromTextarea) return;
-    mdTextarea.value = exportMD();
+    mdTextarea.value = previewMD();
     mdTextareaDirty = false;
     updateMdPreview();
   }
@@ -2752,7 +2651,7 @@
   // Sync markdown panel content from canvas data (when data tree changes from panel or temp-save)
   function syncMdPanelFromCanvas() {
     if (!mdPanelOpen) return;
-    var mdText = exportMD();
+    var mdText = previewMD();
     mdTextarea.value = mdText;
     mdTextareaDirty = false;
     updateMdPreview();
@@ -2763,104 +2662,52 @@
 
   // --- MD Export ---
   function exportMD() {
-    var lines = [];
-    function writeNode(node, level) {
-      var hashes = '';
-      for (var i = 0; i <= level; i++) hashes += '#';
-      var typeLabel = TYPE_LABELS[node.type] || 'requirement';
-      if (level === 0) {
-        lines.push(node.title || '');
-      } else {
-        lines.push(hashes + ' ' + (node.title || ''));
-      }
-      lines.push('');
-      // metadata code block
-      var statusLabel = STATUS_LABELS[node.status] || 'new';
-      lines.push('```');
-      lines.push(typeLabel + 'UUID::' + (node.uuid || ''));
-      lines.push(typeLabel + 'ID::' + node.id);
-      lines.push(typeLabel + 'Priority::' + (node.priority || '2️⃣'));
-      lines.push(typeLabel + 'Mainline::' + (node.mainline || '🟢'));
-      lines.push(typeLabel + 'Status::' + statusLabel);
-      lines.push(typeLabel + 'Module::' + (node.module || ''));
-      lines.push(typeLabel + 'Created::' + (node.created || ''));
-      lines.push(typeLabel + 'EstDays::' + (node.estDays || '0'));
-      lines.push(typeLabel + 'AITaskJournal::' + (node.aiTaskJournal || ''));
-      lines.push('```');
-      lines.push('');
-      // type-specific template or user request
-      var reqText = node.request !== undefined ? node.request : (node.description || '');
-      if (reqText) {
-        lines.push(reqText);
-      } else {
-        if (node.type === 'R') {
-          lines.push('> goal & principle');
-          lines.push('>');
-          lines.push('> description');
-          lines.push('>');
-          lines.push('');
-          lines.push('***');
-        } else if (node.type === 'F') {
-          lines.push('> userStory');
-          lines.push('>');
-          lines.push('> useCases');
-          lines.push('>');
-          lines.push('');
-          lines.push('***');
-        } else if (node.type === 'P') {
-          lines.push('> request');
-          lines.push('>');
-          lines.push('');
-          lines.push('***');
-        }
-      }
-      lines.push('');
-      for (var i = 0; i < node.children.length; i++) writeNode(node.children[i], level + 1);
-    }
-    writeNode(data, 0);
-    return lines.join('\n');
+    if (!data) return '';
+    var errors = collectFormatErrors(data);
+    if (errors.length) throw new Error(errors.join('；'));
+    return VCSOPParser.serializeDocument(data);
   }
 
-	  // --- File I/O ---
+  function collectFormatErrors(node) {
+    var errors = [];
+    (function walk(n) {
+      if (!n) { errors.push('缺少节点'); return; }
+      if (Array.isArray(n.parseError)) errors.push.apply(errors, n.parseError);
+      (n.children || []).forEach(walk);
+    })(node);
+    if (node) {
+      var check = VCSOPParser.validateNodeV2(node, { allowMissingId: true });
+      if (!check.ok) errors.push.apply(errors, check.errors);
+    }
+    return errors.filter(function(v, i, a) { return a.indexOf(v) === i; });
+  }
+
+  // 坏文件只做原文预览；禁止任何保存链路覆盖。用户可修复 MD 面板后重新解析。
+  function previewMD() {
+    try { return exportMD(); }
+    catch (e) {
+      if (data && typeof data.raw === 'string') return data.raw;
+      return '# 格式错误（禁止保存）\n\n' + e.message;
+    }
+  }
+
+	  // --- File I/O（C2：只保留本地 todo/，不再区分 local/prod 环境） ---
 	  var currentFileName = null; // 当前打开的文件名（如 "todo.md"）
-	  var currentFileEnv = 'local'; // 当前文件所在环境：'local' 或 'prod'
-	  var currentTab = 'local'; // 当前选项卡
-	  var localSelectedFile = null; // 本地环境选中的文件
-	  var prodSelectedFile = null; // 生产环境选中的文件
+	  var localSelectedFile = null; // 文件选择器中选中的待上传文件
 	  var isUploading = false; // 上传中标志
 
 	  // 显示文件选择器
 	  function showFilePicker() {
-	    var overlay = document.getElementById('filePickerOverlay');
-	    overlay.style.display = 'flex';
-	    currentTab = 'local';
-	    updateTabDisplay();
-	    loadFileList('local');
-	    loadFileList('prod');
+	    document.getElementById('filePickerOverlay').style.display = 'flex';
+	    loadFileList();
 	  }
 
-	  // 更新选项卡显示
-	  function updateTabDisplay() {
-	    document.querySelectorAll('.file-picker-tab').forEach(function(tab) {
-	      tab.classList.toggle('active', tab.dataset.tab === currentTab);
-	    });
-	    document.getElementById('tabLocalContent').classList.toggle('active', currentTab === 'local');
-	    document.getElementById('tabProdContent').classList.toggle('active', currentTab === 'prod');
-	  }
-
-	  // 切换选项卡
-	  function switchTab(tab) {
-	    currentTab = tab;
-	    updateTabDisplay();
-	  }
-
-	  // 加载文件列表
-	  function loadFileList(env) {
-	    var listId = env === 'local' ? 'filePickerListLocal' : 'filePickerListProd';
-	    var listEl = document.getElementById(listId);
+	  // 加载 todo/ 文件列表
+	  function loadFileList() {
+	    var listEl = document.getElementById('filePickerListLocal');
 	    listEl.innerHTML = '<div class="file-picker-empty">加载中...</div>';
 
-	    var apiUrl = env === 'local' ? '/api/todo/files' : '/api/todo/files-prod';
+	    var apiUrl = '/api/todo/files';
 	    fetch(apiUrl)
 	      .then(function(r) { return r.json(); })
 	      .then(function(result) {
@@ -2869,7 +2716,7 @@
 	          return;
 	        }
 	        if (!result.files || result.files.length === 0) {
-	          listEl.innerHTML = '<div class="file-picker-empty">' + (env === 'local' ? 'todo/' : 'tmp/todo/') + ' 目录下没有 .md 文件</div>';
+	          listEl.innerHTML = '<div class="file-picker-empty">todo/ 目录下没有 .md 文件</div>';
 	          return;
 	        }
 	        // 按修改时间排序，最新的在前
@@ -2887,23 +2734,23 @@
 	            '<span class="file-picker-item-time">' + modifiedTime + '</span>' +
 	            '<span class="file-picker-item-size">' + formatFileSizeSimple(f.size) + '</span>' +
 	            '<div class="file-picker-item-actions">' +
-	            '<button class="fp-action-btn" data-filename="' + f.name + '" data-env="' + env + '" data-action="download" data-tooltip="下载文件"><img src="assets/icon-download-md.png" alt="下载" /></button>' +
-	            '<button class="fp-action-btn" data-filename="' + f.name + '" data-env="' + env + '" data-action="archive" data-tooltip="归档备份"><img src="assets/icon-archivebak.png" alt="归档" /></button>' +
+	            '<button class="fp-action-btn" data-filename="' + f.name + '" data-action="download" data-tooltip="下载文件"><img src="assets/icon-download-md.png" alt="下载" /></button>' +
+	            '<button class="fp-action-btn" data-filename="' + f.name + '" data-action="archive" data-tooltip="归档备份"><img src="assets/icon-archivebak.png" alt="归档" /></button>' +
 	            '</div>';
 	          // 点击文件名打开文件
 	          item.querySelector('.file-picker-item-name').addEventListener('click', function(e) {
 	            e.stopPropagation();
-	            openFileFromPicker(f.name, env);
+	            openFileFromPicker(f.name);
 	          });
 	          // 下载按钮事件
 	          item.querySelector('[data-action="download"]').addEventListener('click', function(e) {
 	            e.stopPropagation();
-	            downloadFile(f.name, env);
+	            downloadFile(f.name);
 	          });
 	          // 归档按钮事件
 	          item.querySelector('[data-action="archive"]').addEventListener('click', function(e) {
 	            e.stopPropagation();
-	            archiveFile(f.name, env);
+	            archiveFile(f.name);
 	          });
 	          listEl.appendChild(item);
 	        });
@@ -2927,20 +2774,25 @@
 
 	  // 从选择器打开文件
 	  var pendingOpenFile = null; // 待打开的文件信息
-	  var pendingOpenEnv = null;
 	  var pendingAction = null;   // 'open' 或 'new'，用于区分打开文件还是新建文件
 
-	  function openFileFromPicker(fname, env) {
+	  function openFileFromPicker(fname) {
+	    // C1 修复：格式错误的树（旧版 v1 文件、坏 JSON 等）无法保存，不能弹出“保存并备份”确认，否则点保存必然失败
+	    if (hasFormatErrors()) {
+	      showToastMsg('当前文件格式有误，无法保存，已放弃未保存的修改，直接打开 ' + fname);
+	      loadTodoFile(fname);
+	      hideFilePicker();
+	      return;
+	    }
 	    // 检测当前文件是否未保存
 	    if (hasUnsavedChanges()) {
 	      // 显示自定义确认弹窗
 	      pendingOpenFile = fname;
-	      pendingOpenEnv = env;
 	      pendingAction = 'open';
 	      document.getElementById('saveConfirmOverlay').style.display = 'flex';
 	      return;
 	    }
-	    loadTodoFileWithEnv(fname, env);
+	    loadTodoFile(fname);
 	    hideFilePicker();
 	  }
 
@@ -2951,7 +2803,9 @@
 	      var baseName = uniqueFileName.replace(/\.md$/i, '');
 	      var newUuid = generateUUID();
 	      var newNow = now();
-	      var defaultContent = '# ' + baseName + '\n\n```\nrequirementUUID::' + newUuid + '\nrequirementID::n1\nrequirementPriority::2️⃣\nrequirementMainline::🟢\nrequirementStatus::new\nrequirementModule::\nrequirementCreated::' + newNow + '\nrequirementEstDays::0\nrequirementAITaskJournal::\n```\n\n> goal & principle\n>\n> description\n>\n\n***\n';
+	      var defaultContent = VCSOPParser.serializeDocument({ id: newUuid, title: baseName,
+	        body: '', type: 'R', status: 'N', priority: '2️⃣', mainline: '🟢',
+	        module: '', created: newNow, estDays: '0', journal: [], children: [] });
 
 	      fetch('/api/todo/save', {
 	        method: 'POST',
@@ -2967,10 +2821,9 @@
 	      .then(function(result) {
 	        if (result.success) {
 	          showToastMsg('已创建 ' + uniqueFileName);
-          // 提前设置文件名，确保后续保存/暂存操作可用
-          currentFileName = uniqueFileName;
-          currentFileEnv = 'local';
-          // 打开新创建的文件
+	          // 提前设置文件名，确保后续保存/暂存操作可用
+	          currentFileName = uniqueFileName;
+	          // 打开新创建的文件
           loadTodoFile(uniqueFileName);
 	        } else {
 	          showToastMsg('创建失败: ' + (result.error || '未知错误'));
@@ -2990,14 +2843,13 @@ saveFileWithBackup(function(success) {
 	      if (success) {
 	        showToastMsg('已经完成暂存，已完成保存，已备份正在编辑的文件');
 	        if (pendingAction === 'open' && pendingOpenFile) {
-	          loadTodoFileWithEnv(pendingOpenFile, pendingOpenEnv);
+	          loadTodoFile(pendingOpenFile);
 	          hideFilePicker();
 	        } else if (pendingAction === 'new') {
 	          doCreateNewFile();
 	        }
 	      }
 	      pendingOpenFile = null;
-	      pendingOpenEnv = null;
 	      pendingAction = null;
 	    });
 	  });
@@ -3007,12 +2859,11 @@ saveFileWithBackup(function(success) {
 	    document.getElementById('saveConfirmOverlay').style.display = 'none';
 	    if (pendingAction === 'open' && pendingOpenFile) {
 	      // 不保存，直接打开新文件
-	      loadTodoFileWithEnv(pendingOpenFile, pendingOpenEnv);
+	      loadTodoFile(pendingOpenFile);
 	      hideFilePicker();
 	    }
 	    // pendingAction === 'new' 时，关闭弹窗，不新建文件
 	    pendingOpenFile = null;
-	    pendingOpenEnv = null;
 	    pendingAction = null;
 	  });
 
@@ -3021,7 +2872,6 @@ saveFileWithBackup(function(success) {
 	    if (e.target === this) {
 	      document.getElementById('saveConfirmOverlay').style.display = 'none';
 	      pendingOpenFile = null;
-	      pendingOpenEnv = null;
 	      pendingAction = null;
 	    }
 	  });
@@ -3030,30 +2880,26 @@ saveFileWithBackup(function(success) {
 	  document.getElementById('archiveConfirmSave').addEventListener('click', function() {
 	    document.getElementById('archiveConfirmOverlay').style.display = 'none';
 	    if (pendingArchiveFile) {
-	      doArchiveFile(pendingArchiveFile, pendingArchiveEnv);
+	      doArchiveFile(pendingArchiveFile);
 	    }
 	    pendingArchiveFile = null;
-	    pendingArchiveEnv = null;
 	  });
 
 	  document.getElementById('archiveConfirmCancel').addEventListener('click', function() {
 	    document.getElementById('archiveConfirmOverlay').style.display = 'none';
 	    pendingArchiveFile = null;
-	    pendingArchiveEnv = null;
 	  });
 
 	  document.getElementById('archiveConfirmOverlay').addEventListener('click', function(e) {
 	    if (e.target === this) {
 	      document.getElementById('archiveConfirmOverlay').style.display = 'none';
 	      pendingArchiveFile = null;
-	      pendingArchiveEnv = null;
 	    }
 	  });
 
-	  // 带环境参数加载文件
-	  function loadTodoFileWithEnv(fname, env) {
-	    var apiUrl = env === 'local' ? '/api/todo/read?file=' + encodeURIComponent(fname) : '/api/todo/read-prod?file=' + encodeURIComponent(fname);
-	    currentFileEnv = env;
+	  // 加载 todo/ 文件（C2：只有本地目录）
+	  function loadTodoFile(fname) {
+	    var apiUrl = '/api/todo/read?file=' + encodeURIComponent(fname);
 	    fetch(apiUrl)
 	      .then(function(r) {
 	        if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -3067,14 +2913,10 @@ saveFileWithBackup(function(success) {
 	        try {
 	          currentFileName = fname;
 	          var rawName = fname.replace(/\.md$/i, '');
-	          saveStateNow();
-	          var parsedData = parseMD(result.content || '');
-	          if (parsedData) {
-	            data = parsedData;
-	            data.title = rawName;
-	          } else {
-	            data = createNode(rawName);
-	          }
+          saveStateNow();
+          var parsedData = parseMD(result.content || '');
+          data = parsedData || createNode(rawName);
+          var formatErrors = collectFormatErrors(data);
 	          refreshSeq();
           selectedId = data.id;
           selectedIds.clear();
@@ -3087,15 +2929,22 @@ saveFileWithBackup(function(success) {
 
 	          // Update Markdown panel content
 	          var mdTextarea = document.getElementById('mdTextarea');
-          mdSyncFromTextarea = true;
-          mdTextarea.value = exportMD();
-          mdTextareaDirty = false;
-          updateMdPreview();
-          mdSyncFromTextarea = false;
+	          mdSyncFromTextarea = true;
+	          mdTextarea.value = formatErrors.length ? data.raw || result.content || '' : previewMD();
+	          mdTextareaDirty = false;
+	          updateMdPreview();
+	          mdSyncFromTextarea = false;
+
+          if (formatErrors.length) {
+            console.error('VCSOP format blocked:', formatErrors);
+            showToastMsg('文件格式有误（常见原因：旧版 v1 文件，或首行不是 “# 标题”）：' + formatErrors.slice(0, 2).join('；') + '。原文件未改动、禁止覆盖保存；可在 MD 面板补全首行 “# 标题” 与 vcsop 元数据块后自动重新解析');
+          } else if (data.parseWarnings && data.parseWarnings.length) {
+            showToastMsg('文件已加载，但有格式警告：' + data.parseWarnings.join('；'));
+          }
 
 	          // Update panel title
-	          document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + fname;
-	          showToastMsg('已加载 ' + fname);
+	          document.getElementById('mdPanelTitle').textContent = (formatErrors.length ? '格式错误（禁止保存） — ' : 'Markdown预览 — ') + fname;
+	          if (!formatErrors.length) showToastMsg('已加载 ' + fname);
 	          
 	          // 通知日志面板文件已打开
 	          // 保存数据快照，用于后续未保存检测
@@ -3153,6 +3002,14 @@ saveFileWithBackup(function(success) {
     }
 	  }
 
+	  // C1：当前树是否有格式错误（坏 v1 文件、坏 JSON、校验失败）。有错误时 exportMD 必然抛错，任何保存都要先拦截。
+	  function hasFormatErrors() {
+	    if (!data) return false;
+	    try { return collectFormatErrors(data).length > 0; }
+	    catch (e) { console.warn('hasFormatErrors error:', e); return true; }
+	  }
+	  
+
 	  // 保存文件并备份
   // A5 D-16：与 server.js 的 sanitizeName 保持一致（非法字符替换为 -，去首尾点和空格，
   // Windows 保留名加 _，超长截断，空名给默认值）
@@ -3188,6 +3045,11 @@ saveFileWithBackup(function(success) {
   }
   // 保存文件并备份（D-03：需要改名时先调 /api/todo/rename，成功后再更新 currentFileName）
   function saveFileWithBackup(callback) {
+    if (hasFormatErrors()) {
+      showToastMsg('当前文件格式错误，已禁止保存；请在 MD 面板修复格式后再保存');
+      if (callback) callback(false);
+      return;
+    }
     if (!currentFileName || !data) {
       showToastMsg('没有可保存的文件');
       if (callback) callback(false);
@@ -3203,9 +3065,9 @@ saveFileWithBackup(function(success) {
       var plan = computeRenamePlan();
       var needRename = plan.needRename;
       var newFileName = plan.newFileName;
-      var oldFileName = currentFileName; // 改名后也要清理旧文件名的暂存
-      var url = needRename ? '/api/todo/rename' : (currentFileEnv === 'local' ? '/api/todo/save' : '/api/todo/save-prod');
-      var payload = needRename
+	      var oldFileName = currentFileName; // 改名后也要清理旧文件名的暂存
+	      var url = needRename ? '/api/todo/rename' : '/api/todo/save';
+	      var payload = needRename
         ? { oldFile: currentFileName, newFile: newFileName, content: text }
         : { file: currentFileName, content: text };
       showToastMsg('正在备份并保存...');
@@ -3242,9 +3104,9 @@ if (callback) callback(true);
     }
   }
 
-	  // 下载文件
-	  function downloadFile(filename, env) {
-	    var apiUrl = env === 'local' ? '/api/todo/read?file=' + encodeURIComponent(filename) : '/api/todo/read-prod?file=' + encodeURIComponent(filename);
+  // 下载文件（C2：只保留本地 todo/，删除 prod 环境分支）
+  function downloadFile(filename) {
+    var apiUrl = '/api/todo/read?file=' + encodeURIComponent(filename);
 	    fetch(apiUrl)
 	      .then(function(r) {
 	        if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -3286,19 +3148,17 @@ if (callback) callback(true);
 	  }
 
 	  var pendingArchiveFile = null;
-	  var pendingArchiveEnv = null;
 
 	  // 归档备份文件
-	  function archiveFile(filename, env) {
+	  function archiveFile(filename) {
 	    pendingArchiveFile = filename;
-	    pendingArchiveEnv = env;
 	    document.getElementById('archiveConfirmContent').innerHTML = '确认归档备份文件"' + filename + '"?<br><br>该操作将:<br>1. 暂存当前所有节点修改<br>2. 保存当前文件<br>3. 将文件移动到备份目录';
 	    document.getElementById('archiveConfirmOverlay').style.display = 'flex';
 	  }
 
-function doArchiveFile(filename, env) {
-// B6：节点字段已是唯一真源，不再回放旧暂存快照
-var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
+	function doArchiveFile(filename) {
+	// B6：节点字段已是唯一真源，不再回放旧暂存快照
+	var apiUrl = '/api/todo/archive';
 	    fetch(apiUrl, {
 	      method: 'POST',
 	      headers: { 'Content-Type': 'application/json' },
@@ -3312,16 +3172,16 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
 	        }
 	        showToastMsg('已归档备份：' + (result.backup || filename));
 	        // 刷新文件列表
-	        loadFileList(env);
+	        loadFileList();
 	      })
 	      .catch(function(err) {
 	        showToastMsg('归档失败: ' + err.message);
 	      });
 	  }
 
-	  // 上传文件
-	  function uploadFile(env) {
-	    var selectedFile = env === 'local' ? localSelectedFile : prodSelectedFile;
+	  // 上传文件（C2：只有本地 todo/）
+	  function uploadFile() {
+	    var selectedFile = localSelectedFile;
 	    if (!selectedFile) {
 	      showToastMsg('请先选择文件');
 	      return;
@@ -3344,10 +3204,10 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
 	    }
 
 	    isUploading = true;
-	    var progressContainer = document.getElementById(env === 'local' ? 'localProgressContainer' : 'prodProgressContainer');
-	    var progressBar = document.getElementById(env === 'local' ? 'localProgressBar' : 'prodProgressBar');
-	    var progressText = document.getElementById(env === 'local' ? 'localProgressText' : 'prodProgressText');
-	    var uploadStatus = document.getElementById(env === 'local' ? 'localUploadStatus' : 'prodUploadStatus');
+	    var progressContainer = document.getElementById('localProgressContainer');
+	    var progressBar = document.getElementById('localProgressBar');
+	    var progressText = document.getElementById('localProgressText');
+	    var uploadStatus = document.getElementById('localUploadStatus');
 
 	    progressContainer.style.display = 'flex';
 	    progressBar.style.width = '0%';
@@ -3356,7 +3216,6 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
 
 	    var formData = new FormData();
 	    formData.append('file', selectedFile);
-	    formData.append('env', env);
 
 	    var xhr = new XMLHttpRequest();
 	    xhr.open('POST', '/api/todo/upload', true);
@@ -3381,15 +3240,10 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
 	            showToastMsg('上传完成：' + (result.filename || selectedFile.name));
 	            uploadStatus.textContent = '上传完成';
 	            // 刷新文件列表
-	            loadFileList(env);
+	            loadFileList();
 	            // 清空选中状态
-	            if (env === 'local') {
-	              localSelectedFile = null;
-	              document.getElementById('localSelectedFile').textContent = '未选择文件';
-	            } else {
-	              prodSelectedFile = null;
-	              document.getElementById('prodSelectedFile').textContent = '未选择文件';
-	            }
+	            localSelectedFile = null;
+	            document.getElementById('localSelectedFile').textContent = '未选择文件';
 	          }
 	        } catch(e) {
 	          showToastMsg('上传失败: 解析响应失败');
@@ -3436,21 +3290,20 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
 	    return (bytes / 1024 / 1024).toFixed(1) + 'MB';
 	  }
 
-	  function loadTodoFile(fname) {
-	    loadTodoFileWithEnv(fname, 'local');
-	  }
-
-  function openFile() {
+	  function openFile() {
     showFilePicker();
   }
 
   function saveFile() {
+    if (hasFormatErrors()) {
+      showToastMsg('当前文件格式错误，已禁止保存；请在 MD 面板修复格式后再保存');
+      return;
+    }
     try {
       if (!currentFileName && data && data.title) {
         // A5：未打开文件时，文件名也要净化（非法字符 → -），否则服务端会拒绝
-        currentFileName = mdFileNameFromTitle(data.title);
-        currentFileEnv = 'local';
-      }
+	        currentFileName = mdFileNameFromTitle(data.title);
+	      }
       if (!currentFileName) {
         showToastMsg('请先打开一个文件再保存');
         return;
@@ -4042,75 +3895,6 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
   document.addEventListener('keydown', function(e) {
     var isEditing = document.activeElement && (document.activeElement.contentEditable==='true' || document.activeElement.tagName==='INPUT' || document.activeElement.tagName==='TEXTAREA');
 
-    // Ctrl+O - Open
-    if (e.ctrlKey && e.key === 'o') { e.preventDefault(); openFile(); return; }
-    // Ctrl+S - 暂存草稿到浏览器（不写文件、不备份，与 MD 面板“暂存”按钮逻辑一致）
-    if (e.ctrlKey && e.key === 's') {
-      e.preventDefault();
-      if (!currentFileName && data && data.title) {
-        currentFileName = data.title + '.md';
-        currentFileEnv = 'local';
-      }
-      if (!currentFileName) { showToastMsg('请先打开文件'); return; }
-      // 画布内容未被用户在 MD 编辑器里手动改过：只写草稿，绝不反向解析覆盖画布
-      if (!mdTextareaDirty) {
-        var savedCount = tempSaveAllNodes();
-        safeLocalStorageSet(tempMdKey(currentFileName), JSON.stringify({ text: exportMD(), time: Date.now() }));
-        refreshMdEditorFromCanvas();
-        showToastMsg('已暂存 ' + savedCount + ' 个节点（浏览器草稿，未覆盖文件）');
-        return;
-      }
-      // 用户手动编辑过 MD 编辑器：解析回画布
-      var text = document.getElementById('mdTextarea').value;
-      var key = tempMdKey(currentFileName);
-      localStorage.setItem(key, JSON.stringify({ text: text, time: Date.now() }));
-      mdSyncFromTextarea = true;
-      var parsed = parseMD(text, data);
-      mdSyncFromTextarea = false; // 无论是否解析成功都复位，避免锁住后续的编辑器同步
-      if (parsed) {
-        var rawName = currentFileName ? currentFileName.replace(/\.md$/i, '') : '根节点';
-        data = parsed;
-        data.title = rawName;
-        refreshSeq();
-        selectedId = data.id;
-        selectedIds.clear();
-        selectedIds.add(data.id);
-        fullRender();
-        tempSaveAllNodes(); // 让节点暂存与解析后的树一致，避免下次保存合并旧暂存
-        mdTextareaDirty = false;
-      }
-      showToastMsg('已暂存（未覆盖文件）');
-      return;
-    }
-    // Ctrl+Z - Undo
-    if (e.ctrlKey && !e.shiftKey && e.key === 'z') { e.preventDefault(); undo(); return; }
-    // Ctrl+Y - Redo
-    if (e.ctrlKey && e.key === 'y') { e.preventDefault(); redo(); return; }
-    // Ctrl+Shift+Z - Redo
-    if (e.ctrlKey && e.shiftKey && e.key === 'Z') { e.preventDefault(); redo(); return; }
-    // Ctrl++ - Zoom in
-    if (e.ctrlKey && (e.key === '+' || e.key === '=')) {
-      e.preventDefault();
-      var rect = canvas.getBoundingClientRect();
-      var cx = rect.width/2, cy = rect.height/2;
-      var ns = scale * 1.2; if(ns>5) ns=5;
-      panX = cx - (cx - panX)*(ns/scale);
-      panY = cy - (cy - panY)*(ns/scale);
-      scale = ns; updateTransform();
-      return;
-    }
-    // Ctrl+- - Zoom out
-    if (e.ctrlKey && e.key === '-') {
-      e.preventDefault();
-      var rect = canvas.getBoundingClientRect();
-      var cx = rect.width/2, cy = rect.height/2;
-      var ns = scale * 0.8; if(ns<0.1) ns=0.1;
-      panX = cx - (cx - panX)*(ns/scale);
-      panY = cy - (cy - panY)*(ns/scale);
-      scale = ns; updateTransform();
-      return;
-    }
-
     if (isEditing) return;
 
     // Escape - Clear multi-select
@@ -4140,6 +3924,12 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
   // --- Button Events ---
   // 新建文件
   document.getElementById('newBtn').addEventListener('click', function() {
+    // C1 修复：格式错误时无法保存，不弹确认，直接新建
+    if (hasFormatErrors()) {
+      showToastMsg('当前文件格式有误，无法保存，已放弃未保存的修改，直接新建文件');
+      doCreateNewFile();
+      return;
+    }
     // 检测当前文件是否未保存
     if (hasUnsavedChanges()) {
       // 显示自定义确认弹窗
@@ -4391,6 +4181,21 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
     }
   }
   
+  // Table 视图只读自动同步：节点数据变化（fullRender / 字段更新）后 300ms 内推送最新数据
+  var tableUpdateTimer = null;
+  function scheduleTableUpdate() {
+    if (!tableViewOpen || !tableViewIframeReady || !data) return;
+    if (tableUpdateTimer) clearTimeout(tableUpdateTimer);
+    tableUpdateTimer = setTimeout(function() {
+      tableUpdateTimer = null;
+      if (!tableViewOpen || !tableViewIframeReady || !data) return;
+      var iframe = document.getElementById('tableViewIframe');
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'updateData', data: { nodes: collectTableData(), fileName: currentFileName } }, '*');
+      }
+    }, 300);
+  }
+
   // 监听iframe消息
   window.addEventListener('message', function(event) {
     var msg = event.data;
@@ -4402,62 +4207,10 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
       if (tableViewOpen) {
         initTableView();
       }
-    } else if (msg.type === 'nodeSelected') {
-      // 在表格中点击了节点，在节点信息栏显示
-      var nodeId = msg.data.nodeId;
-      var node = findNode(data, nodeId);
-      if (node) {
-        selectedId = node.id;
-        syncPanelFromNode(node);
-      }
-    } else if (msg.type === 'cellEdited') {
-      // 表格单元格编辑了
-      var nodeId = msg.data.nodeId;
-      var field = msg.data.field;
-      var value = msg.data.value;
-      
-      // 实时更新节点数据
-      var node = findNode(data, nodeId);
-      if (node) {
-        node[field] = value;
-        // 更新节点信息栏
-        if (selectedId === nodeId) {
-          syncPanelFromNode(node);
-        }
-      }
     } else if (msg.type === 'refreshData') {
       // 刷新数据
       initTableView();
       showToastMsg('表格已刷新');
-    } else if (msg.type === 'tempSave') {
-      // 暂存表格修改
-      var modifications = msg.data.modifications;
-      if (modifications && Object.keys(modifications).length > 0) {
-        try {
-          // 将修改应用到数据树
-          for (var nodeId in modifications) {
-            var changes = modifications[nodeId];
-            var node = findNode(data, nodeId);
-            if (node) {
-              for (var field in changes) {
-                if (field !== 'id') {
-                  node[field] = changes[field];
-                }
-              }
-            }
-          }
-          
-          // 保存状态（用于撤销）
-          saveStateNow();
-          
-          // 重新渲染思维导图
-          fullRender();
-          
-          showToastMsg('已暂存表格修改');
-        } catch(e) {
-          showToastMsg('暂存失败：' + e.message);
-        }
-      }
     }
   });
   
@@ -4530,6 +4283,8 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
     
     showToastMsg('节点位置已交换。');
   });
+  document.getElementById('undoBtn').addEventListener('click', function() { undo(); });
+  document.getElementById('redoBtn').addEventListener('click', function() { redo(); });
   document.getElementById('shortcutBtn').addEventListener('click', function(e) {
     e.stopPropagation();
     var panel = document.getElementById('shortcutPanel');
@@ -4577,23 +4332,25 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
 
   // 预处理元数据代码块，转换为折叠结构
   function preprocessMetadataBlocks(mdText) {
-    // 匹配所有代码块
-    var pattern = /```([\s\S]*?)```/g;
-    return mdText.replace(pattern, function(match, content) {
-      // 检查是否为元数据格式（包含ID::, Priority::, Status::等）
-      var trimmedContent = content.trim();
-      if (/\w+ID::/.test(trimmedContent) && 
-          /\w+(Priority|Status|Mainline|Module|Created|EstDays)::/.test(trimmedContent)) {
-        // 转义HTML特殊字符
-        var escapedContent = trimmedContent
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
-        // 返回折叠结构的占位符（稍后在渲染后替换为DOM）
-        return '<div class="metadata-collapsible" data-metadata="' + encodeURIComponent(escapedContent) + '"></div>';
+    var lines = String(mdText).split('\n'), out = [], i = 0;
+    while (i < lines.length) {
+      var m = lines[i].match(/^ {0,3}(`{3,}|~{3,})(.*)$/), end = i + 1;
+      if (!m || (m[1][0] === '`' && m[2].indexOf('`') !== -1)) { out.push(lines[i++]); continue; }
+      var close = new RegExp('^ {0,3}' + (m[1][0] === '`' ? '`' : '~') + '{' + m[1].length + ',}[ \\t]*$');
+      while (end < lines.length && !close.test(lines[end])) end++;
+      var fenced = lines.slice(i, end < lines.length ? end + 1 : end);
+      var content = lines.slice(i + 1, end).join('\n');
+      var valid = m[2].trim() === 'vcsop';
+      if (valid) {
+        try { valid = JSON.parse(content).schema === 2; } catch (e) { valid = false; }
       }
-      return match; // 非元数据代码块，保持原样
-    });
+      if (valid) {
+        var escapedContent = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        out.push('<div class="metadata-collapsible" data-metadata="' + encodeURIComponent(escapedContent) + '"></div>');
+      } else { out.push(fenced.join('\n')); }
+      i = end < lines.length ? end + 1 : end;
+    }
+    return out.join('\n');
   }
   
   // 渲染元数据折叠块
@@ -4669,21 +4426,20 @@ var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
     mdTextareaDirty = true; // 用户手动改过 MD 编辑器：暂存时才允许反向解析回画布
     clearTimeout(mdSyncTimer);
     mdSyncTimer = setTimeout(function() {
-      saveState();
-      mdSyncFromTextarea = true;
-      data = parseMD(mdTextarea.value, data);
-      // A5：保留用户在 MD 编辑器里改过的根标题（首行），只在首行不像标题时回退为文件名
-      if (currentFileName && looksLikeBodyLine(data.title)) {
-        data.title = currentFileName.replace(/\.md$/i, '');
-      }
-      refreshSeq();
-      selectedId = data.id;
-      selectedIds.clear();
-      selectedIds.add(data.id);
-      fullRender();
-      mdSyncFromTextarea = false;
-      // Update preview tab if in preview mode
-      updateMdPreview();
+      try {
+        var parsedTree = parseMD(mdTextarea.value, data);
+        saveState();
+        mdSyncFromTextarea = true;
+        data = parsedTree; // v2 JSON title is authoritative; no filename overwrite
+        refreshSeq();
+        selectedId = data.id;
+        selectedIds.clear();
+        selectedIds.add(data.id);
+        fullRender();
+        updateMdPreview();
+      } catch (e) {
+        showToastMsg('Markdown解析失败：' + e.message + '。原文保留');
+      } finally { mdSyncFromTextarea = false; }
     }, 500);
   });
 
@@ -4844,8 +4600,8 @@ updateNodePreview();
   var maxBackupsSelect = document.getElementById('maxBackupsSelect');
   if (maxBackupsSelect) maxBackupsSelect.value = String(maxBackups);
 
-  // 应用全局配置（由 /api/config 初始化）
-  var appConfig = { isProd: false };
+	  // 应用全局配置（由 /api/config 初始化）
+	  var appConfig = { workDir: '' };
 
   // 日志面板Tab切换
   document.getElementById('mdTabLog').addEventListener('click', function() {
@@ -4959,15 +4715,8 @@ updateNodePreview();
   }
 
   // 添加日志记录
-  function addLog(file, status, message) {
-    // 生产环境：跳过日志内存累积和DOM渲染，但保留错误Toast提示
-    if (appConfig.isProd) {
-      if (status === 'failed') {
-        showToastMsg(message);
-      }
-      return;
-    }
-    var now = new Date();
+	  function addLog(file, status, message) {
+	    var now = new Date();
     var timeStr = now.getFullYear() + '-' + 
       String(now.getMonth()+1).padStart(2, '0') + '-' + 
       String(now.getDate()).padStart(2, '0') + ' ' + 
@@ -4980,6 +4729,7 @@ updateNodePreview();
       status: status,
       message: message
     });
+    if (status === 'failed') clientLog('error', message, { file: file || '' });
     // 只保留最近100条日志
     if (autoSaveLogs.length > maxLogs) {
       autoSaveLogs.pop();
@@ -4990,47 +4740,11 @@ updateNodePreview();
     }
   }
 
-  // 日志面板选择文件按钮
-  logSelectBtn.addEventListener('click', function() {
-    // 显示文件选择器
-    var overlay = document.getElementById('filePickerOverlay');
-    var listEl = document.getElementById('filePickerList');
-    overlay.style.display = 'flex';
-    listEl.innerHTML = '<div class="file-picker-empty">加载中...</div>';
-
-    fetch('/api/todo/files')
-      .then(function(r) { return r.json(); })
-      .then(function(result) {
-        if (result.error) {
-          listEl.innerHTML = '<div class="file-picker-empty">加载失败: ' + result.error + '</div>';
-          return;
-        }
-        if (!result.files || result.files.length === 0) {
-          listEl.innerHTML = '<div class="file-picker-empty">todo/ 目录下没有 .md 文件</div>';
-          return;
-        }
-        listEl.innerHTML = '';
-        result.files.forEach(function(f) {
-          var item = document.createElement('div');
-          item.className = 'file-picker-item';
-          item.innerHTML =
-            '<svg class="file-picker-item-icon" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2">' +
-            '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
-            '<polyline points="14 2 14 8 20 8"/></svg>' +
-            '<span class="file-picker-item-name">' + f.name + '</span>' +
-            '<span class="file-picker-item-meta">' + formatFileSize(f.size) + '</span>';
-          item.addEventListener('click', function() {
-            // 调用loadTodoFile真正加载文件（等同于点击"打开文件"按钮）
-            loadTodoFile(f.name);
-            hideFilePicker();
-          });
-          listEl.appendChild(item);
-        });
-      })
-      .catch(function(err) {
-        listEl.innerHTML = '<div class="file-picker-empty">网络错误</div>';
-      });
-  });
+	  // 日志面板选择文件按钮
+	  logSelectBtn.addEventListener('click', function() {
+	    // C2：直接复用统一文件选择器（旧代码引用了不存在的 filePickerList 元素）
+	    showFilePicker();
+	  });
 
   // 启动自动保存
   function startAutoSave() {
@@ -5095,8 +4809,14 @@ updateNodePreview();
   function autoSave(retryCount) {
     if (!currentFileName) return;
     retryCount = retryCount || 0;
-    
-    var text = exportMD();
+    var text;
+    try { text = exportMD(); }
+    catch (e) {
+      addLog(currentFileName, 'failed', '格式错误，自动保存已阻止：' + e.message);
+      autoSaveIndicator.textContent = '格式错误（已阻止）';
+      autoSaveIndicator.className = 'auto-save-indicator status-failed';
+      return;
+    }
     if (!text || !text.trim()) return;
     
     addLog(currentFileName, 'saving', '正在保存...');
@@ -5156,7 +4876,7 @@ clearTempAfterSave(currentFileName);
       // 关闭快捷键弹窗
       document.getElementById('shortcutPanel').classList.remove('shortcut-panel-open');
       // Load current mindmap as markdown into textarea
-      var mdText = exportMD();
+      var mdText = previewMD();
       if (!mdTextarea.value || mdTextarea.value !== mdText) {
         mdTextarea.value = mdText;
         mdTextareaDirty = false;
@@ -5305,7 +5025,6 @@ updateNodeInfoPreview();
   document.getElementById('tempSaveNodeInfoPanelBtn').addEventListener('click', function() {
     if (!currentFileName && data && data.title) {
       currentFileName = data.title + '.md';
-      currentFileEnv = 'local';
     }
     if (!currentFileName) {
       showToastMsg('请先打开文件');
@@ -5351,10 +5070,6 @@ updateNodeInfoPreview();
 	    if (e.target === this) hideFilePicker();
 	  });
 
-	  // 选项卡切换
-	  document.getElementById('tabLocal').addEventListener('click', function() { switchTab('local'); });
-	  document.getElementById('tabProd').addEventListener('click', function() { switchTab('prod'); });
-
 	  // 本地环境文件选择
 	  document.getElementById('localSelectFileBtn').addEventListener('click', function() {
 	    var input = document.createElement('input');
@@ -5371,25 +5086,7 @@ updateNodeInfoPreview();
 	  });
 
 	  // 本地上传
-	  document.getElementById('localUploadBtn').addEventListener('click', function() { uploadFile('local'); });
-
-	  // 生产环境文件选择
-	  document.getElementById('prodSelectFileBtn').addEventListener('click', function() {
-	    var input = document.createElement('input');
-	    input.type = 'file';
-	    input.accept = '.md';
-	    input.onchange = function(e) {
-	      var file = e.target.files[0];
-	      if (file) {
-	        prodSelectedFile = file;
-	        document.getElementById('prodSelectedFile').textContent = file.name + ' (' + formatFileSize(file.size) + ')';
-	      }
-	    };
-	    input.click();
-	  });
-
-	  // 生产环境上传
-	  document.getElementById('prodUploadBtn').addEventListener('click', function() { uploadFile('prod'); });
+	  document.getElementById('localUploadBtn').addEventListener('click', function() { uploadFile(); });
 
   // --- Markdown Panel Resize ---
   var mdResizeHandle = document.getElementById('mdResizeHandle');
@@ -6478,9 +6175,9 @@ updateNodeInfoPreview();
       id: node.id,
       uuid: node.uuid,
       title: node.title || '',
-      meta: node.nodeInfo || node.meta || '',
+      meta: VCSOPParser.serializeNodeV2(node),
       request: node.request || '',
-      journal: node.journal || '',
+      journal: node.journal || [],
       aiTaskJournal: node.aiTaskJournal || '',
       description: node.description || '',
       status: node.status || 'N',
@@ -6650,6 +6347,9 @@ updateNodeInfoPreview();
   document.getElementById('expandNodeInfoBtn').addEventListener('click', function() {
     var node = getSelected();
     openModal('nodeModal','nodeModalTitle','modalMdContent','节点信息全文', node?node.nodeInfo:'');
+    document.getElementById('modalTextarea').readOnly = true;
+    document.getElementById('modalTextarea').title = 'v2 JSON只读视图；请在Title与结构化字段中编辑';
+    document.getElementById('nodeModalTabEdit').title = 'JSON只读视图';
   });
   document.getElementById('modalCloseBtn').addEventListener('click', function() { closeModalWithConfirm(); });
   document.getElementById('nodeModal').addEventListener('click', function(e) { if(e.target===this) closeModalWithConfirm(); });
@@ -6686,13 +6386,11 @@ updateNodeInfoPreview();
       }
       var node = getSelected();
       if (node) {
-        syncCodeBlockFieldsToNode(node, nodeModalText);
         regenerateAllNodeInfo();
         refreshNodeViews(node, { replaceCanvas: true });
       }
       if (!currentFileName && data && data.title) {
         currentFileName = data.title + '.md';
-        currentFileEnv = 'local';
       }
       if (!currentFileName) {
         showToastMsg('请先打开文件');
@@ -6736,7 +6434,6 @@ updateNodeInfoPreview();
     try {
       if (!currentFileName && data && data.title) {
         currentFileName = data.title + '.md';
-        currentFileEnv = 'local';
       }
       if (!currentFileName) {
         showToastMsg('请先打开文件');
@@ -6744,8 +6441,6 @@ updateNodeInfoPreview();
       }
       var node = resolveTextareaOwner(document.getElementById('nodeTextarea'));
       if (node) {
-        var text = document.getElementById('nodeTextarea').value;
-        syncCodeBlockFieldsToNode(node, text);
         regenerateAllNodeInfo();
         refreshNodeViews(node, { replaceCanvas: true });
       }
@@ -6762,7 +6457,6 @@ updateNodeInfoPreview();
     try {
       if (!currentFileName && window.data && window.data.title) {
         currentFileName = window.data.title + '.md';
-        currentFileEnv = 'local';
       }
       if (!currentFileName) {
         showToastMsg('请先打开文件');
@@ -6810,7 +6504,6 @@ updateNodeInfoPreview();
     try {
       if (!currentFileName && window.data && window.data.title) {
         currentFileName = window.data.title + '.md';
-        currentFileEnv = 'local';
       }
       if (!currentFileName) {
         showToastMsg('请先打开文件');
@@ -6839,17 +6532,7 @@ updateNodeInfoPreview();
       var parsed = parseMD(text, data);
       mdSyncFromTextarea = false; // 无论是否解析成功都复位，避免锁住后续的编辑器同步
       if (parsed) {
-        // 保留当前根节点标题（可能已被用户修改），不要强制覆盖为文件名
-        var currentRootTitle = data.title;
         data = parsed;
-        // 只有当原标题为空或等于文件名时，才更新标题
-        var rawName = currentFileName ? currentFileName.replace(/\.md$/i, '') : '根节点';
-        if (!currentRootTitle || currentRootTitle === rawName) {
-          data.title = rawName;
-        } else {
-          // 用户已修改过根节点标题，保留用户修改
-          data.title = currentRootTitle;
-        }
         refreshSeq();
         selectedId = data.id;
         selectedIds.clear();
@@ -6872,7 +6555,7 @@ updateNodeInfoPreview();
     if (saved) {
       try {
         var savedData = JSON.parse(saved);
-        return savedData.text;
+        if (savedData.schema === 2 && savedData.node) return savedData.node.nodeInfo || savedData.node;
       } catch(e) {}
     }
     return null;
@@ -6897,21 +6580,37 @@ updateNodeInfoPreview();
 
   // Apply all temp-saved content to the data tree before saving
   function applyAllTempSaves() {
+    if (!data || !currentFileName) return;
     var prefix = tempNodePrefix(currentFileName);
+    var keys = [];
     for (var i = 0; i < localStorage.length; i++) {
       var key = localStorage.key(i);
-      if (key && key.indexOf(prefix) === 0) {
+      if (key && key.indexOf(prefix) === 0) keys.push(key);
+    }
+    keys.forEach(function(key) {
         var nodeId = key.substring(prefix.length);
         var node = findNode(data, nodeId);
         if (node) {
           try {
             var saved = JSON.parse(localStorage.getItem(key));
-            var text = saved.text;
-            syncCodeBlockFieldsToNode(node, text);
-          } catch(e) {}
+            if (saved.schema !== 2 || !saved.node || saved.node.id !== node.uuid) return;
+            if (saved.node.parseError && saved.node.parseError.length) return;
+            var normalized = VCSOPParser.normalizeNodeV2(saved.node).node;
+            if (!VCSOPParser.validateNodeV2(normalized).ok) return;
+            normalized.journal.forEach(function(ref) { VCSOPParser.addJournal(node, ref); });
+            node.body = normalized.body;
+            node.request = node.description = normalized.body;
+            node.type = normalized.type;
+            node.priority = normalized.priority;
+            node.status = normalized.status;
+            node.module = normalized.module;
+            node.estDays = normalized.estDays;
+            node.mainline = normalized.mainline;
+            node.created = normalized.created;
+            generateMetadata(node);
+          } catch(e) { console.warn('忽略无法识别的v2暂存:', e.message); }
         }
-      }
-    }
+    });
   }
 
   document.getElementById('expandTitleBtn').addEventListener('click', function() {
@@ -6956,6 +6655,24 @@ updateNodeInfoPreview();
       btn.querySelector('img').src = 'assets/icon-infobar-add.png';
       btn.querySelector('img').alt = '展开';
       btn.querySelector('.toast').textContent = '展开配置信息';
+    }
+  });
+  document.getElementById('toggleBodyBtn').addEventListener('click', function() {
+    var module = document.getElementById('nodeBodyModule');
+    var btn = document.getElementById('toggleBodyBtn');
+    var collapsed = module.classList.toggle('collapsed');
+    if (!collapsed) {
+      btn.setAttribute('data-tooltip', '折叠正文');
+      btn.querySelector('img').src = 'assets/icon-infobar-reduce.png';
+      btn.querySelector('img').alt = '折叠';
+      btn.querySelector('.toast').textContent = '折叠正文';
+      var bodyEl = document.getElementById('nodeBodyTextarea');
+      if (bodyEl) setTimeout(function() { bodyEl.focus(); }, 0);
+    } else {
+      btn.setAttribute('data-tooltip', '展开正文');
+      btn.querySelector('img').src = 'assets/icon-infobar-add.png';
+      btn.querySelector('img').alt = '展开';
+      btn.querySelector('.toast').textContent = '展开正文';
     }
   });
   function closeModal(overlayId) {
@@ -7038,32 +6755,30 @@ updateNodeInfoPreview();
       .then(function(cfg) {
         var workDirEl = document.getElementById('settingsWorkDir');
         var localDirEl = document.getElementById('settingsLocalTodoDir');
-        var prodDirEl = document.getElementById('settingsProdTodoDir');
         var envStatusEl = document.getElementById('settingsEnvStatus');
         if (workDirEl) workDirEl.textContent = cfg.workDir || '未知';
         if (localDirEl) localDirEl.textContent = cfg.localTodoDir || '未知';
-        if (prodDirEl) prodDirEl.textContent = cfg.prodTodoDir || '未知';
         if (envStatusEl) {
-          if (cfg.isProd) {
-            envStatusEl.textContent = '生产环境（PROD）';
-            envStatusEl.className = 'settings-env-status prod';
-          } else {
-            envStatusEl.textContent = '本地开发环境（DEV）';
-            envStatusEl.className = 'settings-env-status dev';
-          }
+          envStatusEl.querySelector('.env-text').textContent = '单机本地模式';
+          envStatusEl.className = 'settings-env-status dev';
         }
+        var promptDirEl = document.getElementById('settingsPromptDir');
+        if (promptDirEl) promptDirEl.textContent = cfg.workDir ? (cfg.workDir + '/prompt/') : '未知';
+        var dbgEl = document.getElementById('settingsDebugLog');
+        if (dbgEl) dbgEl.checked = !!cfg.debugLog;
+        var logDirEl = document.getElementById('settingsLogDir');
+        if (logDirEl) logDirEl.textContent = cfg.logDir ? ('目录：' + cfg.logDir + '\n服务端：' + (cfg.serverLog || '') + '\n前端：' + (cfg.clientLog || '')) : '未知';
+        window.__vcsopLogPaths = { dir: cfg.logDir || '', server: cfg.serverLog || '', client: cfg.clientLog || '' };
       })
       .catch(function(e) {
         console.error('加载配置失败:', e);
         var workDirEl = document.getElementById('settingsWorkDir');
         var localDirEl = document.getElementById('settingsLocalTodoDir');
-        var prodDirEl = document.getElementById('settingsProdTodoDir');
         var envStatusEl = document.getElementById('settingsEnvStatus');
         if (workDirEl) workDirEl.textContent = '加载失败';
         if (localDirEl) localDirEl.textContent = '加载失败';
-        if (prodDirEl) prodDirEl.textContent = '加载失败';
         if (envStatusEl) {
-          envStatusEl.textContent = '状态未知';
+          envStatusEl.querySelector('.env-text').textContent = '状态未知';
           envStatusEl.className = 'settings-env-status';
         }
       });
@@ -7136,6 +6851,8 @@ updateNodeInfoPreview();
     } else {
       openSettingsPanel();
       syncStyleToggleUI();
+      syncSettingsExtraUI();
+      refreshBackupList();
     }
   });
 
@@ -7156,9 +6873,10 @@ updateNodeInfoPreview();
 doAutoTempSave();
 if (hasUnsavedChanges()) {
 if (currentFileName && data) {
-var text = exportMD();
+var text = '';
+try { text = exportMD(); } catch (e) { console.warn('窗口隐藏：格式错误，已阻止保存', e.message); }
           if (text && text.trim()) {
-            var apiUrl = currentFileEnv === 'local' ? '/api/todo/save' : '/api/todo/save-prod';
+            var apiUrl = '/api/todo/save';
             fetch(apiUrl, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -7184,19 +6902,15 @@ clearTempAfterSave(currentFileName);
   fetch('/api/config')
     .then(function(r) { return r.json(); })
     .then(function(cfg) {
-      if (cfg && typeof cfg.isProd === 'boolean') {
-        appConfig.isProd = cfg.isProd;
-      }
       if (cfg && cfg.workDir) {
         appConfig.workDir = cfg.workDir;
       }
       var promptPathValue = document.getElementById('logPromptPathValue');
       if (promptPathValue && cfg && cfg.workDir) {
-        var promptDir = cfg.isProd ? '/tmp/prompt/' : (cfg.workDir + '/prompt/');
-        promptPathValue.textContent = promptDir;
+        promptPathValue.textContent = cfg.workDir + '/prompt/';
       }
     })
-    .catch(function() { /* 静默失败，默认按开发环境处理 */ });
+    .catch(function() { /* 静默失败 */ });
 
   data = createNode('Paulo');
   refreshSeq();
@@ -7219,64 +6933,241 @@ clearTempAfterSave(currentFileName);
   applyStyleToggles();
   initStyleToggles();
 
+  // --- 6C：设置面板扩展（外观 / 行为 / 诊断 / 立即备份） ---
+  // localStorage 键：md_font_size、md_theme、md_node_width、md_h_gap、md_v_gap、md_body_open、
+  // md_default_type、md_default_priority、md_ctrl_multi（均只影响本机浏览器，不写 todo/prompt 数据）
+  function readSetting(key) {
+    try { var v = localStorage.getItem(key); return (v === null || v === undefined || v === '') ? '' : v; } catch (e) { return ''; }
+  }
+  function writeSetting(key, val) {
+    try { localStorage.setItem(key, String(val)); } catch (e) {}
+  }
+  function applyFontSize(size) {
+    document.body.classList.remove('vcsop-font-12', 'vcsop-font-14');
+    if (size === '12') document.body.classList.add('vcsop-font-12');
+    else if (size === '14') document.body.classList.add('vcsop-font-14');
+  }
+  function applyTheme(theme) {
+    document.body.classList.toggle('vcsop-light', theme === 'light');
+  }
+  function applyLayoutFromSettings() {
+    if (window.vcsopLayout && typeof window.vcsopLayout.set === 'function') {
+      window.vcsopLayout.set({
+        nodeW: parseInt(readSetting('md_node_width') || '130', 10),
+        hGap: parseInt(readSetting('md_h_gap') || '60', 10),
+        vGap: parseInt(readSetting('md_v_gap') || '16', 10)
+      });
+    }
+  }
+  function applyBodyDefault() {
+    var module = document.getElementById('nodeBodyModule');
+    var btn = document.getElementById('toggleBodyBtn');
+    if (!module || !btn) return;
+    var open = readSetting('md_body_open') === '1';
+    module.classList.toggle('collapsed', !open);
+    btn.setAttribute('data-tooltip', open ? '折叠正文' : '展开正文');
+    btn.querySelector('img').src = open ? 'assets/icon-infobar-reduce.png' : 'assets/icon-infobar-add.png';
+    btn.querySelector('img').alt = open ? '折叠' : '展开';
+    btn.querySelector('.toast').textContent = open ? '折叠正文' : '展开正文';
+  }
+  // --- 日志方案 A：前端上报 client.log（只记摘要，不记节点正文） ---
+  function clientLog(level, msg, data) {
+    try {
+      var entry = { level: (level === 'error' || level === 'warn' || level === 'debug') ? level : 'info', msg: String(msg || '').slice(0, 500), data: data || null };
+      if (entry.data) { try { var ds = JSON.stringify(entry.data); if (ds.length > 1000) entry.data = ds.slice(0, 1000); } catch (e2) { entry.data = null; } }
+      var body = JSON.stringify(entry);
+      if (navigator.sendBeacon) {
+        try { if (navigator.sendBeacon('/api/log', new Blob([body], { type: 'application/json' }))) return; } catch (e3) {}
+      }
+      fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true }).catch(function() {});
+    } catch (e) {}
+  }
+  function copyTextToClipboard(text) {
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToastMsg(ok ? '已复制日志路径' : '复制失败，请手动复制');
+      } catch (e) { showToastMsg('复制失败，请手动复制'); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() { showToastMsg('已复制日志路径'); }, fallback);
+    } else fallback();
+  }
+  var logViewerBuilt = false;
+  var logViewerStream = 'server';
+  function closeLogViewer() { var ov = document.getElementById('logViewerOverlay'); if (ov) ov.classList.remove('open'); }
+  function loadLogViewer() {
+    var body = document.getElementById('logViewerBody');
+    if (!body) return;
+    body.textContent = '加载中…';
+    fetch('/api/log/tail?stream=' + logViewerStream + '&lines=200')
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        document.getElementById('logViewerPath').textContent = (res && res.file) || '';
+        var arr = (res && res.lines) || [];
+        if (!arr.length) { body.textContent = '(日志为空：尚无记录)'; return; }
+        body.textContent = arr.map(function(line) {
+          try {
+            var o = JSON.parse(line);
+            var d = o.data && o.data !== 'null' ? (' ' + o.data) : '';
+            return String(o.t || '').replace('T', ' ').slice(0, 19) + ' [' + (o.level || '') + '] ' + (o.msg || '') + d;
+          } catch (e) { return line; }
+        }).join('\n');
+        body.scrollTop = body.scrollHeight;
+      })
+      .catch(function(e) { body.textContent = '读取失败：' + e.message; });
+  }
+  function showLogViewer(stream) {
+    if (!logViewerBuilt) {
+      var ov = document.createElement('div');
+      ov.id = 'logViewerOverlay';
+      ov.className = 'log-viewer-overlay';
+      ov.innerHTML = '<div class="log-viewer-panel" role="dialog" aria-modal="true">' +
+        '<div class="log-viewer-header"><span id="logViewerTitle">日志</span><div class="log-viewer-actions">' +
+        '<button class="settings-btn" id="logViewerRefresh">刷新</button>' +
+        '<button class="settings-btn" id="logViewerClose">关闭</button></div></div>' +
+        '<div class="log-viewer-path" id="logViewerPath"></div>' +
+        '<pre class="log-viewer-body" id="logViewerBody"></pre></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', function(e) { if (e.target === ov) closeLogViewer(); });
+      document.getElementById('logViewerClose').addEventListener('click', closeLogViewer);
+      document.getElementById('logViewerRefresh').addEventListener('click', loadLogViewer);
+      document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && ov.classList.contains('open')) closeLogViewer(); });
+      logViewerBuilt = true;
+    }
+    logViewerStream = stream === 'client' ? 'client' : 'server';
+    document.getElementById('logViewerTitle').textContent = (logViewerStream === 'client' ? 'client.log' : 'server.log') + '（最近 200 行）';
+    document.getElementById('logViewerOverlay').classList.add('open');
+    loadLogViewer();
+  }
+  var SETTINGS_SELECTS = [
+    { id: 'settingsFontSize', key: 'md_font_size', def: '13', apply: applyFontSize },
+    { id: 'settingsTheme', key: 'md_theme', def: 'dark', apply: applyTheme },
+    { id: 'settingsNodeWidth', key: 'md_node_width', def: '130', apply: applyLayoutFromSettings },
+    { id: 'settingsHGap', key: 'md_h_gap', def: '60', apply: applyLayoutFromSettings },
+    { id: 'settingsVGap', key: 'md_v_gap', def: '16', apply: applyLayoutFromSettings },
+    { id: 'settingsDefaultType', key: 'md_default_type', def: '', apply: null },
+    { id: 'settingsDefaultPriority', key: 'md_default_priority', def: '', apply: null }
+  ];
+  var SETTINGS_CHECKS = [
+    { id: 'settingsBodyOpen', key: 'md_body_open', defOn: false },
+    { id: 'settingsCtrlMulti', key: 'md_ctrl_multi', defOn: true }
+  ];
+  function syncSettingsExtraUI() {
+    SETTINGS_SELECTS.forEach(function(item) {
+      var el = document.getElementById(item.id);
+      if (el) el.value = readSetting(item.key) || item.def;
+    });
+    SETTINGS_CHECKS.forEach(function(item) {
+      var el = document.getElementById(item.id);
+      if (!el) return;
+      var v = readSetting(item.key);
+      el.checked = (v === '') ? item.defOn : (v === '1');
+    });
+  }
+  function initSettingsExtra() {
+    // 初次应用（默认值与旧行为一致：13px、深色、130/60/16、正文默认折叠、Ctrl 多选开）
+    applyFontSize(readSetting('md_font_size') || '13');
+    applyTheme(readSetting('md_theme') || 'dark');
+    applyBodyDefault();
+    applyLayoutFromSettings();
+    SETTINGS_SELECTS.forEach(function(item) {
+      var el = document.getElementById(item.id);
+      if (!el) return;
+      el.value = readSetting(item.key) || item.def;
+      el.addEventListener('change', function() {
+        writeSetting(item.key, this.value);
+        if (item.apply) item.apply(this.value);
+        clientLog('info', '设置变更：' + item.key, { value: this.value });
+        if (currentFileName) addLog(currentFileName, 'success', '设置已更新：' + this.options[this.selectedIndex].text);
+      });
+    });
+    SETTINGS_CHECKS.forEach(function(item) {
+      var el = document.getElementById(item.id);
+      if (!el) return;
+      var v = readSetting(item.key);
+      el.checked = (v === '') ? item.defOn : (v === '1');
+      el.addEventListener('change', function() {
+        writeSetting(item.key, this.checked ? '1' : '0');
+        if (item.key === 'md_body_open') applyBodyDefault();
+        clientLog('info', '设置变更：' + item.key, { value: this.checked ? '1' : '0' });
+      });
+    });
+    var dbgEl = document.getElementById('settingsDebugLog');
+    if (dbgEl) {
+      dbgEl.addEventListener('change', function() {
+        var on = this.checked;
+        fetch('/api/config/debug', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ debugLog: on })
+        })
+          .then(function(r) { return r.json(); })
+          .then(function(res) {
+            if (!res || res.error) {
+              showToastMsg('保存诊断设置失败: ' + ((res && res.error) || '未知错误'));
+              dbgEl.checked = !on;
+              return;
+            }
+            var note = document.getElementById('settingsDebugLogNote');
+            if (note) note.textContent = '已保存：debugLog=' + res.debugLog + '，服务端日志级别 ' + res.logLevel + '。写入 config.json，重启后保持。环境变量 MD2MIND_LOG_LEVEL 优先。';
+            clientLog('info', '调试日志已' + (on ? '开启' : '关闭'), { debugLog: res.debugLog, logLevel: res.logLevel });
+            if (currentFileName) addLog(currentFileName, 'success', '调试日志已' + (on ? '开启' : '关闭'));
+          })
+          .catch(function() {
+            showToastMsg('保存诊断设置失败: 网络错误');
+            dbgEl.checked = !on;
+          });
+      });
+    }
+    var copyLogBtn = document.getElementById('settingsCopyLogDirBtn');
+    if (copyLogBtn) copyLogBtn.addEventListener('click', function() {
+      var el = document.getElementById('settingsLogDir');
+      var p = (window.__vcsopLogPaths && window.__vcsopLogPaths.dir) || (el ? el.textContent : '');
+      copyTextToClipboard(p);
+    });
+    var viewServerBtn = document.getElementById('settingsViewServerLogBtn');
+    if (viewServerBtn) viewServerBtn.addEventListener('click', function() { showLogViewer('server'); });
+    var viewClientBtn = document.getElementById('settingsViewClientLogBtn');
+    if (viewClientBtn) viewClientBtn.addEventListener('click', function() { showLogViewer('client'); });
+    var backupNowBtn = document.getElementById('settingsBackupNowBtn');
+    if (backupNowBtn) {
+      backupNowBtn.addEventListener('click', function() {
+        if (!currentFileName) { showToastMsg('请先打开文件'); return; }
+        saveFileWithBackup(function() {});
+      });
+    }
+    var closeBtn = document.getElementById('settingsCloseBtn');
+    if (closeBtn) closeBtn.addEventListener('click', closeSettingsPanel);
+  }
+  document.addEventListener('DOMContentLoaded', function() {
+    try { initSettingsExtra(); } catch (e) { console.error('设置初始化失败', e); }
+  });
+  // 尽早应用主题与字号（设置面板在脚本之前，元素已存在）
+  try {
+    applyTheme(readSetting('md_theme') || 'dark');
+    applyFontSize(readSetting('md_font_size') || '13');
+  } catch (e) {}
+  // 方案 A：未捕获异常 / 未处理 Promise 拒绝写入 client.log（只记消息与来源文件行号）
+  window.addEventListener('error', function(e) {
+    try {
+      var src = (e && e.filename ? String(e.filename).split('/').pop() : '') + (e && e.lineno ? ':' + e.lineno : '');
+      clientLog('error', '未捕获异常：' + ((e && e.message) || 'unknown'), { src: src });
+    } catch (_) {}
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    try {
+      var r = e && e.reason;
+      clientLog('error', '未处理 Promise 拒绝：' + String((r && r.message) || r || '').slice(0, 300));
+    } catch (_) {}
+  });
+
 })();
 </script>
 
-    <!-- 设置面板 -->
-    <div class="settings-panel" id="settingsPanel">
-      <div class="settings-panel-header">
-        <span>设置</span>
-      </div>
-      <div class="settings-panel-body" id="settingsPanelBody">
-        <!-- 环境状态 -->
-        <div class="settings-env-status" id="settingsEnvStatus">
-          <span class="env-indicator"></span>
-          <span class="env-text">加载中...</span>
-        </div>
-        <!-- 工作目录配置 -->
-        <div class="settings-group">
-          <div class="settings-group-title">配置工作目录 <span class="settings-source">来自 config.json 配置文件</span></div>
-          <div class="settings-field">
-            <label>工作目录</label>
-            <div class="settings-value" id="settingsWorkDir">加载中...</div>
-            <div class="settings-note">当前工程项目的路径</div>
-          </div>
-          <div class="settings-field">
-            <label>本地环境 todo 文件夹</label>
-            <div class="settings-value" id="settingsLocalTodoDir">加载中...</div>
-            <div class="settings-note">本地开发环境（DEV）下的 todo/ 文件夹路径</div>
-          </div>
-          <div class="settings-field">
-            <label>网络生产环境 todo 文件夹</label>
-            <div class="settings-value" id="settingsProdTodoDir">加载中...</div>
-            <div class="settings-note">生产环境（PROD）下的 tmp/todo/ 文件夹路径</div>
-          </div>
-          <div class="settings-effect-note">
-            <strong>生效说明：</strong>修改 config.json 配置文件后，需要重启服务才能生效。
-          </div>
-        </div>
-        <!-- 样式设置 -->
-        <div class="settings-group">
-          <div class="settings-group-title">样式设置</div>
-          <div class="settings-toggle-grid">
-            <div class="settings-field settings-toggle-row">
-              <label>优先级色带</label>
-              <input type="checkbox" id="stylePriorityBand" class="settings-toggle" checked />
-            </div>
-            <div class="settings-field settings-toggle-row">
-              <label>状态色带</label>
-              <input type="checkbox" id="styleStatusBand" class="settings-toggle" checked />
-            </div>
-            <div class="settings-field settings-toggle-row">
-              <label>画布网格背景</label>
-              <input type="checkbox" id="styleGridBg" class="settings-toggle" checked />
-            </div>
-          </div>
-          <div class="settings-effect-note">
-            <strong>生效说明：</strong>样式设置立即生效，刷新页面后保留。
-          </div>
-        </div>
-      </div>
-    </div>
   </body>
 </html>

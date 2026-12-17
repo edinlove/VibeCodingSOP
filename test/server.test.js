@@ -74,6 +74,17 @@ test('writeAtomic：写入成功且不留临时文件；目标目录不存在时
   assert.deepStrictEqual(leftovers, []);
 });
 
+test('readProjectConfig：读取 debugLog，容忍注释与坏 JSON（6C 诊断开关）', () => {
+  const d = tmpDir('cfg');
+  const f1 = path.join(d, 'config.json');
+  fs.writeFileSync(f1, '{\n  "debugLog": true // 注释\n}\n');
+  assert.deepStrictEqual(I.readProjectConfig(f1), { debugLog: true });
+  const f2 = path.join(d, 'bad.json');
+  fs.writeFileSync(f2, '{ not json');
+  assert.deepStrictEqual(I.readProjectConfig(f2), {});
+  assert.deepStrictEqual(I.readProjectConfig(path.join(d, 'missing.json')), {});
+});
+
 test('parseBackupName：新格式与旧版分钟级格式都能解析', () => {
   const n = I.parseBackupName('A.20261216-101112-123.bak');
   assert.strictEqual(n.base, 'A');
@@ -349,4 +360,72 @@ test('B3：historylog 搜索缓存——写入后立即反映新内容，旧内�
 
   j = await q('search-1', 'uuid');
   assert.ok(j.files.some(f => f.name === 'search-1.md'), 'uuid 类型按文件名');
+});
+
+// ---------- 6C 日志方案 A：双文件 server.log / client.log ----------
+
+test('LOG：POST /api/log 写入 client.log；GET /api/log/tail 读取末尾行；/api/config 返回日志路径', async () => {
+  const r = await fetch(base + '/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: 'error', msg: '保存失败: 测试', data: { file: 'A.md' } }) });
+  assert.strictEqual(r.status, 204);
+  await fetch(base + '/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: 'info', msg: '设置变更：md_theme' }) });
+
+  const clientFile = I.logPath('client');
+  assert.ok(clientFile.endsWith(path.join('logs', 'client.log')), clientFile);
+  assert.strictEqual(path.dirname(clientFile), I.getLogDir());
+  const lines = fs.readFileSync(clientFile, 'utf-8').split('\n').filter(Boolean);
+  assert.ok(lines.length >= 2, '至少两条客户端日志');
+  const last = JSON.parse(lines[lines.length - 1]);
+  assert.strictEqual(last.level, 'info');
+  assert.strictEqual(last.msg, '设置变更：md_theme');
+  assert.ok(last.t && !Number.isNaN(Date.parse(last.t)), '带 ISO 时间戳');
+  const first = JSON.parse(lines[lines.length - 2]);
+  assert.strictEqual(first.level, 'error');
+  assert.ok(String(first.data).includes('A.md'), 'data 记录文件名摘要');
+
+  const tail = await (await fetch(base + '/api/log/tail?stream=client&lines=1')).json();
+  assert.strictEqual(tail.stream, 'client');
+  assert.strictEqual(tail.file, clientFile);
+  assert.strictEqual(tail.lines.length, 1);
+  assert.strictEqual(JSON.parse(tail.lines[0]).msg, '设置变更：md_theme');
+  assert.ok(Array.isArray((await (await fetch(base + '/api/log/tail?stream=server&lines=50')).json()).lines), 'server 流可读取（文件可能尚未创建）');
+
+  const cfg = await (await fetch(base + '/api/config')).json();
+  assert.strictEqual(cfg.logDir, I.getLogDir());
+  assert.strictEqual(cfg.serverLog, I.logPath('server'));
+  assert.strictEqual(cfg.clientLog, clientFile);
+});
+
+test('LOG：非法/超长 body 被拒绝；服务端写操作与 4xx 记入 server.log；debug 级默认不写', async () => {
+  const bad = await fetch(base + '/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'not-json' });
+  assert.strictEqual(bad.status, 400);
+  const big = await fetch(base + '/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ msg: 'x'.repeat(70 * 1024) }) });
+  assert.strictEqual(big.status, 413);
+  const unknown = await fetch(base + '/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: 'hax', msg: 'unknown level' }) });
+  assert.strictEqual(unknown.status, 204);
+
+  // 写操作（POST）与 4xx 响应写入 server.log；GET 成功不记
+  await post('/api/todo/save', { file: 'LOG.md', content: 'log test' });
+  await fetch(base + '/api/todo/read?file=' + encodeURIComponent('../server.js'));
+  await new Promise(r => setTimeout(r, 100)); // 等 res 'finish' 事件落盘
+  const serverLines = I.readLogTail('server', 500).map(l => JSON.parse(l));
+  assert.ok(serverLines.some(l => l.msg === 'POST /api/todo/save' && l.data.includes('200')), 'POST save 记 info');
+  assert.ok(serverLines.some(l => l.msg.startsWith('GET /api/todo/read') && l.level === 'warn'), '4xx 记 warn');
+  assert.ok(!serverLines.some(l => l.msg === 'GET /api/todo/files'), 'GET 成功不记');
+  assert.ok(!serverLines.some(l => l.level === 'debug'), 'MD2MIND_LOG_LEVEL=silent 时无 debug');
+  assert.ok(fs.readFileSync(I.logPath('client'), 'utf-8').includes('unknown level'), '未知 level 归为 info 仍写入');
+});
+
+test('LOG：超过 5MB 轮转为 server.log.1，保留 5 份', () => {
+  const f = path.join(tmpDir('logrotate'), 'server.log');
+  fs.writeFileSync(f, 'x'.repeat(I.LOG_MAX_BYTES + 10));
+  I.rotateLogIfNeeded(f);
+  assert.ok(!fs.existsSync(f), '当前文件被轮转');
+  assert.ok(fs.existsSync(f + '.1'));
+  fs.writeFileSync(f, 'new');
+  for (let i = 0; i < I.LOG_KEEP + 3; i++) {
+    fs.writeFileSync(f, 'x'.repeat(I.LOG_MAX_BYTES + 10));
+    I.rotateLogIfNeeded(f);
+  }
+  for (let i = 1; i <= I.LOG_KEEP; i++) assert.ok(fs.existsSync(f + '.' + i), '.', i);
+  assert.ok(!fs.existsSync(f + '.' + (I.LOG_KEEP + 1)), '不保留第 6 份');
 });

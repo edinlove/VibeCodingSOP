@@ -93,11 +93,6 @@
       opacity: 1;
     }
     
-    .toolbar-btn.has-changes {
-      background: #e04040;
-      color: white;
-    }
-    
     .table-content {
       flex: 1;
       overflow: hidden;
@@ -178,25 +173,7 @@
       text-align: left;
     }
     
-    .tabulator .tabulator-row.tabulator-selected {
-      background: #4a4a4a !important;
-    }
-    
-    .readonly-cell {
-      color: #808080 !important;
-      background: #252525 !important;
-    }
-    
-    /* 编辑器样式 */
-    .tabulator .tabulator-cell input,
-    .tabulator .tabulator-cell select {
-      background: #1e1e1e;
-      border: 1px solid #505050;
-      color: #cccccc;
-      padding: 2px 4px;
-      border-radius: 2px;
-    }
-    
+        
     /* 筛选框样式 */
     .tabulator .tabulator-header-filter input {
       background: #1e1e1e;
@@ -232,7 +209,52 @@
       80% { opacity: 1; }
       100% { opacity: 0; }
     }
-  </style>
+      /* ===== 对比度增强（2026-12-17） ===== */
+    body, .tabulator { color: #e6e6e6; }
+    .toolbar-btn { color: #f0f0f0; }
+    .empty-state { color: #c8c8c8; }
+    .tabulator .tabulator-header .tabulator-col-title { color: #ffffff !important; }
+    /* 6C 修正：Tabulator 默认 CSS 在运行时追加（晚于本页样式），ID 之前列表头会被其白底覆盖成白字白底；
+       这里用 !important 统一为深灰底 + 白字，筛选框保持白底黑字 */
+    .tabulator .tabulator-header,
+    .tabulator .tabulator-header .tabulator-col,
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content,
+    .tabulator .tabulator-header-filter {
+      background: #3a3a3a !important;
+      background-color: #3a3a3a !important;
+    }
+    .tabulator .tabulator-header { border-bottom: 1px solid #505050 !important; }
+    .tabulator .tabulator-header .tabulator-col { border-right: 1px solid #505050 !important; }
+    .tabulator .tabulator-header-filter { border-top: 1px solid #505050 !important; }
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-title { font-weight: 600; }
+    .tabulator .tabulator-row .tabulator-cell { color: #e6e6e6 !important; font-weight: 500; }
+    .tabulator .tabulator-header-filter input {
+      background: #ffffff !important; color: #111111 !important; border: 1px solid #8a8a8a !important;
+    }
+    .tabulator .tabulator-header-filter input::placeholder { color: #555555; }
+    /* 表头悬停提示 */
+    .vcsop-header-tip {
+      position: fixed; z-index: 99999; display: none; pointer-events: none; white-space: nowrap;
+      background: #111111; color: #ffffff; border: 1px solid #777777; border-radius: 4px;
+      padding: 3px 8px; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.5);
+    }
+    /* ===== Table 视图只读配色（2026-12-18）：所有行统一深色底 + 亮色文字，ID 前后列不再有色差 =====
+       Tabulator 默认 CSS 运行时追加，奇数行默认灰白底 #f7f7f7（白字白底）；这里用 !important 覆盖。 */
+    .tabulator .tabulator-tableholder,
+    .tabulator .tabulator-table { background-color: #1e1e1e !important; }
+    .tabulator .tabulator-row,
+    .tabulator .tabulator-row.tabulator-row-odd,
+    .tabulator .tabulator-row.tabulator-row-even { background-color: #1e1e1e !important; color: #f2f2f2 !important; }
+    .tabulator .tabulator-row .tabulator-cell,
+    .tabulator .tabulator-row.tabulator-row-odd .tabulator-cell,
+    .tabulator .tabulator-row.tabulator-row-even .tabulator-cell {
+      background-color: transparent !important; color: #f2f2f2 !important;
+      border-right: 1px solid #333333 !important; border-bottom: 1px solid #2f2f2f !important;
+    }
+    .tabulator .tabulator-row:hover,
+    .tabulator .tabulator-row.tabulator-row-odd:hover { background-color: #2b3442 !important; }
+    .tabulator .tabulator-placeholder-contents { color: #bbbbbb !important; }
+</style>
 </head>
 <body>
   <div class="table-view-container">
@@ -245,10 +267,6 @@
         <button class="toolbar-btn icon-only" id="exportBtn" data-tooltip="导出">
           <img src="assets/icon-table-export.png" alt="导出" />
           <span class="btn-toast">导出</span>
-        </button>
-        <button class="toolbar-btn icon-only" id="tempSaveBtn" data-tooltip="暂存">
-          <img src="assets/icon-save.png" alt="暂存" />
-          <span class="btn-toast">暂存</span>
         </button>
       </div>
     </div>
@@ -304,7 +322,6 @@
     window.__vcsopTableApp = function() {
     var table = null;
     var nodeData = [];
-    var modifiedData = {};
     var currentFileName = '';
     
     // Toast提示
@@ -328,18 +345,11 @@
     function mainlineToBool(val) {
       return val === '🔴';
     }
-    function boolToMainline(val) {
-      return val ? '🔴' : '🟢';
-    }
     
     // Priority转换：emoji转数字
     function priorityToNum(val) {
       var map = {'1️⃣': 1, '2️⃣': 2, '3️⃣': 3, '4️⃣': 4, '5️⃣': 5};
       return map[val] || 2;
-    }
-    function numToPriority(val) {
-      var map = {1: '1️⃣', 2: '2️⃣', 3: '3️⃣', 4: '4️⃣', 5: '5️⃣'};
-      return map[val] || '2️⃣';
     }
     
     // 转换节点数据用于显示
@@ -361,108 +371,64 @@
       });
     }
     
-    // 转换修改数据用于保存
-    function convertDataForSave(changes) {
-      var converted = {};
-      for (var key in changes) {
-        converted[key] = changes[key];
+    // 只读列定义：Table 视图是节点数据的只读展示（编辑统一在画布/右侧信息栏，B6 单一真源）
+    var COLUMNS = [
+      {title: "Title", field: "title", headerFilter: "input", minWidth: 150},
+      {title: "Type", field: "type", headerFilter: "input", width: 80},
+      {title: "Mainline", field: "mainline", headerFilter: "input", width: 100, formatter: function(cell) {
+        var val = cell.getValue();
+        return val ? "true (🔴)" : "false (🟢)";
+      }},
+      {title: "Priority", field: "priority", headerFilter: "input", width: 80},
+      {title: "Status", field: "status", headerFilter: "input", width: 80},
+      {title: "Module", field: "module", headerFilter: "input", width: 100},
+      {title: "Created", field: "created", headerFilter: "input", width: 130},
+      {title: "EstDays", field: "estDays", headerFilter: "input", width: 80},
+      {title: "ID", field: "id", headerFilter: "input", width: 80, cssClass: "readonly-cell"},
+      {title: "ParentID", field: "parentId", headerFilter: "input", width: 80, cssClass: "readonly-cell"},
+      {title: "Level", field: "level", headerFilter: "input", width: 60, cssClass: "readonly-cell"},
+      {title: "LevelOrder", field: "levelOrder", headerFilter: "input", width: 90, cssClass: "readonly-cell"},
+      {title: "SonsCount", field: "sonsCount", headerFilter: "input", width: 90, cssClass: "readonly-cell"}
+    ];
+
+    // 初始化/刷新数据：保留表头筛选与滚动位置（只读、不可选中，不触发任何回写）
+    function renderRows(displayData) {
+      if (!displayData.length) {
+        if (table) { try { table.destroy(); } catch (e) {} table = null; }
+        var es0 = document.getElementById('emptyState');
+        if (es0) { es0.style.display = 'flex'; }
+        else { document.getElementById('tableContent').innerHTML = '<div class="empty-state" id="emptyState" style="display:flex"><p>暂无数据</p></div>'; }
+        return;
       }
-      // Mainline: boolean转emoji
-      if (converted.mainline !== undefined) {
-        converted.mainline = boolToMainline(converted.mainline);
+      var es1 = document.getElementById('emptyState');
+      if (es1) es1.style.display = 'none';
+      if (!table) {
+        table = new Tabulator("#tableContent", {
+          data: displayData,
+          layout: "fitColumns",
+          height: "100%",
+          pagination: false,
+          movableColumns: true,
+          placeholder: "暂无数据",
+          headerFilterPlaceholder: "筛选...",
+          columns: COLUMNS
+        });
+        return;
       }
-      // Priority: 数字转emoji
-      if (converted.priority !== undefined) {
-        converted.priority = numToPriority(converted.priority);
-      }
-      return converted;
+      var filters = [], holder = document.querySelector('.tabulator-tableholder'), scrollTop = 0;
+      try { filters = table.getHeaderFilters(); } catch (e) {}
+      if (holder) scrollTop = holder.scrollTop;
+      table.setData(displayData);
+      filters.forEach(function(f) { try { table.setHeaderFilterValue(f.field, f.value); } catch (e) {} });
+      if (holder && scrollTop) holder.scrollTop = scrollTop;
     }
-    
-    // 初始化表格
+
     function initTable(data) {
       nodeData = data.nodes || [];
       currentFileName = data.fileName || '';
-      modifiedData = {};
-      
-      if (nodeData.length === 0) {
-        document.getElementById('emptyState').style.display = 'flex';
-        return;
-      }
-      
-      document.getElementById('emptyState').style.display = 'none';
-      
-      // 销毁旧表格
-      if (table) {
-        table.destroy();
-      }
-      
-      // 转换数据用于显示
-      var displayData = convertDataForDisplay(nodeData);
-      
-      // 创建新表格
-      table = new Tabulator("#tableContent", {
-        data: displayData,
-        layout: "fitColumns",
-        height: "100%",
-        pagination: false,
-        movableColumns: true,
-        headerFilterPlaceholder: "筛选...",
-        rowClick: function(e, row) {
-          // 点击行时通知父窗口显示节点信息
-          var rowData = row.getData();
-          sendToParent('nodeSelected', { nodeId: rowData.id });
-        },
-        cellEdited: function(cell) {
-          // 单元格编辑时记录修改
-          var row = cell.getRow();
-          var rowData = row.getData();
-          var field = cell.getField();
-          var newValue = cell.getValue();
-          
-          if (!modifiedData[rowData.id]) {
-            modifiedData[rowData.id] = {};
-          }
-          modifiedData[rowData.id][field] = newValue;
-          
-          // 更新暂存按钮样式
-          document.getElementById('tempSaveBtn').classList.add('has-changes');
-          
-          // 转换修改值并发送给父窗口
-          var convertedValue = newValue;
-          if (field === 'mainline') {
-            convertedValue = boolToMainline(newValue);
-          } else if (field === 'priority') {
-            convertedValue = numToPriority(newValue);
-          }
-          
-          // 通知父窗口
-          sendToParent('cellEdited', {
-            nodeId: rowData.id,
-            field: field,
-            value: convertedValue
-          });
-        },
-        columns: [
-          {title: "Title", field: "title", editor: "input", headerFilter: "input", minWidth: 150},
-          {title: "Type", field: "type", editor: "list", editorParams: {values: {"R": "R", "F": "F", "P": "P"}}, headerFilter: "input", width: 80},
-          {title: "Mainline", field: "mainline", editor: "list", editorParams: {values: {"true": "true (🔴)", "false": "false (🟢)"}}, headerFilter: "input", width: 100, formatter: function(cell) {
-            var val = cell.getValue();
-            return val ? "true (🔴)" : "false (🟢)";
-          }},
-          {title: "Priority", field: "priority", editor: "list", editorParams: {values: {1: "1", 2: "2", 3: "3", 4: "4", 5: "5"}}, headerFilter: "input", width: 80},
-          {title: "Status", field: "status", editor: "list", editorParams: {values: {"N": "N", "O": "O", "D": "D", "U": "U", "C": "C"}}, headerFilter: "input", width: 80},
-          {title: "Module", field: "module", editor: "input", headerFilter: "input", width: 100},
-          {title: "Created", field: "created", editor: "input", headerFilter: "input", width: 130},
-          {title: "EstDays", field: "estDays", editor: "number", headerFilter: "input", width: 80},
-          {title: "ID", field: "id", headerFilter: "input", width: 80, cssClass: "readonly-cell"},
-          {title: "ParentID", field: "parentId", headerFilter: "input", width: 80, cssClass: "readonly-cell"},
-          {title: "Level", field: "level", headerFilter: "input", width: 60, cssClass: "readonly-cell"},
-          {title: "LevelOrder", field: "levelOrder", headerFilter: "input", width: 90, cssClass: "readonly-cell"},
-          {title: "SonsCount", field: "sonsCount", headerFilter: "input", width: 90, cssClass: "readonly-cell"}
-        ]
-      });
+      renderRows(convertDataForDisplay(nodeData));
     }
-    
+
     // 刷新按钮
     document.getElementById('refreshBtn').addEventListener('click', function() {
       sendToParent('refreshData', {});
@@ -477,30 +443,6 @@
       }
     });
     
-    // 暂存按钮
-    document.getElementById('tempSaveBtn').addEventListener('click', function() {
-      if (Object.keys(modifiedData).length === 0) {
-        showToast('没有修改需要暂存');
-        return;
-      }
-      
-      // 转换修改数据（Mainline和Priority需要转回emoji）
-      var convertedModifications = {};
-      for (var nodeId in modifiedData) {
-        convertedModifications[nodeId] = convertDataForSave(modifiedData[nodeId]);
-      }
-      
-      // 发送暂存数据给父窗口
-      sendToParent('tempSave', { modifications: convertedModifications });
-      
-      var count = Object.keys(modifiedData).length;
-      // 清空修改记录
-      modifiedData = {};
-      document.getElementById('tempSaveBtn').classList.remove('has-changes');
-      
-      showToast('已暂存 ' + count + ' 个节点的修改');
-    });
-    
     // 监听父窗口消息
     window.addEventListener('message', function(event) {
       var msg = event.data;
@@ -508,24 +450,10 @@
       if (msg.type === 'initData') {
         initTable(msg.data);
       } else if (msg.type === 'updateData') {
-        // 更新数据
-        if (table) {
-          var displayData = convertDataForDisplay(msg.data.nodes || []);
-          table.setData(displayData);
-        }
-      } else if (msg.type === 'highlightNode') {
-        // 高亮指定节点
-        if (table) {
-          var rows = table.getRows();
-          for (var i = 0; i < rows.length; i++) {
-            var rowData = rows[i].getData();
-            if (rowData.id === msg.data.nodeId) {
-              rows[i].select();
-              table.scrollToRow(rows[i], 'center', true);
-              break;
-            }
-          }
-        }
+        // 节点数据变化后自动刷新（只读视图，保留筛选/滚动位置，行不可选中）
+        if (msg.data && msg.data.fileName) currentFileName = msg.data.fileName;
+        nodeData = (msg.data && msg.data.nodes) || [];
+        renderRows(convertDataForDisplay(nodeData));
       }
     });
     
@@ -539,6 +467,37 @@
     } else {
       window.__vcsopStartTableApp();
     }
-  </script>
+    // 表头悬停提示：仅对文字被截断的表头显示完整内容，移开立即消失
+  (function initHeaderTooltips() {
+    var tip = document.createElement('div');
+    tip.className = 'vcsop-header-tip';
+    document.body.appendChild(tip);
+    var current = null;
+    document.addEventListener('mouseover', function(e) {
+      var t = e.target && e.target.closest ? e.target.closest('.tabulator-col-title') : null;
+      if (!t || t === current) return;
+      current = t;
+      if (t.scrollWidth > t.clientWidth + 1) {
+        tip.textContent = (t.textContent || '').trim();
+        tip.style.display = tip.textContent ? 'block' : 'none';
+      } else {
+        tip.style.display = 'none';
+      }
+    });
+    document.addEventListener('mousemove', function(e) {
+      if (tip.style.display === 'block') {
+        tip.style.left = (e.clientX + 12) + 'px';
+        tip.style.top = (e.clientY + 16) + 'px';
+      }
+    });
+    document.addEventListener('mouseout', function(e) {
+      if (!current) return;
+      var to = e.relatedTarget;
+      if (to && current.contains && current.contains(to)) return;
+      current = null;
+      tip.style.display = 'none';
+    });
+  })();
+</script>
 </body>
 </html>

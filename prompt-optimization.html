@@ -123,6 +123,7 @@
     </div>
   </div>
 
+  <script src="js/parser.js"></script>
   <script>
   (function() {
     // ==================== 全局状态 ====================
@@ -166,15 +167,41 @@
     });
 
     // ==================== 提示词内容提取 ====================
-    function extractPromptContent(meta) {
-      if (!meta) return '';
-      // 去掉 ``` 到 ``` 之间的 frontmatter
-      var content = meta.replace(/```[\s\S]*?```/g, '');
-      // 去掉所有空行
-      content = content.split('\n').filter(function(line) {
-        return line.trim() !== '';
-      }).join('\n');
-      return content.trim();
+    function extractPromptContent(node) {
+      if (!node) return '';
+      var body = node.request != null ? node.request : (node.body || '');
+      return (node.title || '') + (body ? '\n\n' + body : '');
+    }
+
+    function nodeDataV2(node) {
+      var view = node.meta;
+      if (typeof view === 'string') {
+        try { view = JSON.parse(view); } catch (e) { view = null; }
+      }
+      var source = {
+        schema: 2, id: node.uuid || node.id, title: node.title,
+        meta: view && view.meta || {
+          type: node.type, priority: node.priority, status: node.status,
+          module: node.module, estDays: node.estDays, mainline: node.mainline,
+          created: node.created
+        },
+        journal: node.journal || [], body: node.request != null ? node.request : node.body
+      };
+      return JSON.parse(VCSOPParser.serializeNodeV2(source));
+    }
+
+    function getRelevantNodesInOrder() {
+      if (!currentTree || !selectedNodes.length) return [];
+      var relevantIds = new Set();
+      selectedNodes.forEach(function(node) {
+        relevantIds.add(node.id);
+        getAncestors(node.id, currentTree).forEach(function(a) { relevantIds.add(a.id); });
+        getDescendants(node).forEach(function(d) { relevantIds.add(d.id); });
+        var state = cardStates[node.id] || { ancestors: {}, descendants: {} };
+        Object.keys(state.ancestors).forEach(function(id) { if (state.ancestors[id]) relevantIds.add(id); });
+        Object.keys(state.descendants).forEach(function(id) { if (state.descendants[id]) relevantIds.add(id); });
+      });
+      return dfsSort(currentTree, relevantIds);
     }
 
     // ==================== 树操作工具函数 ====================
@@ -370,7 +397,7 @@
       var promptTextarea = document.createElement('textarea');
       promptTextarea.className = 'meta-prompt-textarea';
       promptTextarea.readOnly = true;
-      promptTextarea.value = extractPromptContent(node.meta);
+      promptTextarea.value = extractPromptContent(node);
       promptSection.appendChild(promptTextarea);
       content.appendChild(promptSection);
 
@@ -462,25 +489,10 @@
         return;
       }
 
-      var relevantIds = new Set();
-      // 始终包含选中节点
-      selectedNodes.forEach(function(n) { relevantIds.add(n.id); });
-      // 包含被勾选的祖宗和子孙节点
-      selectedNodes.forEach(function(node) {
-        var state = cardStates[node.id];
-        if (!state) return;
-        Object.keys(state.ancestors).forEach(function(id) {
-          if (state.ancestors[id]) relevantIds.add(id);
-        });
-        Object.keys(state.descendants).forEach(function(id) {
-          if (state.descendants[id]) relevantIds.add(id);
-        });
-      });
-
-      var sortedNodes = dfsSort(currentTree, relevantIds);
+      var sortedNodes = getRelevantNodesInOrder();
       var lines = ['# Core Task Instructions'];
       sortedNodes.forEach(function(node) {
-        var content = extractPromptContent(node.meta);
+        var content = extractPromptContent(node);
         if (content) {
           lines.push('');
           lines.push(content);
@@ -1134,65 +1146,23 @@
       return parts.join('\n');
     }
 
-    function markdownToJson(mdText) {
-      var lines = mdText.split('\n');
-      var root = {};
-      var stack = [{ obj: root, level: 0, key: null, content: [] }];
-      for (var i = 0; i < lines.length; i++) {
-        var line = lines[i];
-        var headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
-        if (headingMatch) {
-          var level = headingMatch[1].length;
-          var title = headingMatch[2].trim();
-          // Flush content to previous node
-          if (stack[stack.length - 1].content.length > 0) {
-            var prev = stack[stack.length - 1];
-            var contentText = prev.content.join('\n').trim();
-            if (prev.key !== null) {
-              prev.obj[prev.key] = { content: contentText };
-            }
-            prev.content = [];
-          }
-          // Pop until parent level
-          while (stack.length > 1 && stack[stack.length - 1].level >= level) {
-            // Flush before pop
-            var popNode = stack[stack.length - 1];
-            if (popNode.content.length > 0 && popNode.key !== null) {
-              if (typeof popNode.obj[popNode.key] === 'object') {
-                popNode.obj[popNode.key].content = popNode.content.join('\n').trim();
-              } else {
-                popNode.obj[popNode.key] = { content: popNode.content.join('\n').trim() };
-              }
-            }
-            stack.pop();
-          }
-          var parent = stack[stack.length - 1];
-          var newObj = {};
-          if (parent.key !== null) {
-            if (!parent.obj[parent.key]) parent.obj[parent.key] = {};
-            parent.obj[parent.key][title] = newObj;
-            stack.push({ obj: parent.obj[parent.key], level: level, key: title, content: [] });
-          } else {
-            parent.obj[title] = newObj;
-            stack.push({ obj: parent.obj, level: level, key: title, content: [] });
-          }
-        } else {
-          stack[stack.length - 1].content.push(line);
-        }
-      }
-      // Flush remaining
-      while (stack.length > 1) {
-        var node = stack[stack.length - 1];
-        if (node.content.length > 0 && node.key !== null) {
-          if (typeof node.obj[node.key] === 'object') {
-            node.obj[node.key].content = node.content.join('\n').trim();
-          } else {
-            node.obj[node.key] = { content: node.content.join('\n').trim() };
-          }
-        }
-        stack.pop();
-      }
-      return root;
+    // Builder artifact, not a todo/*.md mindmap document: schema 2 refers to
+    // the shared node metadata schema. nodes retain body/meta/journal separately.
+    function buildBuilderV2Content() {
+      return JSON.stringify({
+        schema: 2,
+        kind: 'vcsop-builder',
+        version: 1,
+        nodes: getRelevantNodesInOrder().map(nodeDataV2),
+        templates: selectedTemplates.map(function(t) {
+          return {
+            id: t.promptTemplateID, title: t.promptTemplateTitle,
+            version: t.promptTemplateVersion,
+            content: templateContentCache[t.promptTemplateID] || ''
+          };
+        }),
+        workspace: document.getElementById('workspaceIntegration').value
+      }, null, 2);
     }
 
     function saveToHistoryLog(fileName, content) {
@@ -1217,7 +1187,7 @@
       .catch(function() {});
 
     function sendUpdateJournal(fileName) {
-      var relativePath = '../prompt/.historylog/' + fileName;
+      var relativePath = 'prompt/.historylog/' + fileName.split('/').pop();
       parent.postMessage({
         type: 'UPDATE_JOURNAL',
         fileName: fileName,
@@ -1237,6 +1207,7 @@
           showToast('没有可构建的内容');
           return;
         }
+        var v2Content = '# Builder\n\n```vcsop\n' + buildBuilderV2Content() + '\n```\n\n' + content;
         var now = new Date();
         var ts = now.getFullYear() +
           String(now.getMonth() + 1).padStart(2, '0') +
@@ -1247,7 +1218,7 @@
         var uuids = getSelectedNodeUuidsInOrder();
         var uuidSuffix = uuids.length > 0 ? '-' + uuids.join('-') : '';
         var fileName = 'prompt-' + ts + uuidSuffix + '.md';
-        saveToHistoryLog(fileName, content).then(function(res) {
+        saveToHistoryLog(fileName, v2Content).then(function(res) {
           var saved = (res && res.file) || fileName;
           showToast('Builder-md 保存成功：' + saved);
           sendUpdateJournal(saved);
@@ -1268,8 +1239,7 @@
           showToast('没有可构建的内容');
           return;
         }
-        var jsonContent = markdownToJson(mdContent);
-        var jsonStr = JSON.stringify(jsonContent, null, 2);
+        var jsonStr = buildBuilderV2Content();
         var now = new Date();
         var ts = now.getFullYear() +
           String(now.getMonth() + 1).padStart(2, '0') +

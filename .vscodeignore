@@ -21,6 +21,14 @@ VCSOP-*.md
 **/.DS_Store
 **/.historylog/**
 **/*.tmp
+**/__pycache__/**
+**/*.pyc
+tmp/**
+coverage/**
+
+# 自动备份（运行时生成，不打包）
+**/.bak/**
+**/.migrate-backup-*/**
 
 # 开发文档（非运行时必需）
 AGENTS.md
@@ -47,3 +55,6 @@ obsidian/**
 obsidian-dist/**
 scripts/**
 docs/**
+test/**
+logs/**
+logs/
