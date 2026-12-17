@@ -53,9 +53,23 @@ A mind map editor tailored for the Vibe Coding workflow, supporting Markdown imp
 
 **Service Status and Controls**: Open the bottom-left `Settings → Community plugin options → VibeCodingSOP` to view the running/stopped/error state, port and working directory, copy the service URL, and start, stop or restart the service. Plugin loading and opening from the Ribbon still auto-start the service. Closing the mind-map view does **not** stop the background service. Save or stash work before stopping/restarting; restart reloads the iframe, and unsaved in-memory canvas changes are not guaranteed to survive.
 
+**Backend startup interface**: Both plugins load server.js once and call `startServer(port, workDir)` with an explicit data directory. Do not use Node-only `require.resolve` or `require.cache`; Obsidian's host require does not support them. Wait for the previous server to finish closing before starting again on port 5501. Switching the directory does not migrate or delete data. Standalone `node server.js` still uses the default directory or `MD2MIND_WORK_DIR`.
+
 **Data Path Configuration**: The same settings tab changes the data directory (default: `EdPau3/`, relative to the Vault root). Click start/restart for the change to take effect; reloading the plugin is no longer required. No automatic migration, copy or deletion of the old directory is performed. A second instance on port 5501 receives an explicit `EADDRINUSE` error, retains access to settings for retry, and never terminates the other process.
 
-**Updating an Installed Plugin**: Stop the service, back up Vault data, run `npm run build:obsidian`, copy the changed `main.js`, `styles.css` and other updated resources from `release/vibecodingsop/` into the existing plugin directory, then reload the plugin. These service controls add no npm dependencies. See the [implementation and verification record](./VCSOP-Obsidian服务控制方案.md).
+**Updating an Installed Plugin**: Stop the service, back up Vault data and run `npm run build:obsidian`. The installed plugin directory must contain `server.js`, `index.html`, `main.js`, `styles.css`, `manifest.json`, and the `assets/`, `styles/`, `js/`, `prompt/` resources. **Copying only main.js and styles.css is not a complete installation.** For a fresh installation or an incomplete existing directory, copy the complete build output, not into a nested directory:
+
+```bash
+# Replace with the real Vault path; stop the plugin and back up data first
+VAULT='/path/to/YourVault'
+PLUGIN_DIR="$VAULT/.obsidian/plugins/vibecodingsop"
+test -f release/vibecodingsop/server.js || { echo "server.js is missing from the build"; exit 1; }
+mkdir -p "$PLUGIN_DIR"
+cp -R release/vibecodingsop/. "$PLUGIN_DIR/"
+ls -l "$PLUGIN_DIR/server.js" "$PLUGIN_DIR/main.js"
+```
+
+The build output contains the complete plugin resources; see the Obsidian build output section in README.md. Copying plugin files does not migrate or delete Vault data. For routine updates of a complete installation, synchronize changed files and verify that `server.js` has not disappeared. Reload the plugin afterwards. These service controls add no npm dependencies. See the [implementation and verification record](./VCSOP-Obsidian服务控制方案.md).
 
 ### Option 2: VS Code Extension
 

@@ -304,7 +304,51 @@ R-PLT-04 启动/重启/关闭视图：通过 / 失败
 R-PLT-05 目录切换：通过 / 失败 / 待确认测试位置
 R-PLT-06 端口冲突与失败重试：通过 / 失败
 R-PLT-07 重载/卸载清理：通过 / 失败
+R-PLT-08 安装完整性/错误状态：通过 / 失败
 Obsidian 版本、平台、实际 Vault/插件路径：
 失败步骤、Console、截图：
 正常停止耗时；是否触发过强制停止：
+```
+
+## 启动异常补充：空对象清理与安装完整性（R-PLT-08，2026-12-17 实机反馈）
+
+实机报错为 `Cannot read properties of null (reading 'removeListener')`，视图停在“正在启动服务”。已定位：服务实例未创建时，启动 catch 的两个 null 值满足相等条件，进入清理分支后调用 `instance.removeListener()`；该 TypeError 发生在状态设为 error 之前，Promise 清理后状态仍为 starting。源码已加实例非空保护，并补充缺失 `server.js` 的安装提示。
+
+**状态：已修改，尚未 Mac 验证。** 最初触发启动错误的具体原因仍未知；不能仅凭此报错断言是安装缺文件。请先按实现记录 7.1 节重新构建、备份并复制完整插件目录，再重载插件；不要只复制 main.js/styles.css。先确认 `release/vibecodingsop/server.js` 与真实安装目录的 `server.js` 都存在。
+
+- [ ] **R-PLT-08 安装完整性/错误状态**：执行 `node --check obsidian/main.js`、`npm run build:obsidian`，检查构建与安装目录都含 `server.js`、HTML 页面、manifest、assets/styles/js/prompt；完整复制后重载插件。成功应进入运行中，打开页面可用。
+- [ ] **R-PLT-08 失败恢复补充**：仅在可丢弃的测试插件目录中，先备份再临时让 server.js 不可用，重载应显示包含实际文件路径的明确原因与“重试启动”，不能出现 null.removeListener，也不能永久停在启动中；恢复文件后重载可启动。**不要对真实使用的插件目录做删除/改名测试**；未做此项时标“未执行”，不能当成通过。
+- [ ] **R-PLT-08 重启后关闭标记**：完成一次正常停止 → 启动，再完成 R-PLT-04 的视图与请求验证；记录状态与 Console。正常停止不应残留上一轮状态；此实现重置新实例的终态标记，未进行故障注入时不能声称已模拟意外关闭。
+
+验证失败时反馈：实际启动错误全文、插件路径、`ls -l "$PLUGIN_DIR/server.js"`、构建日志、状态截图与 Console。日志仍只写项目根 `./tmp/`；不写系统 `/tmp`，不改真实 Vault 数据，不新增依赖。原始 R-PLT-03～07 与反馈项保留，完成 Mac 复测后再更新结果。
+
+## Obsidian require 兼容补充（R-PLT-09，2026-12-17 实机反馈）
+
+用户在空对象保护修复后重试，实际错误为 `require.resolve is not a function`；构建日志与安装目录确认 server.js 存在，因此已排除“缺少 server.js”这一猜测。源码已改为 `startServer(port, workDir)` 显式指定目录，移除两个插件的 require.resolve/cache 操作；模块加载一次，停止/重启时复用，不靠清缓存读 WORK_DIR。新增路径切换单元测试。
+
+**状态：代码已改，未运行 Node/Mac/Obsidian 验证。** 原 R-PLT-08 的完整目录安装项保留；它不能替代本项。运行 Node 语法检查、自动测试与插件 UI 后，请分别填写结果，不把未执行项标为通过。
+
+### 命令与日志
+
+```bash
+mkdir -p ./tmp
+node --check server.js && node --check extension.js && node --check obsidian/main.js && node --check ./test/server.test.js
+npm test 2>&1 | tee ./tmp/vcsop-b-retest.log
+echo "exit: ${PIPESTATUS[0]}"
+```
+
+此命令运行整个测试集，日志只写项目根 `./tmp/`。之前失败项仍需复测；此补充不声称测试已通过。
+
+- [ ] **R-PLT-09 无缓存启动与重启**：构建、备份并复制完整插件目录，重载插件后应显示运行中，不再出现 require.resolve is not a function；停止 → 启动 → 重开视图应可用。关闭视图后后台服务仍在；停止完成后才能再启动。
+- [ ] **R-PLT-09 目录切换**：在已确认可用的项目 `tmp/` 测试目录按 R-PLT-05 执行 dataDir 修改与重启；`/api/config` 的 `workDir` 指向新目录，旧目录未删除。若 Vault 与项目根不同，先确认测试位置，不直接修改真实目录。
+- [ ] **R-PLT-09 VS Code 回归**：VS Code 插件启动/停止/重开及工作目录切换正常，服务使用所选工作目录；不改现有 UI 或交互。Obsidian 与 VS Code 同时运行仍只能一个监听 5501，第二个提示端口占用，不结束第一个进程。
+- [ ] **R-PLT-09 自动测试**：记录语法检查、完整 `npm test` 的通过/失败数与实际失败用例；确认路径切换用例覆盖 `configureWorkDir` 的空路径拒绝及切换后 todo/prompt 路径更新。没有执行时标“未执行”。
+
+```text
+R-PLT-08 完整安装与真实错误：通过 / 失败
+R-PLT-09 停止/启动/重载/无缓存：通过 / 失败
+R-PLT-09 目录切换：通过 / 失败 / 待确认测试位置
+R-PLT-09 VS Code 回归：通过 / 失败 / 未执行
+自动测试：__ 通过 / __ 失败；语法检查：通过 / 失败
+实际插件路径、WORK_DIR、构建日志、Console、截图：
 ```

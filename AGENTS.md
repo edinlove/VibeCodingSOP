@@ -78,7 +78,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 模块名 | 主要函数/类 | 职责 |
 |--------|------------|------|
 | Sidebar Provider | `VibeCodingSOPSidebarProvider` | Activity Bar 控制面板（启动/停止/打开设置） |
-| Server 管理 | `ensureServer(context, workDir)` | 动态加载 server.js，启动 HTTP Server |
+| Server 管理 | `ensureServer(context)` | 首次加载 server.js，复用模块；调用 `startServer(port, workDir)` 显式传递工作目录，不清理 require.cache |
 | 工作目录 | `selectWorkDir()` / `ensurePromptDefaults()` | 文件夹选择器 + 首次运行时复制默认模板到工作目录 |
 | Webview | `openEditorPanel()` | 创建 WebviewPanel，iframe 嵌入本地服务 |
 | 命令注册 | `activate()` | 注册 open / selectWorkDir / stopServer 命令 |
@@ -88,7 +88,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 模块名 | 主要函数/类 | 职责 |
 |--------|------------|------|
 | 插件主类 | `VibeCodingSOPPlugin` | 继承 Obsidian `Plugin`，管理生命周期 |
-| Server 管理 | `startServer()` / `waitForListening()` / `stopServer()` / `restartServer()` / `forceStopServer()` | 状态为 stopped/starting/running/stopping/error；并发启动复用 Promise，停止等待 close 回调；超时先展示原因，强制停止需用户确认；只关闭自有实例；重启清除 `server.js` 的 require cache 以重新读取 WORK_DIR |
+| Server 管理 | `startServer()` / `waitForListening()` / `stopServer()` / `restartServer()` / `forceStopServer()` | 状态为 stopped/starting/running/stopping/error；并发启动复用 Promise，停止等待 close 回调；超时先展示原因，强制停止需用户确认；只关闭自有实例；模块只 require 一次，通过 `server.js` 的 `startServer(port, workDir)` 显式切换目录，不使用 Obsidian 不支持的 require.resolve/require.cache |
 | 状态同步 | `getStatus()` / `onStatusChange()` / `notifyStatus()` | 端口只在 listening 后展示；设置页/视图事件订阅，关闭时退订；Promise 清理后再次刷新按钮，无后台状态轮询 |
 | 启动失败恢复 | `onload()` / `handleRuntimeError()` / `handleUnexpectedClose()` | 先注册视图/Ribbon/命令/设置，再尝试启动；失败仍可打开设置并重试；EADDRINUSE 不终止其他实例 |
 | 工作目录 | `getWorkDir()` | Vault 根目录 + `settings.dataDir`（默认 `EdPau3`） |
@@ -97,7 +97,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 设置面板 | `VibeCodingSOPSettingTab` / `ConfirmServiceActionModal` | 原生设置页：状态、地址复制、打开/启动/停止/重启、失败重试、目录重启提示；停止/重启/强制停止需确认；`hide()` 退订状态 |
 | 默认模板 | `ensurePromptDefaults()` | 每次启动/重启对当前目录补齐缺失的默认 Prompt 文件，不覆盖已有文件 |
 
-2026-12-17 服务控制为 A 方案，只改 Obsidian main.js/styles.css 与文档，未改 server.js/index.html/存储格式。当前尚未运行 `node --check` 或 Obsidian UI 验证；见 [服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md) 和 B 清单 R-PLT-03～07。
+2026-12-17 服务控制为 A 方案；后续 Obsidian 实机发现宿主 require 不支持 require.resolve/cache，因此补充 server.js 启动参数、extension.js 显式目录传递及对应测试，未改 index.html/存储格式。当前尚未运行 `node --check`、`npm test` 或 Obsidian UI 验证；见 [服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md) 和 B 清单 R-PLT-03～09。
 
 ### 后端 API（server.js）
 
@@ -111,6 +111,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | `/api/todo/files` | GET | 列出 `todo/*.md`（name/size/modified）；目录 mtime 变化或 1s TTL 到期才重建（B3） |
 | `/api/prompt/historylog` | GET | 分页列出 historylog；关键词搜索只读 mtime 变化的文件（B3），`searchType=uuid` 按文件名 |
 | 静态文件 | GET | `ETag`/`Last-Modified`、`If-None-Match` → 304；文本资源 >1KB 且接受 gzip 时压缩（B4）；API 响应不受影响 |
+| 插件启动接口 | `startServer(port, workDir)` / `configureWorkDir()` | 启动前设置工作目录、todo/prompt/备份路径并重置索引；不依赖模块缓存。控制器复用模块，先完成旧实例 close 再重新 listen |
 
 ### 迁移工具（scripts/vcsop-data.js，B1/B2）
 

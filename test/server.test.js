@@ -116,6 +116,24 @@ test('cleanupOldBackups：按文件保留 N 份，不影响其他文件', async 
   assert.strictEqual(I.listBackups('B', d).length, 2);
 });
 
+test('configureWorkDir：无需重载模块即可切换工作目录，空路径被拒绝', () => {
+  const previous = I.getRuntimePaths().workDir;
+  const first = tmpDir('configure-first');
+  const second = tmpDir('configure-second');
+  try {
+    I.configureWorkDir(first);
+    assert.strictEqual(I.getRuntimePaths().workDir, path.resolve(first));
+    assert.strictEqual(I.getRuntimePaths().todoDir, path.join(path.resolve(first), 'todo'));
+    assert.strictEqual(I.getRuntimePaths().promptDir, path.join(path.resolve(first), 'prompt'));
+    I.configureWorkDir(second);
+    assert.strictEqual(I.getRuntimePaths().workDir, path.resolve(second));
+    assert.throws(() => I.configureWorkDir(''), /工作目录无效/);
+    assert.strictEqual(I.getRuntimePaths().workDir, path.resolve(second));
+  } finally {
+    I.configureWorkDir(previous);
+  }
+});
+
 // ---------- HTTP 接口 ----------
 
 let base;

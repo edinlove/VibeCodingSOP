@@ -2,7 +2,7 @@
 
 日期：2026-12-17
 
-状态：**已确认 A，代码已修改，待 Mac 验证**。本次未进入 C1，不改变固定端口 5501、数据目录、备份、迁移或模板语义。没有运行 `node --check` 或 Obsidian 浏览器/UI 测试。
+状态：**已确认 A，代码已修改，待 Mac 验证**。启动异常已从空对象清理缺陷追查到 Obsidian 不支持 require.resolve，改为显式工作目录启动；待重新构建复测。本次未进入 C1，不改变固定端口 5501、数据目录、备份、迁移或模板语义。没有运行 `node --check`、`npm test` 或 Obsidian 浏览器/UI 测试。
 
 ## 1. 问题与结论
 
@@ -135,9 +135,9 @@ VS Code 的参考实现：`extension.js` 的 `VibeCodingSOPSidebarProvider`，�
 - `README.md`、`AGENTS.md`：设置入口、停止/重启、目录生效方式与平台差异。
 - 本文件及 B 验证清单：新增服务控制回归项。
 
-不改 `server.js` 的端口、存储格式、备份/迁移规则，也不改 `index.html` 的 B6 同步与 TodoList。若实施时发现必须动 `server.js` 生命周期接口，会单独说明原因，不默默扩大范围。
+服务控制主体不改端口、存储格式、备份/迁移规则，也不改 `index.html` 的 B6 同步与 TodoList。后续实机启动错误要求兼容 Obsidian 自定义 require，因此明确补充 `server.js` 启动参数、`extension.js` 显式目录传递与 `test/server.test.js` 路径切换回归；这是本次确认的范围扩展，不是重新引入模块缓存。
 
-**A 已实施**；README-EN 同步，实际只修改 Obsidian 入口/样式与文档，未改 server.js、index.html 或测试文件。启动/重启会清除 `server.js` 的 require cache，让模块级 WORK_DIR 重新读取；默认 Prompt 只在缺失时补齐，不覆盖已有文件。没有新增依赖，不需要重新安装 npm 包。
+**A 已实施**；README-EN 同步，后续新增上述后端启动接口修正。插件模块只加载一次，调用 `startServer(port, workDir)` 显式切换 WORK_DIR，不依赖 `require.cache` / `require.resolve`；目录切换不再重载代码。默认 Prompt 只在缺失时补齐，不覆盖已有文件。没有新增依赖，不需要重新安装 npm 包。
 
 最终静态审计补充：新实例启动时重置上一轮的 `stopFinalized` 标记，避免停止后重启、再发生意外 close 时被旧标记忽略；强制关闭连接若抛错，保留停止状态并展示具体原因，不伪报已停止。以上为源码补丁，未运行验证，不能写成通过。
 
@@ -152,6 +152,8 @@ VS Code 的参考实现：`extension.js` 的 `VibeCodingSOPSidebarProvider`，�
 | R-PLT-05 目录切换 | 使用 `tmp/` 下临时工作目录测试 dataDir 修改与重启 | 新目录生效；旧目录不被自动删除；未保存数据提示明确 |
 | R-PLT-06 失败恢复 | 先占用端口，再启动插件；释放端口后重试 | 失败仍能打开设置并重试，不出现未处理异常；不结束占用者进程 |
 | R-PLT-07 卸载清理 | 重复加载/卸载插件，并关闭设置页 | 无重复监听、无残留自有服务、无定时器/订阅泄漏 |
+| R-PLT-08 安装与错误 | 完整安装目录，复测真实启动原因与重试 | 不再出现 null.removeListener；失败时有明确原因；真实目录不做破坏性测试 |
+| R-PLT-09 require 兼容 | 同一次插件加载后停止/启动/切目录；同步检查 VS Code 回归 | 不调用 require.resolve/cache；复用模块仍能重启，目录指向正确；自动测试结果单独反馈 |
 
 ### 7.1 构建、安装与重新加载
 
@@ -164,15 +166,20 @@ node --check obsidian/main.js && echo "main.js syntax OK"
 npm run build:obsidian
 ```
 
-先备份 Vault 数据；如果实际安装目录不是下面的占位路径，请改成真实路径。不要误把插件文件覆盖到数据目录：
+先停止插件并备份 Vault 数据；如果实际安装目录不是下面的占位路径，请改成真实路径。不要误把插件文件覆盖到数据目录。`server.js` 是必须文件，**不能只复制 main.js 和 styles.css**：
 
 ```bash
 # 先改这两行，不能直接使用占位路径
 VAULT='/path/to/YourVault'
 PLUGIN_DIR="$VAULT/.obsidian/plugins/vibecodingsop"
-cp release/vibecodingsop/main.js "$PLUGIN_DIR/main.js"
-cp release/vibecodingsop/styles.css "$PLUGIN_DIR/styles.css"
+test -f release/vibecodingsop/server.js || { echo "构建产物缺少 server.js"; exit 1; }
+mkdir -p "$PLUGIN_DIR"
+cp -R release/vibecodingsop/. "$PLUGIN_DIR/"
+ls -l "$PLUGIN_DIR/server.js" "$PLUGIN_DIR/main.js"
+node --check "$PLUGIN_DIR/server.js"
 ```
+
+`release/vibecodingsop/.` 末尾的 `/.` 表示复制目录内容，避免出现 `vibecodingsop/vibecodingsop` 的嵌套目录。完整目录还包括 HTML 页面、manifest、配置及 assets/styles/js/prompt 资源。`npm run build:obsidian` 不运行 Vite；若构建显示源文件缺失，先解决构建输入问题，不能把缺少 `server.js` 的目录当成可运行插件。
 
 到 Obsidian `设置 → 社区插件` 关闭再启用 VibeCodingSOP（或使用重新加载插件命令），然后打开左下角设置 → 社区插件选项 → VibeCodingSOP。重新加载瞬间如果出现短暂 EADDRINUSE，等旧服务关闭后点重试。没有新增 npm 依赖；构建命令不改变。
 
@@ -224,9 +231,33 @@ R-PLT-04 启动/重启/关闭视图：通过 / 失败
 R-PLT-05 目录切换：通过 / 失败 / 待确认测试位置
 R-PLT-06 端口冲突与失败重试：通过 / 失败
 R-PLT-07 重载/卸载清理：通过 / 失败
+R-PLT-08 安装完整性/错误状态：通过 / 失败
+R-PLT-09 require 兼容/重启/目录切换：通过 / 失败
 Obsidian 版本、平台、实际 Vault 与插件路径：
 失败步骤、Console 输出、截图：
 正常停止耗时；是否触发过强制停止：
 ```
 
 完成后仍需复测此前 B 自动测试失败项、R-PROMPT-01～05、B6 R-SYNC-01～14，再进行 C1；本次只是平台控制补强。
+
+## 9. 启动异常：null.removeListener 与一直显示“正在启动服务”（2026-12-17）
+
+用户 Mac 实机反馈的报错为 `Cannot read properties of null (reading 'removeListener')`；Ribbon 打开的视图停在“正在启动服务”，没有显示可重试的错误卡片。
+
+**已定位的缺陷**：`startServerInternal()` 中 `let instance = null`，在 `server.js` 存在性检查、`require.resolve()` / `require()` 抛错时，服务实例尚未创建。catch 中 `this.serverInstance === instance` 实际是 `null === null`，因此进入清理分支并执行 `instance.removeListener()`，触发 TypeError，覆盖了真实启动错误。此异常发生在设置 `error` 状态与错误文本之前；随后 `startServer()` 的 Promise 清理回调只清空 `startPromise` 并通知状态，不能把仍为 `starting` 的状态改成失败，所以页面一直显示启动中。
+
+**修复**：清理分支增加 `instance` 非空保护；`server.js` 缺失时给出实际安装路径与完整安装提示。此改动不改变服务端口、数据目录或运行数据。README/README-EN 的安装更新步骤改为完整构建目录同步，明确禁止只复制 `main.js` 和 `styles.css`。
+
+**原始错误已定位（后续 Mac 反馈）**：完成空对象保护后，用户 13:11 的构建与安装反馈显示完整构建含 `server.js`，实际错误为 `require.resolve is not a function`。此前不能确定原始错误，现已确认不是缺文件；兼容修复见第 10 节。
+
+**验证状态**：仅完成源码修改和静态核对；未运行 Node/Mac/Obsidian 验证。新增 R-PLT-08 验证安装完整性与错误状态，详见 B 阶段验证清单。此前 R-PLT-03～07 不能据此标记通过。
+
+## 10. Obsidian require 兼容：require.resolve is not a function（2026-12-17）
+
+用户 Mac 构建日志显示 `server.js` 已复制，安装目录中的文件也存在；空对象保护生效后，插件加载与视图均显示真实错误：`require.resolve is not a function`。这说明此前问题在启动代码，不在安装完整性。宿主 `require` 不支持 Node 专有的 `require.resolve` / `require.cache`，不能照搬系统 Node 24 行为。
+
+**修复**：移除两个插件的 require.resolve/require.cache 操作；`server.js` 的 `startServer(customPort, workDir)` 在监听前调用 `configureWorkDir`，显式更新 WORK_DIR、TODO/BAK/PROMPT 路径并重置文件索引。Obsidian 模块只 require 一次，停止/失败/重启不再将模块引用清空；再次启动复用同一模块，目录参数由插件传入。VS Code 同步使用新接口，避免两边行为不一致。
+
+**边界与兼容**：不改存储格式，不自动迁移/复制/删除目录，不新增 npm 依赖；独立运行仍可用 `node server.js`、默认目录或 MD2MIND_WORK_DIR。由于 HTTP server 采用端口 5501 单实例，目录切换仅在启动前发生；停止必须先等旧实例 close 再启动。测试新增 `configureWorkDir` 的路径切换与空路径拒绝用例，不把静态核对写成测试通过。
+
+**Mac 复测**：按 7.1 构建、复制完整目录、重载插件，先验证能启动；再测试 R-PLT-03/04/05/09 的停止 → 启动 → 重载视图 → 切换测试目录。运行 `npm test` 的日志仍写项目根 `./tmp/`，同时反馈先前失败项是否恢复。若仍有错误，请提供完整 Console、插件路径和实际 WORK_DIR；不要使用系统 `/tmp` 或改动真实数据目录。

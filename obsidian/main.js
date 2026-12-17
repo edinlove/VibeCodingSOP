@@ -332,7 +332,6 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
     this.serverPort = null;
     this.serverInstance = null;
     this.serverModule = null;
-    this.serverPath = null;
     this.startPromise = null;
     this.stopPromise = null;
     this.stopTimer = null;
@@ -449,12 +448,6 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
     return () => this.statusListeners.delete(listener);
   }
 
-  clearServerCache() {
-    if (!this.serverPath) return;
-    try { delete require.cache[require.resolve(this.serverPath)]; } catch (_) { /* 已不存在 */ }
-    this.serverPath = null;
-  }
-
   waitForListening(instance) {
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -520,15 +513,15 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
     let instance = null;
     try {
       fs.mkdirSync(this.activeWorkDir, { recursive: true });
-      process.env.MD2MIND_WORK_DIR = this.activeWorkDir;
       process.env.MD2MIND_LOG_LEVEL = 'silent';
       const serverPath = path.join(this.getPluginDir(), 'server.js');
-      if (!fs.existsSync(serverPath)) throw new Error('未找到 server.js：' + serverPath);
-      this.serverPath = serverPath;
-      // WORK_DIR 在模块加载时固化；重启/切换目录必须重新加载模块，不能复用旧路径。
-      delete require.cache[require.resolve(serverPath)];
-      this.serverModule = require(serverPath);
-      instance = this.serverModule.startServer(VCSOP_PORT);
+      if (!fs.existsSync(serverPath)) {
+        throw new Error('未找到 server.js：' + serverPath + '。请停止插件并备份数据后，复制 release/vibecodingsop/ 的完整内容；不要只复制 main.js 和 styles.css。');
+      }
+      // Obsidian 的自定义 require 不支持 require.resolve/require.cache。
+      // 代码只加载一次，数据目录通过 startServer 的第二个参数显式切换。
+      if (!this.serverModule) this.serverModule = require(serverPath);
+      instance = this.serverModule.startServer(VCSOP_PORT, this.activeWorkDir);
       this.serverInstance = instance;
       // 上一轮停止的终态标记不能沿用到新实例，否则意外 close 会被忽略。
       this.stopFinalized = false;
@@ -551,13 +544,12 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
       console.log('VibeCodingSOP Server 已启动，端口:', port, '工作目录:', this.activeWorkDir);
       return port;
     } catch (err) {
-      if (this.serverInstance === instance) {
+      // 文件缺失/模块加载失败时 instance 仍为 null，不能直接调用 removeListener。
+      if (instance && this.serverInstance === instance) {
         instance.removeListener('error', this.onServerErrorBound);
         instance.removeListener('close', this.onServerClosedBound);
         this.serverInstance = null;
         this.serverPort = null;
-        this.serverModule = null;
-        this.clearServerCache();
       }
       closeUnusedInstance(instance);
       const message = formatServiceError(err);
@@ -585,8 +577,6 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
     if (this.stopFinalized || this.serverState !== 'running') return;
     this.serverInstance = null;
     this.serverPort = null;
-    this.serverModule = null;
-    this.clearServerCache();
     this.lastError = '服务已关闭，请重试启动';
     this.serverState = 'error';
     this.notifyStatus();
@@ -607,8 +597,6 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
       const instance = this.serverInstance;
       if (!instance) {
         this.serverPort = null;
-        this.serverModule = null;
-        this.clearServerCache();
         if (!this.unloading && !options.keepError) {
           this.serverState = 'stopped';
           this.lastError = '';
@@ -661,8 +649,6 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
       instance.removeListener('close', this.onServerClosedBound);
       this.serverInstance = null;
       this.serverPort = null;
-      this.serverModule = null;
-      this.clearServerCache();
     }
     this.stopTimedOut = false;
     const keepError = this.stopKeepError;

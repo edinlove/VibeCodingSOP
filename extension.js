@@ -98,7 +98,6 @@ async function ensureServer(context) {
 
   // 设置环境变量
   process.env.MD2MIND_LOG_LEVEL = debugLog ? 'debug' : 'silent';
-  process.env.MD2MIND_WORK_DIR = workDir;
   process.env.DEPLOY_RUN_PORT = String(VCSOP_PORT);
 
   // 动态加载 server.js
@@ -112,10 +111,10 @@ async function ensureServer(context) {
     throw new Error(`找不到 server.js：${actualServerPath}`);
   }
 
-  delete require.cache[require.resolve(actualServerPath)];
-  serverModule = require(actualServerPath);
+  // 复用已加载代码，startServer 显式指定数据目录，重启无需清理模块缓存。
+  if (!serverModule) serverModule = require(actualServerPath);
 
-  serverInstance = serverModule.startServer(VCSOP_PORT);
+  serverInstance = serverModule.startServer(VCSOP_PORT, workDir);
 
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Server start timeout')), 10000);
@@ -145,7 +144,6 @@ function stopServer() {
       serverInstance.close(() => {
         serverInstance = null;
         serverPort = null;
-        serverModule = null;
         resolve();
       });
     } else {

@@ -63,7 +63,19 @@
 
 **数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 5501 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
 
-**更新已安装插件**：先停止服务并备份 Vault 数据，运行 `npm run build:obsidian`，将 `release/vibecodingsop/main.js`、`styles.css` 及有变化的资源复制到原插件目录，然后在 Obsidian 中重新加载插件。本次控制入口不新增依赖，不需要重新执行 `npm install`。排错与验证见 [Obsidian 服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md)。
+**更新已安装插件**：先停止服务并备份 Vault 数据，在项目根运行 `npm run build:obsidian`，再在 Obsidian 中重新加载插件。Obsidian 插件目录必须包含 `server.js`、`index.html`、`main.js`、`styles.css`、`manifest.json`，以及 `assets/`、`styles/`、`js/`、`prompt/` 等构建资源；**不能只复制 main.js 和 styles.css**。新安装或旧目录不完整时，复制完整构建内容（不要复制到已存在的插件目录里面再套一层）：
+
+```bash
+# 替换为真实 Vault 路径，先停止插件并备份数据
+VAULT='/path/to/YourVault'
+PLUGIN_DIR="$VAULT/.obsidian/plugins/vibecodingsop"
+test -f release/vibecodingsop/server.js || { echo "构建产物缺少 server.js，请先检查构建"; exit 1; }
+mkdir -p "$PLUGIN_DIR"
+cp -R release/vibecodingsop/. "$PLUGIN_DIR/"
+ls -l "$PLUGIN_DIR/server.js" "$PLUGIN_DIR/main.js"
+```
+
+构建产物的目录结构与 [构建产物说明](#构建产物位于-releasedirectory下) 一致；复制完整目录不会迁移或删除 Vault 数据。仅更新已有完整安装的代码时，至少同步有变化的文件，并在重载前确认 `server.js` 未丢失。服务控制入口不新增依赖，不需要重新执行 `npm install`。启动失败时设置页显示真实原因；排错与验证见 [Obsidian 服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md)。
 
 ### 方式二：VS Code 插件
 
@@ -217,7 +229,7 @@ release/
 | 文件 | 说明 |
 |------|------|
 | `index.html` | 主页面，包含所有核心 JS 逻辑（约 6000+ 行） |
-| `server.js` | HTTP 服务，支持独立运行或被 VS Code/Obsidian 插件 require |
+| `server.js` | HTTP 服务，支持独立运行或被 VS Code/Obsidian 插件 require；插件通过 `startServer(port, workDir)` 显式指定数据目录 |
 | `extension.js` | VS Code 插件入口 |
 | `obsidian/main.js` | Obsidian 插件入口 |
 | `styles/main.css` | 主样式文件 |
@@ -254,6 +266,8 @@ release/
 | 独立运行 | 项目根目录（或环境变量 `MD2MIND_WORK_DIR`） | `todo/`、`prompt/` |
 | VS Code 插件 | 侧边栏中选择的工作目录 | `todo/`、`prompt/` |
 | Obsidian 插件 | Vault 根目录 + `dataDir`（默认 `EdPau3`） | `todo/`、`prompt/` |
+
+**插件后端启动接口（2026-12-17 修正）**：`server.js` 导出 `startServer(port, workDir)`，目录在启动前显式切换并重置文件索引，返回 HTTP Server。Obsidian 的宿主 `require` 不支持 `require.resolve` / `require.cache`，插件不得依赖它们；VS Code 与 Obsidian 均只加载代码一次，停止/重启/切换目录再次调用 `startServer`，工作目录通过第二参数传入。停止必须等待 close 回调完成后再重新监听同一端口。此接口只改变代码与数据目录的绑定方式，不改存储格式，不迁移或删除旧目录。独立运行 `node server.js` 仍使用默认目录或 `MD2MIND_WORK_DIR`。回归测试见 [B 阶段验证清单](./VCSOP-B阶段验证清单.md)。
 
 **文件与格式：**
 

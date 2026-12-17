@@ -7,9 +7,10 @@ const { execSync } = require('child_process');
 
 const PORT = parseInt(process.env.DEPLOY_RUN_PORT || '5501', 10);
 const BASE_DIR = __dirname;
-// WORK_DIR：数据存储根目录，可通过环境变量 MD2MIND_WORK_DIR 配置
-// 默认与 BASE_DIR（插件代码目录）相同，保持独立部署兼容
-const WORK_DIR = process.env.MD2MIND_WORK_DIR || BASE_DIR;
+// WORK_DIR：数据存储根目录。插件调用 startServer(port, workDir) 显式指定，
+// 不依赖 require.cache / require.resolve（Obsidian 的 require 不支持这些 Node 专有接口）。
+// 独立部署仍可用 MD2MIND_WORK_DIR 或默认 BASE_DIR（插件代码目录）。
+let WORK_DIR = process.env.MD2MIND_WORK_DIR || BASE_DIR;
 
 // 日志级别控制：debug | info | silent，通过环境变量 MD2MIND_LOG_LEVEL 或 config.json 设置
 const logLevel = process.env.MD2MIND_LOG_LEVEL || 'info';
@@ -37,15 +38,15 @@ const gzipCache = new Map();
 
 // 在生产环境中使用/tmp目录存储数据
 const isProd = process.env.COZE_PROJECT_ENV === 'PROD';
-const DATA_ROOT = isProd ? '/tmp' : WORK_DIR;
+let DATA_ROOT = isProd ? '/tmp' : WORK_DIR;
 
-const TODO_DIR = path.join(DATA_ROOT, 'todo');
-const BAK_DIR = path.join(TODO_DIR, '.bak');
+let TODO_DIR = path.join(DATA_ROOT, 'todo');
+let BAK_DIR = path.join(TODO_DIR, '.bak');
 const PROD_BAK_DIR = '/tmp/todo/.bak';
-const PROMPT_DIR = path.join(DATA_ROOT, 'prompt');
-const PROMPT_TEMPLATE_DIR = path.join(PROMPT_DIR, 'template');
-const PROMPT_CONFIG_PATH = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
-const PROMPT_LIBRARY_PATH = path.join(PROMPT_DIR, 'promptTemplateLibrary.json');
+let PROMPT_DIR = path.join(DATA_ROOT, 'prompt');
+let PROMPT_TEMPLATE_DIR = path.join(PROMPT_DIR, 'template');
+let PROMPT_CONFIG_PATH = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
+let PROMPT_LIBRARY_PATH = path.join(PROMPT_DIR, 'promptTemplateLibrary.json');
 let maxBackups = 50;
 const MAX_BODY_SIZE = 20 * 1024 * 1024; // 20MB
 
@@ -132,6 +133,33 @@ const LARGE_DIR_WARN = 5000;
 let historyTextCache = new Map();
 const HISTORY_CACHE_MAX = 5000;
 const HISTORY_INLINE_MAX_BYTES = 2 * 1024 * 1024;
+
+// 仅在服务启动前调用；同一端口只允许一个实例，不用于并发修改活动请求的目录。
+function configureWorkDir(workDir) {
+  const nextWorkDir = workDir === undefined
+    ? (process.env.MD2MIND_WORK_DIR || BASE_DIR)
+    : workDir;
+  if (typeof nextWorkDir !== 'string' || !nextWorkDir.trim()) {
+    throw new Error('服务工作目录无效：需要非空路径');
+  }
+  WORK_DIR = path.resolve(nextWorkDir);
+  DATA_ROOT = isProd ? '/tmp' : WORK_DIR;
+  TODO_DIR = path.join(DATA_ROOT, 'todo');
+  BAK_DIR = path.join(TODO_DIR, '.bak');
+  PROMPT_DIR = path.join(DATA_ROOT, 'prompt');
+  PROMPT_TEMPLATE_DIR = path.join(PROMPT_DIR, 'template');
+  PROMPT_CONFIG_PATH = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
+  PROMPT_LIBRARY_PATH = path.join(PROMPT_DIR, 'promptTemplateLibrary.json');
+  todoFilesIndex = { dirMtimeMs: -1, files: [], at: 0 };
+  todoFilesIndexDirty = true;
+  historyTextCache = new Map();
+}
+
+function getRuntimePaths() {
+  return { workDir: WORK_DIR, todoDir: TODO_DIR, bakDir: BAK_DIR, promptDir: PROMPT_DIR };
+}
+
+configureWorkDir();
 
 // todo 文件列表：目录 mtime 不变且未超过 TTL 时直接返回缓存
 function listTodoFiles() {
@@ -1524,9 +1552,17 @@ const server = http.createServer((req, res) => {
 });
 
 let hourlyTimer = null;
+server.on('close', function() {
+  if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
+});
 
-function startServer(customPort) {
+function startServer(customPort, workDir) {
   const listenPort = customPort !== undefined ? customPort : PORT;
+  if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
+    throw new Error('服务端口无效：' + listenPort);
+  }
+  // 新实例启动前显式切换路径，复用模块也能读取新 WORK_DIR，不要求重载代码。
+  configureWorkDir(workDir);
   server.listen(listenPort, '0.0.0.0', () => {
     const addr = server.address();
     const actualPort = addr ? addr.port : listenPort;
@@ -1550,13 +1586,10 @@ function startServer(customPort) {
       console.log('Hourly backup cleanup scheduled');
     }
   });
-  server.on('close', function() {
-    if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
-  });
   return server;
 }
 
-if (require.main === module) {
+if (typeof require.main !== 'undefined' && require.main === module) {
   var cmdPort = process.argv[2] ? parseInt(process.argv[2], 10) : undefined;
   server.on('error', function(err) {
     if (err && err.code === 'EADDRINUSE') {
@@ -1571,8 +1604,12 @@ if (require.main === module) {
 
 module.exports = {
   startServer,
+  configureWorkDir,
+  getWorkDir: () => WORK_DIR,
   server,
   _internal: {
+    configureWorkDir,
+    getRuntimePaths,
     sanitizeFileName,
     sanitizeName,
     toMdName,
