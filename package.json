@@ -115,7 +115,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/server.test.js"
+    "test": "node --test test/server.test.js test/vcsop-data.test.js",
+    "migrate": "node scripts/vcsop-data.js"
   },
   "devDependencies": {
     "@vscode/vsce": "^2.22.0",

@@ -242,3 +242,92 @@ test('historylog POST 保留 .json 扩展名（Builder-json），不再生成 .j
   assert.strictEqual(r2.status, 200);
   assert.strictEqual(r2.json.file, 'a-b.json');
 });
+
+// ---------- B3 索引缓存 / B4 静态资源缓存 ----------
+
+const http = require('node:http');
+const zlib = require('node:zlib');
+
+function rawGet(pathname, headers) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(base + pathname, { headers: headers || {} }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+  });
+}
+
+test('B4：静态资源 ETag/Last-Modified；If-None-Match 命中 304 且无响应体', async () => {
+  const css = await fetch(base + '/styles/main.css');
+  assert.strictEqual(css.status, 200);
+  const etag = css.headers.get('etag');
+  assert.ok(etag && etag.startsWith('W/"'), 'etag=' + etag);
+  assert.ok(css.headers.get('last-modified'));
+  assert.match(css.headers.get('cache-control') || '', /no-cache/);
+  assert.ok(!/no-store/.test(css.headers.get('cache-control') || ''), '不再 no-store');
+  await css.arrayBuffer();
+
+  const again = await fetch(base + '/styles/main.css', { headers: { 'If-None-Match': etag } });
+  assert.strictEqual(again.status, 304);
+  assert.strictEqual((await again.arrayBuffer()).byteLength, 0);
+  // 错误的 ETag 不命中
+  const miss = await fetch(base + '/styles/main.css', { headers: { 'If-None-Match': 'W/"0-0"' } });
+  assert.strictEqual(miss.status, 200);
+  await miss.arrayBuffer();
+});
+
+test('B4：文本资源按 Accept-Encoding 返回 gzip，解压后与原文一致；API 响应不变', async () => {
+  const plain = await rawGet('/styles/main.css', {});
+  assert.ok(plain.body.length > 1024, 'main.css 应大于 1KB，实际 ' + plain.body.length);
+  assert.strictEqual(plain.headers['content-encoding'], undefined);
+  assert.ok(/gzip/.test(plain.headers['vary'] || ''));
+
+  const gz = await rawGet('/styles/main.css', { 'Accept-Encoding': 'gzip' });
+  assert.strictEqual(gz.status, 200);
+  assert.strictEqual(gz.headers['content-encoding'], 'gzip');
+  assert.ok(gz.body.length < plain.body.length, 'gzip 应更小');
+  assert.ok(zlib.gunzipSync(gz.body).equals(plain.body));
+
+  const api = await rawGet('/api/todo/files', { 'Accept-Encoding': 'gzip' });
+  assert.strictEqual(api.status, 200);
+  assert.strictEqual(api.headers['content-encoding'], undefined, 'API 不 gzip');
+  assert.ok(JSON.parse(api.body.toString('utf8')).files);
+});
+
+test('B3：/api/todo/files 缓存——接口写入立即可见；外部新增/删除文件也能刷新', async () => {
+  await post('/api/todo/save', { file: 'cache-a.md', content: '1' });
+  let j = await (await fetch(base + '/api/todo/files')).json();
+  assert.ok(j.files.some(f => f.name === 'cache-a.md'));
+
+  fs.writeFileSync(path.join(TODO, 'cache-b.md'), '2');
+  j = await (await fetch(base + '/api/todo/files')).json();
+  assert.ok(j.files.some(f => f.name === 'cache-b.md'), '外部新增文件可见');
+
+  await post('/api/todo/save', { file: 'cache-c.md', content: '3' });
+  j = await (await fetch(base + '/api/todo/files')).json();
+  assert.ok(j.files.some(f => f.name === 'cache-c.md'));
+
+  fs.unlinkSync(path.join(TODO, 'cache-c.md'));
+  j = await (await fetch(base + '/api/todo/files')).json();
+  assert.ok(!j.files.some(f => f.name === 'cache-c.md'), '删除后消失');
+});
+
+test('B3：historylog 搜索缓存——写入后立即反映新内容，旧内容不再命中', async () => {
+  await post('/api/prompt/historylog', { fileName: 'search-1.md', content: 'Alpha keyword' });
+  const q = async (search, searchType) => (await fetch(base + '/api/prompt/historylog?search=' + encodeURIComponent(search) + '&searchType=' + searchType + '&limit=50')).json();
+
+  let j = await q('alpha', 'keyword');
+  assert.ok(j.files.some(f => f.name === 'search-1.md'));
+  assert.ok(!('lowerText' in j.files[0]) && !('dir' in j.files[0]), '响应不带内部字段');
+
+  await post('/api/prompt/historylog', { fileName: 'search-1.md', content: 'Beta keyword' });
+  j = await q('beta', 'keyword');
+  assert.ok(j.files.some(f => f.name === 'search-1.md'), '新内容命中');
+  j = await q('alpha', 'keyword');
+  assert.ok(!j.files.some(f => f.name === 'search-1.md'), '旧内容不再命中');
+
+  j = await q('search-1', 'uuid');
+  assert.ok(j.files.some(f => f.name === 'search-1.md'), 'uuid 类型按文件名');
+});

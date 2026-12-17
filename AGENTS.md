@@ -8,6 +8,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 - 前端：原生 HTML/CSS/JavaScript
 - 依赖：marked.js（Markdown 渲染，通过 CDN 引入）
+- 第三方：Tabulator 5.5.2（`assets/vendor/` 本地优先，缺失时回退 unpkg CDN；仅 Table 视图使用）
 - 存储：localStorage（暂存）+ 文件系统（持久化）
 - 运行模式：独立 HTTP Server / VS Code 插件（Extension Host + iframe）/ Obsidian 插件（Electron + iframe，桌面端 only）
 
@@ -31,6 +32,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 │   ├── marked.min.js           # Markdown渲染库（被 index.html / prompt-historylog.html 引用）
 │   ├── icon-logo.png           # 插件图标 / 工具栏图标
 │   ├── icon-open.png           # 打开文件夹按钮图标
+│   ├── vendor/                 # 可选第三方本地文件（tabulator.min.js/.css，见 README.md）
 │   └── ...                     # 各类功能图标（详见 assets/ 目录）
 ├── js/
 │   ├── config.js               # 全局配置参数（已内联到 index.html，保留参考）
@@ -53,7 +55,11 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 │   ├── main.js                 # 插件入口（启动 Server / Ribbon Icon / 设置面板）
 │   └── styles.css              # 插件样式（iframe 容器尺寸）
 ├── scripts/                    # 构建脚本
-│   └── build-obsidian.js       # Obsidian 插件打包脚本（复制前端资源到 obsidian-dist/）
+│   ├── build-obsidian.js       # Obsidian 插件打包脚本（复制前端资源到 obsidian-dist/）
+│   ├── build-release.js / build-vscode.js  # 插件打包脚本
+│   └── vcsop-data.js           # 数据迁移工具（export/verify/import/doctor/rollback，零依赖）
+├── test/                       # 自动测试（server.test.js、vcsop-data.test.js）
+├── tmp/                        # 验证日志与临时产物（gitignore，可整体删除；不写系统 /tmp）
 ├── docs/                       # 文档
 │   └── obsidian-plugin-assessment.md  # Obsidian 插件可行性评估报告
 ├── obsidian-dist/              # 构建输出（gitignore，Obsidian 插件安装包）
@@ -98,6 +104,39 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | `/api/prompt/library` | POST | 保存模板库 JSON（自动备份到 `todo/.bak/`） |
 | `/api/prompt/template` | POST | 保存模板 MD 文件（自动备份到 `todo/.bak/`） |
 | `/api/prompt/template/:file` | GET | 读取单个模板 MD 文件内容；兼容 `prompt/template/<名>.md`、`./prompt/template/<名>.md` 与裸文件名（路径穿越拒绝） |
+| `/api/todo/files` | GET | 列出 `todo/*.md`（name/size/modified）；目录 mtime 变化或 1s TTL 到期才重建（B3） |
+| `/api/prompt/historylog` | GET | 分页列出 historylog；关键词搜索只读 mtime 变化的文件（B3），`searchType=uuid` 按文件名 |
+| 静态文件 | GET | `ETag`/`Last-Modified`、`If-None-Match` → 304；文本资源 >1KB 且接受 gzip 时压缩（B4）；API 响应不受影响 |
+
+### 迁移工具（scripts/vcsop-data.js，B1/B2）
+
+| 模块名 | 主要函数 | 职责 |
+|--------|----------|------|
+| zip 编解码 | `crc32()` / `buildZip()` / `readZip()` | store-only zip，UTF-8 文件名（0x0800），CRC 校验，不依赖第三方 |
+| 文件名规则 | `sanitizeSegment()` / `sanitizeEntryName()` / `uniqueName()` | 非法字符、Windows 保留名、超长截断、NFC；大小写冲突改名 `<名>-1.<ext>` |
+| 链接重写 | `rewriteRef()` / `rewriteTodoText()` / `rewriteLibrary()` | 幂等；只改 v2 `vcsop` 块 `journal`、旧版 `AITaskJournal::` 行的 `[[...]]`/`](...)`、模板库 `file`；正文与 URL 不改 |
+| 导出/校验 | `exportPackage()` / `verifyPackage()` | `manifest.json`（package/version/schema/createdAt/appVersion/platform/files[sha256]/counts/tool，最后写）+ `data/**`；默认不带 `.bak`、`.DS_Store`、`*.tmp` |
+| 导入 | `importPackage()` | 校验 → 目标非空需 `--merge` → 备份 `.migrate-backup-<ts>/` → 净化/NFC → 原子写 staging → 链接重写 → 替换 → 校验 → JSON 报告（`./tmp/migrate-report-<ts>.json`，`--report` 可指定） |
+| 体检 | `doctor()` | 悬空库引用、孤儿模板、缺失/重复 uuid、重复文件名（大小写/NFC）、非法字符、失效 journal 链接、v2 字段、备份目录大小；有问题退出码 1 |
+| 回滚 | `rollback()` | 当前 `todo/`、`prompt/` 移到 `.migrate-failed-<ts>/`，备份内容移回 |
+| CLI | `main(argv)` | 子命令 export/verify/import/doctor/rollback；退出码 0 成功、1 校验失败、2 用法/目标非空 |
+
+测试：`test/vcsop-data.test.js`（zip/CRC/UTF-8、导出→校验→导入、篡改检测、大小写冲突、NFC、链接重写幂等、doctor、rollback、CLI）；`npm test` 为 `node --test test/server.test.js test/vcsop-data.test.js`，临时目录在项目根 `tmp/` 下并自动清理。
+
+### server.js 缓存与静态资源（B3/B4）
+
+| 模块名 | 主要函数 | 职责 |
+|--------|----------|------|
+| 文件列表索引 | `listTodoFiles()` | `{dirMtimeMs,files,at}`；目录 mtime 不变且未过 1s TTL 直接返回；`writeAtomic` 置 dirty；>5000 文件警告 |
+| historylog 索引 | `listHistoryFiles()` / `historyMatches()` | `Map<name,{mtimeMs,lowerText}>`，只读 mtime 变化的文件；>2MB 不入缓存；写入后清空 |
+| 静态服务 | 静态分支（`fs.stat` → ETag） | `ETag: W/"<mtimeMs36>-<size36>"`、`Last-Modified`、`If-None-Match` → 304；`Cache-Control: no-cache`；`gzipSync` + 内存缓存（路径+mtime，最多 64 项）；API 响应不变 |
+
+### index.html / table-viewer.html（B5）
+
+| 模块名 | 主要函数 | 职责 |
+|--------|----------|------|
+| iframe 懒加载 | `ensureIframeLoaded(id)`、捕获阶段 `click` 监听 | Table 与 Prompt 三页 iframe 初始无 `src`（用 `data-src`），首次点按钮/Tab 才加载，已加载不重载；Optimization 消息链（SELECTED_NODES_DATA / REQUEST_NODES / RELOAD_TEMPLATES / UPDATE_JOURNAL / TEMPLATE_LIBRARY_UPDATED）不变 |
+| Tabulator 本地化 | `window.__vcsopStartTableApp` / `window.__vcsopTableApp` | 本地 `assets/vendor/tabulator.min.js/.css` 优先，失败回退 CDN；加载完成才执行表格代码并发送 `iframeReady`（不再依赖 window load） |
 
 ### Prompt Library 模块（prompt-library.html）
 
@@ -260,6 +299,16 @@ var EST_H = 58;     // 估计高度
 ### Builder 相关
 - `updateNodeJournal()`: 第1876行 - 接收 UPDATE_JOURNAL，追加 History Log 引用
 - `sendUpdateJournal()`: prompt-optimization.html - 发送 postMessage 到父页面
+
+### B6 节点同步与 TodoList（2026-12-17 起；行号随修改变化，按函数名定位）
+
+- 唯一真源是节点字段；`refreshNodeViews(node, opts)` 刷新画布/右侧面板/三个元数据 textarea，聚焦 textarea 不回写；`syncPanelFromNode()` 只调用它，`syncPanelToNode()` 为 no-op。
+- 画布标题 contentEditable 输入调用 `refreshNodeViews(node, { replaceCanvas: false, skipCanvasTitle: true })`：跳过画布标题文本节点回写，避免光标跳行/打断中文输入法；右侧 Title、元数据 textarea、MD 面板照常同步，失焦后 updateSingleNode 正常刷新。
+- `applyFieldToNode(node, field, value)`：画布/TodoList 下拉统一入口（saveState、继承、重生成 nodeInfo、fullRender）；`applyPanelField(field, value)`、`applySelectorField(field, value)`：右侧输入/按钮。
+- `resolveTextareaOwner(el)` + `bindMetadataTextarea(el)`：textarea 的 dataset.ownerId 防止切换节点后旧文本写入新节点；`onMetadataTextareaInput` / `normalizeMetadataTextarea` 解析首行标题、代码块字段、正文；`syncCodeBlockFieldsToNode` 兼容 requirement/feature/prompt 任意前缀。
+- 暂存只在打开文件时 `applyAllTempSaves()`；保存成功 `clearTempAfterSave()`；`fullRender({skipTempSave:true})` 用于打开文件。旧 `syncPanelFromNodeLegacy` / `syncPanelToNodeLegacy` / `setupPanelEventsLegacy` 保留但无调用，B6 验证通过后删除。
+- TodoList：`activeTodolistTab`、`showTodolistControls`、`todolistSortMode`、`filterTodolistNodes`、`sortTodolistNodes`、`renderActiveTodolist`；`#todolistControls` 排序/筛选控件；样式在 styles/main.css。
+- 验证：见 [VCSOP-B阶段验证清单.md](./VCSOP-B阶段验证清单.md) 第 6 节 R-SYNC-01 到 R-SYNC-14（13 画布标题光标、14 元数据标题回归）；方案见 [VCSOP-节点同步问题分析与修复方案.md](./VCSOP-节点同步问题分析与修复方案.md)。
 
 ## 全局变量说明
 

@@ -992,6 +992,24 @@ html, body {
   width: 18px;
   height: 18px;
 }
+#todolistControls {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 3px;
+  flex-shrink: 0;
+}
+#todolistControls .todolist-search-select,
+#todolistControls .todolist-search-input {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: 11px;
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: #2a2a4a;
+  color: #d4d4d4;
+  border: 1px solid #4a4a6a;
+}
 .todolist-list-area {
   flex: 1;
   overflow-y: auto;
@@ -3147,4 +3165,23 @@ button,
 }
 .todolist-search-bar button:hover {
   background: #505050;
+}
+
+/* B6：TodoList 排序 / 筛选控件（面板宽 160px，控件全宽排列） */
+#todolistControls {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 3px;
+  padding: 4px;
+}
+#todolistControls select,
+#todolistControls input {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 1px 2px;
+  box-sizing: border-box;
+  font-size: 11px;
 }

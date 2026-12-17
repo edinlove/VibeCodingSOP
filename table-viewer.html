@@ -4,8 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Table视图</title>
-  <!-- Tabulator CSS -->
-  <link href="https://unpkg.com/tabulator-tables@5.5.2/dist/css/tabulator.min.css" rel="stylesheet">
+  <!-- Tabulator CSS/JS 由页面底部加载器按“本地优先、CDN 回退”加载（B5） -->
   <style>
     * {
       margin: 0;
@@ -262,10 +261,47 @@
   
   <div class="toast" id="toast"></div>
   
-  <!-- Tabulator JS -->
-  <script type="text/javascript" src="https://unpkg.com/tabulator-tables@5.5.2/dist/js/tabulator.min.js"></script>
+  <!-- Tabulator JS：本地优先（assets/vendor/），本地不存在时回退 CDN；加载完成后再启动表格代码（B5） -->
+  <script>
+    (function() {
+      var LOCAL_JS = 'assets/vendor/tabulator.min.js';
+      var CDN_JS = 'https://unpkg.com/tabulator-tables@5.5.2/dist/js/tabulator.min.js';
+      var LOCAL_CSS = 'assets/vendor/tabulator.min.css';
+      var CDN_CSS = 'https://unpkg.com/tabulator-tables@5.5.2/dist/css/tabulator.min.css';
+      function addCss(href, onerror) {
+        var l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = href;
+        if (onerror) l.onerror = onerror;
+        document.head.appendChild(l);
+      }
+      addCss(LOCAL_CSS, function() { addCss(CDN_CSS); });
+      function addScript(src, onload, onerror) {
+        var s = document.createElement('script');
+        s.src = src;
+        s.onload = onload;
+        s.onerror = onerror;
+        document.head.appendChild(s);
+      }
+      window.__vcsopStartTableApp = function() {
+        var started = false;
+        function go() {
+          if (started) return;
+          started = true;
+          if (window.__vcsopTableApp) window.__vcsopTableApp();
+        }
+        function fail() {
+          console.error('Tabulator 加载失败：请把 tabulator.min.js 放到 assets/vendor/，或检查网络');
+          var es = document.getElementById('emptyState');
+          if (es) es.innerHTML = '<p>Tabulator 加载失败：请把 tabulator.min.js 放到 assets/vendor/，或检查网络</p>';
+        }
+        addScript(LOCAL_JS, go, function() { addScript(CDN_JS, go, fail); });
+      };
+    })();
+  </script>
   
   <script>
+    window.__vcsopTableApp = function() {
     var table = null;
     var nodeData = [];
     var modifiedData = {};
@@ -493,10 +529,16 @@
       }
     });
     
-    // 页面加载完成后通知父窗口
-    window.addEventListener('load', function() {
-      sendToParent('iframeReady', {});
-    });
+    // Tabulator 就绪后通知父窗口（B5：不再依赖 window load）
+    sendToParent('iframeReady', {});
+    };
+
+    // 启动：DOM 就绪后加载 Tabulator，加载完成才执行上面的表格代码
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', window.__vcsopStartTableApp);
+    } else {
+      window.__vcsopStartTableApp();
+    }
   </script>
 </body>
 </html>

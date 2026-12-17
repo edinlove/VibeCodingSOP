@@ -12,6 +12,8 @@
 - **拖拽与布局**：支持节点拖拽、自动对齐布局、缩放平移
 - **批量操作**：框选多节点、批量编辑
 - **撤销/重做**：完整的历史记录栈
+- **节点同步（B6）**：画布标题/配置、右侧节点配置、节点元数据、MD 面板与 TodoList 以节点字段为唯一数据源；元数据首行可改标题，编辑时光标不跳；Type 改变后元数据前缀同步
+- **TodoList 排序/筛选（B6）**：主线/进行中默认按优先级 5→1，超时默认按逾期天数；顶部可切换排序（优先级、逾期、创建时间、到期日、标题）与筛选（状态、优先级、主线、Module）；节点修改后当前 tab 自动刷新
 
 ### Prompt 模板库
 - **模板管理**：支持导入、编辑、禁用 Prompt 模板
@@ -95,7 +97,7 @@ node server.js    # 启动本地服务，端口 5501
 | `npm run build:vscode` | **插件打包**：生成 `.vsix`（不运行 Vite） | `release/vibecodingsop-{version}.vsix` |
 | `npm run build:obsidian` | 插件打包：生成 Obsidian 插件目录（不运行 Vite） | `release/vibecodingsop/` |
 | `npm run build:release` | 两个插件一起打包（不运行 Vite） | 同上 |
-| `npm test` | `node --test test/server.test.js`，运行阶段 A 的单元与接口测试（Node 24 不支持只写目录名 `node --test test`） | 无 |
+| `npm test` | `node --test test/server.test.js test/vcsop-data.test.js`，运行阶段 A/B 的单元、接口与迁移工具测试（Node 24 不支持只写目录名 `node --test test`） | 无 |
 
 注意：
 
@@ -151,7 +153,7 @@ release/
 ├── config.json                 # 运行时配置
 ├── .vscodeignore               # VS Code 打包排除配置
 ├── styles/                     # 样式文件
-├── assets/                     # 图标资源
+├── assets/                     # 图标资源；assets/vendor/ 为可选第三方本地文件（Tabulator）
 ├── js/                         # 独立 JS 模块
 ├── prompt/                     # Prompt 模板库数据
 │   ├── promptTemplateConfig.json
@@ -164,7 +166,9 @@ release/
 ├── scripts/                    # 构建脚本
 │   ├── build-release.js        # 统一构建脚本
 │   ├── build-vscode.js         # VS Code 构建
-│   └── build-obsidian.js       # Obsidian 构建
+│   ├── build-obsidian.js       # Obsidian 构建
+│   └── vcsop-data.js           # 数据迁移工具（export/verify/import/doctor/rollback，零依赖）
+├── test/                       # 自动测试（server.test.js、vcsop-data.test.js）
 ├── release/                    # 构建产物（自动生成，不入 git）
 ├── data/                       # 运行时数据（自动生成）
 │   └── todo/
@@ -254,9 +258,68 @@ release/
 - 恢复：Markdown 面板 → 日志 Tab → “备份恢复”，选择备份后点击“恢复”；恢复前会自动备份当前文件，并清除该文件的节点暂存，避免下一次保存把旧暂存合并回来。
 - 暂存（工具栏、节点信息栏、MD 面板的“暂存”按钮及 `Ctrl+S`）：把画布上所有节点的草稿和 MD 面板草稿写入**浏览器 localStorage**，用于编辑中途离开、刷新、关闭浏览器或重启服务后恢复草稿。它**不写 `todo/*.md`、不生成 `.bak`、不产生保存日志**，所以日志不会增加、磁盘文件不受影响；只有工具栏“保存”（或自动保存）才会落盘并备份。
   - 暂存键：节点暂存键 `vcsop.temp.node.<文件名>.<uuid>`，MD 面板暂存键 `vcsop.temp.md.<文件名>`；节点 id 即 uuid，节点增删或重新打开文件后暂存不会串到别的节点。旧版 `tempSave_*` 键启动时清除（不迁移）。暂存与设置**不随迁移带走**。
-  - 暂存不会覆盖画布上的修改：只有用户在 MD 编辑器里手动改过内容，点“暂存”才会把编辑器内容解析回画布；否则只保存画布当前状态（2026-12-16 修复，此前会用旧编辑器文本回退画布修改）。
+- 暂存不会覆盖画布上的修改：只有用户在 MD 编辑器里手动改过内容，点“暂存”才会把编辑器内容解析回画布；否则只保存画布当前状态（2026-12-16 修复，此前会用旧编辑器文本回退画布修改）。
+  - 自 2026-12-17（B6）起，编辑过程中不再把暂存快照回灌节点；只有打开文件时合并草稿。**工具栏保存、备份保存、自动保存成功后清理该文件暂存**，避免旧草稿下次打开时覆盖新文件。打开文件本身不再生成新的暂存。
 - 模板：读写统一使用 `WORK_DIR/prompt/template/`（插件模式下不再读插件代码目录）。读取接口（`GET /api/prompt/template/:file`）兼容库中 `file` 字段的写法（`./prompt/template/<名>.md`、`prompt/template/<名>.md`）与裸文件名，路径穿越一律拒绝。编辑模板时，若标题/版本/日期改变导致文件名变化，先重命名文件再写库，失败则不改库。
 - 文件名：用户输入的标题/文件名先净化（非法字符 `/\:*?"<>|` 替换为 `-`，去首尾点和空格，Windows 保留名加 `_`，超长截断，空名给默认值）；改名为已存在文件时返回 409，默认不覆盖。
+
+## 数据迁移工具（B1/B2，2026-12-16 起）
+
+迁移只处理**数据目录**（`todo/` 与 `prompt/`），不含前端代码、插件安装目录、暂存与设置（localStorage 不导出）。工具零依赖，只用 Node 内置模块，不需要安装 npm 包。
+
+```bash
+# 导出（项目根目录下生成 zip；默认不带 todo/.bak，--with-backups 才带）
+node scripts/vcsop-data.js export --work-dir . --out ./tmp/vcsop-export.zip
+
+# 校验包（sha256 + CRC + manifest）
+node scripts/vcsop-data.js verify ./tmp/vcsop-export.zip
+
+# 体检当前数据目录（悬空库引用、孤儿模板、缺失/重复 uuid、非法文件名、失效 journal 链接、v2 块字段）
+node scripts/vcsop-data.js doctor --work-dir .
+echo "doctor exit: $?"   # 有问题退出码 1
+
+# 导入（目标目录须为空，或加 --merge；先 --dry-run 看计划）
+node scripts/vcsop-data.js import ./tmp/vcsop-export.zip --target ./tmp/new-work --dry-run
+node scripts/vcsop-data.js import ./tmp/vcsop-export.zip --target ./tmp/new-work
+
+# 回滚（导入报告里会打印完整命令）
+node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时间戳> --target <目标目录>
+```
+
+- 包格式：`manifest.json`（`package: vcsop-package`、`version: 2`、`schema: vcsop/2`、`createdAt`、`appVersion`、`platform`、`files[{path,size,mtime,sha256}]`、`counts`、`tool`，最后写入）+ `data/todo/**`、`data/prompt/**`。默认排除 `todo/.bak`、`.DS_Store`、`*.tmp`、`.git`、`node_modules`。store-only zip，UTF-8 文件名（macOS 归档实用工具可打开，但**请用本工具导入**，不要直接解压覆盖）。
+- 导入 11 步：校验包 → 目标非空需 `--merge` → 备份 `.migrate-backup-<ts>/` → 解压到内存/临时目录 → NFC 与文件名净化 → 大小写冲突改名 `<名>-1.<ext>` → 原子写入 → 链接重写 → 校验（数量、sha256、悬空引用、重复 uuid、schema 字段）→ 整体替换 → JSON 报告（默认写 `./tmp/migrate-report-<ts>.json`，`--report` 可指定；含总数、成功/失败、重命名、冲突、悬空链接、耗时、回滚命令）。`--merge` 遇到目标同名文件**保留目标文件并记入冲突**，不覆盖。
+- 链接重写（幂等，`--no-links` 可关闭）：只改 `todo/*.md` 的 vcsop 块 `journal` 数组与旧版 `AITaskJournal::` 行里的 `[[...]]`/`](...)`、以及模板库 `file` 字段；反斜杠转 `/`、去 `../` 与 `./`、绝对路径截取 `prompt/` 起、`%20` 解码、NFC。正文、代码块、URL 不改。
+- 包版本只支持 2；不做旧格式转换（Q6B）。当前旧格式数据（`UUID::`/`AITaskJournal::`）doctor 与链接重写均兼容。
+- 失败时导入会在 staging 阶段停止，不替换目标；如已进入替换阶段出错，用报告中的 rollback 命令恢复。
+
+## 性能与缓存（B3/B4/B5，2026-12-16 起）
+
+- **索引缓存（B3）**：`GET /api/todo/files` 仅在目录 mtime 变化（或 1 秒 TTL 到期）时重新 `readdir+stat`；服务端写入（原子写）后立即失效，外部新增/删除文件也会在下次请求刷新。文件数超过 5000 时日志打印警告。historylog 列表/搜索只对 mtime 变化的文件重新读取并缓存小写文本（>2MB 的文件不缓存，搜索时按需读取）；写入后清空缓存，搜索立即反映新内容；超过 5000 个文件打印警告。API 响应内容与格式不变。
+- **静态资源（B4）**：HTML/CSS/JS/JSON/SVG/MD 带 `ETag`（`W/"<mtimeMs36>-<size36>"`）与 `Last-Modified`，浏览器下次请求带 `If-None-Match` 命中返回 `304`（无响应体）；`Cache-Control: no-cache`（允许缓存但每次校验，修改后立即生效；不再 `no-store`）。文本类型 >1KB 且客户端接受 gzip 时返回 gzip（内存缓存，键为路径+mtime，最多 64 项），带 `Content-Encoding: gzip` 与 `Vary: Accept-Encoding`。**API 响应不 gzip、不加缓存头**（保持原有语义）。
+- **iframe 懒加载（B5）**：主页面 `index.html` 的 Table 视图、Prompt 的 Optimization/HistoryLog/Library 三个 iframe 初始不带 `src`，首次点击对应按钮/Tab 才加载；已加载的不重载。`prompt-optimization` 的消息链（`SELECTED_NODES_DATA`、`REQUEST_NODES`、`RELOAD_TEMPLATES`、`UPDATE_JOURNAL`、`TEMPLATE_LIBRARY_UPDATED`）保持不变。首屏不再请求 4 个 iframe 页面与 Tabulator。
+- **Tabulator 本地化（B5）**：`table-viewer.html` 本地优先加载 `assets/vendor/tabulator.min.js`、`tabulator.min.css`（5.5.2），文件不存在时回退 unpkg CDN。下载步骤见 [assets/vendor/README.md](./assets/vendor/README.md)（Mac 上用 curl，项目根目录执行）。未下载 vendor 时功能可用（需网络），R-PERF-06 在验证清单中标记“跳过”。
+
+## 节点同步与 TodoList（B6，2026-12-17 起）
+
+- 唯一数据源是节点字段；节点元数据、右侧配置、画布、MD 面板、TodoList 是派生视图。元数据首行编辑会同步标题；Type 改变后按 requirement/feature/prompt 当前前缀重写元数据；解析兼容任意前缀的旧行。
+- 三个元数据 textarea 各自记录 `dataset.ownerId`：聚焦中切换节点不会把旧文本写到新节点；节点删除后的失焦解析丢弃。
+- 排序默认值：主线/进行中按优先级 5→1，同级按 Created 早→晚；超时按逾期天数从多到少。排序手动选择后切 tab 保留；搜索 tab 不显示排序/筛选。
+- 已知限制：MD 面板仍以画布导出为准，节点编辑会覆盖手动编辑的未保存 MD 文本；Builder 追加 journal 时若正聚焦同一节点 textarea，失焦会覆盖追加内容。需要保留时先退出编辑/先暂存。
+- 验证：见 [B 阶段验证清单](./VCSOP-B阶段验证清单.md) 第 6 节 R-SYNC-01 到 R-SYNC-12；方案见 [节点同步问题分析与修复方案](./VCSOP-节点同步问题分析与修复方案.md)。本机无 Node，B6 未运行语法检查或浏览器验证，需在 Mac 上验证。
+
+## 自动测试
+
+```bash
+node --check server.js && node --check scripts/vcsop-data.js && node --check test/vcsop-data.test.js
+mkdir -p ./tmp
+npm test 2>&1 | tee ./tmp/vcsop-test.log
+echo "exit: ${PIPESTATUS[0]}"
+```
+
+- 当前为 `node --test test/server.test.js test/vcsop-data.test.js`（Node 24 不支持只写目录名 `node --test test`）。
+- 预期：server 21 项（A1–A5、B3、B4）+ vcsop-data 16 项，共 **37 项通过**（以 `./tmp/vcsop-test.log` 为准；有失败请连同失败名称与堆栈反馈）。
+- 临时目录全部在 `./tmp/` 下，测试结束自动清理；不会写系统 `/tmp`。
+- B6 只改 index.html 与 styles/main.css，不改测试文件，自动测试预期仍为 37 项；前端同步与 TodoList 需按 R-SYNC 手工验证。
 
 ## 许可证
 

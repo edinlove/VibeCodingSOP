@@ -130,6 +130,8 @@ function writeAtomic(file, data) {
 
 **背景**：迁移需要可校验、可回滚，手工复制文件夹无法发现悬空链接、重复文件名和缺失元数据。用户选择 2A：完整 v1，只处理数据格式 v2。
 
+**状态**：已编码（2026-12-16），待用户按 [B 阶段验证清单](./VCSOP-B阶段验证清单.md) 验证；包版本只支持 v2（Q6B），但 doctor 与链接重写兼容当前旧格式数据。
+
 **改动文件**：新增 `scripts/vcsop-data.js`（约 400 到 600 行）；`package.json` 加 scripts（可选）；文档见 C3。
 
 **实现要点**
@@ -159,6 +161,8 @@ function writeAtomic(file, data) {
 
 **背景**：数据格式 v2 后，journal 引用在元数据 `journal` 数组内，是相对工作目录的路径；迁移到不同目录后，带 `../`、反斜杠或绝对路径的旧写法需要统一。
 
+**状态**：已编码（2026-12-16），待验证；实现时同时兼容旧版 `AITaskJournal::` 行（当前数据格式）。
+
 **改动文件**：`scripts/vcsop-data.js`（导入时）。
 
 **实现要点**
@@ -181,6 +185,8 @@ function writeAtomic(file, data) {
 
 **背景**：`/api/todo/files` 每次 readdir 加逐文件 stat；historylog 搜索每次完整读取所有文件并转小写，复杂度 O(N × S)，分页在内存排序后切片。
 
+**状态**：已编码（2026-12-16），待验证；实现为 1s TTL + 目录 mtime + 写入后 dirty 失效，historylog 写入后清空缓存。
+
 **改动文件**：`server.js`（文件列表、historylog 搜索）。
 
 **实现要点**
@@ -199,6 +205,8 @@ function writeAtomic(file, data) {
 
 **背景**：所有静态资源 `no-store`，无压缩；首屏文本资源约 385 KB，每次打开都从磁盘读取。
 
+**状态**：已编码（2026-12-16），待验证；gzip 缓存上限 64 项，API 响应不变。
+
 **改动文件**：`server.js`（静态文件响应约 1206 到 1210 行）。
 
 **实现要点**
@@ -216,6 +224,8 @@ function writeAtomic(file, data) {
 
 **背景**：index.html 一次加载所有 iframe；Tabulator 5.5.2 从 unpkg CDN 加载，离线不可用。
 
+**状态**：已编码（2026-12-16），待验证；vendor 文件需用户在 Mac 上 curl 下载（见 README 与 assets/vendor/README.md），缺失时回退 CDN。
+
 **改动文件**：`index.html`、`table-viewer.html`、`assets/vendor/`（新增）。
 
 **实现要点**
@@ -227,6 +237,30 @@ function writeAtomic(file, data) {
 **完成标准**：打开编辑器不加载表格页；离线可用（vendor 文件存在时）。
 
 **回归点**：R-PERF-05、R-PERF-06、R-PLT-01、R-PLT-02。
+
+### B6 节点同步与 TodoList 排序/筛选（D-10 前端部分；用户选 1A + 2A）
+
+**背景**：A2 修复暂存与 uuid 后，画布标题、右侧节点配置、元数据 textarea 仍会互相覆盖：元数据框输入光标跳到第二行、画布改标题不同步、Type R→P 后元数据仍是 requirement 前缀、Priority/Status 修改后右侧按钮不高亮、Module 无法输入、TodoList 各 tab 不实时刷新。根因是节点字段、textarea、暂存快照三份可写状态，加上每次 input 全量重绘并反向解析。
+
+**状态**：已编码（2026-12-17），待 Mac 验证；方案见[节点同步问题分析与修复方案](./VCSOP-节点同步问题分析与修复方案.md)，实现记录见 [B6 实现笔记](./VCSOP-B6实现笔记.md)。B6 未改 server.js、迁移工具、测试文件。
+
+**改动文件**：index.html（同步链路、TodoList 排序/筛选）、styles/main.css（控件样式）。
+
+**实现要点**
+
+1. 节点字段为唯一真源；generateMetadata(node) 是 nodeInfo 唯一生成器。refreshNodeViews 刷新画布/Title/Module/Created/EstDays/三个 textarea/右侧按钮/基础信息，聚焦 textarea 不回写。
+2. 移除编辑中的 restoreTempSave 回读；暂存只在打开文件时合并；保存/备份保存/自动保存成功清理暂存并取消待执行定时器。fullRender({skipTempSave:true}) 用于打开文件，避免产生无意义草稿。
+3. syncPanelToNode 改为 no-op；新增 applyFieldToNode、applyPanelField、applySelectorField；面板输入不逐键 fullRender；画布标题/下拉即时同步；首行标题可编辑并同步。
+4. 三个元数据 textarea 用 dataset.ownerId 归属节点；失焦按 ownerId 写回；聚焦中切换节点不改写旧 textarea；节点已删除则丢弃失焦解析；聚焦旧 textarea 后显示新节点内容。
+5. syncCodeBlockFieldsToNode 按字段后缀识别 requirement/feature/prompt 任意前缀，写出仍按当前 Type 前缀；解析 Created/EstDays；失焦规整一次。
+6. TodoList：activeTodolistTab + 150ms 防抖刷新；排序下拉（优先级/逾期/创建时间/到期日/标题）、筛选下拉（状态/优先级/主线）、Module 包含筛选；搜索 tab 隐藏控件；用户排序选择保留。
+7. 旧函数 syncPanelFromNodeLegacy / syncPanelToNodeLegacy / setupPanelEventsLegacy 保留但不调用；B6 验证通过后可在 D 阶段删除。
+
+**完成标准**：R-SYNC-01 到 R-SYNC-12 通过；npm test 仍 37 项通过；三种宿主打开无本项目 Console 报错。
+
+**回归点**：R-SYNC-01 到 R-SYNC-12、R-PLT-01、R-PERF-03。
+
+**估算**：约 2 小时（实现 1.5 小时、清单与文档 0.5 小时）。
 
 ## 阶段 C：数据格式 v2、清理与验证
 

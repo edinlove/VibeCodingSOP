@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { execSync } = require('child_process');
 
 const PORT = parseInt(process.env.DEPLOY_RUN_PORT || '5501', 10);
@@ -27,6 +28,12 @@ const MIME = {
   '.svg':  'image/svg+xml',
   '.ico':  'image/x-icon',
 };
+
+// 静态资源 gzip 与 ETag 缓存（B4）
+const GZIP_TYPES = new Set(['.html', '.css', '.js', '.json', '.svg', '.md', '.mjs']);
+const GZIP_MIN_BYTES = 1024;
+const GZIP_CACHE_MAX = 64;
+const gzipCache = new Map();
 
 // 在生产环境中使用/tmp目录存储数据
 const isProd = process.env.COZE_PROJECT_ENV === 'PROD';
@@ -117,6 +124,73 @@ function resolveInside(baseDir, name) {
   return resolved;
 }
 
+// ---------- 索引缓存（B3）：目录 mtime 变化才重建；写入后置 dirty ----------
+let todoFilesIndex = { dirMtimeMs: -1, files: [], at: 0 };
+let todoFilesIndexDirty = true;
+const FILES_INDEX_TTL_MS = 1000;
+const LARGE_DIR_WARN = 5000;
+let historyTextCache = new Map();
+const HISTORY_CACHE_MAX = 5000;
+const HISTORY_INLINE_MAX_BYTES = 2 * 1024 * 1024;
+
+// todo 文件列表：目录 mtime 不变且未超过 TTL 时直接返回缓存
+function listTodoFiles() {
+  let stat;
+  try { stat = fs.statSync(TODO_DIR); } catch (e) { return []; }
+  const now = Date.now();
+  if (!todoFilesIndexDirty && todoFilesIndex.dirMtimeMs === stat.mtimeMs && (now - todoFilesIndex.at) < FILES_INDEX_TTL_MS) {
+    return todoFilesIndex.files;
+  }
+  const files = fs.readdirSync(TODO_DIR)
+    .filter(f => f.endsWith('.md'))
+    .map(f => {
+      try {
+        const st = fs.statSync(path.join(TODO_DIR, f));
+        return { name: f, size: st.size, modified: st.mtime };
+      } catch (_) { return null; }
+    })
+    .filter(Boolean);
+  if (files.length > LARGE_DIR_WARN) {
+    console.warn('[files] todo 目录文件数 ' + files.length + ' 超过 ' + LARGE_DIR_WARN + '，列表接口可能变慢');
+  }
+  todoFilesIndex = { dirMtimeMs: stat.mtimeMs, files, at: now };
+  todoFilesIndexDirty = false;
+  return files;
+}
+
+// historylog：只对 mtime 变化的文件重新读取并转小写；超大文件不入缓存（搜索时按需读取）
+function listHistoryFiles(dir) {
+  const names = fs.readdirSync(dir).filter(f => f.endsWith('.md') || f.endsWith('.json'));
+  const list = [];
+  const seen = new Set();
+  for (const name of names) {
+    let st;
+    try { st = fs.statSync(path.join(dir, name)); } catch (_) { continue; }
+    const mtimeMs = st.mtimeMs;
+    let rec = historyTextCache.get(name);
+    if (!rec || rec.mtimeMs !== mtimeMs) {
+      rec = { mtimeMs, lowerText: null, big: st.size > HISTORY_INLINE_MAX_BYTES };
+      if (!rec.big) {
+        try { rec.lowerText = fs.readFileSync(path.join(dir, name), 'utf-8').toLowerCase(); } catch (_) { rec = null; }
+      }
+      if (rec) historyTextCache.set(name, rec); else historyTextCache.delete(name);
+    }
+    seen.add(name);
+    list.push({ name, time: st.mtime.getTime(), lowerText: rec ? rec.lowerText : null, big: !!(rec && rec.big), dir });
+  }
+  for (const k of Array.from(historyTextCache.keys())) if (!seen.has(k)) historyTextCache.delete(k);
+  if (seen.size > HISTORY_CACHE_MAX) {
+    console.warn('[historylog] 文件数 ' + seen.size + ' 超过 ' + HISTORY_CACHE_MAX + '，搜索可能变慢');
+  }
+  list.sort((a, b) => b.time - a.time);
+  return list;
+}
+
+function historyMatches(f, s) {
+  if (f.lowerText != null) return f.lowerText.indexOf(s) >= 0;
+  try { return fs.readFileSync(path.join(f.dir, f.name), 'utf-8').toLowerCase().indexOf(s) >= 0; } catch (_) { return false; }
+}
+
 // 原子写：临时文件与目标同目录 → fsync → rename；失败时删除临时文件，原文件不动
 function writeAtomic(file, data) {
   const dir = path.dirname(file);
@@ -137,6 +211,8 @@ function writeAtomic(file, data) {
         throw e;
       }
     }
+    todoFilesIndexDirty = true;
+    historyTextCache = new Map();
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch (_) {}
     throw e;
@@ -263,12 +339,7 @@ const server = http.createServer((req, res) => {
       if (!fs.existsSync(TODO_DIR)) {
         fs.mkdirSync(TODO_DIR, { recursive: true });
       }
-      const files = fs.readdirSync(TODO_DIR)
-        .filter(f => f.endsWith('.md'))
-        .map(f => {
-          const stat = fs.statSync(path.join(TODO_DIR, f));
-          return { name: f, size: stat.size, modified: stat.mtime };
-        });
+      const files = listTodoFiles();
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ files }));
     } catch (err) {
@@ -1297,30 +1368,18 @@ const server = http.createServer((req, res) => {
         const searchType = urlObj.searchParams.get('searchType') || '';
         const search = urlObj.searchParams.get('search') || '';
         let files = [];
-        if (fs.existsSync(HISTORY_DIR)) {
-          files = fs.readdirSync(HISTORY_DIR)
-            .filter(f => f.endsWith('.md') || f.endsWith('.json'))
-            .map(f => {
-              const stat = fs.statSync(path.join(HISTORY_DIR, f));
-              return { name: f, time: stat.mtime.getTime() };
-            })
-            .sort((a, b) => b.time - a.time);
-        }
+        if (fs.existsSync(HISTORY_DIR)) files = listHistoryFiles(HISTORY_DIR);
         // Apply search filter
         if (search) {
           const s = search.toLowerCase();
           if (searchType === 'uuid') {
             files = files.filter(f => f.name.toLowerCase().indexOf(s) >= 0);
           } else {
-            // keyword: search file content
-            files = files.filter(f => {
-              try {
-                const content = fs.readFileSync(path.join(HISTORY_DIR, f.name), 'utf-8');
-                return content.toLowerCase().indexOf(s) >= 0;
-              } catch (e) { return false; }
-            });
+            // keyword: search file content（只读 mtime 变化的文件，B3）
+            files = files.filter(f => historyMatches(f, s));
           }
         }
+        files = files.map(f => ({ name: f.name, time: f.time }));
         const total = files.length;
         const start = (page - 1) * limit;
         const paginated = files.slice(start, start + limit);
@@ -1403,30 +1462,64 @@ const server = http.createServer((req, res) => {
 
   if (urlPath === '/') urlPath = '/index.html';
 
-  const filePath = path.join(BASE_DIR, urlPath);
+  let decodedUrlPath = urlPath;
+  try { decodedUrlPath = decodeURIComponent(urlPath); } catch (_) { /* 非法编码按原样处理 */ }
+  const filePath = path.join(BASE_DIR, decodedUrlPath);
   // Prevent directory traversal
-  if (!filePath.startsWith(BASE_DIR)) {
+  const basePrefix = BASE_DIR.endsWith(path.sep) ? BASE_DIR : BASE_DIR + path.sep;
+  if (!filePath.startsWith(basePrefix) && filePath !== BASE_DIR) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden');
     return;
   }
 
-  const ext = path.extname(filePath);
-
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
+  const ext = path.extname(filePath).toLowerCase();
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       res.end('Not Found');
       return;
     }
     const ct = MIME[ext] || 'application/octet-stream';
-    res.writeHead(200, {
+    const etag = 'W/"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) + '"';
+    const headers = {
       'Content-Type': ct,
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
-      'Pragma': 'no-cache',
-      'Expires': '0'
+      'Cache-Control': 'no-cache',
+      'ETag': etag,
+      'Last-Modified': st.mtime.toUTCString()
+    };
+    // If-None-Match 命中 → 304，不传响应体（API 响应不使用此路径）
+    const inm = String(req.headers['if-none-match'] || '');
+    if (inm && inm.split(',').map(s => s.trim()).indexOf(etag) >= 0) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    fs.readFile(filePath, (err2, data) => {
+      if (err2) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Not Found');
+        return;
+      }
+      const gzCandidate = GZIP_TYPES.has(ext) && data.length > GZIP_MIN_BYTES;
+      if (gzCandidate) headers['Vary'] = 'Accept-Encoding';
+      const acceptsGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+      if (gzCandidate && acceptsGzip) {
+        const key = st.mtimeMs + ':' + st.size;
+        let gz = gzipCache.get(filePath);
+        if (!gz || gz.key !== key) {
+          gz = { key, buf: zlib.gzipSync(data) };
+          gzipCache.set(filePath, gz);
+          if (gzipCache.size > GZIP_CACHE_MAX) gzipCache.delete(gzipCache.keys().next().value);
+        }
+        headers['Content-Encoding'] = 'gzip';
+        res.writeHead(200, headers);
+        res.end(gz.buf);
+        return;
+      }
+      res.writeHead(200, headers);
+      res.end(data);
     });
-    res.end(data);
   });
 });
 
@@ -1485,6 +1578,8 @@ module.exports = {
     toMdName,
     resolveInside,
     writeAtomic,
+    listTodoFiles,
+    listHistoryFiles,
     parseBackupName,
     backupStamp,
     listBackups,

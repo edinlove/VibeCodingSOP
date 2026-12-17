@@ -314,13 +314,38 @@
           </select>
           <button id="todolistSearchExecBtn" class="todolist-search-btn">搜索</button>
         </div>
+        <div class="todolist-search-bar" id="todolistControls" style="display:none;">
+          <select id="todolistSortSelect" class="todolist-search-select" title="排序">
+            <option value="priority">优先级 5→1</option>
+            <option value="overdue">逾期天数</option>
+            <option value="created">创建时间 早→晚</option>
+            <option value="due">预期到期日 早→晚</option>
+            <option value="title">标题 A→Z</option>
+          </select>
+          <select id="todolistFilterSelect" class="todolist-search-select" title="筛选">
+            <option value="">全部</option>
+            <option value="status:N">状态 N</option>
+            <option value="status:O">状态 O</option>
+            <option value="status:D">状态 D</option>
+            <option value="status:U">状态 U</option>
+            <option value="status:C">状态 C</option>
+            <option value="priority:5️⃣">优先级 5</option>
+            <option value="priority:4️⃣">优先级 4</option>
+            <option value="priority:3️⃣">优先级 3</option>
+            <option value="priority:2️⃣">优先级 2</option>
+            <option value="priority:1️⃣">优先级 1</option>
+            <option value="mainline:🔴">主线 红</option>
+            <option value="mainline:🟢">主线 绿</option>
+          </select>
+          <input type="text" id="todolistFilterModuleInput" class="todolist-search-input" placeholder="Module 筛选" />
+        </div>
         <div class="todolist-list-area" id="todolistListArea">
         </div>
       </div>
 
       <!-- Table视图面板（使用iframe加载独立页面） -->
       <div class="table-view-panel" id="tableViewPanel">
-        <iframe id="tableViewIframe" src="table-viewer.html" frameborder="0"></iframe>
+        <iframe id="tableViewIframe" data-src="table-viewer.html" frameborder="0"></iframe>
       </div>
 
       <!-- Prompt弹窗面板 -->
@@ -334,9 +359,9 @@
           <div class="prompt-close-btn" id="promptCloseBtn">&#x2715;</div>
         </div>
         <div class="prompt-content">
-          <div class="prompt-tab-panel active" data-panel="1" style="padding:0;overflow:hidden;"><iframe src="prompt-optimization.html" id="promptOptimizationFrame" style="width:100%;height:100%;border:none;"></iframe></div>
-          <div class="prompt-tab-panel" data-panel="2" style="padding:0;overflow:hidden;"><iframe src="prompt-historylog.html" id="promptHistorylogFrame" style="width:100%;height:100%;border:none;"></iframe></div>
-          <div class="prompt-tab-panel" data-panel="3" style="padding:0;overflow:hidden;"><iframe src="prompt-library.html" id="promptLibraryFrame" style="width:100%;height:100%;border:none;"></iframe></div>
+          <div class="prompt-tab-panel active" data-panel="1" style="padding:0;overflow:hidden;"><iframe data-src="prompt-optimization.html" id="promptOptimizationFrame" style="width:100%;height:100%;border:none;"></iframe></div>
+          <div class="prompt-tab-panel" data-panel="2" style="padding:0;overflow:hidden;"><iframe data-src="prompt-historylog.html" id="promptHistorylogFrame" style="width:100%;height:100%;border:none;"></iframe></div>
+          <div class="prompt-tab-panel" data-panel="3" style="padding:0;overflow:hidden;"><iframe data-src="prompt-library.html" id="promptLibraryFrame" style="width:100%;height:100%;border:none;"></iframe></div>
         </div>
       </div>
 
@@ -843,27 +868,51 @@
     return null;
   }
 
+  // 从节点全文提取标题：首行（非空）；根节点可无 #；子节点允许 #/## 前缀
+  function extractTitleFromNodeInfo(node, text) {
+    if (!text) return null;
+    var lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) continue;
+      if (/^```/.test(line) || /^>/.test(line) || /^\*\*\*/.test(line)) return null;
+      var m = line.match(/^#{1,6}\s+(.+)$/);
+      if (m) return m[1].trim();
+      if (line.charAt(0) === '#') return null;
+      return line;
+    }
+    return null;
+  }
+
   function syncCodeBlockFieldsToNode(node, text) {
     var reqPart = extractRequestFromNodeInfo(text);
     node.request = reqPart;
+    var parsedTitle = extractTitleFromNodeInfo(node, text);
+    if (parsedTitle) node.title = parsedTitle;
     var codeBlock = extractCodeBlockFromNodeInfo(text);
     if (codeBlock) {
       var codeLines = codeBlock.split('\n');
-      var cbTypeLabel = TYPE_LABELS[node.type] || 'requirement';
       for (var k = 0; k < codeLines.length; k++) {
         var ci = codeLines[k].indexOf('::');
         if (ci === -1) continue;
         var mkey = codeLines[k].substring(0, ci).trim();
         var mval = codeLines[k].substring(ci + 2).trim();
-        if (mkey === cbTypeLabel + 'Status') node.status = STATUS_REVERSE[mval] || 'N';
-        else if (mkey === cbTypeLabel + 'Priority') { if (mval) node.priority = mval; }
-        else if (mkey === cbTypeLabel + 'Mainline') node.mainline = mval || '🟢';
-        else if (mkey === cbTypeLabel + 'Module') node.module = mval || '';
-        else if (mkey === cbTypeLabel + 'UUID') { if (mval) node.uuid = mval; }
-        else if (mkey === cbTypeLabel + 'AITaskJournal') node.aiTaskJournal = mval || '';
+        // B6：按后缀识别字段，Type R→P 后旧文本里的 requirement* 也能正确解析；
+        // 写出时仍由 generateMetadata 按当前 type 统一使用 requirement/feature/prompt 前缀。
+        var suffixMatch = mkey.match(/^(?:[A-Za-z]*?)(Status|Priority|Mainline|Module|UUID|Created|EstDays|AITaskJournal)$/i);
+        if (!suffixMatch) continue;
+        var mfield = suffixMatch[1];
+        if (mfield === 'Status') node.status = STATUS_REVERSE[mval] || 'N';
+        else if (mfield === 'Priority') { if (mval) node.priority = mval; }
+        else if (mfield === 'Mainline') node.mainline = mval || '🟢';
+        else if (mfield === 'Module') node.module = mval || '';
+        else if (mfield === 'UUID') { if (mval) node.uuid = mval; }
+        else if (mfield === 'Created') node.created = mval || '';
+        else if (mfield === 'EstDays') node.estDays = mval || '0';
+        else if (mfield === 'AITaskJournal') node.aiTaskJournal = mval || '';
       }
     }
-    node.nodeInfo = text;
+    node.nodeInfo = generateMetadata(node);
   }
 
   var autoTempSaveTimer = null;
@@ -1322,7 +1371,7 @@
    * @calls renderNodes(), renderConnections(), updateTransform()
    * @calledBy addChild(), doDelete(), parseMD(), relayout(), loadTodoFile()
    */
-  function fullRender() {
+  function fullRender(opts) {
     // 使 subtreeH 缓存失效，确保布局使用最新数据
     subtreeHCacheVer++;
     buildParentMap(data);
@@ -1343,28 +1392,20 @@
     }
     renderNodes();
     renderConnections();
-    // Update nodeInfo for selected node only if no temp-saved content
-    var sn = getSelected();
-    if (sn && restoreTempSave(sn.id) === null) sn.nodeInfo = generateMetadata(sn);
-    syncPanelFromNode(true);
+    syncPanelFromNode();
     updateBasicInfo();
     // Sync markdown panel if open (but not if the update came from textarea itself)
     refreshMdEditorFromCanvas();
-
+    scheduleTodolistRefresh();
+    if (!opts || !opts.skipTempSave) scheduleAutoTempSave();
   }
 
   // Incremental update: only re-render one node + connections + panel
   function updateSingleNode(nodeId) {
     var node = findNode(data, nodeId);
     if (!node) return;
-    if (restoreTempSave(nodeId) === null) node.nodeInfo = generateMetadata(node);
-    var oldEl = content.querySelector('[data-id="'+nodeId+'"]');
-    if (oldEl) {
-      var newEl = createNodeEl(node);
-      if (selectedIds.has(nodeId)) newEl.classList.add('selected');
-      oldEl.replaceWith(newEl);
-    }
-    renderConnections();
+    node.nodeInfo = generateMetadata(node);
+    refreshNodeViews(node);
     if (selectedIds.size <= 1) {
       syncPanelFromNode();
       updateBasicInfo();
@@ -1521,6 +1562,11 @@
           if (id === selectedId) {
             document.getElementById('titleInput').value = node.title;
           }
+          // 正在编辑的画布标题由 contentEditable 自己维护；
+          // 不回写标题文本节点，避免光标跳到行首、打断中文输入法。
+          // 右侧 Title、元数据 textarea、MD 面板仍照常同步。
+          refreshNodeViews(node, { replaceCanvas: false, skipCanvasTitle: true });
+          scheduleAutoTempSave();
         }
       });
       nameArea.addEventListener('keydown', function(e) {
@@ -1562,41 +1608,7 @@
         var val = item.getAttribute('data-value');
         var node = findNode(data, nodeId);
         if (!node) return;
-        saveState();
-        node[field] = val;
-        // Cascade inherit Priority/Module to children
-        if (field === 'priority' || field === 'module') {
-          cascadeInherit(node);
-        }
-        var trigger = dd.querySelector('.node-dropdown-trigger');
-        var menu = dd.querySelector('.node-dropdown-menu');
-        menu.querySelectorAll('.node-dropdown-item').forEach(function(el) { el.classList.remove('selected'); });
-        item.classList.add('selected');
-        var iconEl = item.querySelector('img');
-        var emojiEl = item.querySelector('span');
-        var triggerIcon = trigger.querySelector('.node-dropdown-icon');
-        var triggerEmoji = trigger.querySelector('.node-dropdown-emoji');
-        if (iconEl && triggerIcon) { triggerIcon.src = iconEl.src; triggerIcon.alt = iconEl.alt; }
-        else if (emojiEl && triggerEmoji) { triggerEmoji.textContent = emojiEl.textContent; }
-        dd.classList.remove('open');
-        dd.closest('.mindmap-node').style.zIndex='';
-        var nodeEl = document.querySelector('[data-id="'+nodeId+'"]');
-        if (nodeEl) {
-          if (node.mainline==='🔴') nodeEl.classList.add('red-border');
-          else nodeEl.classList.remove('red-border');
-          if (node.status==='O') nodeEl.classList.add('ongoing-bg');
-          else nodeEl.classList.remove('ongoing-bg');
-          if (node.status==='D') nodeEl.classList.add('done-bg');
-          else nodeEl.classList.remove('done-bg');
-          if (node.status==='C') nodeEl.classList.add('cancel-bg');
-          else nodeEl.classList.remove('cancel-bg');
-        }
-        renderConnections();
-        node.nodeInfo = generateMetadata(node);
-        if (nodeId === selectedId) syncPanelFromNode();
-        // 画布上改状态/优先级等后同步 MD 编辑器，避免点“暂存”时用旧文本回退画布
-        refreshMdEditorFromCanvas();
-        scheduleAutoTempSave();
+        applyFieldToNode(node, field, val);
       });
     });
 
@@ -1857,7 +1869,7 @@
   function getSelected() { return selectedId ? findNode(data, selectedId) : null; }
 
   // --- Panel Sync ---
-  function syncPanelFromNode(skipTempRestore) {
+  function syncPanelFromNodeLegacy(skipTempRestore) {
     var node = getSelected();
     if (!node) return;
     if (selectedIds.size > 1) {
@@ -1916,7 +1928,7 @@
     panelSyncGuard = false;
   }
 
-  function syncPanelToNode() {
+  function syncPanelToNodeLegacy() {
     if (panelSyncGuard) return; // prevent circular updates
     if (selectedIds.size > 1) {
       // Batch mode: only update Type/Status/Priority/Mainline/Module for all selected nodes
@@ -1984,6 +1996,99 @@
     fullRender();
   }
 
+  // ===== B6：同步链路（单一数据源）=====
+  // 节点字段是唯一真源；textarea / 右侧面板 / 画布 / TodoList 都是派生视图。
+  // 编辑中不再回放 localStorage 暂存（暂存只用于打开文件时的崩溃恢复）。
+
+  function setElValueIfIdle(id, value) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    if (document.activeElement === el) return;
+    var v = (value === undefined || value === null) ? '' : String(value);
+    if (el.value !== v) el.value = v;
+  }
+
+  function setConfigButtonStates(node) {
+    document.querySelectorAll('#typeSelect .type-icon-item').forEach(function(el) {
+      el.classList.toggle('selected', el.getAttribute('data-value') === node.type);
+    });
+    document.querySelectorAll('#statusSelect .icon-item').forEach(function(el) {
+      el.classList.toggle('selected', el.getAttribute('data-value') === node.status);
+    });
+    document.querySelectorAll('#prioritySelect .icon-item').forEach(function(el) {
+      el.classList.toggle('selected', el.getAttribute('data-value') === node.priority);
+    });
+    document.querySelectorAll('#mainlineSelect .icon-item').forEach(function(el) {
+      el.classList.toggle('selected', el.getAttribute('data-value') === node.mainline);
+    });
+    var mr = document.getElementById('mainlineRow');
+    if (mr) { if (node.mainline === '🔴') mr.classList.add('mainline-red'); else mr.classList.remove('mainline-red'); }
+  }
+
+  // 用节点字段刷新所有派生视图；聚焦中的 textarea 不回写，保持光标
+  function refreshNodeViews(node, opts) {
+    opts = opts || {};
+    if (!node) return;
+    node.nodeInfo = generateMetadata(node);
+    if (opts.replaceCanvas !== false) {
+      var oldEl = content.querySelector('.mindmap-node[data-id="' + node.id + '"]');
+      if (oldEl) {
+        var newEl = createNodeEl(node);
+        if (selectedIds.has(node.id)) newEl.classList.add('selected');
+        oldEl.replaceWith(newEl);
+      }
+      renderConnections();
+    } else {
+      var el = content.querySelector('.mindmap-node[data-id="' + node.id + '"]');
+      // skipCanvasTitle：画布标题正在 contentEditable 编辑时，不回写其文本节点
+      if (el && !opts.skipCanvasTitle) {
+        var t = el.querySelector('.node-title-text');
+        if (t) t.textContent = node.title || '新节点';
+        var na = el.querySelector('.node-name-area');
+        if (na) na.classList.toggle('is-placeholder', !node.title || node.title === '新节点');
+      }
+    }
+    if (node.id === selectedId && selectedIds.size === 1) {
+      setElValueIfIdle('titleInput', node.title || '');
+      setElValueIfIdle('moduleInput', node.module || '');
+      setElValueIfIdle('createdInput', node.created || '');
+      var est = document.getElementById('estDaysSelect');
+      if (est) est.value = node.estDays || '0';
+      ['nodeTextarea', 'nodeInfoTextarea', 'mdNodeTextarea'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (document.activeElement === el) return; // 正在编辑的 textarea 不回写，保持光标
+        if (el.value !== node.nodeInfo) el.value = node.nodeInfo;
+        el.dataset.ownerId = node.id; // 失焦时按 ownerId 写回，不写到新选中节点
+      });
+      setConfigButtonStates(node);
+      var biJournal = document.getElementById('biJournal');
+      if (biJournal) biJournal.textContent = formatJournalDisplay(node.journal);
+      updateBasicInfo();
+    }
+    scheduleRefreshMdEditor();
+    scheduleTodolistRefresh();
+  }
+
+  function syncPanelFromNode(skipTempRestore) {
+    var node = getSelected();
+    if (!node) return;
+    if (selectedIds.size > 1) { syncBatchPanel(); return; }
+    refreshNodeViews(node, { replaceCanvas: false });
+  }
+
+  // 兼容旧接口：不再把 textarea 的旧文本解析回节点（B6）
+  function syncPanelToNode() { /* no-op */ }
+
+  function regenerateAllNodeInfo() {
+    if (!data) return;
+    buildParentMap(data);
+    (function walk(n, lv) {
+      n.nodeInfo = generateMetadata(n, lv);
+      (n.children || []).forEach(function(c) { walk(c, lv + 1); });
+    })(data, 0);
+  }
+
   function updateBasicInfo() {
     var node = getSelected();
     if (!node) return;
@@ -2016,19 +2121,7 @@
     if (!node) return;
     var entry = '[[' + fileName + ']] | [打开文件](' + filePath + ')';
 
-    // Step 1: Sync any unsaved UI edits to the node object FIRST
-    //         (before appending journal, so we don't overwrite the appended reference)
-    if (nodeId === selectedId) {
-      node.title = document.getElementById('titleInput').value;
-      node.module = document.getElementById('moduleInput').value;
-      node.created = document.getElementById('createdInput').value;
-      node.estDays = document.getElementById('estDaysSelect').value;
-      var metaVal = document.getElementById('nodeTextarea').value;
-      var generatedMeta = generateMetadata(node);
-      if (metaVal !== generatedMeta) {
-        syncCodeBlockFieldsToNode(node, metaVal);
-      }
-    }
+    // B6：节点字段已是唯一真源（面板输入/textarea 输入都会即时写回），不再读取旧输入框
 
     // Step 2: Append journal reference to node.aiTaskJournal
     if (!node.aiTaskJournal) {
@@ -2069,7 +2162,7 @@
 
     // Step 7: Refresh UI
     if (nodeId === selectedId) {
-      syncPanelFromNode(true);
+      syncPanelFromNode();
       updateBasicInfo();
     }
     document.getElementById('biJournal').textContent = formatJournalDisplay(node.journal);
@@ -2078,7 +2171,117 @@
   }
 
   // --- Panel Input Events ---
-  function setupPanelEvents() {
+  // 字段变更统一入口：画布下拉、右侧选择器、TodoList 下拉都走这里
+  function applyFieldToNode(node, field, value) {
+    if (!node) return;
+    saveState();
+    node[field] = value;
+    if (field === 'priority' || field === 'module') cascadeInherit(node);
+    regenerateAllNodeInfo();
+    fullRender();
+  }
+
+  // 右侧面板输入：只写节点字段，不重解析 textarea，不做全量重绘
+  function applyPanelField(field, value) {
+    var nodes = [];
+    if (selectedIds.size > 1) { selectedIds.forEach(function(id) { var n = findNode(data, id); if (n) nodes.push(n); }); }
+    else { var n = findNode(data, selectedId); if (n) nodes.push(n); }
+    if (!nodes.length) return;
+    saveState();
+    nodes.forEach(function(n) {
+      n[field] = value;
+      if (field === 'priority' || field === 'module') cascadeInherit(n);
+    });
+    regenerateAllNodeInfo();
+    if (nodes.length > 1) { fullRender(); syncBatchPanel(); return; }
+    refreshNodeViews(nodes[0], { replaceCanvas: field === 'priority' });
+    scheduleAutoTempSave();
+  }
+
+  // 右侧选择器点击（Type/Status/Priority/Mainline），支持多选批量
+  function applySelectorField(field, value) {
+    var nodes = [];
+    if (selectedIds.size > 1) { selectedIds.forEach(function(id) { var n = findNode(data, id); if (n) nodes.push(n); }); }
+    else { var n = findNode(data, selectedId); if (n) nodes.push(n); }
+    if (!nodes.length) return;
+    saveState();
+    nodes.forEach(function(n) { n[field] = value; if (field === 'priority' || field === 'module') cascadeInherit(n); });
+    regenerateAllNodeInfo();
+    fullRender();
+    if (selectedIds.size > 1) syncBatchPanel();
+  }
+
+  // 元数据 textarea（右侧节点元数据、节点信息面板、MD 节点 Tab）
+  // 解析用户编辑并回写节点字段；不重写正在编辑的 textarea（光标不跳）。
+  function resolveTextareaOwner(el) {
+    if (!data) return null;
+    var ownerId = el && el.dataset ? el.dataset.ownerId : '';
+    if (ownerId) return findNode(data, ownerId); // 节点已删除则返回 null，不写到其他节点
+    return getSelected();
+  }
+
+  function onMetadataTextareaInput(el) {
+    if (panelSyncGuard) return;
+    var node = resolveTextareaOwner(el);
+    if (!node || selectedIds.size > 1) return;
+    var selected = getSelected();
+    if (node !== selected) return; // 切换节点后残留的旧输入不再改动新节点
+    panelSyncGuard = true;
+    try {
+      syncCodeBlockFieldsToNode(node, el.value);
+      regenerateAllNodeInfo();
+      refreshNodeViews(node, { replaceCanvas: true });
+      scheduleAutoTempSave();
+    } finally { panelSyncGuard = false; }
+  }
+
+  function normalizeMetadataTextarea(el) {
+    if (panelSyncGuard) return;
+    var node = resolveTextareaOwner(el);
+    if (!node || selectedIds.size > 1) return;
+    panelSyncGuard = true;
+    try {
+      syncCodeBlockFieldsToNode(node, el.value);
+      node.nodeInfo = generateMetadata(node);
+      if (document.activeElement !== el) el.value = node.nodeInfo;
+      el.dataset.ownerId = node.id;
+      refreshNodeViews(node, { replaceCanvas: true });
+      scheduleAutoTempSave();
+    } finally { panelSyncGuard = false; }
+  }
+
+  // textarea 输入 / 失焦 / 聚焦：聚焦时若已切换节点，先显示新节点内容
+  function bindMetadataTextarea(el) {
+    if (!el) return;
+    el.addEventListener('input', function() { onMetadataTextareaInput(el); });
+    el.addEventListener('blur', function() { normalizeMetadataTextarea(el); });
+    el.addEventListener('focus', function() {
+      var n = getSelected();
+      if (!n || selectedIds.size > 1) return;
+      if (el.dataset.ownerId !== n.id) {
+        el.value = n.nodeInfo;
+        el.dataset.ownerId = n.id;
+      }
+    });
+  }
+
+  var refreshMdTimer = null;
+  function scheduleRefreshMdEditor() {
+    if (refreshMdTimer) clearTimeout(refreshMdTimer);
+    refreshMdTimer = setTimeout(function() {
+      refreshMdTimer = null;
+      refreshMdEditorFromCanvas();
+    }, 300);
+  }
+
+  var todolistRefreshTimer = null;
+  function scheduleTodolistRefresh(immediate) {
+    if (todolistRefreshTimer) clearTimeout(todolistRefreshTimer);
+    var run = function() { todolistRefreshTimer = null; renderActiveTodolist(); };
+    if (immediate) run(); else todolistRefreshTimer = setTimeout(run, 150);
+  }
+
+  function setupPanelEventsLegacy() {
     document.getElementById('titleInput').addEventListener('input', function() { lastInteractedSelector = null; syncPanelToNode(); });
     document.getElementById('moduleInput').addEventListener('input', function() { lastInteractedSelector = null; syncPanelToNode(); });
     document.getElementById('batchModuleInput').addEventListener('input', function() { lastInteractedSelector = null; syncPanelToNode(); });
@@ -2123,6 +2326,50 @@
       item.classList.add('selected');
       lastInteractedSelector = 'mainlineSelect';
       syncPanelToNode();
+    });
+  }
+
+  // ===== B6：右侧面板事件（单向同步，不重解析 textarea）=====
+  function setupPanelEvents() {
+    var titleInputEl = document.getElementById('titleInput');
+    titleInputEl.addEventListener('input', function() { applyPanelField('title', titleInputEl.value); });
+    var moduleInputEl = document.getElementById('moduleInput');
+    moduleInputEl.addEventListener('input', function() { applyPanelField('module', moduleInputEl.value); });
+    var createdInputEl = document.getElementById('createdInput');
+    createdInputEl.addEventListener('input', function() { applyPanelField('created', createdInputEl.value); });
+    var estDaysSelectEl = document.getElementById('estDaysSelect');
+    estDaysSelectEl.addEventListener('change', function() { applyPanelField('estDays', estDaysSelectEl.value); });
+
+    var batchModuleTimer = null;
+    var batchModuleEl = document.getElementById('batchModuleInput');
+    if (batchModuleEl) batchModuleEl.addEventListener('input', function() {
+      if (batchModuleTimer) clearTimeout(batchModuleTimer);
+      batchModuleTimer = setTimeout(function() { applyPanelField('module', batchModuleEl.value); }, 200);
+    });
+    var batchEstEl = document.getElementById('batchEstDaysSelect');
+    if (batchEstEl) batchEstEl.addEventListener('change', function() { if (batchEstEl.value !== '') applyPanelField('estDays', batchEstEl.value); });
+
+    var nodeTextareaEl = document.getElementById('nodeTextarea');
+    bindMetadataTextarea(nodeTextareaEl);
+    var nodeInfoTextareaEl = document.getElementById('nodeInfoTextarea');
+    bindMetadataTextarea(nodeInfoTextareaEl);
+    var mdNodeEl = document.getElementById('mdNodeTextarea');
+    bindMetadataTextarea(mdNodeEl);
+
+    var typeSelectEl = document.getElementById('typeSelect');
+    typeSelectEl.addEventListener('click', function(e) {
+      var it = e.target.closest('.type-icon-item');
+      if (!it) return;
+      applySelectorField('type', it.getAttribute('data-value'));
+    });
+    [['statusSelect', 'status'], ['prioritySelect', 'priority'], ['mainlineSelect', 'mainline']].forEach(function(pair) {
+      var sel = document.getElementById(pair[0]);
+      if (!sel) return;
+      sel.addEventListener('click', function(e) {
+        var it = e.target.closest('.icon-item');
+        if (!it) return;
+        applySelectorField(pair[1], it.getAttribute('data-value'));
+      });
     });
   }
 
@@ -2738,9 +2985,8 @@
 	  // 确认弹窗的保存并备份按钮
 	  document.getElementById('saveConfirmSave').addEventListener('click', function() {
 	    document.getElementById('saveConfirmOverlay').style.display = 'none';
-	    // 保存并备份
-	    applyAllTempSaves();
-	    saveFileWithBackup(function(success) {
+// 保存并备份
+saveFileWithBackup(function(success) {
 	      if (success) {
 	        showToastMsg('已经完成暂存，已完成保存，已备份正在编辑的文件');
 	        if (pendingAction === 'open' && pendingOpenFile) {
@@ -2830,11 +3076,14 @@
 	            data = createNode(rawName);
 	          }
 	          refreshSeq();
-	          selectedId = data.id;
-	          selectedIds.clear();
-	          selectedIds.add(data.id);
-	          fullRender();
-	          centerCanvas();
+          selectedId = data.id;
+          selectedIds.clear();
+          selectedIds.add(data.id);
+          // B6：暂存只在打开文件时合并（编辑中不再回放，避免旧快照覆盖新编辑）
+          applyAllTempSaves();
+          regenerateAllNodeInfo();
+          fullRender({ skipTempSave: true });
+          centerCanvas();
 
 	          // Update Markdown panel content
 	          var mdTextarea = document.getElementById('mdTextarea');
@@ -2945,7 +3194,6 @@
       return;
     }
     try {
-      applyAllTempSaves();
       var text = exportMD();
       if (!text || text.trim() === '') {
         showToastMsg('导出内容为空，保存取消');
@@ -2955,6 +3203,7 @@
       var plan = computeRenamePlan();
       var needRename = plan.needRename;
       var newFileName = plan.newFileName;
+      var oldFileName = currentFileName; // 改名后也要清理旧文件名的暂存
       var url = needRename ? '/api/todo/rename' : (currentFileEnv === 'local' ? '/api/todo/save' : '/api/todo/save-prod');
       var payload = needRename
         ? { oldFile: currentFileName, newFile: newFileName, content: text }
@@ -2975,11 +3224,13 @@
           if (needRename && result.newFile) {
             currentFileName = result.newFile;
           }
-          var backupName = result.backup && result.backup.backupFile ? result.backup.backupFile : '';
-          showToastMsg('已保存' + (backupName ? '，已备份到 .bak/' + backupName : ''));
-          document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + currentFileName;
-          saveDataSnapshot();
-          if (callback) callback(true);
+var backupName = result.backup && result.backup.backupFile ? result.backup.backupFile : '';
+showToastMsg('已保存' + (backupName ? '，已备份到 .bak/' + backupName : ''));
+document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + currentFileName;
+saveDataSnapshot();
+clearTempAfterSave(oldFileName || currentFileName);
+if (oldFileName && oldFileName !== currentFileName) clearTempAfterSave(currentFileName);
+if (callback) callback(true);
         })
         .catch(function(err) {
           showToastMsg('保存失败: ' + err.message);
@@ -3045,11 +3296,9 @@
 	    document.getElementById('archiveConfirmOverlay').style.display = 'flex';
 	  }
 
-	  function doArchiveFile(filename, env) {
-	    // 先暂存当前修改
-	    applyAllTempSaves();
-	    
-	    var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
+function doArchiveFile(filename, env) {
+// B6：节点字段已是唯一真源，不再回放旧暂存快照
+var apiUrl = env === 'local' ? '/api/todo/archive' : '/api/todo/archive-prod';
 	    fetch(apiUrl, {
 	      method: 'POST',
 	      headers: { 'Content-Type': 'application/json' },
@@ -3210,10 +3459,10 @@
         showToastMsg('数据未加载，无法保存');
         return;
       }
+      var oldFileName = currentFileName; // B6：改名/保存成功后清理旧暂存，防止再次打开被旧草稿覆盖
       
       // Ensure all temp-saved content is applied to data tree
       var tempSaveCount = countTempSaves(currentFileName);
-      applyAllTempSaves();
       
       var text = exportMD();
       if (!text || text.trim() === '') {
@@ -3254,7 +3503,7 @@
             
             var msg = backupMsg + '文件已重命名并保存为 todo/' + newFileName;
             if (tempSaveCount > 0) {
-              msg += '（合并了' + tempSaveCount + '个暂存）';
+              msg += '（已清理' + tempSaveCount + '个暂存）';
             }
             showToastMsg(msg);
             
@@ -3262,8 +3511,9 @@
             currentFileName = result.newFile || newFileName;
             document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + newFileName;
             
-            // 清理暂存
-            clearTempSavesForFile(result.oldFile || currentFileName);
+            // 清理暂存：旧文件名与新文件名都要清理，并取消待触发的自动暂存定时器
+            clearTempAfterSave(result.oldFile || oldFileName || currentFileName);
+            if (oldFileName && oldFileName !== currentFileName) clearTempAfterSave(currentFileName);
           } else {
             showToastMsg('保存失败: ' + (result.error || '未知错误'));
           }
@@ -3288,11 +3538,11 @@
             
             var msg = backupMsg + '已保存到 todo/' + currentFileName;
             if (tempSaveCount > 0) {
-              msg += '（合并了' + tempSaveCount + '个暂存）';
+              msg += '（已清理' + tempSaveCount + '个暂存）';
             }
             showToastMsg(msg);
-            // Clear temp saves for this file since data is now persisted
-            clearTempSavesForFile(currentFileName);
+            // 数据已落盘：清理暂存，并取消可能仍在队列里的自动暂存定时器
+            clearTempAfterSave(currentFileName);
           } else {
             showToastMsg('保存失败: ' + error);
           }
@@ -4473,11 +4723,14 @@
     var node = getSelected();
     var emptyEl = document.getElementById('mdNodeEmpty');
     var containerEl = document.getElementById('mdNodeContainer');
-    if (node) {
-      emptyEl.style.display = 'none';
-      containerEl.style.display = 'flex';
-      mdNodeTextarea.value = node.nodeInfo || '';
-      updateNodePreview();
+if (node) {
+emptyEl.style.display = 'none';
+containerEl.style.display = 'flex';
+if (document.activeElement !== mdNodeTextarea) {
+  mdNodeTextarea.value = node.nodeInfo || '';
+  mdNodeTextarea.dataset.ownerId = node.id;
+}
+updateNodePreview();
     } else {
       emptyEl.style.display = 'flex';
       containerEl.style.display = 'none';
@@ -4549,20 +4802,7 @@
     }
   });
   
-  // 节点面板编辑/预览切换
-  mdNodeTextarea.addEventListener('input', function() {
-    var node = getSelected();
-    if (node) {
-      var text = mdNodeTextarea.value;
-      syncCodeBlockFieldsToNode(node, text);
-      document.getElementById('nodeTextarea').value = text;
-      if (typeof nodeInfoTextarea !== 'undefined' && nodeInfoTextarea) nodeInfoTextarea.value = text;
-      scheduleAutoTempSave();
-    }
-    if (!mdNodeEditMode) {
-      updateNodePreview();
-    }
-  });
+  // 节点面板编辑监听由 setupPanelEvents()（B6）统一处理
   
   // 节点面板编辑/预览tab切换
   document.getElementById('mdNodeTabEdit').addEventListener('click', function() {
@@ -4856,7 +5096,6 @@
     if (!currentFileName) return;
     retryCount = retryCount || 0;
     
-    applyAllTempSaves();
     var text = exportMD();
     if (!text || !text.trim()) return;
     
@@ -4876,10 +5115,11 @@
         if (result.backup) {
           addLog(currentFileName, 'success', '备份: ' + result.backup.backupFile);
         }
-        addLog(currentFileName, 'success', '保存成功');
-        // 保存数据快照
-        saveDataSnapshot();
-      } else {
+addLog(currentFileName, 'success', '保存成功');
+// 保存数据快照
+saveDataSnapshot();
+clearTempAfterSave(currentFileName);
+} else {
         addLog(currentFileName, 'failed', '保存失败: ' + (result.error || '未知错误'));
       }
       // 更新状态显示
@@ -4967,9 +5207,12 @@
     nodeInfoEmpty.style.display = 'none';
     nodeInfoContainer.style.display = 'flex';
     
-    var content = node.nodeInfo || '';
-    nodeInfoTextarea.value = content;
-    updateNodeInfoPreview();
+var content = node.nodeInfo || '';
+if (document.activeElement !== nodeInfoTextarea) {
+  nodeInfoTextarea.value = content;
+  nodeInfoTextarea.dataset.ownerId = node.id;
+}
+updateNodeInfoPreview();
   }
   
   // 更新节点信息预览
@@ -5068,28 +5311,19 @@
       showToastMsg('请先打开文件');
       return;
     }
-    var node = selectedId ? findNode(data, selectedId) : null;
+    var node = resolveTextareaOwner(nodeInfoTextarea);
     if (node) {
       var text = nodeInfoTextarea.value;
       syncCodeBlockFieldsToNode(node, text);
-      document.getElementById('nodeTextarea').value = text;
+      regenerateAllNodeInfo();
+      refreshNodeViews(node, { replaceCanvas: true });
     }
     var count = tempSaveAllNodes();
     syncMdPanelFromCanvas();
     showToastMsg('已暂存全部 ' + count + ' 个节点');
-    render();
   });
   
-  // 节点信息文本编辑时更新预览
-  nodeInfoTextarea.addEventListener('input', function() {
-    var node = getSelected();
-    if (!node) return;
-    var text = nodeInfoTextarea.value;
-    syncCodeBlockFieldsToNode(node, text);
-    document.getElementById('nodeTextarea').value = text;
-    if (typeof mdNodeTextarea !== 'undefined' && mdNodeTextarea) mdNodeTextarea.value = text;
-    scheduleAutoTempSave();
-  });
+  // 节点信息文本编辑监听由 setupPanelEvents()（B6）统一处理
 
 
 	  // File picker events
@@ -5221,6 +5455,7 @@
   var todolistPanel = document.getElementById('todolistPanel');
   var todolistListArea = document.getElementById('todolistListArea');
   var todolistOpen = false;
+  var activeTodolistTab = null;
 
   document.getElementById('todolistBtn').addEventListener('click', function() {
     todolistOpen = !todolistOpen;
@@ -5371,37 +5606,8 @@
       
       item.addEventListener('click', function(e) {
         e.stopPropagation();
-        // Update node data
-        node[field] = opt;
-        // Update trigger display
-        if (useIcon) {
-          var triggerIcon = trigger.querySelector('.node-dropdown-icon');
-          var newIconFile = iconMap[field][opt] || iconMap[field][options[0]];
-          triggerIcon.src = 'assets/' + newIconFile;
-          triggerIcon.alt = opt;
-        } else {
-          var triggerEmoji = trigger.querySelector('.node-dropdown-emoji');
-          triggerEmoji.textContent = opt;
-        }
-        // Update selected state
-        menu.querySelectorAll('.node-dropdown-item').forEach(function(i) {
-          i.classList.remove('selected');
-        });
-        item.classList.add('selected');
-        // Close menu
-        dropdown.classList.remove('open');
-        // Sync to canvas and info panel
-        syncNodeConfigToCanvas(node);
-        // Update ongoing background
-        var container = dropdown.closest('.todolist-node');
-        if (container) {
-          if (field === 'status') {
-            container.classList.toggle('ongoing-bg', opt === 'O');
-          }
-          if (field === 'mainline') {
-            container.classList.toggle('red-border', opt === '🔴');
-          }
-        }
+        // B6：字段变更统一走 applyFieldToNode（更新节点/元数据/右侧面板/TodoList）
+        applyFieldToNode(node, field, opt);
       });
       
       menu.appendChild(item);
@@ -5424,32 +5630,97 @@
 
   // Sync node config changes to canvas node and info panel
   function syncNodeConfigToCanvas(node) {
-    // Find and update canvas node element
-    var canvasNode = document.querySelector('.mindmap-node[data-id="' + node.id + '"]');
-    if (canvasNode) {
-      // Update status class
-      canvasNode.classList.toggle('ongoing-bg', node.status === 'O');
-      canvasNode.classList.toggle('red-border', node.mainline === '🔴');
-      
-      // Update dropdown displays in canvas node
-      var statusTrigger = canvasNode.querySelector('[data-field="status"] .node-dropdown-emoji');
-      if (statusTrigger) statusTrigger.textContent = node.status || '';
-      var typeTrigger = canvasNode.querySelector('[data-field="type"] .node-dropdown-emoji');
-      if (typeTrigger) typeTrigger.textContent = node.type || '';
-      var priorityTrigger = canvasNode.querySelector('[data-field="priority"] .node-dropdown-emoji');
-      if (priorityTrigger) priorityTrigger.textContent = node.priority || '2️⃣';
-      var mainlineTrigger = canvasNode.querySelector('[data-field="mainline"] .node-dropdown-emoji');
-      if (mainlineTrigger) mainlineTrigger.textContent = node.mainline || '';
-    }
-    
-    // Update info panel if this node is selected
-    if (selectedId === node.id) {
-      syncPanelFromNode(node);
-    }
-    
-    // Save state for undo
-    saveStateNow();
+    // B6：保留旧接口，委托到统一入口（传入 field/value 时用该字段）
+    if (node) { fullRender(); }
   }
+
+  // ===== TodoList：排序 / 筛选 / 当前 tab 刷新 =====
+  function showTodolistControls(show) {
+    var el = document.getElementById('todolistControls');
+    if (el) el.style.display = show ? 'flex' : 'none';
+    if (show) {
+      var sel = document.getElementById('todolistSortSelect');
+      if (sel) sel.value = todolistSortMode(activeTodolistTab);
+    }
+  }
+
+  function todolistSortMode(kind) {
+    var sel = document.getElementById('todolistSortSelect');
+    if (!sel) return kind === 'delayed' ? 'overdue' : 'priority';
+    if (sel.dataset.userChanged !== '1') return kind === 'delayed' ? 'overdue' : 'priority';
+    return sel.value;
+  }
+
+  var TODOLIST_PRIORITY = { '5️⃣': 1, '4️⃣': 2, '3️⃣': 3, '2️⃣': 4, '1️⃣': 5 };
+  function todolistCreatedMs(n) {
+    var s = String(n.created || '').trim().replace(' ', 'T');
+    var t = Date.parse(s);
+    return isNaN(t) ? Infinity : t;
+  }
+  function todolistDueMs(n) { var t = todolistCreatedMs(n); return t === Infinity ? Infinity : t + (parseInt(n.estDays, 10) || 0) * 86400000; }
+
+  function filterTodolistNodes(nodes) {
+    var f = document.getElementById('todolistFilterSelect');
+    var v = f ? f.value : '';
+    var mi = document.getElementById('todolistFilterModuleInput');
+    var m = mi ? String(mi.value || '').trim().toLowerCase() : '';
+    var parts = v ? v.split(':') : [];
+    var field = parts[0] || '', val = parts.slice(1).join(':');
+    return nodes.filter(function(n) {
+      if (m && String(n.module || '').toLowerCase().indexOf(m) === -1) return false;
+      if (!v) return true;
+      if (field === 'status') return (n.status || 'N') === val;
+      if (field === 'priority') return (n.priority || '2️⃣') === val;
+      if (field === 'mainline') return (n.mainline || '🟢') === val;
+      return true;
+    });
+  }
+
+  function sortTodolistNodes(nodes, kind) {
+    var mode = todolistSortMode(kind);
+    function pa(n) { return TODOLIST_PRIORITY[n.priority] || 9; }
+    return nodes.slice().sort(function(a, b) {
+      var x = pa(a), y = pa(b);
+      if (mode === 'priority') {
+        if (x !== y) return x - y;
+        return todolistCreatedMs(a) - todolistCreatedMs(b);
+      }
+      if (mode === 'created') {
+        var ca = todolistCreatedMs(a), cb = todolistCreatedMs(b);
+        if (ca !== cb) return ca - cb;
+        return x - y;
+      }
+      if (mode === 'due' || mode === 'overdue') {
+        var da = todolistDueMs(a), db = todolistDueMs(b);
+        if (da !== db) return da - db;
+        return x - y;
+      }
+      var ta = String(a.title || ''), tb = String(b.title || '');
+      var c = ta.localeCompare(tb, 'zh-Hans-CN');
+      if (c !== 0) return c;
+      return x - y;
+    });
+  }
+
+  function renderActiveTodolist() {
+    if (!todolistOpen || !activeTodolistTab || activeTodolistTab === 'search') return;
+    var map = { mainline: 'mainlineTaskBtn', ongoing: 'ongoingTaskBtn', delayed: 'delayedTaskBtn' };
+    var btn = document.getElementById(map[activeTodolistTab]);
+    if (btn) btn.click();
+  }
+
+  (function bindTodolistControls() {
+    var sortSel = document.getElementById('todolistSortSelect');
+    if (sortSel) sortSel.addEventListener('change', function() { sortSel.dataset.userChanged = '1'; scheduleTodolistRefresh(true); });
+    var filterSel = document.getElementById('todolistFilterSelect');
+    if (filterSel) filterSel.addEventListener('change', function() { scheduleTodolistRefresh(true); });
+    var mi = document.getElementById('todolistFilterModuleInput');
+    var t = null;
+    if (mi) mi.addEventListener('input', function() {
+      if (t) clearTimeout(t);
+      t = setTimeout(function() { scheduleTodolistRefresh(true); }, 200);
+    });
+  })();
 
   // Jump to node and highlight
   function jumpToNodeAndHighlight(nodeId) {
@@ -5491,12 +5762,14 @@
   
   document.getElementById('mainlineTaskBtn').addEventListener('click', function() {
     document.getElementById('todolistSearchBar').style.display = 'none';
+    activeTodolistTab = 'mainline'; showTodolistControls(true);
     // Collect all nodes with Mainline 🔴
     var mainlineNodes = [];
     (function collect(n) {
       if (n.mainline === '🔴') mainlineNodes.push(n);
       (n.children || []).forEach(collect);
     })(data);
+    mainlineNodes = sortTodolistNodes(filterTodolistNodes(mainlineNodes), 'mainline');
 
     // Render list
     todolistListArea.innerHTML = '';
@@ -5543,6 +5816,7 @@
     sortedGroupIds.forEach(function(parentId) {
       var group = groups[parentId];
       var isCollapsed = mainlineGroupCollapsed[parentId] || false;
+      group.nodes = sortTodolistNodes(group.nodes, 'mainline');
       
       // Group container
       var groupContainer = document.createElement('div');
@@ -5627,12 +5901,14 @@
   
   document.getElementById('ongoingTaskBtn').addEventListener('click', function() {
     document.getElementById('todolistSearchBar').style.display = 'none';
+    activeTodolistTab = 'ongoing'; showTodolistControls(true);
     // Collect all nodes with Status 'O' (ongoing)
     var ongoingNodes = [];
     (function collect(n) {
       if (n.status === 'O') ongoingNodes.push(n);
       (n.children || []).forEach(collect);
     })(data);
+    ongoingNodes = sortTodolistNodes(filterTodolistNodes(ongoingNodes), 'ongoing');
 
     // Render list
     todolistListArea.innerHTML = '';
@@ -5679,6 +5955,7 @@
     sortedGroupIds.forEach(function(parentId) {
       var group = groups[parentId];
       var isCollapsed = ongoingGroupCollapsed[parentId] || false;
+      group.nodes = sortTodolistNodes(group.nodes, 'ongoing');
       
       // Group container
       var groupContainer = document.createElement('div');
@@ -5757,6 +6034,7 @@
   
   document.getElementById('delayedTaskBtn').addEventListener('click', function() {
     document.getElementById('todolistSearchBar').style.display = 'none';
+    activeTodolistTab = 'delayed'; showTodolistControls(true);
     // Collect nodes that are delayed (Created + EstDays < today and status is not 'D'/'C')
     var delayedNodes = [];
     var now = Date.now();
@@ -5775,6 +6053,7 @@
       }
       (n.children || []).forEach(collect);
     })(data);
+    delayedNodes = sortTodolistNodes(filterTodolistNodes(delayedNodes), 'delayed');
 
     // Render list
     todolistListArea.innerHTML = '';
@@ -5855,6 +6134,7 @@
     sortedGroupIds.forEach(function(parentId) {
       var group = groups[parentId];
       var isCollapsed = delayedGroupCollapsed[parentId] || false;
+      group.nodes = sortTodolistNodes(group.nodes, 'delayed');
       
       // Group container
       var groupContainer = document.createElement('div');
@@ -5934,6 +6214,8 @@
     this.classList.add('active');
     todolistListArea.innerHTML = '';
     todolistSearchBar.style.display = 'flex';
+    activeTodolistTab = 'search';
+    showTodolistControls(false);
     todolistSearchInput.focus();
   });
 
@@ -6106,6 +6388,32 @@
     }
   });
 
+  // --- iframe 懒加载（B5）---
+  // iframe 初始不带 src，首次打开对应面板/Tab 时才加载；已加载的不重载。
+  // 使用捕获阶段监听，保证在原有按钮处理器之前设置 src。
+  function ensureIframeLoaded(id) {
+    var f = document.getElementById(id);
+    if (!f) return null;
+    if (!f.getAttribute('src')) {
+      var src = f.getAttribute('data-src');
+      if (src) f.setAttribute('src', src);
+    }
+    return f;
+  }
+  document.addEventListener('click', function(e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#tableViewBtn')) ensureIframeLoaded('tableViewIframe');
+    if (t.closest('#promptBtn')) ensureIframeLoaded('promptOptimizationFrame');
+    var tab = t.closest('.prompt-tab');
+    if (tab) {
+      var idx = tab.getAttribute('data-tab');
+      if (idx === '1') ensureIframeLoaded('promptOptimizationFrame');
+      else if (idx === '2') ensureIframeLoaded('promptHistorylogFrame');
+      else if (idx === '3') ensureIframeLoaded('promptLibraryFrame');
+    }
+  }, true);
+
   // --- Prompt Panel ---
   var promptPanelOpen = false;
   document.getElementById('promptBtn').addEventListener('click', function() {
@@ -6114,6 +6422,7 @@
     if (promptPanelOpen) {
       closeAllPanels();
       promptPanel.classList.add('prompt-panel-open');
+      ensureIframeLoaded('promptOptimizationFrame');
       sendOptimizationNodeData();
     } else {
       promptPanel.classList.remove('prompt-panel-open');
@@ -6378,9 +6687,8 @@
       var node = getSelected();
       if (node) {
         syncCodeBlockFieldsToNode(node, nodeModalText);
-        document.getElementById('nodeTextarea').value = nodeModalText;
-        if (typeof nodeInfoTextarea !== 'undefined' && nodeInfoTextarea) nodeInfoTextarea.value = nodeModalText;
-        if (typeof mdNodeTextarea !== 'undefined' && mdNodeTextarea) mdNodeTextarea.value = nodeModalText;
+        regenerateAllNodeInfo();
+        refreshNodeViews(node, { replaceCanvas: true });
       }
       if (!currentFileName && data && data.title) {
         currentFileName = data.title + '.md';
@@ -6434,12 +6742,12 @@
         showToastMsg('请先打开文件');
         return;
       }
-      var node = getSelected();
+      var node = resolveTextareaOwner(document.getElementById('nodeTextarea'));
       if (node) {
         var text = document.getElementById('nodeTextarea').value;
         syncCodeBlockFieldsToNode(node, text);
-        if (typeof nodeInfoTextarea !== 'undefined' && nodeInfoTextarea) nodeInfoTextarea.value = text;
-        if (typeof mdNodeTextarea !== 'undefined' && mdNodeTextarea) mdNodeTextarea.value = text;
+        regenerateAllNodeInfo();
+        refreshNodeViews(node, { replaceCanvas: true });
       }
       var count = tempSaveAllNodes();
       syncMdPanelFromCanvas();
@@ -6580,6 +6888,11 @@
       }
     }
     keysToRemove.forEach(function(k) { localStorage.removeItem(k); });
+  }
+
+  function clearTempAfterSave(fname) {
+    if (autoTempSaveTimer) { clearTimeout(autoTempSaveTimer); autoTempSaveTimer = null; }
+    clearTempSavesForFile(fname);
   }
 
   // Apply all temp-saved content to the data tree before saving
@@ -6840,11 +7153,10 @@
   // 2. visibilitychange: 切换标签页/最小化时自动保存
   document.addEventListener('visibilitychange', function() {
     if (document.visibilityState === 'hidden') {
-      doAutoTempSave();
-      if (hasUnsavedChanges()) {
-        applyAllTempSaves();
-        if (currentFileName && data) {
-          var text = exportMD();
+doAutoTempSave();
+if (hasUnsavedChanges()) {
+if (currentFileName && data) {
+var text = exportMD();
           if (text && text.trim()) {
             var apiUrl = currentFileEnv === 'local' ? '/api/todo/save' : '/api/todo/save-prod';
             fetch(apiUrl, {
@@ -6853,11 +7165,12 @@
               body: JSON.stringify({ file: currentFileName, content: text })
             })
             .then(function(r) { return r.json(); })
-            .then(function(result) {
-              if (result.success) {
-                saveDataSnapshot();
-              }
-            })
+.then(function(result) {
+if (result.success) {
+saveDataSnapshot();
+clearTempAfterSave(currentFileName);
+}
+})
             .catch(function() {
             });
           }
