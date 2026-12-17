@@ -39,7 +39,7 @@
         <select id="mType"></select>
       </div>
       <div class="form-row">
-        <label>模板标签</label>
+        <label title="选择“常用”标签也会计入 Optimization 的常用模板">模板标签</label>
         <div class="tag-selector" id="mTags"></div>
       </div>
       <div class="form-row">
@@ -92,7 +92,7 @@
         </div>
         <div class="field-group">
           <label class="toggle-switch">
-            <span class="toggle-label">收藏</span>
+            <span class="toggle-label" title="已收藏也计入常用模板；与“常用”标签任一开启即计入">收藏</span>
             <input type="checkbox" id="mFavorite">
             <span class="slider"></span>
           </label>
@@ -158,6 +158,15 @@
   var library = null;
   var typeMap = {};   // typeValue -> typeName
   var tagMap = {};    // tagValue -> tagName
+  // “常用模板”的统一定义：标签含“常用”或已收藏。不修改存储字段。
+  var COMMON_TEMPLATE_TAG = '常用';
+  function hasCommonTag(template) {
+    return !!(template && Array.isArray(template.promptTemplateTags) &&
+      template.promptTemplateTags.indexOf(COMMON_TEMPLATE_TAG) !== -1);
+  }
+  function isCommonTemplate(template) {
+    return !!(template && (template.promptTemplateFavorite === true || hasCommonTag(template)));
+  }
   var currentMdFile = null;
   var currentMdContent = '';
   var editTemplateId = null;  // null = import mode, string = edit mode
@@ -300,8 +309,8 @@
     // Sort templates within each group by favorites first, then order
     Object.keys(groups).forEach(function(type) {
       groups[type].sort(function(a, b) {
-        if (a.promptTemplateFavorite && !b.promptTemplateFavorite) return -1;
-        if (!a.promptTemplateFavorite && b.promptTemplateFavorite) return 1;
+        if (isCommonTemplate(a) && !isCommonTemplate(b)) return -1;
+        if (!isCommonTemplate(a) && isCommonTemplate(b)) return 1;
         var oa = a.promptTemplateTypeOrder || 999;
         var ob = b.promptTemplateTypeOrder || 999;
         return oa - ob;
@@ -328,10 +337,10 @@
     groupKeys.forEach(function(k) {
       if (groups[k].length > 0) summaryParts.push(getTypeName(k) + ' ' + groups[k].length);
     });
-    var favCount = enabled.filter(function(t) { return t.promptTemplateFavorite === true; }).length;
+    var commonCount = enabled.filter(isCommonTemplate).length;
     var summaryHtml = '<div class="library-summary">共 ' + enabled.length + ' 个模板' +
       (summaryParts.length ? '：' + escapeHtml(summaryParts.join('、')) : '') +
-      '；收藏 ' + favCount + ' 个</div>';
+      '；常用 ' + commonCount + ' 个</div>';
 
     // 诊断日志：分组统计之和应等于 enabled.length
     try {
@@ -399,10 +408,12 @@
     if (!library || !library.template) return;
     var all = library.template;
     var enabled = all.filter(function(t) { return t.promptTemplateEnabled !== false; }).length;
-    var fav = all.filter(function(t) { return t.promptTemplateFavorite === true; }).length;
+    var common = all.filter(function(t) {
+      return t.promptTemplateEnabled !== false && isCommonTemplate(t);
+    }).length;
     var groupCount = 0;
     if (config && config.promptTemplateType) groupCount = config.promptTemplateType.length;
-    toolbarStats.innerHTML = '<span class="stat-pill">分组 ' + groupCount + '</span><span class="stat-pill">模板 ' + all.length + '</span><span class="stat-pill">生效 ' + enabled + '</span><span class="stat-pill">收藏 ' + fav + '</span>';
+    toolbarStats.innerHTML = '<span class="stat-pill">分组 ' + groupCount + '</span><span class="stat-pill">模板 ' + all.length + '</span><span class="stat-pill">生效 ' + enabled + '</span><span class="stat-pill">常用 ' + common + '</span>';
   }
 
   function renderTemplateCard(t) {
@@ -424,7 +435,7 @@
     html += '<span class="card-title" title="' + escapeHtml(title) + '">' + escapeHtml(title) + '</span>';
     html += '<div class="card-header-right">';
     html += '<span class="card-version">' + escapeHtml(version) + '</span>';
-    html += '<button class="fav-btn ' + (isFav ? 'active' : '') + '" data-id="' + escapeHtml(t.promptTemplateID || '') + '" title="收藏">';
+    html += '<button class="fav-btn ' + (isFav ? 'active' : '') + '" data-id="' + escapeHtml(t.promptTemplateID || '') + '" title="收藏（也计入常用模板）">';
     html += '<img src="assets/' + (isFav ? 'icon-like-done.png' : 'icon-like.png') + '" alt="收藏">';
     html += '</button>';
     html += '</div>';

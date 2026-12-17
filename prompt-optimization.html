@@ -68,7 +68,7 @@
             <select class="opt-filter-select" id="tmplFilterType"><option value="">全部类型</option></select>
             <select class="opt-filter-select" id="tmplFilterTag"><option value="">全部标签</option></select>
             <input type="text" class="opt-filter-search" id="tmplFilterSearch" placeholder="搜索模板名称" />
-            <label class="opt-filter-check"><input type="checkbox" id="tmplFilterFavorite" /> 仅收藏</label>
+            <label class="opt-filter-check"><input type="checkbox" id="tmplFilterFavorite" /> 仅常用</label>
             <button class="opt-filter-btn" id="tmplAddAllBtn" title="把当前筛选结果全部加入已选模板">全部加入</button>
             <span class="opt-filter-count" id="tmplFilterCount"></span>
           </div>
@@ -728,6 +728,15 @@
 
     // 1A：模板选择改为“筛选栏 + 结果列表 + 已选列表”，筛选结果与已选模板都来自 allTemplates（只含生效模板）
     var allTemplates = [];
+    // “常用模板”的统一定义：标签含“常用”或已收藏；与 Library 页保持一致。
+    var COMMON_TEMPLATE_TAG = '常用';
+    function hasCommonTag(template) {
+      return !!(template && Array.isArray(template.promptTemplateTags) &&
+        template.promptTemplateTags.indexOf(COMMON_TEMPLATE_TAG) !== -1);
+    }
+    function isCommonTemplate(template) {
+      return !!(template && (template.promptTemplateFavorite === true || hasCommonTag(template)));
+    }
 
     function loadTemplateData() {
       Promise.all([
@@ -783,7 +792,7 @@
       var favOnly = document.getElementById('tmplFilterFavorite').checked;
       if (type && t.promptTemplateType !== type) return false;
       if (tag && !(Array.isArray(t.promptTemplateTags) && t.promptTemplateTags.indexOf(tag) !== -1)) return false;
-      if (favOnly && t.promptTemplateFavorite !== true) return false;
+      if (favOnly && !isCommonTemplate(t)) return false;
       if (q) {
         var s = ((t.promptTemplateTitle || '') + ' ' + (t.promptTemplateID || '') + ' ' + (t.promptTemplateDescription || '')).toLowerCase();
         if (s.indexOf(q) === -1) return false;
@@ -816,7 +825,7 @@
         name.className = 'opt-template-col';
         name.style.width = '34%';
         name.title = t.promptTemplateTitle || '';
-        name.textContent = (t.promptTemplateFavorite === true ? '★ ' : '') + (t.promptTemplateTitle || t.promptTemplateID);
+        name.textContent = (isCommonTemplate(t) ? '★ ' : '') + (t.promptTemplateTitle || t.promptTemplateID);
         var type = document.createElement('span');
         type.className = 'opt-template-col';
         type.style.width = '20%';
@@ -929,12 +938,10 @@
       var container = document.getElementById('favoriteList');
       var toggleBtn = document.getElementById('favToggleBtn');
       container.innerHTML = '';
-      var favorites = allTemplates.filter(function(t) {
-        return t.promptTemplateFavorite === true;
-      });
+      var favorites = allTemplates.filter(isCommonTemplate);
       document.getElementById('favCount').textContent = '（' + favorites.length + '）';
       if (favorites.length === 0) {
-        container.innerHTML = '<span class="opt-placeholder" style="font-size:11px;">无收藏模板（在 Library 页点 ♥ 收藏）</span>';
+        container.innerHTML = '<span class="opt-placeholder" style="font-size:11px;">无常用模板（在 Library 页添加“常用”标签或点 ♥ 收藏）</span>';
         if (toggleBtn) toggleBtn.style.display = 'none';
         return;
       }

@@ -38,6 +38,7 @@
       },
       "promptTemplateType": "Development",
       "promptTemplateTags": [
+        "常用",
         "WM",
         "电商"
       ],
@@ -49,14 +50,14 @@
         "QCode 3.0"
       ],
       "promptTemplateContent": {
-        "file": "./prompt/template/参考项目2-1.0.1-20260605.md"
+        "file": "./prompt/template/参考项目2-1.0.1-20261217.md"
       },
       "promptTemplateTypeOrder": 2,
       "promptTemplateEnabled": true,
       "promptTemplateFavorite": false,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "edward34",
-        "promptTemplateUpdatedTime": "2026-06-05 22:00:46"
+        "promptTemplateUpdatedTime": "2026-12-17 11:28:41"
       }
     },
     {
@@ -83,14 +84,14 @@
         "QCode 3.0"
       ],
       "promptTemplateContent": {
-        "file": "./prompt/template/参考项目3-1.0.2-20260605.md"
+        "file": "./prompt/template/参考项目3-1.0.2-20261217.md"
       },
       "promptTemplateTypeOrder": 3,
       "promptTemplateEnabled": true,
       "promptTemplateFavorite": false,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "edward3",
-        "promptTemplateUpdatedTime": "2026-06-05 22:00:24"
+        "promptTemplateUpdatedTime": "2026-12-17 11:54:51"
       }
     },
     {
@@ -103,7 +104,6 @@
       },
       "promptTemplateType": "FormattedOutput",
       "promptTemplateTags": [
-        "常用",
         "VC",
         "WM",
         "电商"
@@ -114,14 +114,14 @@
         "Kimi2.6"
       ],
       "promptTemplateContent": {
-        "file": "./prompt/template/参考项目a-1.1.0-20261216.md"
+        "file": "./prompt/template/参考项目a-1.1.0-20261217.md"
       },
       "promptTemplateTypeOrder": 1,
       "promptTemplateEnabled": true,
       "promptTemplateFavorite": true,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "",
-        "promptTemplateUpdatedTime": "2026-12-16 18:26:30"
+        "promptTemplateUpdatedTime": "2026-12-17 11:33:04"
       }
     }
   ]

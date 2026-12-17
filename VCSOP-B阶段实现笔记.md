@@ -21,7 +21,7 @@
 - 报告默认写 `path.join(process.cwd(),'tmp','migrate-report-<ts>.json')`（项目根目录 tmp，不写系统临时目录）；测试用 `--report` 指定。
 - 链接规则（幂等）：反斜杠→`/`；去 `../`、`./` 前缀；含 `/prompt/.historylog/`、`/prompt/template/` 的绝对路径截取 `prompt/` 起；URL 解码后重编码；NFC；库 file 统一为 `prompt/template/<名>.md`（无 `./`）。不改正文、URL。
 - 旧数据格式（当前用户数据）：`# 标题` + ```` ``` ```` 块内 `requirementAITaskJournal::[[../prompt/.historylog/x.md]] | [打开文件](path)`；重写该行的 `[[...]]` 内路径和 `](...)` 路径，只改带 `prompt/.historylog/`、`prompt/template/` 的引用。
-- doctor（v2 + 旧版兼容）：悬空库引用、孤儿模板、缺失 uuid（v2 `vcsop` 块或旧版 `UUID::`）、重复文件名（大小写/NFC）、非法字符、失效 journal 链接、v2 schema/JSON 无效、`.bak` 大小与份数。有问题退出码 1。
+- doctor（v2 + 旧版兼容）：悬空库引用、孤儿模板、缺失 uuid（v2 `vcsop` 块或旧版 `UUID::`）、重复文件名（大小写/NFC）、非法字符、失效 journal 链接、v2 schema/JSON 无效、`.bak` 大小与份数。**有 error 退出码 1；orphan-template/missing-title 为 warn，warn/info 不使 ok=false；悬空 journal/模板引用为 error。**
 - 回滚：`rollback --backup <dir> --target <dir>`：当前 todo/prompt 移到 `.migrate-failed-<ts>/`，备份内容移回。
 - 导出模块：`module.exports = { crc32, buildZip, readZip, walkData, exportPackage, verifyPackage, importPackage, doctor, rewriteRef, normalizeRef, sanitizeEntryName, ... }`，CLI 用 `require.main === module`。
 - 测试：新增 `test/vcsop-data.test.js`（node:test），npm test 改为 `node --test test/server.test.js test/vcsop-data.test.js`。预期 server 21（17 原有 + 4 新增 B3/B4）+ data 16 = 37 项。
@@ -72,3 +72,11 @@
 3. **`sanitizeEntryName` 隐藏目录**：`.historylog`、`.bak` 特殊保留（否则导入后 journal 链接会悬空），已加测试断言；其他点号开头的文件仍按普通文件净化。
 4. **store-only zip**：不压缩；macOS 归档实用工具可打开，但请用工具导入（自动备份、链接重写、校验）。
 5. **B6 未验证的前端风险**：index.html 内联脚本无 Node 检查方式；ownerId/焦点切换、TodoList 排序筛选、legacy 函数是否被误调用，均需用户在浏览器 Console 验证；MD 面板仍以画布导出为准，会覆盖手动编辑的未保存 MD 文本；Builder 追加 journal 时若正聚焦同一节点 textarea，失焦会覆盖追加内容。
+
+## B 阶段自动测试修复（2026-12-17 10:35）
+
+- 用户首次自动测试为 **31/37**，6 项失败。详见 [自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)，修复后尚未运行，不能声称已通过。
+- `test/server.test.js` 的 Vary 断言要求值包含 gzip，实际标准值为 `Accept-Encoding`；只修测试断言，server.js 不改。
+- doctor 改为仅 error 使 ok=false/CLI 退出1；orphan-template/missing-title 保留 warn，悬空 journal/模板引用为 error。
+- import 的 --merge 冲突路径统一为 `todo/...`/`prompt/...`；大小写冲突改名后的报告校验使用实际路径映射，manifest 与包内 sha256 不改。
+- 本次没有改 index.html、styles/main.css、B6.1 逻辑或用户数据；自动测试需 Mac 重新执行，R-SYNC-01..14 仍需浏览器验证。

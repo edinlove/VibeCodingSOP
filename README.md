@@ -17,11 +17,11 @@
 
 ### Prompt 模板库
 - **模板管理**：支持导入、编辑、禁用 Prompt 模板
-- **分组展示**：按 PromptType 自动分组，支持收藏置顶
+- **分组展示**：按 PromptType 自动分组，支持常用（标签“常用”或已收藏）置顶
 - **版本控制**：模板支持版本号管理，自动备份历史版本
 - **Builder 功能**：一键将选中的节点信息生成为 Markdown/JSON，自动追加到节点元数据
 - **History Log**：记录所有 Builder 生成的文件，支持追加到节点正文
-- **模板选择（Optimization 页）**：顶部按“类型 / 标签 / 关键词 / 仅收藏”筛选，筛选结果直接列出并带复选框，勾选即加入“已选模板”；“常用模板”为收藏模板的换行快捷区，超过 2 行显示“展开/收起”；在 Library 页修改收藏或模板后，Optimization 页自动重新加载
+- **模板选择（Optimization 页）**：顶部按“类型 / 标签 / 关键词 / 仅常用”筛选，筛选结果直接列出并带复选框，勾选即加入“已选模板”；“常用模板”包括标签含“常用”或已收藏的生效模板，换行展示，超过 2 行显示“展开/收起”。标签“常用”与收藏任一开启即计入；两者都关闭才移除。Library 与 Optimization 使用同一判断，保存标签或收藏后自动重新加载，见 [常用标签同步修复记录](./VCSOP-Prompt常用标签同步修复.md)
 
 ### Builder 输出文件
 
@@ -59,7 +59,11 @@
 5. 进入 `设置 → 社区插件 → 已安装插件`，启用 **VibeCodingSOP**
 6. 点击左侧 Ribbon 栏的 VibeCodingSOP 图标即可打开
 
-**数据路径配置**：进入 `设置 → 社区插件 → VibeCodingSOP`，可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录）。
+**服务状态与控制**：进入左下角 `设置 → 社区插件选项 → VibeCodingSOP`，可查看运行/停止/启动失败状态、端口和工作目录，复制服务地址，以及打开、启动、停止、重启服务。加载插件和从 Ribbon 打开视图仍会自动启动服务；**关闭思维导图视图不会停止后台服务**。停止或重启会断开当前页面，请先保存/暂存；重启会重新加载 iframe，不能保证画布中尚未保存的内存修改仍在。
+
+**数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 5501 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
+
+**更新已安装插件**：先停止服务并备份 Vault 数据，运行 `npm run build:obsidian`，将 `release/vibecodingsop/main.js`、`styles.css` 及有变化的资源复制到原插件目录，然后在 Obsidian 中重新加载插件。本次控制入口不新增依赖，不需要重新执行 `npm install`。排错与验证见 [Obsidian 服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md)。
 
 ### 方式二：VS Code 插件
 
@@ -197,6 +201,7 @@ release/
 | 数据存储 | `./todo/` / `./prompt/` | 工作目录下的 `todo/` / `prompt/` | `Vault/{dataDir}/todo/` / `prompt/` |
 | 前端代码 | 完全相同 | 完全相同（iframe 嵌入） | 完全相同（iframe 嵌入） |
 | 后端代码 | server.js | server.js（复用） | server.js（复用） |
+| 服务控制 | 终端停止进程 | Activity Bar 状态/停止 | 原生设置页状态/启动/停止/重启；关闭视图不停服务 |
 | 适用平台 | 所有支持 Node.js 的平台 | 桌面端（Mac/Windows/Linux） | 桌面端（Mac/Windows），iPad 暂不支持 |
 
 ## 开发指南
@@ -276,7 +281,7 @@ node scripts/vcsop-data.js verify ./tmp/vcsop-export.zip
 
 # 体检当前数据目录（悬空库引用、孤儿模板、缺失/重复 uuid、非法文件名、失效 journal 链接、v2 块字段）
 node scripts/vcsop-data.js doctor --work-dir .
-echo "doctor exit: $?"   # 有问题退出码 1
+echo "doctor exit: $?"   # 有 error 退出码 1；warn/info 不失败
 
 # 导入（目标目录须为空，或加 --merge；先 --dry-run 看计划）
 node scripts/vcsop-data.js import ./tmp/vcsop-export.zip --target ./tmp/new-work --dry-run
@@ -288,6 +293,7 @@ node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时
 
 - 包格式：`manifest.json`（`package: vcsop-package`、`version: 2`、`schema: vcsop/2`、`createdAt`、`appVersion`、`platform`、`files[{path,size,mtime,sha256}]`、`counts`、`tool`，最后写入）+ `data/todo/**`、`data/prompt/**`。默认排除 `todo/.bak`、`.DS_Store`、`*.tmp`、`.git`、`node_modules`。store-only zip，UTF-8 文件名（macOS 归档实用工具可打开，但**请用本工具导入**，不要直接解压覆盖）。
 - 导入 11 步：校验包 → 目标非空需 `--merge` → 备份 `.migrate-backup-<ts>/` → 解压到内存/临时目录 → NFC 与文件名净化 → 大小写冲突改名 `<名>-1.<ext>` → 原子写入 → 链接重写 → 校验（数量、sha256、悬空引用、重复 uuid、schema 字段）→ 整体替换 → JSON 报告（默认写 `./tmp/migrate-report-<ts>.json`，`--report` 可指定；含总数、成功/失败、重命名、冲突、悬空链接、耗时、回滚命令）。`--merge` 遇到目标同名文件**保留目标文件并记入冲突**，不覆盖。
+- doctor 的 `ok` 仅取决于 **error**：悬空 journal/模板库引用、缺失/重复 uuid、非法文件名、schema/JSON 错误为 error；孤儿模板、缺 title 为 warn，备份统计为 info，warn/info 不使 doctor 或 CLI 失败。`--merge` 冲突路径按工作目录相对路径报告（如 `todo/A.md`）；大小写冲突改名后，导入报告校验实际新路径，包内 manifest 与 sha256 不改。详见 [B 阶段自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。
 - 链接重写（幂等，`--no-links` 可关闭）：只改 `todo/*.md` 的 vcsop 块 `journal` 数组与旧版 `AITaskJournal::` 行里的 `[[...]]`/`](...)`、以及模板库 `file` 字段；反斜杠转 `/`、去 `../` 与 `./`、绝对路径截取 `prompt/` 起、`%20` 解码、NFC。正文、代码块、URL 不改。
 - 包版本只支持 2；不做旧格式转换（Q6B）。当前旧格式数据（`UUID::`/`AITaskJournal::`）doctor 与链接重写均兼容。
 - 失败时导入会在 staging 阶段停止，不替换目标；如已进入替换阶段出错，用报告中的 rollback 命令恢复。
@@ -305,7 +311,7 @@ node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时
 - 三个元数据 textarea 各自记录 `dataset.ownerId`：聚焦中切换节点不会把旧文本写到新节点；节点删除后的失焦解析丢弃。
 - 排序默认值：主线/进行中按优先级 5→1，同级按 Created 早→晚；超时按逾期天数从多到少。排序手动选择后切 tab 保留；搜索 tab 不显示排序/筛选。
 - 已知限制：MD 面板仍以画布导出为准，节点编辑会覆盖手动编辑的未保存 MD 文本；Builder 追加 journal 时若正聚焦同一节点 textarea，失焦会覆盖追加内容。需要保留时先退出编辑/先暂存。
-- 验证：见 [B 阶段验证清单](./VCSOP-B阶段验证清单.md) 第 6 节 R-SYNC-01 到 R-SYNC-12；方案见 [节点同步问题分析与修复方案](./VCSOP-节点同步问题分析与修复方案.md)。本机无 Node，B6 未运行语法检查或浏览器验证，需在 Mac 上验证。
+- 验证：见 [B 阶段验证清单](./VCSOP-B阶段验证清单.md) 第 6 节 R-SYNC-01 到 R-SYNC-14；方案见 [节点同步问题分析与修复方案](./VCSOP-节点同步问题分析与修复方案.md)。B6.1 只加 `skipCanvasTitle`，解决画布标题 contentEditable 光标回行首；R-SYNC-13/14 为光标与元数据标题回归。本机无 Node，尚未运行语法检查或浏览器验证，需在 Mac 上验证。
 
 ## 自动测试
 
@@ -319,7 +325,7 @@ echo "exit: ${PIPESTATUS[0]}"
 - 当前为 `node --test test/server.test.js test/vcsop-data.test.js`（Node 24 不支持只写目录名 `node --test test`）。
 - 预期：server 21 项（A1–A5、B3、B4）+ vcsop-data 16 项，共 **37 项通过**（以 `./tmp/vcsop-test.log` 为准；有失败请连同失败名称与堆栈反馈）。
 - 临时目录全部在 `./tmp/` 下，测试结束自动清理；不会写系统 `/tmp`。
-- B6 只改 index.html 与 styles/main.css，不改测试文件，自动测试预期仍为 37 项；前端同步与 TodoList 需按 R-SYNC 手工验证。
+- B6/B6.1 只改 `index.html` 与 `styles/main.css`；2026-12-17 自动测试修复另改 `scripts/vcsop-data.js` 与 `test/server.test.js` 的 Vary 断言，见 [B 阶段自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。修复后需重新运行测试，前端 R-SYNC-01..14 仍需手工验证。
 
 ## 许可证
 

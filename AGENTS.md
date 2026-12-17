@@ -88,12 +88,16 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 模块名 | 主要函数/类 | 职责 |
 |--------|------------|------|
 | 插件主类 | `VibeCodingSOPPlugin` | 继承 Obsidian `Plugin`，管理生命周期 |
-| Server 管理 | `startServer()` / `waitForServer()` | 复用 `server.js`，设置 `MD2MIND_WORK_DIR` 环境变量 |
+| Server 管理 | `startServer()` / `waitForListening()` / `stopServer()` / `restartServer()` / `forceStopServer()` | 状态为 stopped/starting/running/stopping/error；并发启动复用 Promise，停止等待 close 回调；超时先展示原因，强制停止需用户确认；只关闭自有实例；重启清除 `server.js` 的 require cache 以重新读取 WORK_DIR |
+| 状态同步 | `getStatus()` / `onStatusChange()` / `notifyStatus()` | 端口只在 listening 后展示；设置页/视图事件订阅，关闭时退订；Promise 清理后再次刷新按钮，无后台状态轮询 |
+| 启动失败恢复 | `onload()` / `handleRuntimeError()` / `handleUnexpectedClose()` | 先注册视图/Ribbon/命令/设置，再尝试启动；失败仍可打开设置并重试；EADDRINUSE 不终止其他实例 |
 | 工作目录 | `getWorkDir()` | Vault 根目录 + `settings.dataDir`（默认 `EdPau3`） |
-| 视图容器 | `VibeCodingSOPView` | `ItemView` 子类，WorkspaceLeaf 中嵌入 iframe |
+| 视图容器 | `VibeCodingSOPView` | `ItemView` 子类，WorkspaceLeaf 中嵌入 iframe；启动/停止/失败显示状态覆盖层和重试按钮；关闭视图不停服务 |
 | Ribbon 图标 | `addRibbonIcon()` | 左侧功能区按钮，点击打开视图 |
-| 设置面板 | `VibeCodingSOPSettingTab` | `PluginSettingTab` 子类，配置 `dataDir` |
-| 默认模板 | `ensurePromptDefaults()` | 首次启动将插件自带 `prompt/` 复制到工作目录 |
+| 设置面板 | `VibeCodingSOPSettingTab` / `ConfirmServiceActionModal` | 原生设置页：状态、地址复制、打开/启动/停止/重启、失败重试、目录重启提示；停止/重启/强制停止需确认；`hide()` 退订状态 |
+| 默认模板 | `ensurePromptDefaults()` | 每次启动/重启对当前目录补齐缺失的默认 Prompt 文件，不覆盖已有文件 |
+
+2026-12-17 服务控制为 A 方案，只改 Obsidian main.js/styles.css 与文档，未改 server.js/index.html/存储格式。当前尚未运行 `node --check` 或 Obsidian UI 验证；见 [服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md) 和 B 清单 R-PLT-03～07。
 
 ### 后端 API（server.js）
 
@@ -117,11 +121,11 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 链接重写 | `rewriteRef()` / `rewriteTodoText()` / `rewriteLibrary()` | 幂等；只改 v2 `vcsop` 块 `journal`、旧版 `AITaskJournal::` 行的 `[[...]]`/`](...)`、模板库 `file`；正文与 URL 不改 |
 | 导出/校验 | `exportPackage()` / `verifyPackage()` | `manifest.json`（package/version/schema/createdAt/appVersion/platform/files[sha256]/counts/tool，最后写）+ `data/**`；默认不带 `.bak`、`.DS_Store`、`*.tmp` |
 | 导入 | `importPackage()` | 校验 → 目标非空需 `--merge` → 备份 `.migrate-backup-<ts>/` → 净化/NFC → 原子写 staging → 链接重写 → 替换 → 校验 → JSON 报告（`./tmp/migrate-report-<ts>.json`，`--report` 可指定） |
-| 体检 | `doctor()` | 悬空库引用、孤儿模板、缺失/重复 uuid、重复文件名（大小写/NFC）、非法字符、失效 journal 链接、v2 字段、备份目录大小；有问题退出码 1 |
+| 体检 | `doctor()` | 悬空库引用、孤儿模板、缺失/重复 uuid、重复文件名（大小写/NFC）、非法字符、失效 journal 链接、v2 字段、备份目录大小；**仅 error 使 ok=false/退出码 1；孤儿模板、缺 title 为 warn，warn/info 不失败**；悬空 journal/模板引用为 error |
 | 回滚 | `rollback()` | 当前 `todo/`、`prompt/` 移到 `.migrate-failed-<ts>/`，备份内容移回 |
 | CLI | `main(argv)` | 子命令 export/verify/import/doctor/rollback；退出码 0 成功、1 校验失败、2 用法/目标非空 |
 
-测试：`test/vcsop-data.test.js`（zip/CRC/UTF-8、导出→校验→导入、篡改检测、大小写冲突、NFC、链接重写幂等、doctor、rollback、CLI）；`npm test` 为 `node --test test/server.test.js test/vcsop-data.test.js`，临时目录在项目根 `tmp/` 下并自动清理。
+测试：`test/vcsop-data.test.js`（zip/CRC/UTF-8、导出→校验→导入、篡改检测、大小写冲突、NFC、链接重写幂等、doctor、rollback、CLI）；`npm test` 为 `node --test test/server.test.js test/vcsop-data.test.js`，临时目录在项目根 `tmp/` 下并自动清理。2026-12-17 首次自动测试 31/37，6 项失败已修复待 Mac 复测，见 [自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。
 
 ### server.js 缓存与静态资源（B3/B4）
 
@@ -144,7 +148,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 |--------|----------|------|
 | 数据获取 | `loadLibrary()` | 一次获取 config 与 library（带 `?_=时间戳`，服务端 `no-store`） |
 | 类型容错 | `normalizeType(type)` | 类型大小写/空白容错，未知类型归 `Unknown`（显示“未分类”） |
-| 分组渲染 | `renderLibrary(preserveState)` | 以“生效模板”为唯一数据源分组；空分组默认隐藏（`#showEmptyGroups` 显示空分组）；分组计数 `.group-count`、顶部汇总 `.library-summary` 与卡片同源；收藏置顶 |
+| 分组渲染 | `renderLibrary(preserveState)` | 以“生效模板”为唯一数据源分组；空分组默认隐藏（`#showEmptyGroups` 显示空分组）；分组计数 `.group-count`、顶部汇总 `.library-summary` 与卡片同源；常用（标签“常用”或收藏）置顶 |
 | 分组折叠 | `.group-header` 点击 | 展开/收起分组 |
 | 导入流程 | `openImportModal()`, 文件选择 `fileInput` | 打开 MD → 填写元数据 → 保存入库 |
 | 编辑流程 | `openEditModal(template)` | 加载现有模板数据到弹窗表单 |
@@ -157,11 +161,11 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 模块名 | 主要函数 | 职责 |
 |--------|----------|------|
 | 模板数据 | `loadTemplateData()`, `allTemplates` | 加载 config 与 library（只含生效模板）；保留已选顺序并刷新收藏状态 |
-| 筛选栏 | `matchesFilters()`, `getFilteredTemplates()`, `populateFilterSelects()` | 类型/标签/搜索/仅收藏，`#tmplFilterType`、`#tmplFilterTag`、`#tmplFilterSearch`、`#tmplFilterFavorite` |
+| 筛选栏 | `matchesFilters()`, `getFilteredTemplates()`, `populateFilterSelects()` | 类型/标签/搜索/仅常用，`#tmplFilterType`、`#tmplFilterTag`、`#tmplFilterSearch`、`#tmplFilterFavorite` |
 | 结果列表 | `renderTemplateResults()` | 直接列出匹配模板，勾选即加入（已选显示为勾选） |
 | 已选列表 | `isSelected()`, `toggleSelected()`, `renderTemplateList()`, `moveTemplateUp/Down()`, `removeTemplate()` | 顺序即导出顺序，可上移/下移/删除 |
 | 批量加入 | `addAllFiltered()` | 把当前筛选结果全部加入已选 |
-| 常用模板 | `renderFavoriteSection()`, `favCollapsed` | 只显示 `promptTemplateFavorite === true` 的生效模板；换行网格，默认 2 行，超出显示展开/收起 |
+| 常用模板 | `isCommonTemplate()`, `hasCommonTag()`, `renderFavoriteSection()`, `favCollapsed` | 标签含“常用”或 `promptTemplateFavorite === true` 的生效模板；换行网格，默认 2 行，超出显示展开/收起；与 Library 的统计和置顶使用同一语义，不改模板数据 |
 | 总渲染 | `renderTemplateAll()` | 结果列表 + 已选列表 + 常用模板一起刷新 |
 | 刷新监听 | `window` `message`（`RELOAD_TEMPLATES`、`TEMPLATE_LIBRARY_UPDATED`） | 父页面通知后重新加载，解决取消收藏后仍显示旧数据 |
 | Builder | `builderMd()`, `builderJson()`, `sendUpdateJournal(fileName)` | Builder-md 生成 `.md`，Builder-json 生成 `.json`（服务端保留扩展名）；journal 引用用服务端返回的实际文件名 |

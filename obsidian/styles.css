@@ -6,15 +6,171 @@
 }
 
 /* 视图内容区域占满可用空间 */
-.vibecodingsop-view {
+.vibecodingsop-view,
+.vcsop-view-root {
   width: 100%;
   height: 100%;
   overflow: hidden;
 }
 
-.vibecodingsop-view iframe {
+.vcsop-view-root {
+  position: relative;
+}
+
+.vibecodingsop-view iframe,
+.vcsop-app-frame {
   width: 100%;
   height: 100%;
   border: none;
   display: block;
+}
+
+.vcsop-app-frame.is-hidden {
+  display: none;
+}
+
+/* 设置页：沿用 Obsidian 主题变量，不依赖自定义 iframe 或框架 */
+.vcsop-service-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0 16px;
+  background: var(--background-secondary);
+}
+
+.vcsop-status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.vcsop-status-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.vcsop-status-dot.running {
+  background: var(--color-green);
+}
+
+.vcsop-status-dot.starting,
+.vcsop-status-dot.stopping {
+  background: var(--color-yellow);
+}
+
+.vcsop-status-dot.error {
+  background: var(--color-red);
+}
+
+.vcsop-service-detail,
+.vcsop-service-url {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 8px;
+  word-break: break-all;
+  user-select: text;
+}
+
+.vcsop-service-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vcsop-service-url span {
+  flex: 1;
+}
+
+.vcsop-service-error {
+  color: var(--text-error);
+  font-size: 12px;
+  margin-top: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.vcsop-service-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.vcsop-service-controls button,
+.vcsop-service-url button,
+.vcsop-confirm-buttons button {
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.vcsop-service-url button {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.vcsop-service-controls button.mod-cta {
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+  border: 1px solid var(--interactive-accent);
+}
+
+.vcsop-service-controls button.mod-warning {
+  color: var(--text-error);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.vcsop-service-controls button:disabled,
+.vcsop-service-url button:disabled,
+.vcsop-confirm-buttons button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.vcsop-confirm-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* 停止/失败时保留 iframe，但不让错误页遮挡说明 */
+.vcsop-service-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: var(--background-primary);
+  overflow-y: auto;
+}
+
+.vcsop-service-overlay.is-hidden {
+  display: none;
+}
+
+.vcsop-service-overlay h3 {
+  margin: 0;
+}
+
+.vcsop-service-overlay p {
+  max-width: 560px;
+  margin: 0;
+  text-align: center;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
 }

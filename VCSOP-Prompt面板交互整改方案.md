@@ -41,9 +41,9 @@
 
 **已选定：2A（换行网格，默认最多 2 行，超出显示“展开（N）/收起”），已编码。**
 
-## 2.1 新增 Bug：取消收藏/去掉“常用”标签后，Optimization 页仍显示在常用模板
+## 2.1 首轮 Bug：取消收藏后仍显示（刷新链修复，2026-12-17）
 
-**原因**：`prompt-optimization.html` 的 `loadTemplateData()` 只在 iframe 首次加载时执行一次；Library 页修改收藏/标签后只写服务器，Optimization 页不会重新读取，属于**刷新问题**而非数据丢失（服务器上的库已更新）。
+**首轮原因**：`prompt-optimization.html` 的 `loadTemplateData()` 只在 iframe 首次加载时执行一次；Library 页修改收藏/标签后只写服务器，Optimization 页不会重新读取，属于**刷新问题**而非数据丢失（服务器上的库已更新）。
 
 **修复**：
 
@@ -51,7 +51,7 @@
 2. `index.html` 收到后转发 `RELOAD_TEMPLATES` 给 Optimization iframe；切换到 Optimization Tab 时也发送一次。
 3. Optimization 页收到消息后重新拉取库（带时间戳去缓存），保留已选顺序，剔除已禁用/删除的模板。
 
-说明：`常用模板` 区只显示 `promptTemplateFavorite === true` 且 `promptTemplateEnabled !== false` 的模板；去掉“常用”标签不影响它（标签只参与筛选），要移除请取消“收藏”。
+**2026-12-17 最新补充**：刷新链虽已正常，但常用区仍只判断 `promptTemplateFavorite`，所以新增/删除“常用”标签无反应，关闭 Prompt 或重启服务也无法修复。现已统一为 `isCommonTemplate()`：标签含“常用”**或** `promptTemplateFavorite === true`；只统计生效模板。Library 的常用统计、置顶和 Optimization 的“仅常用”筛选、星标、快捷区均使用该语义。标签与收藏任一开启即保留，两者都关闭才移除；不自动修改用户存储字段。详见 [常用标签同步修复记录](./VCSOP-Prompt常用标签同步修复.md)。
 
 ## 2.2 Console 报错判断
 

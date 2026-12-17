@@ -282,7 +282,8 @@ test('B4：文本资源按 Accept-Encoding 返回 gzip，解压后与原文一�
   const plain = await rawGet('/styles/main.css', {});
   assert.ok(plain.body.length > 1024, 'main.css 应大于 1KB，实际 ' + plain.body.length);
   assert.strictEqual(plain.headers['content-encoding'], undefined);
-  assert.ok(/gzip/.test(plain.headers['vary'] || ''));
+  // Vary 的值是请求头名 Accept-Encoding，不是 gzip（HTTP 规范）
+  assert.match(plain.headers['vary'] || '', /accept-encoding/i);
 
   const gz = await rawGet('/styles/main.css', { 'Accept-Encoding': 'gzip' });
   assert.strictEqual(gz.status, 200);

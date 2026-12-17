@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * VCSOP 数据迁移工具 v1（B1、B2）
+ * VCSOP数据迁移工具 v1（B1、B2）
  *
  * 零依赖，只用 Node 内置模块。只处理本项目的“数据目录”（WORK_DIR）：
  *   todo/*.md、todo/.bak（可选）、prompt/promptTemplateConfig.json、
@@ -510,6 +510,7 @@ function importPackage(zipPath, opts) {
   const used = new Map();
   const planned = [];
   const renames = [];
+  const plannedBySource = new Map();
   for (const f of source) {
     const safe = sanitizeEntryName(f.rel);
     let rel = safe;
@@ -522,6 +523,7 @@ function importPackage(zipPath, opts) {
     }
     used.set(key, rel);
     planned.push({ rel, data: f.data, mtime: f.mtime });
+    plannedBySource.set(f.rel, rel);
   }
   if (opts.dryRun) {
     return { dryRun: true, target, files: planned.map(p => p.rel), renames, conflicts: [], linkRewrites: [], written: 0 };
@@ -571,11 +573,12 @@ function importPackage(zipPath, opts) {
         written += list.length;
         continue;
       }
-      for (const rel of list) {
-        const dst = path.join(tdir, rel);
+      for (const fileRel of list) {
+        const rel = d + '/' + fileRel.replace(/\\/g, '/'); // 报告使用相对工作目录的路径，与 manifest 一致
+        const dst = path.join(tdir, fileRel);
         if (exists(dst)) { conflicts.push({ path: rel, reason: 'target file exists (kept target)' }); continue; }
         fs.mkdirSync(path.dirname(dst), { recursive: true });
-        fs.renameSync(path.join(sdir, rel), dst);
+        fs.renameSync(path.join(sdir, fileRel), dst);
         written++;
       }
     }
@@ -585,7 +588,8 @@ function importPackage(zipPath, opts) {
     const conflictSet = new Set(conflicts.map(c => c.path));
     const mismatches = [];
     for (const f of v.manifest.files) {
-      const rel = f.path.slice(5);
+      const originalRel = f.path.slice(5);
+      const rel = plannedBySource.get(originalRel) || originalRel; // 大小写冲突改名后校验新路径
       if (rewritten.has(rel) || conflictSet.has(rel)) continue;
       const dst = path.join(target, rel);
       if (!exists(dst)) { mismatches.push({ file: rel, reason: 'missing' }); continue; }
@@ -659,7 +663,7 @@ function doctor(workDir) {
         if (o.journal !== undefined && !Array.isArray(o.journal)) add('error', 'todo/' + f, 'bad-journal', 'journal 不是数组');
         for (const r of collectRefs(text)) {
           const n = rewriteRef(r);
-          if (n && !exists(path.join(root, n))) add('warn', 'todo/' + f, 'dangling-link', 'journal 引用不存在：' + n);
+          if (n && !exists(path.join(root, n))) add('error', 'todo/' + f, 'dangling-link', 'journal 引用不存在：' + n);
         }
       }
     } else {
@@ -671,7 +675,7 @@ function doctor(workDir) {
       }
       for (const r of collectRefs(text)) {
         const n = rewriteRef(r);
-        if (n && !exists(path.join(root, n))) add('warn', 'todo/' + f, 'dangling-link', 'journal 引用不存在：' + n);
+        if (n && !exists(path.join(root, n))) add('error', 'todo/' + f, 'dangling-link', 'journal 引用不存在：' + n);
       }
     }
   }
@@ -687,7 +691,7 @@ function doctor(workDir) {
         if (typeof f !== 'string' || !f) { add('error', 'prompt/promptTemplateLibrary.json', 'missing-file', '模板缺少 file 字段：' + (t && t.promptTemplateID)); continue; }
         const n = rewriteRef(f);
         referenced.add(n);
-        if (!exists(path.join(root, n))) add('warn', n, 'dangling-template-ref', '模板库引用不存在：' + n);
+        if (!exists(path.join(root, n))) add('error', n, 'dangling-template-ref', '模板库引用不存在：' + n);
       }
     } catch (e) { add('error', 'prompt/promptTemplateLibrary.json', 'invalid-json', '模板库 JSON 无效：' + e.message); }
   }
@@ -706,7 +710,8 @@ function doctor(workDir) {
     }
     issues.push({ level: 'info', file: 'todo/.bak', code: 'backups', message: '备份 ' + n + ' 份，' + (bytes / 1024).toFixed(1) + ' KB' });
   }
-  return { ok: issues.filter(i => i.level !== 'info').length === 0, issues, root };
+  // 警告（孤儿模板、缺 title）和 info 不使 doctor 失败；悬空引用是 error。
+  return { ok: !issues.some(i => i.level === 'error'), issues, root };
 }
 
 // ---------- 回滚 ----------
@@ -798,7 +803,9 @@ function main(argv) {
     if (cmd === 'doctor') {
       const r = doctor(opt.workDir || process.cwd());
       for (const i of r.issues) console.log('[' + i.level + '] ' + i.file + '  ' + i.code + '  ' + i.message);
-      console.log(r.ok ? '体检通过' : '体检发现问题：' + r.issues.filter(i => i.level !== 'info').length + ' 项');
+      const errors = r.issues.filter(i => i.level === 'error').length;
+      const warnings = r.issues.filter(i => i.level === 'warn').length;
+      console.log(r.ok ? ('体检通过' + (warnings ? '（' + warnings + ' 条警告）' : '')) : '体检发现问题：' + errors + ' 项');
       return r.ok ? 0 : 1;
     }
     if (cmd === 'rollback') {

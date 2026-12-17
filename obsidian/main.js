@@ -1,367 +1,767 @@
-const { Plugin, ItemView, WorkspaceLeaf, Setting, PluginSettingTab, Notice } = require('obsidian');
+const { Plugin, ItemView, WorkspaceLeaf, Setting, PluginSettingTab, Notice, Modal } = require('obsidian');
 const path = require('path');
 const fs = require('fs');
 
 const VIEW_TYPE = 'vibecodingsop-view';
-
-// 固定端口（1B）：保证 iframe 的 origin 稳定，localStorage 暂存与设置在重启后可读。
-// 两个实例（如两个 Vault）同时运行，第二个会因 EADDRINUSE 失败并给出明确提示。
+// 固定端口：保证 origin 稳定；同一台电脑只能有一个服务监听 5501。
 const VCSOP_PORT = 5501;
+const START_TIMEOUT_MS = 10000;
+const STOP_GRACE_MS = 5000;
 
-/**
- * VibeCodingSOP 自定义视图
- * 在 WorkspaceLeaf 中嵌入 iframe，加载本地 HTTP Server
- */
+function errorText(err) {
+  return err && err.message ? err.message : String(err || '未知错误');
+}
+
+function normalizeDataDir(value) {
+  return String(value || '').trim() || 'EdPau3';
+}
+
+function formatServiceError(err) {
+  if (err && err.code === 'EADDRINUSE') {
+    return '端口 ' + VCSOP_PORT + ' 已被占用。请先关闭另一个 VibeCodingSOP 实例（另一个 Vault、VS Code 插件或独立服务）后重试。本插件不会结束占用端口的进程。';
+  }
+  return errorText(err);
+}
+
+function closeIdleConnections(instance) {
+  if (instance && typeof instance.closeIdleConnections === 'function') {
+    try { instance.closeIdleConnections(); } catch (_) { /* 不支持/已关闭 */ }
+  }
+}
+
+function canForceClose(instance) {
+  return !!(instance && typeof instance.closeAllConnections === 'function');
+}
+
+function closeUnusedInstance(instance) {
+  if (!instance || !instance.listening) return;
+  // 仅用于尚未交给编辑器使用的新实例；保留正常的活动连接关闭路径。
+  const ignoreError = () => {};
+  instance.on('error', ignoreError);
+  try {
+    instance.close(() => instance.removeListener('error', ignoreError));
+  } catch (_) {
+    instance.removeListener('error', ignoreError);
+  }
+  closeIdleConnections(instance);
+}
+
+class ConfirmServiceActionModal extends Modal {
+  constructor(app, title, message, confirmText, resolve) {
+    super(app);
+    this.dialogTitle = title;
+    this.message = message;
+    this.confirmText = confirmText;
+    this.resolveConfirm = resolve;
+    this.settled = false;
+  }
+
+  settle(value) {
+    if (this.settled) return;
+    this.settled = true;
+    this.resolveConfirm(value);
+  }
+
+  onOpen() {
+    this.titleEl.setText(this.dialogTitle);
+    this.contentEl.createEl('p', { text: this.message });
+    const row = this.contentEl.createDiv({ cls: 'vcsop-confirm-buttons' });
+    const cancel = row.createEl('button', { text: '取消' });
+    const confirm = row.createEl('button', { text: this.confirmText, cls: 'mod-warning' });
+    cancel.addEventListener('click', () => this.close());
+    confirm.addEventListener('click', () => {
+      this.settle(true);
+      this.close();
+    });
+    cancel.focus();
+  }
+
+  onClose() {
+    this.settle(false);
+    this.contentEl.empty();
+  }
+}
+
+function confirmServiceAction(app, title, message, confirmText) {
+  return new Promise(resolve => {
+    new ConfirmServiceActionModal(app, title, message, confirmText, resolve).open();
+  });
+}
+
 class VibeCodingSOPView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
+    this.unsubscribeStatus = null;
+    this.root = null;
+    this.iframe = null;
+    this.overlay = null;
+    this.needsReload = true;
   }
 
-  getViewType() {
-    return VIEW_TYPE;
-  }
-
-  getDisplayText() {
-    return 'VibeCodingSOP';
-  }
+  getViewType() { return VIEW_TYPE; }
+  getDisplayText() { return 'VibeCodingSOP'; }
 
   async onOpen() {
     const container = this.containerEl.children[1];
     container.empty();
     container.addClass('vibecodingsop-view');
-
-    // 等待 server 启动完成
-    if (!this.plugin.serverPort) {
+    this.root = container.createDiv({ cls: 'vcsop-view-root' });
+    this.overlay = this.root.createDiv({ cls: 'vcsop-service-overlay' });
+    this.overlayTitle = this.overlay.createEl('h3');
+    this.overlayDetail = this.overlay.createEl('p');
+    this.retryButton = this.overlay.createEl('button', { text: '启动服务', cls: 'mod-cta' });
+    this.retryButton.addEventListener('click', () => {
+      this.plugin.startServer().catch(() => { /* 状态订阅显示原因 */ });
+    });
+    this.unsubscribeStatus = this.plugin.onStatusChange(status => this.applyStatus(status));
+    const status = this.plugin.getStatus();
+    if (status.state === 'stopped' || status.state === 'error') {
       try {
-        await this.plugin.waitForServer();
-      } catch (err) {
-        new Notice('VibeCodingSOP Server 启动失败: ' + err.message, 5001);
-        container.createEl('div', {
-          text: 'Server 启动失败，请检查控制台日志。',
-          cls: 'vibecodingsop-error'
-        });
-        return;
+        await this.plugin.startServer();
+      } catch (_) {
+        // 不阻断视图：错误卡片可重试，设置页仍可用。
       }
     }
+  }
 
-    const iframe = document.createElement('iframe');
-    iframe.src = `http://localhost:${this.plugin.serverPort}`;
-    iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads');
-    iframe.setAttribute('allow', 'clipboard-write');
-    container.appendChild(iframe);
+  createFrame(port) {
+    if (!this.root || !this.overlay) return;
+    if (this.iframe) this.iframe.remove();
+    const frame = document.createElement('iframe');
+    frame.className = 'vcsop-app-frame';
+    frame.src = 'http://localhost:' + port;
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads');
+    frame.setAttribute('allow', 'clipboard-write');
+    this.root.insertBefore(frame, this.overlay);
+    this.iframe = frame;
+    this.needsReload = false;
+  }
+
+  applyStatus(status) {
+    if (!this.overlay || !this.root) return;
+    if (status.state === 'running' && status.port) {
+      this.overlay.addClass('is-hidden');
+      if (!this.iframe || this.needsReload) this.createFrame(status.port);
+      else this.iframe.removeClass('is-hidden');
+      return;
+    }
+
+    this.overlay.removeClass('is-hidden');
+    if (this.iframe) {
+      this.iframe.addClass('is-hidden');
+      this.needsReload = true;
+    }
+    const titles = {
+      starting: '正在启动服务',
+      stopping: '正在停止服务',
+      stopped: '服务已停止',
+      error: '服务启动失败'
+    };
+    this.overlayTitle.setText(titles[status.state] || '服务状态');
+    let detail;
+    if (status.error) detail = status.error;
+    else if (status.state === 'stopping') detail = status.stopTimedOut
+      ? '仍有活动请求，尚未完成关闭。请先保存并关闭打开的编辑器，再重试；也可在设置页确认强制停止。'
+      : '正在等待当前请求结束，请稍候。';
+    else detail = '请先保存或暂存未保存内容。重新打开编辑器会重新加载页面；暂存由固定端口的 localStorage 保存，不保证画布中未保存的修改仍在。';
+    this.overlayDetail.setText(detail);
+    const busy = status.busy || this.plugin.unloading;
+    this.retryButton.style.display = (status.state === 'stopped' || status.state === 'error') ? '' : 'none';
+    this.retryButton.disabled = busy;
+    this.retryButton.textContent = status.state === 'error' ? '重试启动' : '启动服务';
   }
 
   async onClose() {
-    // 视图关闭时无需特殊清理，iframe 会自动销毁
+    if (this.unsubscribeStatus) {
+      this.unsubscribeStatus();
+      this.unsubscribeStatus = null;
+    }
+    this.iframe = null;
+    this.overlay = null;
+    this.root = null;
   }
 }
 
-/**
- * VibeCodingSOP 设置面板
- */
 class VibeCodingSOPSettingTab extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
+    this.unsubscribeStatus = null;
+  }
+
+  cleanupStatus() {
+    if (this.unsubscribeStatus) {
+      this.unsubscribeStatus();
+      this.unsubscribeStatus = null;
+    }
+  }
+
+  hide() {
+    this.cleanupStatus();
+    super.hide();
+  }
+
+  createButton(parent, text, handler, primary) {
+    const button = parent.createEl('button', { text: text, cls: primary ? 'mod-cta' : 'mod-warning' });
+    button.addEventListener('click', () => {
+      Promise.resolve().then(handler).catch(err => new Notice('VibeCodingSOP：' + errorText(err), 6000));
+    });
+    return button;
+  }
+
+  async confirmStop() {
+    return confirmServiceAction(this.app, '停止 VibeCodingSOP 服务',
+      '停止服务会中断当前页面。请先保存或暂存未保存内容。重新打开编辑器会重新加载页面，画布中尚未保存的修改可能丢失。确认停止服务？',
+      '确认停止');
+  }
+
+  async confirmRestart() {
+    return confirmServiceAction(this.app, '重启 VibeCodingSOP 服务',
+      '重启会断开当前页面并重新加载编辑器。请先保存或暂存未保存内容；数据目录变更将在重启后生效。确认重启服务？',
+      '确认重启');
+  }
+
+  async confirmForceStop() {
+    return confirmServiceAction(this.app, '强制停止 VibeCodingSOP 服务',
+      '服务仍在等待活动请求。强制关闭会中断尚未完成的网络请求，可能中断正在写入的操作。仅在已经保存并关闭编辑器后使用。确认强制停止？',
+      '强制停止');
+  }
+
+  async copyUrl() {
+    const status = this.plugin.getStatus();
+    if (status.state !== 'running' || !status.port) return;
+    await this.plugin.copyServerUrl();
   }
 
   display() {
+    this.cleanupStatus();
     const { containerEl } = this;
     containerEl.empty();
-
     containerEl.createEl('h2', { text: 'VibeCodingSOP 设置' });
+    containerEl.createEl('h3', { text: '服务状态与控制' });
+    const card = containerEl.createDiv({ cls: 'vcsop-service-card' });
+    const statusLine = card.createDiv({ cls: 'vcsop-status-line' });
+    this.statusDot = statusLine.createSpan({ cls: 'vcsop-status-dot' });
+    this.statusText = statusLine.createSpan({ text: '已停止' });
+    this.urlRow = card.createDiv({ cls: 'vcsop-service-url' });
+    this.urlValue = this.urlRow.createSpan({ text: '' });
+    const copyBtn = this.urlRow.createEl('button', { text: '复制', cls: 'vcsop-small-button' });
+    copyBtn.addEventListener('click', () => this.copyUrl().catch(err => new Notice(errorText(err), 5000)));
+    this.workDirRow = card.createDiv({ cls: 'vcsop-service-detail' });
+    this.errorEl = card.createDiv({ cls: 'vcsop-service-error' });
+    this.errorEl.style.display = 'none';
+
+    const controls = containerEl.createDiv({ cls: 'vcsop-service-controls' });
+    this.openBtn = this.createButton(controls, '打开思维导图', () => this.plugin.openView(), true);
+    this.startBtn = this.createButton(controls, '启动服务', async () => {
+      await this.plugin.startServer();
+      new Notice('VibeCodingSOP 服务已启动', 3000);
+    }, true);
+    this.stopBtn = this.createButton(controls, '停止服务', async () => {
+      if (!await this.confirmStop()) return;
+      await this.plugin.stopServer();
+      new Notice('VibeCodingSOP 服务已停止', 3000);
+    });
+    this.restartBtn = this.createButton(controls, '重启服务', async () => {
+      const status = this.plugin.getStatus();
+      if (status.state === 'running' && !await this.confirmRestart()) return;
+      await this.plugin.restartServer();
+      new Notice('VibeCodingSOP 服务已重启', 3000);
+    });
+    this.forceStopBtn = this.createButton(controls, '强制停止', async () => {
+      if (!await this.confirmForceStop()) return;
+      await this.plugin.forceStopServer();
+    });
+    this.forceStopBtn.style.display = 'none';
+    this.dataDirHint = containerEl.createDiv({ cls: 'setting-item-description' });
 
     new Setting(containerEl)
       .setName('数据目录')
-      .setDesc('相对于 Vault 根目录的数据存储路径。修改后需重启 Obsidian 或重新加载插件才能生效。')
+      .setDesc('相对于 Vault 根目录。修改后点“启动服务”或“重启服务”生效；不自动迁移、复制或删除旧目录。')
       .addText(text => text
         .setPlaceholder('EdPau3')
         .setValue(this.plugin.settings.dataDir)
-        .onChange(async (value) => {
-          this.plugin.settings.dataDir = value.trim() || 'EdPau3';
-          await this.plugin.saveData(this.plugin.settings);
+        .onChange(value => {
+          this.plugin.settings.dataDir = normalizeDataDir(value);
+          this.plugin.saveData(this.plugin.settings).then(() => {
+            if (this.statusText) this.renderStatus(this.plugin.getStatus());
+          }).catch(err => new Notice('保存设置失败：' + errorText(err), 6000));
         }));
+
+    this.unsubscribeStatus = this.plugin.onStatusChange(status => this.renderStatus(status));
+  }
+
+  renderStatus(status) {
+    if (!this.statusDot) return;
+    const labels = {
+      starting: '启动中', running: '运行中', stopped: '已停止',
+      stopping: '停止中', error: '启动失败'
+    };
+    this.statusDot.className = 'vcsop-status-dot ' + status.state;
+    this.statusText.setText(labels[status.state] || '未知状态');
+    const showUrl = status.state === 'running' && !!status.port;
+    this.urlRow.style.display = showUrl ? 'flex' : 'none';
+    if (showUrl) this.urlValue.setText('http://localhost:' + status.port);
+    this.workDirRow.setText('工作目录：' + (status.workDir || this.plugin.getWorkDir()));
+    this.errorEl.setText(status.error || '');
+    this.errorEl.style.display = status.error ? '' : 'none';
+    const busy = status.busy || this.plugin.unloading;
+    this.openBtn.disabled = !!this.plugin.unloading;
+    this.startBtn.style.display = (status.state === 'stopped' || status.state === 'error') ? '' : 'none';
+    this.startBtn.disabled = busy;
+    this.stopBtn.style.display = status.state === 'running' ? '' : 'none';
+    this.stopBtn.disabled = busy;
+    this.restartBtn.style.display = status.state === 'running' ? '' : 'none';
+    this.restartBtn.disabled = busy;
+    this.forceStopBtn.style.display = status.state === 'stopping' && status.stopTimedOut ? '' : 'none';
+    this.forceStopBtn.disabled = !status.forceSupported || !!this.plugin.unloading;
+    if (status.state === 'stopping' && status.stopTimedOut && !status.forceSupported) {
+      this.dataDirHint.setText('当前 Obsidian 运行时无法强制关闭连接。请保存并关闭编辑器；如仍无法完成，请重新加载插件或重启应用。');
+    } else if (status.needsRestart) {
+      this.dataDirHint.setText('数据目录已修改，请点“重启服务”后生效。');
+    } else {
+      this.dataDirHint.setText('关闭思维导图视图不会停止后台服务；可随时从这里停止或重启。');
+    }
   }
 }
 
-/**
- * VibeCodingSOP 插件主类
- */
 module.exports = class VibeCodingSOPPlugin extends Plugin {
+  initializeRuntime() {
+    this.serverState = 'stopped';
+    this.serverPort = null;
+    this.serverInstance = null;
+    this.serverModule = null;
+    this.serverPath = null;
+    this.startPromise = null;
+    this.stopPromise = null;
+    this.stopTimer = null;
+    this.stopResolve = null;
+    this.stopFinalized = false;
+    this.stopTimedOut = false;
+    this.stopKeepError = false;
+    this.statusListeners = new Set();
+    this.lastError = '';
+    this.activeWorkDir = '';
+    this.activeDataDir = '';
+    this.unloading = false;
+    this.onServerErrorBound = err => this.handleRuntimeError(err);
+    this.onServerClosedBound = () => this.handleUnexpectedClose();
+  }
+
   async onload() {
+    this.initializeRuntime();
     console.log('VibeCodingSOP 插件加载中...');
-
-    // 加载设置
-    await this.loadSettings();
-
-    // 启动 HTTP Server
     try {
-      await this.startServer();
+      await this.loadSettings();
     } catch (err) {
-      new Notice('VibeCodingSOP Server 启动失败: ' + err.message, 10000);
-      console.error('VibeCodingSOP Server 启动失败:', err);
-      return;
+      this.settings = { dataDir: 'EdPau3' };
+      this.lastError = '读取设置失败：' + errorText(err);
+      console.error('VibeCodingSOP 读取设置失败:', err);
     }
 
-    // 复制默认 Prompt 模板到工作目录
-    this.ensurePromptDefaults();
-
-    // 注册自定义视图
-    this.registerView(VIEW_TYPE, (leaf) => new VibeCodingSOPView(leaf, this));
-
-    // 左侧功能区 Ribbon Icon（使用自定义图标）
+    // 先注册入口，再启动服务：失败时仍可打开设置并重试。
+    this.registerView(VIEW_TYPE, leaf => new VibeCodingSOPView(leaf, this));
     const ribbonIcon = this.addRibbonIcon('git-branch', 'VibeCodingSOP', () => {
-      this.openView();
+      this.openView().catch(err => console.error('VibeCodingSOP 打开视图失败:', err));
     });
-
-    // 替换 Ribbon Icon 为自定义图片（base64 内联，避免 Electron 安全策略限制）
     try {
       const iconPath = path.join(this.getPluginDir(), 'assets', 'icon-logo.png');
       if (fs.existsSync(iconPath)) {
-        const iconData = fs.readFileSync(iconPath);
         const ext = path.extname(iconPath).replace('.', '') || 'png';
-        const mimeType = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/' + ext;
-        const iconBase64 = 'data:' + mimeType + ';base64,' + iconData.toString('base64');
-
+        const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/' + ext;
+        const base64 = 'data:' + mime + ';base64,' + fs.readFileSync(iconPath).toString('base64');
         ribbonIcon.empty();
         const img = document.createElement('img');
-        img.src = iconBase64;
+        img.src = base64;
         img.style.width = '20px';
         img.style.height = '20px';
         img.style.display = 'block';
         ribbonIcon.appendChild(img);
       }
     } catch (err) {
-      console.warn('加载自定义 Ribbon 图标失败:', err.message);
+      console.warn('加载自定义 Ribbon 图标失败:', errorText(err));
     }
-
-    // 命令面板命令
     this.addCommand({
       id: 'open-vibecodingsop',
       name: '打开 VibeCodingSOP',
-      callback: () => this.openView()
+      callback: () => this.openView().catch(err => console.error('VibeCodingSOP 打开视图失败:', err))
     });
-
-    // 设置面板
     this.addSettingTab(new VibeCodingSOPSettingTab(this.app, this));
-
-    console.log('VibeCodingSOP 插件加载完成，Server 端口:', this.serverPort);
+    try {
+      await this.startServer();
+    } catch (err) {
+      console.error('VibeCodingSOP Server 启动失败:', err);
+      new Notice('VibeCodingSOP 服务启动失败：' + errorText(err) + '\n可在设置中查看原因并重试。', 10000);
+    }
+    console.log('VibeCodingSOP 插件加载完成，服务状态:', this.serverState);
   }
 
   async loadSettings() {
-    this.settings = Object.assign({ dataDir: 'EdPau3' }, await this.loadData());
+    const saved = await this.loadData();
+    this.settings = Object.assign({ dataDir: 'EdPau3' }, saved || {});
+    this.settings.dataDir = normalizeDataDir(this.settings.dataDir);
   }
 
-  /**
-   * 获取插件安装目录（Vault/.obsidian/plugins/{id}/）
-   */
   getPluginDir() {
     let vaultPath = '';
     const adapter = this.app.vault.adapter;
-    if (adapter && adapter.basePath) {
-      vaultPath = adapter.basePath;
-    } else if (adapter && adapter.getBasePath) {
-      vaultPath = adapter.getBasePath();
-    }
+    if (adapter && adapter.basePath) vaultPath = adapter.basePath;
+    else if (adapter && adapter.getBasePath) vaultPath = adapter.getBasePath();
     return path.join(vaultPath, '.obsidian', 'plugins', this.manifest.id);
   }
 
-  /**
-   * 获取工作目录（Vault 根目录 + dataDir）
-   */
   getWorkDir() {
     let vaultPath = '';
     const adapter = this.app.vault.adapter;
-    if (adapter && adapter.basePath) {
-      vaultPath = adapter.basePath;
-    } else if (adapter && adapter.getBasePath) {
-      vaultPath = adapter.getBasePath();
-    }
-    return path.join(vaultPath, this.settings.dataDir);
+    if (adapter && adapter.basePath) vaultPath = adapter.basePath;
+    else if (adapter && adapter.getBasePath) vaultPath = adapter.getBasePath();
+    return path.join(vaultPath, normalizeDataDir(this.settings.dataDir));
   }
 
-  /**
-   * 启动 HTTP Server（复用项目根目录的 server.js）
-   */
-  async startServer() {
-    const workDir = this.getWorkDir();
-
-    // 确保工作目录存在
-    if (!fs.existsSync(workDir)) {
-      fs.mkdirSync(workDir, { recursive: true });
-    }
-
-    // 设置环境变量
-    process.env.MD2MIND_WORK_DIR = workDir;
-    process.env.MD2MIND_LOG_LEVEL = 'silent';
-
-    // 加载 server.js
-    const pluginDir = this.getPluginDir();
-    const serverPath = path.join(pluginDir, 'server.js');
-    if (!fs.existsSync(serverPath)) {
-      throw new Error('未找到 server.js，请确保插件目录包含该文件: ' + serverPath);
-    }
-
-    const serverModule = require(serverPath);
-
-    // 检查 server 是否已在运行（避免重复启动）
-    if (serverModule.server && serverModule.server.listening) {
-      this.serverInstance = serverModule.server;
-      this.serverPort = this.serverInstance.address().port;
-      console.log('VibeCodingSOP Server 已在运行，端口:', this.serverPort);
-      return;
-    }
-
-    // 启动 server
-    this.serverInstance = serverModule.startServer(VCSOP_PORT);
-    await this.waitForServer();
-    console.log('VibeCodingSOP Server 启动成功，端口:', this.serverPort);
+  getStatus() {
+    return {
+      state: this.serverState,
+      port: this.serverState === 'running' ? this.serverPort : null,
+      workDir: this.activeWorkDir || this.getWorkDir(),
+      activeDataDir: this.activeDataDir,
+      currentDataDir: this.settings.dataDir,
+      needsRestart: !!this.activeDataDir && this.activeDataDir !== this.settings.dataDir &&
+        this.serverState !== 'stopped',
+      busy: !!this.startPromise || !!this.stopPromise,
+      error: this.lastError,
+      stopTimedOut: this.stopTimedOut,
+      forceSupported: canForceClose(this.serverInstance)
+    };
   }
 
-  /**
-   * 等待 Server 启动完成并获取端口
-   */
-  waitForServer() {
-    return new Promise((resolve, reject) => {
-      if (this.serverPort) {
-        resolve();
-        return;
-      }
-
-      const timeout = setTimeout(() => {
-        reject(new Error('HTTP Server 启动超时（10秒）'));
-      }, 10000);
-
-      const onListening = () => {
-        try {
-          const addr = this.serverInstance.address();
-          if (addr && addr.port) {
-            this.serverPort = addr.port;
-            clearTimeout(timeout);
-            this.serverInstance.off('listening', onListening);
-            this.serverInstance.off('error', onError);
-            resolve();
-          }
-        } catch (err) {
-          // 忽略
-        }
-      };
-
-      const onError = (err) => {
-        clearTimeout(timeout);
-        this.serverInstance.off('listening', onListening);
-        this.serverInstance.off('error', onError);
-        if (err && err.code === 'EADDRINUSE') {
-          reject(new Error(`端口 ${VCSOP_PORT} 已被占用，请关闭另一个 VibeCodingSOP 实例（如另一个 Vault 或已打开的 VSCode 插件）后重试。`));
-        } else {
-          reject(err);
-        }
-      };
-
-      this.serverInstance.on('listening', onListening);
-      this.serverInstance.on('error', onError);
-
-      // 如果已经处于 listening 状态，立即 resolve
-      if (this.serverInstance.listening) {
-        onListening();
-      }
+  notifyStatus() {
+    if (this.unloading) return;
+    const status = this.getStatus();
+    this.statusListeners.forEach(listener => {
+      try { listener(status); } catch (err) { console.warn('VibeCodingSOP 状态更新失败:', err); }
     });
   }
 
-  /**
-   * 将插件自带的默认 Prompt 模板复制到工作目录
-   * 仅当目标文件不存在时才复制，避免覆盖用户自定义内容
-   */
+  onStatusChange(listener) {
+    this.statusListeners.add(listener);
+    try { listener(this.getStatus()); } catch (err) { console.warn('VibeCodingSOP 状态监听失败:', err); }
+    return () => this.statusListeners.delete(listener);
+  }
+
+  clearServerCache() {
+    if (!this.serverPath) return;
+    try { delete require.cache[require.resolve(this.serverPath)]; } catch (_) { /* 已不存在 */ }
+    this.serverPath = null;
+  }
+
+  waitForListening(instance) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let timer = null;
+      const cleanup = () => {
+        if (timer) { clearTimeout(timer); timer = null; }
+        instance.removeListener('listening', onListening);
+        instance.removeListener('error', onError);
+      };
+      const finish = (err, port) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (err) reject(err); else resolve(port);
+      };
+      const onListening = () => {
+        try {
+          const addr = instance.address();
+          finish(null, addr && addr.port ? addr.port : VCSOP_PORT);
+        } catch (err) { finish(err); }
+      };
+      const onError = err => finish(err);
+      instance.on('listening', onListening);
+      instance.on('error', onError);
+      timer = setTimeout(() => finish(new Error('HTTP Server 启动超时（10 秒）')), START_TIMEOUT_MS);
+      if (timer.unref) timer.unref();
+      if (instance.listening) onListening();
+    });
+  }
+
+  startServer() {
+    if (this.unloading) return Promise.reject(new Error('插件正在卸载'));
+    if (this.startPromise) return this.startPromise;
+    if (this.serverState === 'running' && this.serverInstance && this.serverInstance.listening) {
+      return Promise.resolve(this.serverPort);
+    }
+    const pending = (async () => {
+      if (this.stopPromise) await this.stopPromise;
+      if (this.unloading) throw new Error('插件正在卸载');
+      if (this.serverState === 'running' && this.serverInstance && this.serverInstance.listening) {
+        return this.serverPort;
+      }
+      if (this.serverInstance) throw new Error('服务正在清理，请稍后重试');
+      return this.startServerInternal();
+    })();
+    this.startPromise = pending;
+    const clear = () => {
+      if (this.startPromise === pending) {
+        this.startPromise = null;
+        this.notifyStatus();
+      }
+    };
+    pending.then(clear, clear);
+    return pending;
+  }
+
+  async startServerInternal() {
+    this.activeWorkDir = this.getWorkDir();
+    this.activeDataDir = this.settings.dataDir;
+    this.serverState = 'starting';
+    this.lastError = '';
+    this.notifyStatus();
+    let instance = null;
+    try {
+      fs.mkdirSync(this.activeWorkDir, { recursive: true });
+      process.env.MD2MIND_WORK_DIR = this.activeWorkDir;
+      process.env.MD2MIND_LOG_LEVEL = 'silent';
+      const serverPath = path.join(this.getPluginDir(), 'server.js');
+      if (!fs.existsSync(serverPath)) throw new Error('未找到 server.js：' + serverPath);
+      this.serverPath = serverPath;
+      // WORK_DIR 在模块加载时固化；重启/切换目录必须重新加载模块，不能复用旧路径。
+      delete require.cache[require.resolve(serverPath)];
+      this.serverModule = require(serverPath);
+      instance = this.serverModule.startServer(VCSOP_PORT);
+      this.serverInstance = instance;
+      // 上一轮停止的终态标记不能沿用到新实例，否则意外 close 会被忽略。
+      this.stopFinalized = false;
+      this.stopTimedOut = false;
+      this.stopKeepError = false;
+      const port = await this.waitForListening(instance);
+      if (this.unloading) {
+        throw new Error('插件正在卸载');
+      }
+      this.serverPort = port;
+      instance.on('error', this.onServerErrorBound);
+      instance.on('close', this.onServerClosedBound);
+      try {
+        this.ensurePromptDefaults();
+      } catch (err) {
+        console.warn('复制默认 Prompt 模板失败（服务仍可用）:', errorText(err));
+      }
+      this.serverState = 'running';
+      this.notifyStatus();
+      console.log('VibeCodingSOP Server 已启动，端口:', port, '工作目录:', this.activeWorkDir);
+      return port;
+    } catch (err) {
+      if (this.serverInstance === instance) {
+        instance.removeListener('error', this.onServerErrorBound);
+        instance.removeListener('close', this.onServerClosedBound);
+        this.serverInstance = null;
+        this.serverPort = null;
+        this.serverModule = null;
+        this.clearServerCache();
+      }
+      closeUnusedInstance(instance);
+      const message = formatServiceError(err);
+      if (!this.unloading) {
+        this.serverState = 'error';
+        this.lastError = message;
+        this.notifyStatus();
+      }
+      throw err instanceof Error ? err : new Error(message);
+    }
+  }
+
+  handleRuntimeError(err) {
+    if (this.unloading) return;
+    const message = formatServiceError(err);
+    if (this.serverState === 'running') {
+      this.lastError = message;
+      this.serverState = 'error';
+      this.notifyStatus();
+      this.stopServer({ keepError: true }).catch(stopErr => console.error('关闭异常服务失败:', stopErr));
+    }
+  }
+
+  handleUnexpectedClose() {
+    if (this.stopFinalized || this.serverState !== 'running') return;
+    this.serverInstance = null;
+    this.serverPort = null;
+    this.serverModule = null;
+    this.clearServerCache();
+    this.lastError = '服务已关闭，请重试启动';
+    this.serverState = 'error';
+    this.notifyStatus();
+  }
+
+  stopServer(options) {
+    options = options || {};
+    if (this.stopPromise) return this.stopPromise;
+    let resolveStop;
+    const promise = new Promise(resolve => { resolveStop = resolve; });
+    this.stopPromise = promise;
+    this.stopResolve = resolveStop;
+    const run = async () => {
+      const pendingStart = this.startPromise;
+      if (pendingStart) {
+        try { await pendingStart; } catch (_) { /* 启动失败由状态页显示 */ }
+      }
+      const instance = this.serverInstance;
+      if (!instance) {
+        this.serverPort = null;
+        this.serverModule = null;
+        this.clearServerCache();
+        if (!this.unloading && !options.keepError) {
+          this.serverState = 'stopped';
+          this.lastError = '';
+        }
+        this.notifyStatus();
+        this.finishStop();
+        return;
+      }
+      this.serverState = 'stopping';
+      this.stopFinalized = false;
+      this.stopTimedOut = false;
+      this.stopKeepError = !!options.keepError;
+      if (!options.keepError) this.lastError = '';
+      this.notifyStatus();
+      this.stopTimer = setTimeout(() => {
+        if (this.stopFinalized || this.unloading) return;
+        this.stopTimedOut = true;
+        this.lastError = '服务停止尚未完成：仍有活动请求或连接。请先保存并关闭打开的编辑器，再重试；也可确认后强制停止。';
+        this.notifyStatus();
+      }, STOP_GRACE_MS);
+      if (this.stopTimer.unref) this.stopTimer.unref();
+      const finish = () => this.finalizeStop(instance);
+      try { instance.close(finish); } catch (_) { finish(); }
+      closeIdleConnections(instance);
+    };
+    run().catch(err => {
+      console.error('VibeCodingSOP 停止服务失败:', err);
+      this.lastError = '停止服务失败：' + errorText(err);
+      if (!this.unloading) {
+        this.serverState = 'error';
+        this.notifyStatus();
+      }
+      this.finishStop();
+    });
+    promise.then(() => {
+      if (this.stopPromise === promise) {
+        this.stopPromise = null;
+        this.notifyStatus();
+      }
+    });
+    return promise;
+  }
+
+  finalizeStop(instance) {
+    if (this.stopFinalized) return;
+    this.stopFinalized = true;
+    if (this.stopTimer) { clearTimeout(this.stopTimer); this.stopTimer = null; }
+    if (this.serverInstance === instance) {
+      instance.removeListener('error', this.onServerErrorBound);
+      instance.removeListener('close', this.onServerClosedBound);
+      this.serverInstance = null;
+      this.serverPort = null;
+      this.serverModule = null;
+      this.clearServerCache();
+    }
+    this.stopTimedOut = false;
+    const keepError = this.stopKeepError;
+    this.stopKeepError = false;
+    if (!this.unloading) {
+      this.serverState = keepError && this.lastError ? 'error' : 'stopped';
+      if (!keepError) this.lastError = '';
+      this.notifyStatus();
+    }
+    this.finishStop();
+  }
+
+  finishStop() {
+    const resolve = this.stopResolve;
+    this.stopResolve = null;
+    if (resolve) resolve();
+  }
+
+  async forceStopServer() {
+    if (!this.serverInstance || !this.stopPromise || !this.stopTimedOut) return;
+    if (!canForceClose(this.serverInstance)) {
+      throw new Error('当前 Obsidian 运行时无法强制关闭连接，请重载插件或重启应用');
+    }
+    this.lastError = '正在强制关闭活动连接，请等待关闭完成。';
+    this.notifyStatus();
+    try {
+      this.serverInstance.closeAllConnections();
+      closeIdleConnections(this.serverInstance);
+    } catch (err) {
+      this.lastError = '强制停止失败：' + errorText(err) + '。请关闭打开的编辑器，或重新加载插件。';
+      this.notifyStatus();
+      throw err;
+    }
+    // 仍然等待 close 回调，不能把“强制关闭”直接当成服务已停止。
+  }
+
+  async restartServer() {
+    if (this.serverState === 'running' || this.serverInstance || this.stopPromise) {
+      await this.stopServer();
+    }
+    return this.startServer();
+  }
+
+  async copyServerUrl() {
+    const url = 'http://localhost:' + this.serverPort;
+    if (!this.serverPort || this.serverState !== 'running') throw new Error('服务未运行');
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('当前环境没有剪贴板接口');
+      await navigator.clipboard.writeText(url);
+      new Notice('地址已复制：' + url, 3000);
+    } catch (err) {
+      throw new Error('复制失败，请手动复制：' + url + '（' + errorText(err) + '）');
+    }
+  }
+
   ensurePromptDefaults() {
     const workDir = this.getWorkDir();
     const pluginDir = this.getPluginDir();
     const promptDir = path.join(workDir, 'prompt');
     const templateDir = path.join(promptDir, 'template');
     const bakDir = path.join(workDir, 'todo', '.bak');
-
-    // 创建必要的子目录
-    if (!fs.existsSync(templateDir)) {
-      fs.mkdirSync(templateDir, { recursive: true });
-    }
-    if (!fs.existsSync(bakDir)) {
-      fs.mkdirSync(bakDir, { recursive: true });
-    }
-
-    // 复制配置文件
-    const defaultFiles = [
-      {
-        src: path.join(pluginDir, 'prompt', 'promptTemplateConfig.json'),
-        dst: path.join(promptDir, 'promptTemplateConfig.json')
-      },
-      {
-        src: path.join(pluginDir, 'prompt', 'promptTemplateLibrary.json'),
-        dst: path.join(promptDir, 'promptTemplateLibrary.json')
-      }
+    fs.mkdirSync(templateDir, { recursive: true });
+    fs.mkdirSync(bakDir, { recursive: true });
+    const defaults = [
+      ['promptTemplateConfig.json', path.join(promptDir, 'promptTemplateConfig.json')],
+      ['promptTemplateLibrary.json', path.join(promptDir, 'promptTemplateLibrary.json')]
     ];
-
-    defaultFiles.forEach(({ src, dst }) => {
+    defaults.forEach(([name, dst]) => {
+      const src = path.join(pluginDir, 'prompt', name);
       if (fs.existsSync(src) && !fs.existsSync(dst)) {
-        try {
-          fs.copyFileSync(src, dst);
-        } catch (err) {
-          console.warn('复制默认文件失败:', src, '->', dst, err.message);
-        }
+        try { fs.copyFileSync(src, dst); }
+        catch (err) { console.warn('复制默认文件失败:', src, '->', dst, errorText(err)); }
       }
     });
-
-    // 复制模板 MD 文件
     const srcTemplateDir = path.join(pluginDir, 'prompt', 'template');
-    if (fs.existsSync(srcTemplateDir)) {
-      try {
-        const files = fs.readdirSync(srcTemplateDir);
-        files.forEach(file => {
-          const srcFile = path.join(srcTemplateDir, file);
-          const dstFile = path.join(templateDir, file);
-          if (fs.statSync(srcFile).isFile() && !fs.existsSync(dstFile)) {
-            fs.copyFileSync(srcFile, dstFile);
-          }
-        });
-      } catch (err) {
-        console.warn('复制默认模板失败:', err.message);
+    if (!fs.existsSync(srcTemplateDir)) return;
+    for (const file of fs.readdirSync(srcTemplateDir)) {
+      const src = path.join(srcTemplateDir, file);
+      const dst = path.join(templateDir, file);
+      if (fs.statSync(src).isFile() && !fs.existsSync(dst)) {
+        try { fs.copyFileSync(src, dst); }
+        catch (err) { console.warn('复制默认模板失败:', file, errorText(err)); }
       }
     }
   }
 
-  /**
-   * 打开或激活 VibeCodingSOP 视图
-   */
   async openView() {
+    // 先触发启动，立即创建视图显示“启动中/失败”，不等待最多 10 秒的启动。
+    this.startServer().catch(() => { /* 状态卡显示原因，设置页仍可用 */ });
     const { workspace } = this.app;
-
-    // 查找是否已有该视图的 leaf
     let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
-
-    if (!leaf) {
-      // 在中间标签页区域创建新的 leaf
-      leaf = workspace.getLeaf(true);
-      await leaf.setViewState({ type: VIEW_TYPE, active: true });
-    } else {
-      // 激活已有视图
-      await leaf.setViewState({ type: VIEW_TYPE, active: true });
-    }
-
+    if (!leaf) leaf = workspace.getLeaf(true);
+    await leaf.setViewState({ type: VIEW_TYPE, active: true });
     workspace.revealLeaf(leaf);
   }
 
-  /**
-   * 插件卸载时关闭 Server
-   */
   onunload() {
-    console.log('VibeCodingSOP 插件卸载中...');
-    if (this.serverInstance) {
-      try {
-        this.serverInstance.close(() => {
-          console.log('VibeCodingSOP Server 已关闭');
-        });
-      } catch (err) {
-        console.warn('关闭 Server 时出错:', err.message);
-      }
-    }
+    this.unloading = true;
+    this.statusListeners.clear();
+    this.stopServer().catch(err => console.warn('VibeCodingSOP 卸载时关闭服务失败:', err));
   }
 };

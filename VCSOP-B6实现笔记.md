@@ -50,3 +50,7 @@
 ## B6.1 画布标题光标修复（2026-12-17 10:23）
 
 用户报告画布标题编辑时光标始终在行首、中文输入法只能输入英文字符。根因是画布标题 input 处理器每键调用 refreshNodeViews({replaceCanvas:false})，该分支用 textContent 回写正在 contentEditable 编辑的文本节点，重置选区并打断输入法。修复为新增 skipCanvasTitle 选项，画布标题输入时跳过该文本节点回写；右侧 Title、元数据 textarea、MD 面板照常同步，失焦后 updateSingleNode 正常完整刷新。未改 B6 的 applyPanelField、textarea ownerId/解析/暂存/TodoList 逻辑。新增 R-SYNC-13/14 验证（画布标题光标 + 元数据标题回归），代码未经运行验证，请按 B 阶段验证清单在 Mac 上集中反馈。
+
+## B 阶段自动测试修复（2026-12-17 10:35）
+
+首次自动测试为 31/37，6 项失败（gzip/Vary、doctor 正常孤儿模板、merge 冲突路径、大小写改名后报告校验、doctor 正常数据、CLI doctor）。已修 `scripts/vcsop-data.js` 的 doctor 等级/退出码、冲突路径前缀、改名路径映射，以及 `test/server.test.js` 的 Vary 断言；未改 B6.1 的 index.html、styles/main.css，也未改用户数据。完整记录见 [B 阶段自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。需 Mac 重新执行 npm test（预期 37 项，以新日志为准），再继续 R-SYNC-01..14；C1 未开始。

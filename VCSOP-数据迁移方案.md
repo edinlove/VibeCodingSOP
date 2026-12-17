@@ -109,10 +109,12 @@ node scripts/vcsop-data.js import --package <zip> --target <dir> [--merge] [--dr
 
 `--dry-run` 只输出计划，不写盘。
 
+冲突路径按工作目录相对路径报告（如 `todo/A.md`）。大小写冲突改名后，导入报告校验实际新路径；包内 manifest 与 sha256 不变，`verifyPackage()` 仍只校验原始包完整性。
+
 ### 4.4 体检 doctor
 
 - 检查：悬空库引用、孤儿模板、缺失 uuid、重复文件名（大小写与 NFC）、非法字符、失效 journal 链接、`vcsop` 块 schema 字段缺失或 JSON 无效、备份目录大小。
-- 输出问题列表与修复建议；有问题时退出码为 1。
+- 输出 error/warn/info 列表与修复建议；**有 error 时退出码为 1**。悬空 journal/模板引用为 error；孤儿模板、缺 title 为 warn，备份统计为 info，warn/info 不使 doctor 失败。2026-12-17 首次自动测试后按此语义修复，详见 [自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。
 
 ```
 node scripts/vcsop-data.js doctor --work-dir <dir>
