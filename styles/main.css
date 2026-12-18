@@ -448,70 +448,6 @@ html, body {
   margin: 2px 0;
 }
 
-/* 日志面板样式 */
-.md-log-content {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--text-title);
-  font-size: 12px;
-}
-.log-header {
-  padding: 4px;
-  border-bottom: 1px solid var(--border-separator);
-  background: #252525;
-}
-.log-file-path,
-.log-prompt-path {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.log-path-label {
-  color: var(--text-label);
-}
-.log-path-value {
-  flex: 1;
-  color: #6db3f2;
-  font-family: monospace;
-  word-break: break-all;
-}
-.log-select-btn {
-  background: var(--bg-button);
-  border: 1px solid var(--border-separator);
-  border-radius: 4px;
-  color: var(--text-editable);
-  padding: 2px 4px;
-  font-size: 11px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.log-select-btn:hover {
-  background: var(--bg-button-hover);
-}
-.log-auto-save-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 4px;
-  background: #2a2a2a;
-  border-bottom: 1px solid var(--border-separator);
-}
-.log-backup-config {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 4px;
-  background: #2a2a2a;
-}
-.backup-hint {
-  color: #808080;
-  font-size: 12px;
-}
-.auto-save-label {
-  color: var(--text-label);
-}
 .auto-save-indicator {
   font-weight: 500;
   min-width: 80px;
@@ -596,6 +532,9 @@ html, body {
 }
 .log-status {
   flex: 1;
+  min-width: 0;
+  text-align: right;
+  word-break: break-word;
 }
 .log-status.success {
   color: #4ec9b0;
@@ -628,9 +567,12 @@ html, body {
   cursor: pointer;
   transition: all 0.15s;
   border-radius: 3px;
-  opacity: 0.7;
+  opacity: 1;
   position: relative;
 }
+.md-tab img { opacity: 0.7; }
+.md-tab:hover img,
+.md-tab.active img { opacity: 1; }
 .md-tab:hover {
   opacity: 1;
 }
@@ -647,7 +589,9 @@ html, body {
   content: attr(data-tooltip);
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
+  /* 面板 overflow:hidden：提示框靠右对齐，向左展开，避免被面板右边缘裁切 */
+  left: auto;
+  right: 0;
   transform: none;
   background: #555;
   color: #fff;
@@ -656,7 +600,7 @@ html, body {
   border-radius: 3px;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 100;
+  z-index: 1000;
   font-family: 'Noto Serif SC', 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
 }
 
@@ -1684,9 +1628,6 @@ html, body {
 .modal-temp-save {
   margin-left: 4px;
   margin-right: 4px;
-}
-.md-temp-save {
-  margin-left: 6px;
 }
 
 /* Modal header buttons */
@@ -2823,30 +2764,6 @@ html, body {
   width: 40%;
   min-width: 260px;
 }
-.settings-panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border-separator);
-  flex-shrink: 0;
-  font-size: 14px;
-  font-weight: bold;
-  color: #cccccc;
-}
-.settings-panel-header .settings-close-btn {
-  background: none;
-  border: none;
-  color: #808080;
-  font-size: 20px;
-  cursor: pointer;
-  padding: 0 4px;
-  line-height: 1;
-  transition: color 0.15s;
-}
-.settings-panel-header .settings-close-btn:hover {
-  color: #e04040;
-}
 .settings-panel-body {
   flex: 1;
   overflow-y: auto;
@@ -3273,17 +3190,6 @@ body.vcsop-font-14 .md-textarea { font-size: 14px; }
 body.vcsop-font-14 .node-textarea { font-size: 14px; }
 body.vcsop-font-14 .node-info-tabs { font-size: 14px; }
 body.vcsop-font-14 .todolist-tab { font-size: 14px; }
-.settings-panel-header .settings-close-btn {
-  background: none;
-  border: none;
-  color: #808080;
-  font-size: 20px;
-  cursor: pointer;
-  padding: 0 4px;
-  line-height: 1;
-  transition: color 0.15s;
-}
-.settings-panel-header .settings-close-btn:hover { color: #e04040; }
 .settings-btn {
   background: var(--bg-editable);
   color: var(--text-editable);
@@ -3508,3 +3414,199 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 #infoPanel .btn-group .icon-btn,
 #infoPanel .config-btn { background: #111111; }
 #infoPanel .ln-gutter { background: #000000; color: #b0b0b0; border-right-color: #3a3a3a; }
+
+/* 设置面板分页（常规 / 日志，2026-12-18） */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-separator);
+  flex-shrink: 0;
+}
+.settings-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #b0b0b0;
+  font-size: 13px;
+  padding: 4px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.settings-tab:hover {
+  background: var(--bg-button-hover);
+  color: #fff;
+}
+.settings-tab.active {
+  background: var(--bg-button);
+  border-color: var(--border-separator);
+  color: #fff;
+  font-weight: 600;
+}
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#settingsPageLog {
+  height: 100%;
+  min-height: 0;
+}
+.settings-group-log {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+}
+.settings-group-log .log-list {
+  flex: 1;
+  min-height: 100px;
+  overflow-y: auto;
+  background: #1a1a1a;
+  border: 1px solid var(--border-separator);
+  border-radius: 4px;
+}
+
+/* 设置面板紧凑化与日志页（2026-12-18） */
+.settings-tabs {
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 6px;
+}
+.settings-tabs-buttons { display: flex; gap: 4px; }
+.settings-tab { padding: 3px 14px; font-size: 12px; }
+.settings-group { padding: 6px; margin-bottom: 3px; }
+.settings-group-title { margin-bottom: 4px; padding-bottom: 3px; }
+.settings-field { margin-bottom: 4px; }
+.settings-field label { margin-bottom: 2px; }
+.settings-value { padding: 2px 6px; min-height: 20px; }
+#settingsPageLog .settings-group-compact { padding: 2px 6px; }
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 12px;
+}
+.settings-row-label { color: #a0a0a0; flex-shrink: 0; width: 52px; }
+.settings-row-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6db3f2;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+.settings-group-log { margin-bottom: 0; padding: 4px 6px 6px; }
+.settings-group-log .log-list { padding: 2px 4px; }
+.log-item { gap: 8px; padding: 1px 2px; }
+.log-file { max-width: 110px; }
+.log-empty { padding: 6px; }
+
+/* 修复：Markdown 面板头部（含按钮提示框）盖在正文之上 */
+.md-panel-header {
+  position: relative;
+  z-index: 20;
+}
+
+/* 设置面板关闭按钮：与 Prompt 面板关闭按钮一致 */
+.settings-tabs .settings-close-btn {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #3a3a3a;
+  border: 1px solid #4a4a4a;
+  border-radius: 3px;
+  color: #999;
+  font-size: 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  line-height: 1;
+  padding: 0;
+}
+.settings-tabs .settings-close-btn:hover {
+  background: #e04040;
+  border-color: #e04040;
+  color: #fff;
+}
+
+/* 日志行：时间 | 文件（占满剩余空间）| 消息（右对齐），不再过早截断文件名 */
+.log-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px;
+  align-items: start;
+}
+.log-time { white-space: nowrap; }
+.log-file { max-width: none; min-width: 0; }
+.log-status { min-width: 0; text-align: right; word-break: break-word; }
+
+/* 设置分类选项卡（1A）：窄面板时自动换行 */
+.settings-tabs-buttons { flex-wrap: wrap; row-gap: 3px; }
+.settings-tab { padding: 3px 10px; }
+
+/* 日志行（2A）：文件名占大部分宽度，消息靠右占少量；文件名只有过长才省略 */
+.log-item { grid-template-columns: auto minmax(0, 3fr) minmax(0, 2fr); }
+
+/* 日志行（1A 变体）：时间 | 文件名（按内容完整显示，超过 60% 宽才省略）| 消息（紧跟文件名，不留间隙） */
+.log-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.log-time { flex: 0 0 auto; white-space: nowrap; }
+.log-file {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-status { flex: 0 1 auto; min-width: 0; text-align: left; word-break: break-word; }
+
+/* 日志行（1A 变体）：第三列（消息）宽度按内容，最多约 18 字；超出省略，悬停看全文；颜色与文件名（蓝）区分 */
+.log-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 18em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  color: #d4d4d4;
+}
+.log-status.success { color: #4ec9b0; }
+.log-status.failed { color: #f14c4c; }
+.log-status.saving { color: #dcdcaa; }
+
+/* Markdown 预览面板标题：超长单行省略，不换行 */
+#mdPanelTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 扩展编辑按钮：不用按钮内 .toast（会被面板 overflow 裁剪），改用挂到 body 的全局 tooltip */
+.expand-input-btn .toast,
+.expand-node-btn .toast { display: none !important; }
+.vcsop-btn-tip {
+  position: fixed;
+  display: none;
+  z-index: 100000;
+  background: #555;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 3px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}

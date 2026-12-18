@@ -1,7 +1,8 @@
 // 自动拆分自 index.html（D1/D2），保持原逻辑；共享状态见 state.js
 import { clientLog } from '../../core/logger.js';
 import { showToastMsg } from '../../core/ui/toast.js';
-import { hasUnsavedChanges, loadTodoFile, saveDataSnapshot, showFilePicker } from './files.js';
+import { escapeHtml } from '../../core/utils.js';
+import { hasUnsavedChanges, loadTodoFile, saveDataSnapshot } from './files.js';
 import { exportMD, previewMD, updateMdPreview } from './md.js';
 import { clearTempAfterSave, clearTempSavesForFile } from './modals.js';
 import { panToNode } from './panel.js';
@@ -10,25 +11,38 @@ import { S } from './state.js';
 
 if (S.maxBackupsSelect) S.maxBackupsSelect.value = String(S.maxBackups);
 
-document.getElementById('mdTabLog').addEventListener('click', function() {
-    S.mdEditMode = false;
-    this.classList.add('active');
-    document.getElementById('mdTabPreview').classList.remove('active');
-    S.mdTextarea.style.display = 'none';
-    document.getElementById('mdPreviewContainer').style.display = 'none';
-    document.getElementById('mdTocContentStandalone').style.display = 'none';
-    S.mdLogContent.style.display = 'flex';
-    // 更新日志面板显示
-    updateLogPanel();
-  });
-
-function updateLogPanel() {
-    // 更新文件路径显示
-    if (S.currentFileName) {
-      S.logPathValue.textContent = 'todo/' + S.currentFileName;
-    } else {
-      S.logPathValue.textContent = '未选择文件';
+// 设置面板分类选项卡（2026-12-18）：备份 / 外观 / 快捷键（含行为）/ 日志（含诊断与调试日志查看器）
+  var SETTINGS_PAGES = {
+    backup: 'settingsPageBackup',
+    appearance: 'settingsPageAppearance',
+    shortcut: 'settingsPageShortcut',
+    log: 'settingsPageLog'
+  };
+  function showSettingsTab(page) {
+    var target = SETTINGS_PAGES[page] || SETTINGS_PAGES.backup;
+    var tabs = document.querySelectorAll('#settingsTabs .settings-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].classList.toggle('active', tabs[i].getAttribute('data-page') === page);
     }
+    var pages = document.querySelectorAll('#settingsPanelBody .settings-page');
+    for (var j = 0; j < pages.length; j++) {
+      var on = pages[j].id === target;
+      pages[j].style.display = on ? (pages[j].id === 'settingsPageLog' ? 'flex' : '') : 'none';
+    }
+    if (page === 'log') updateLogPanel();
+  }
+  (function bindSettingsTabs() {
+    var tabs = document.querySelectorAll('#settingsTabs .settings-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].addEventListener('click', function() { showSettingsTab(this.getAttribute('data-page')); });
+    }
+  })();
+
+  function updateLogPanel() {
+    // 更新文件路径显示
+    var pathText = S.currentFileName ? ('todo/' + S.currentFileName) : '未选择文件';
+    S.logPathValue.textContent = pathText;
+    S.logPathValue.title = pathText;
     // 更新自动保存状态
     if (S.autoSaveInterval) {
       if (S.autoSavePaused) {
@@ -110,8 +124,8 @@ function renderLogList() {
       item.className = 'log-item';
       item.innerHTML = 
         '<span class="log-time">' + log.time + '</span>' +
-        '<span class="log-file">' + log.file + '</span>' +
-        '<span class="log-status ' + log.status + '">' + log.message + '</span>';
+        '<span class="log-file" title="' + escapeHtml(String(log.file || '')) + '">' + log.file + '</span>' +
+        '<span class="log-status ' + log.status + '" title="' + escapeHtml(String(log.message || '')) + '">' + log.message + '</span>';
       S.logList.appendChild(item);
     });
   }
@@ -135,16 +149,10 @@ function addLog(file, status, message) {
     if (S.autoSaveLogs.length > S.maxLogs) {
       S.autoSaveLogs.pop();
     }
-    // 如果日志面板正在显示，更新显示
-    if (S.mdLogContent.style.display === 'flex') {
-      renderLogList();
-    }
+    // 日志列表最多 100 条，直接重绘（设置面板日志页隐藏时也保持一致）
+    renderLogList();
   }
 
-S.logSelectBtn.addEventListener('click', function() {
-	    // C2：直接复用统一文件选择器（旧代码引用了不存在的 filePickerList 元素）
-	    showFilePicker();
-	  });
 
 function startAutoSave() {
     if (S.autoSaveInterval) {

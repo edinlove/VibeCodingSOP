@@ -79,14 +79,12 @@ function tempNodePrefix(fname) { return 'vcsop.temp.node.' + fname + '.'; }
 
 function tempNodeKey(fname, nodeId) { return tempNodePrefix(fname) + nodeId; }
 
-function tempMdKey(fname) { return 'vcsop.temp.md.' + (fname || 'untitled'); }
-
 (function cleanupLegacyTempSaves() {
     try {
       var legacy = [];
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (k && k.indexOf('tempSave_') === 0) legacy.push(k);
+        if (k && (k.indexOf('tempSave_') === 0 || k.indexOf('vcsop.temp.md.') === 0)) legacy.push(k);
       }
       legacy.forEach(function(k) { localStorage.removeItem(k); });
       if (legacy.length) console.log('[VibeCodingSOP] 已清理 ' + legacy.length + ' 个旧版暂存键');
@@ -133,4 +131,4 @@ function getTempSaveStats() {
     return stats;
   }
 
-export { checkStorageCapacity, countTempSaves, getTempSaveStats, safeLocalStorageGet, safeLocalStorageSet, saveWithRetry, tempMdKey, tempNodeKey, tempNodePrefix };
+export { checkStorageCapacity, countTempSaves, getTempSaveStats, safeLocalStorageGet, safeLocalStorageSet, saveWithRetry, tempNodeKey, tempNodePrefix };

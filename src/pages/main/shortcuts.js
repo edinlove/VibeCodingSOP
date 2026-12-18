@@ -21,6 +21,7 @@ const ACTIONS = [
   { key: 'toggleCollapse', label: '折叠 / 展开当前节点', def: 'Alt+C', options: [['Alt+C', 'Alt+C'], ['Alt+X', 'Alt+X'], ['Mod+.', 'Cmd+.（Windows：Ctrl+.）'], ['off', '关闭']] },
   { key: 'jumpParent', label: '跳到父节点', def: 'Alt+Left', options: [['Alt+Left', 'Alt+←'], ['Mod+Left', 'Cmd+←（Windows：Ctrl+←）'], ['Alt+H', 'Alt+H'], ['off', '关闭']] },
   { key: 'jumpFirstChild', label: '跳到第一个子节点', def: 'Alt+Right', options: [['Alt+Right', 'Alt+→'], ['Mod+Right', 'Cmd+→（Windows：Ctrl+→）'], ['Alt+L', 'Alt+L'], ['off', '关闭']] },
+  { key: 'focusBody', label: '聚焦正文输入框（选中节点后，自动打开信息栏与正文）', def: 'Alt+B', options: [['Alt+B', 'Alt+B'], ['Alt+Enter', 'Alt+Enter'], ['Alt+Shift+B', 'Alt+Shift+B'], ['off', '关闭']] },
   { key: 'expandAll', label: '全部展开', def: 'Alt+Shift+E', options: [['Alt+Shift+E', 'Alt+Shift+E'], ['Mod+Shift+E', 'Cmd+Shift+E（Windows：Ctrl+Shift+E）'], ['off', '关闭']] },
   { key: 'collapseAll', label: '全部折叠', def: 'Alt+Shift+C', options: [['Alt+Shift+C', 'Alt+Shift+C'], ['Mod+Shift+C', 'Cmd+Shift+C（Windows：Ctrl+Shift+C）'], ['off', '关闭']] },
   { key: 'cycleType', label: '快捷设置：循环 Type（R→F→P）', def: 'Alt+T', options: [['Alt+T', 'Alt+T'], ['Alt+Shift+T', 'Alt+Shift+T'], ['off', '关闭']] },
@@ -146,6 +147,42 @@ function isBlockingUiOpen() {
 }
 
 // ---------- 动作 ----------
+function openInfoPanel() {
+  if (!S.infoPanel || !S.infoPanel.classList.contains('collapsed')) return;
+  S.infoPanel.classList.remove('collapsed');
+  if (S.togglePanelBtn) {
+    S.togglePanelBtn.dataset.tooltip = '关信息栏';
+    var img = S.togglePanelBtn.querySelector('img');
+    if (img) { img.src = 'assets/icon-fold.png'; img.alt = '关信息栏'; }
+  }
+  if (S.promptPanel) S.promptPanel.classList.remove('fullwidth');
+}
+
+function actFocusBody() {
+  var node = getSelected();
+  if (!node) { showToastMsg('请先选中一个节点'); return; }
+  if (S.selectedIds && S.selectedIds.size > 1) { showToastMsg('多选时不能编辑正文，请先单选'); return; }
+  openInfoPanel();
+  var module = document.getElementById('nodeBodyModule');
+  var btn = document.getElementById('toggleBodyBtn');
+  if (module && module.classList.contains('collapsed')) {
+    module.classList.remove('collapsed');
+    if (btn) {
+      btn.setAttribute('data-tooltip', '折叠正文');
+      var im = btn.querySelector('img');
+      if (im) { im.src = 'assets/icon-infobar-reduce.png'; im.alt = '折叠'; }
+      var t = btn.querySelector('.toast');
+      if (t) t.textContent = '折叠正文';
+    }
+  }
+  var bodyEl = document.getElementById('nodeBodyTextarea');
+  if (!bodyEl || bodyEl.readOnly) { showToastMsg('正文不可编辑（请先选中节点并修复格式错误）'); return; }
+  bodyEl.focus();
+  var len = bodyEl.value.length;
+  try { bodyEl.setSelectionRange(len, len); } catch (e) { /* 非文本控件忽略 */ }
+  bodyEl.scrollTop = bodyEl.scrollHeight;
+}
+
 function focusTitleForEdit(nodeId) {
   var el = S.content.querySelector('.mindmap-node[data-id="' + nodeId + '"] .node-name-area');
   if (!el) return false;
@@ -272,6 +309,7 @@ function runAction(key) {
     case 'jumpFirstChild': actJumpFirstChild(); break;
     case 'expandAll': actExpandAll(); break;
     case 'collapseAll': actCollapseAll(); break;
+    case 'focusBody': actFocusBody(); break;
     case 'save': saveFile(); break;
     default: break;
   }

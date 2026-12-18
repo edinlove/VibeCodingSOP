@@ -305,8 +305,8 @@ Obsidian 构建（`scripts/build-obsidian.js`）与 Vite 静态目录复制（`v
 - 所有写入均为**原子写**（同目录临时文件 → fsync → rename），保存失败不会留下半截文件，原文件不动。
 - 备份：`todo/.bak/`。每次保存前备份原文件，命名 `<原文件名>.<yyyyMMdd-HHmmss-SSS>.bak`（毫秒，同一分钟内多次保存不会互相覆盖）；内容与最新备份相同时跳过；**按文件各保留最近 N 份**（默认 50，日志面板“保存日志数”可调）；旧版分钟级命名仍可读取。
 - 恢复：Markdown 面板 → 日志 Tab → “备份恢复”，选择备份后点击“恢复”；恢复前会自动备份当前文件，并清除该文件的节点暂存，避免下一次保存把旧暂存合并回来。
-- 暂存（工具栏、节点信息栏、MD 面板的“暂存”按钮及 `Ctrl+S`）：节点草稿保存为 `{schema:2,node:<v2节点对象>,time}` 写入**浏览器 localStorage**，打开文件时只按 uuid 合并合法的 body/meta/journal 字段。暂存**不写 `todo/*.md`、不生成 `.bak`、不产生保存日志**；只有“保存”或自动保存才落盘并备份。格式错误文件的原文保护和暂存是两回事，坏原文仍禁止保存。
-  - 暂存键：节点暂存键 `vcsop.temp.node.<文件名>.<uuid>`，MD 面板暂存键 `vcsop.temp.md.<文件名>`；节点 id 即 uuid，节点增删或重新打开文件后暂存不会串到别的节点。旧版 `tempSave_*` 键启动时清除（不迁移）。暂存与设置**不随迁移带走**。
+- 暂存（工具栏、节点信息栏的“暂存”按钮及 `Ctrl+S`；Markdown 面板的“暂存”按钮已移除）：节点草稿保存为 `{schema:2,node:<v2节点对象>,time}` 写入**浏览器 localStorage**，打开文件时只按 uuid 合并合法的 body/meta/journal 字段。暂存**不写 `todo/*.md`、不生成 `.bak`、不产生保存日志**；只有“保存”或自动保存才落盘并备份。格式错误文件的原文保护和暂存是两回事，坏原文仍禁止保存。
+  - 暂存键：节点暂存键 `vcsop.temp.node.<文件名>.<uuid>`，MD 面板旧暂存键 `vcsop.temp.md.*` 已停用，启动时清除；节点 id 即 uuid，节点增删或重新打开文件后暂存不会串到别的节点。旧版 `tempSave_*` 键启动时清除（不迁移）。暂存与设置**不随迁移带走**。
 - 暂存不会覆盖画布上的修改：只有用户在 MD 编辑器里手动改过内容，点“暂存”才会把编辑器内容解析回画布；否则只保存画布当前状态（2026-12-16 修复，此前会用旧编辑器文本回退画布修改）。
   - 自 2026-12-17（B6）起，编辑过程中不再把暂存快照回灌节点；只有打开文件时合并草稿。**工具栏保存、备份保存、自动保存成功后清理该文件暂存**，避免旧草稿下次打开时覆盖新文件。打开文件本身不再生成新的暂存。
 - 模板：读写统一使用 `WORK_DIR/prompt/template/`（插件模式下不再读插件代码目录）。读取接口（`GET /api/prompt/template/:file`）兼容库中 `file` 字段的写法（`./prompt/template/<名>.md`、`prompt/template/<名>.md`）与裸文件名，路径穿越一律拒绝。编辑模板时，若标题/版本/日期改变导致文件名变化，先重命名文件再写库，失败则不改库。
@@ -359,7 +359,7 @@ node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时
 - **节点信息全文改为只读 JSON 预览（2026-12-18）**：`expandNodeInfoBtn` 打开的弹窗取消“编辑/目录/暂存”，只保留“预览”；JSON 按 2 空格缩进在 `<pre class="modal-json">` 中格式化显示（`modals.js` 的 `setNodeModalMode('preview')`，`S.nodeModalKind === 'json'`），不再经 Markdown 渲染压成一行。
 - **Mac 的 Option = Alt（2026-12-18）**：`src/pages/main/shortcuts.js` 的 `matchCombo()` 改为按 `KeyboardEvent.code`（物理键位：`KeyC`、`ArrowUp`、`F2`…）匹配，不再依赖 `e.key`。Mac 上按住 Option 时 `e.key` 会变成特殊字符（Option+C → ç、Option+E 为重音符、Option+K → ˚ 等），这是之前“Alt+ 组合键都用不了”的原因；Windows 上 `e.code` 同样有效，Alt 行为不变。设置下拉和快捷键面板在 Mac 上显示为 Option（`macLabel()`/`applyPlatformKeyLabels()`）。Mac 上 `F2` 可能需要 `Fn+F2`，也可在设置里把“编辑标题”改为 `Option+E` 等选项。（`Option+E`、`Option+U`、`Option+N`、`Option+I`、``Option+` `` 在 Mac 上是重音“死键”，触发后若发现下次输入多出重音符号，请换用 `F2` 或其他选项。）按物理键位匹配，使用非 QWERTY 键盘布局（如 Dvorak）时以物理位置为准。
 - **扩展编辑与正文弹窗（2026-12-18）**：正文、节点元数据、Title、Module 四个“扩展编辑”按钮（`expandBodyBtn`、`expandNodeInfoBtn`、`expandTitleBtn`、`expandModuleBtn`）统一提示“扩展编辑”；正文标题栏顺序为“保存 → 扩展编辑”。正文弹窗 `#bodyModal` 为**全屏 100vw×100vh**，头部用 Markdown 面板同款图标 tab（编辑/预览/目录/保存；**点击“编辑”切换编辑区显示/隐藏，点击“预览”切换预览区显示/隐藏，隐藏后另一区域占满，至少保留一个可见**），左侧编辑、右侧预览、右侧可折叠目录（`++下划线++` 由 marked 扩展渲染）。Title/Module 弹窗为只读纯文本 `#inputModal`（修复原实现把内容写进 nodeModal 元素导致空白）；节点元数据弹窗为只读 JSON（“扩展编辑信息 — 节点元数据”）。保存/关闭/`Esc` 行为与之前一致（`hasFormatErrors()` 阻止坏格式写盘）。
-- **Markdown 面板只读预览 + body 内嵌（2026-12-18，方案 A）**：左侧“Markdown预览”**移除“编辑”tab**（避免反向解析与 B6 单一真源冲突），只保留预览、日志、下载暂存、暂存按钮。预览按节点树生成：每个节点“标题 → 可折叠 vcsop JSON 元数据 → body（Markdown）”；body 标题层级 = body 层级 + 节点层级（最多 6 级；如节点二级，body 一级变三级、二级变四级），代码围栏内不动；目录按调整后标题生成，可点击跳转；加粗/列表/表格/引用/删除线/代码/链接/层级保留；`<u>`、`<span style="color:red">`、`<!-- 注释 -->` 原样渲染（marked v15，单机自用），新增 `++下划线++` → `<u>`。实现：`md.js` 的 `buildPreviewMarkdown()`、`shiftBodyHeadings()`、`collectPreviewHeadings()`、`updateMdPreview()`；节点字段变化后 300ms 防抖刷新（`scheduleRefreshMdEditor`）。坏格式文件在预览中显示原文，修复请用外部编辑器（MD 面板无编辑入口）。
+- **Markdown 面板只读预览 + body 内嵌（2026-12-18，方案 A）**：左侧“Markdown预览”**移除“编辑”tab**（避免反向解析与 B6 单一真源冲突），只保留预览、下载按钮（下载当前 md 文件到本机）；原“日志”tab 已移入设置面板“日志”分页。预览按节点树生成：每个节点“标题 → 可折叠 vcsop JSON 元数据 → body（Markdown）”；body 标题层级 = body 层级 + 节点层级（最多 6 级；如节点二级，body 一级变三级、二级变四级），代码围栏内不动；目录按调整后标题生成，可点击跳转；加粗/列表/表格/引用/删除线/代码/链接/层级保留；`<u>`、`<span style="color:red">`、`<!-- 注释 -->` 原样渲染（marked v15，单机自用），新增 `++下划线++` → `<u>`。实现：`md.js` 的 `buildPreviewMarkdown()`、`shiftBodyHeadings()`、`collectPreviewHeadings()`、`updateMdPreview()`；节点字段变化后 300ms 防抖刷新（`scheduleRefreshMdEditor`）。坏格式文件在预览中显示原文，修复请用外部编辑器（MD 面板无编辑入口）。
 - **链接新标签页（2026-12-18）**：所有渲染出的非锚点链接（MD 预览、节点信息预览、正文弹窗、节点元数据/Title 弹窗、Prompt History Log）统一 `target="_blank" rel="noopener noreferrer"`；`href="#"` 锚点仍在页内跳转。实现：`core/utils.js` 的 `renderMarkdown()`/`hardenLinks()`，各 `marked.parse` 调用点已替换。**注意**：VSCode/Obsidian 的 iframe 内 `target=_blank` 受宿主控制，可能被拦截或改用系统浏览器，需 Mac 实测确认。
 - **快捷设置字段（2026-12-18，方案 A）**：选中节点（支持多选，批量作用于所有选中节点）后：`Option/Alt+T` 循环 Type（R→F→P→R）、`Option/Alt+M` 循环 Mainline（🟢→🔴）、`Option/Alt+P` 循环 Priority（5→4→3→2→1→5）、`Option/Alt+Shift+S` 循环 Status（N→O→D→U→C），当前空值时取列表第一个。只修改节点字段（`type/mainline/priority/status`）并 `generateMetadata()`，一次 `saveState()`、一次 `fullRender()`，撤销/重做、右侧面板、TodoList、MD 预览、Table 同步；无选中时 Toast 提示，输入框/画布标题编辑/弹窗/设置打开时不响应，输入法选字不触发。全部在 设置→快捷键（新“快捷设置”组）可关闭或改键（`md_keys_json`）。与现有快捷键无冲突（`Alt+S` 保存选项默认关，Status 用 `Alt+Shift+S`）。实现：`shortcuts.js` 的 `FIELD_CYCLES`、`actCycleField()`。
 - **画布快捷键（2026-12-18，方案 A）**：`src/pages/main/shortcuts.js`（`index.js` 最后加载）统一监听 `keydown`，只在“未编辑、无弹窗/设置面板”时响应，输入法选字不触发。默认：`F2` 编辑选中节点标题（复用 `addChild` 的全选编辑逻辑）；`Alt+↑/↓` 同级上移/下移（`saveStateNow` → 交换 `parent.children` → `refreshSeq()` → `fullRender()`，uuid/字段/正文不变）；`Alt+C` 折叠/展开当前节点；`Alt+←/→` 跳父节点/第一个子节点；`Alt+Shift+E/C` 全部展开/折叠；`Cmd/Ctrl+S` 保存（**默认关闭**，可能被 VSCode/Obsidian 占用）。设置→快捷键 中每项可选组合或关闭，`md_keys_json` 存储，`恢复默认` 一键还原，重复组合会 Toast 警告。方案文档：[VCSOP-画布键盘快捷键方案](./VCSOP-画布键盘快捷键方案.md)。画布上的 `Tab/Enter/Shift+Enter/Delete/Esc` 仍由 `files.js` 的全局 `keydown` 处理（未改动）。
@@ -436,7 +436,7 @@ set +o pipefail
 
 MIT
 
-- **紧凑行号**（2026-12-18）：编辑区 textarea（正文框、节点元数据、节点信息、MD 节点区、扩展编辑编辑器）左侧显示行号栏，随滚动同步；Markdown 预览（MD 面板、扩展编辑信息预览、节点信息预览）每个块左侧显示其源文本起始行号（近似映射）。实现：`src/core/lineNumbers.js`，样式 `.ln-*` 在 `styles/main.css`。
+- **紧凑行号**（2026-12-18）：正文编辑框（右侧“正文”框、扩展编辑信息左侧编辑器）左侧显示行号栏，随滚动同步；节点元数据 / 节点信息全文（v2 JSON 只读文本框）**不显示行号**（2026-12-18）；Markdown 预览（MD 面板、扩展编辑信息预览、节点信息预览）每个块左侧显示其源文本起始行号（近似映射）。实现：`src/core/lineNumbers.js`，样式 `.ln-*` 在 `styles/main.css`。
 
 - **软换行**（2026-12-18，方案 A）：预览渲染开启 GFM `breaks: true`，段落内单个回车即换行，不必补两个空格；只改预览，不改保存的 .md 文件。实现：`src/core/utils.js` 的 `ensureMarkedExtensions()`。
 
@@ -458,3 +458,13 @@ MIT
 - **移除左侧工具栏“节点信息”**（2026-12-18）：删除工具栏“节点信息”按钮及对应的左侧滑出面板（JSON 编辑/预览/目录/暂存）。右侧“节点元数据”区域的“节点信息全文/扩展编辑”不受影响；删除代码见 md.js（updateNodeInfoPanelContent/updateNodeInfoPreview/generateNodeInfoToc 及事件）、state.js 对应状态、panel.js/selection.js 调用。图标 assets/icon-nodeinfo.png 已不再被引用（可后续清理）。
 
 - **修复页面空白（2026-12-18）**：MD 面板旧“节点”区（mdNodeContent/mdNodeTabEdit 等）元素已在早前改版删除，但 md.js 仍对其调用 `addEventListener`，模块加载时抛错导致整个页面不渲染（画布/右侧区/设置均异常）。已删除 md.js/state.js/panel.js/logs.js 中全部 md-node 残留代码（updateNodePanel/updateNodePreview/generateNodeToc 及相关监听），并在 `tmp/scan_ids.py` 中增加了“JS 引用的 id 必须在 index.html 中存在”的静态检查（动态创建的 logViewer* 除外）。
+
+## 日志时间与 Markdown 面板下载（2026-12-18）
+
+- 设置 → 查看日志：日志文件内时间戳为 UTC ISO 格式（`2026-12-18T06:33:12.345Z`），查看器统一转换为**本机时区**显示（`2026-12-18 14:33:12`）；备份列表时间同样按本机时区显示。
+- Markdown 面板右上角“下载”按钮：把当前画布内容序列化为 v2 文档（与保存内容一致，格式错误时 Toast 提示且不下载），以当前文件名下载到本机（浏览器默认下载目录）。原“下载暂存”“暂存”按钮及其 localStorage 键已移除。
+
+## 设置分页与聚焦正文快捷键（2026-12-18）
+
+- 设置面板顶部直接是分类选项卡（不再有“设置”标题，关闭按钮在右侧；均保持深色主题，间距紧凑）：备份（运行信息、保存与备份、备份恢复）/ 外观（色带、网格、正文默认展开、行号、字号、主题、节点宽高间距）/ 快捷键（正文保存键、画布快捷键表、新建节点默认 Type/Priority、Ctrl 点击多选）/ 日志（当前文件、模板库、自动保存状态与同步暂停、调试开关、日志路径、server.log / client.log 查看器、同步日志列表）。日志页：当前文件、模板库、自动保存状态与“同步暂停”（单行紧凑显示，无“选择文件”按钮，切文件请用工具栏“打开”）、本次会话同步日志（时间 | 文件名按内容完整显示、超过 60% 宽才省略 | 消息紧跟文件名）。Markdown 面板不再有“日志”按钮。
+- 快捷键新增 `focusBody`（默认 Option+B，Windows：Alt+B；设置→快捷键可改为 Alt+Enter / Alt+Shift+B 或关闭）：选中单个节点后，自动打开右侧信息栏、展开“正文”模块，并把光标放到正文末尾；未选中或多选时 Toast 提示。所有组合键仍按物理键位（e.code）匹配，输入法选字不触发。

@@ -582,3 +582,11 @@ var V_GAP = 16;    // 垂直间距
 - 自动测试：`test/server.test.js` 新增 LOG 3 项、离线用例 1 项（favicon 200、main.css 无外部字体），预期基线 75 项。
 
 - 2026-12-18：左侧工具栏“节点信息”按钮及对应左侧滑出面板（nodeInfoPanel/JSON 编辑/预览/目录/暂存）已删除；md.js 中 updateNodeInfoPanelContent/updateNodeInfoPreview/generateNodeInfoToc 一并移除。右侧“节点元数据”区域的“节点信息全文/扩展编辑”保留。
+
+### Markdown 面板（2026-12-18）
+- 只读：预览 / 日志 / 下载（当前 md 文件到本机）；已移除编辑 tab、下载暂存、暂存按钮及 `vcsop.temp.md.*` 键（节点暂存仍保留）。
+- 设置 → 查看日志显示本机时区时间（日志文件为 UTC ISO）。
+
+### 设置面板分页与快捷键（2026-12-18）
+- 设置面板顶部“常规 / 日志”分页；日志页含当前文件/选择文件、Prompt 路径、自动保存状态与同步暂停、同步日志列表（`logs.js` showSettingsTab）；Markdown 面板“日志”tab 已移除。
+- 快捷键表 `ACTIONS` 新增 `focusBody`（默认 Alt+B，`shortcuts.js` actFocusBody：打开信息栏、展开正文、聚焦并置光标末尾）。

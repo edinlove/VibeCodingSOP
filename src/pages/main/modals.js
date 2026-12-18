@@ -7,11 +7,11 @@ import { fallbackCopy, hasFormatErrors, hasUnsavedChanges, saveFile } from './fi
 import { escapeHtml, hardenLinks, renderMarkdown } from '../../core/utils.js';
 import { attachPreviewLineNumbers } from '../../core/lineNumbers.js';
 import { renderConnections } from './layout.js';
-import { refreshBackupList } from './logs.js';
-import { exportMD, refreshMdEditorFromCanvas, syncMdPanelFromCanvas } from './md.js';
+import { refreshBackupList, updateLogPanel } from './logs.js';
+import { exportMD, syncMdPanelFromCanvas } from './md.js';
 import { applyPanelBody, getSelected, refreshNodeViews, regenerateAllNodeInfo, resolveTextareaOwner } from './panel.js';
 import { readSetting, syncSettingsExtraUI } from './settings.js';
-import { safeLocalStorageSet, tempMdKey, tempNodeKey, tempNodePrefix } from './storage.js';
+import { tempNodeKey, tempNodePrefix } from './storage.js';
 import { doAutoTempSave, findNode, generateMetadata, tempSaveAllNodes } from './tree.js';
 import { S } from './state.js';
 
@@ -109,9 +109,8 @@ document.getElementById('expandNodeInfoBtn').addEventListener('click', function(
     document.getElementById('nodeModalTabEdit').style.display = 'none';
     document.getElementById('nodeModalTabToc').style.display = 'none';
     document.getElementById('tempSaveModalBtn').style.display = 'none';
-    var pv = document.getElementById('nodeModalTabPreview');
-    pv.style.display = '';
-    pv.textContent = '预览';
+    // 只有预览内容，不再显示“预览”按钮
+    document.getElementById('nodeModalTabPreview').style.display = 'none';
   });
 
 document.getElementById('modalCloseBtn').addEventListener('click', function() { closeModalWithConfirm(); });
@@ -216,34 +215,9 @@ document.getElementById('tempSaveNodeInfoBtn').addEventListener('click', functio
 
 document.getElementById('downloadTempMdBtn').addEventListener('click', function() {
     try {
-      if (!S.currentFileName && window.data && window.data.title) {
-        S.currentFileName = window.data.title + '.md';
-      }
-      if (!S.currentFileName) {
-        showToastMsg('请先打开文件');
-        return;
-      }
-      // 获取暂存内容
-      var key = tempMdKey(S.currentFileName);
-      var saved = localStorage.getItem(key);
-      if (!saved) {
-        showToastMsg('没有暂存内容可下载');
-        return;
-      }
-      var data = JSON.parse(saved);
-      var content = data.text || '';
-      
-      // 生成文件名：根节点名称 + 时间戳
-      var rootName = window.data && window.data.title ? window.data.title : S.currentFileName.replace(/\.md$/i, '');
-      var now = new Date();
-      var timestamp = now.getFullYear() + '-' + 
-        String(now.getMonth() + 1).padStart(2, '0') + '-' + 
-        String(now.getDate()).padStart(2, '0') + '-' + 
-        String(now.getHours()).padStart(2, '0') + '-' + 
-        String(now.getMinutes()).padStart(2, '0');
-      var filename = rootName + '_' + timestamp + '.md';
-      
-      // 下载文件
+      if (!S.data) { showToastMsg('请先打开文件'); return; }
+      var content = exportMD();
+      var filename = S.currentFileName || ((S.data.title || 'untitled') + '.md');
       var blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
@@ -252,26 +226,13 @@ document.getElementById('downloadTempMdBtn').addEventListener('click', function(
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
-      showToastMsg('已下载暂存文件：' + filename);
+      setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+      showToastMsg('已下载：' + filename);
     } catch(e) {
       showToastMsg('下载失败：' + e.message);
     }
   });
 
-document.getElementById('tempSaveMdBtn').addEventListener('click', function() {
-    try {
-      if (!S.currentFileName && S.data && S.data.title) S.currentFileName = S.data.title + '.md';
-      if (!S.currentFileName) { showToastMsg('请先打开文件'); return; }
-      var nodeCount = tempSaveAllNodes();
-      var canvasMd = exportMD();
-      var r0 = safeLocalStorageSet(tempMdKey(S.currentFileName), JSON.stringify({ text: canvasMd, time: Date.now() }));
-      if (!r0.success) { showToastMsg('暂存失败：' + r0.error); return; }
-      refreshMdEditorFromCanvas();
-      showToastMsg('已暂存 ' + nodeCount + ' 个节点（浏览器草稿，未覆盖文件）');
-    } catch (e) { showToastMsg('暂存失败：' + e.message); }
-  });
 function restoreTempSave(nodeId) {
     var key = tempNodeKey(S.currentFileName, nodeId);
     var saved = localStorage.getItem(key);
@@ -288,8 +249,7 @@ function clearTempSavesForFile(fname) {
     var keysToRemove = [];
     for (var i = 0; i < localStorage.length; i++) {
       var key = localStorage.key(i);
-      if (key && (key.indexOf(tempNodePrefix(fname)) === 0 ||
-                  key === tempMdKey(fname))) {
+      if (key && key.indexOf(tempNodePrefix(fname)) === 0) {
         keysToRemove.push(key);
       }
     }
@@ -535,6 +495,8 @@ function openSettingsPanel() {
     closeAllPanels();
     panel.classList.add('open');
     loadSettings();
+    var logPage = document.getElementById('settingsPageLog');
+    if (logPage && logPage.style.display !== 'none') updateLogPanel();
   }
 
 function closeSettingsPanel() {
@@ -828,3 +790,39 @@ bodyModalEditorEl.addEventListener('keydown', function(e) {
   if (isBodySaveKey(e, getBodySaveKey())) { e.preventDefault(); saveBodyModal(); }
 });
 setBodyModalTocCollapsed(false);
+
+// 扩展编辑按钮的全局 tooltip（挂到 body，避免被面板 overflow 裁剪导致看不见/不完整）
+(function() {
+  var tipEl = null;
+  function ensureTip() {
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.id = 'vcsopBtnTip';
+      tipEl.className = 'vcsop-btn-tip';
+      document.body.appendChild(tipEl);
+    }
+    return tipEl;
+  }
+  function hideTip() { if (tipEl) tipEl.style.display = 'none'; }
+  document.addEventListener('mouseover', function(e) {
+    var btn = e.target && e.target.closest ? e.target.closest('.expand-input-btn, .expand-node-btn') : null;
+    if (!btn || !btn.dataset.tooltip) return;
+    var tip = ensureTip();
+    tip.textContent = btn.dataset.tooltip;
+    tip.style.display = 'block';
+    var r = btn.getBoundingClientRect();
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = Math.max(4, Math.min(r.left, window.innerWidth - w - 4));
+    var top = r.top - h - 6;
+    if (top < 4) top = r.bottom + 6;
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  });
+  document.addEventListener('mouseout', function(e) {
+    var btn = e.target && e.target.closest ? e.target.closest('.expand-input-btn, .expand-node-btn') : null;
+    if (btn && !(e.relatedTarget && btn.contains(e.relatedTarget))) hideTip();
+  });
+  document.addEventListener('mousedown', hideTip, true);
+  window.addEventListener('scroll', hideTip, true);
+  window.addEventListener('resize', hideTip);
+})();

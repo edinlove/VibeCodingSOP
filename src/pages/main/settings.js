@@ -73,6 +73,15 @@ function copyTextToClipboard(text) {
 
 function closeLogViewer() { var ov = document.getElementById('logViewerOverlay'); if (ov) ov.classList.remove('open'); }
 
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+function formatLogTime(iso) {
+    var d = new Date(iso);
+    if (!iso || d.getTime() !== d.getTime()) return String(iso || '').replace('T', ' ').slice(0, 19);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+      pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+}
+
 function loadLogViewer() {
     var body = document.getElementById('logViewerBody');
     if (!body) return;
@@ -87,7 +96,7 @@ function loadLogViewer() {
           try {
             var o = JSON.parse(line);
             var d = o.data && o.data !== 'null' ? (' ' + o.data) : '';
-            return String(o.t || '').replace('T', ' ').slice(0, 19) + ' [' + (o.level || '') + '] ' + (o.msg || '') + d;
+            return formatLogTime(o.t) + ' [' + (o.level || '') + '] ' + (o.msg || '') + d;
           } catch (e) { return line; }
         }).join('\n');
         body.scrollTop = body.scrollHeight;

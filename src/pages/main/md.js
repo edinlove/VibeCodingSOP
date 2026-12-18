@@ -4,7 +4,6 @@ import { clientLog } from '../../core/logger.js';
 import { escapeHtml, hardenLinks, renderMarkdown } from '../../core/utils.js';
 import { attachPreviewLineNumbers } from '../../core/lineNumbers.js';
 import { formatFileSize, hideFilePicker, uploadFile } from './files.js';
-import { tempMdKey } from './storage.js';
 import { generateMetadata } from './tree.js';
 import { S } from './state.js';
 
@@ -65,9 +64,6 @@ function syncMdPanelFromCanvas() {
     S.mdTextarea.value = mdText;
     S.mdTextareaDirty = false;
     updateMdPreview();
-    // Also store as temp save for md panel
-    var key = tempMdKey(S.currentFileName);
-    localStorage.setItem(key, JSON.stringify({ text: mdText, time: Date.now() }));
   }
 
 function exportMD() {
@@ -266,11 +262,9 @@ function updateMdPreview() {
 document.getElementById('mdTabPreview').addEventListener('click', function() {
     S.mdEditMode = false;
     this.classList.add('active');
-        document.getElementById('mdTabLog').classList.remove('active');
     S.mdTextarea.style.display = 'none';
     document.getElementById('mdPreviewContainer').style.display = 'flex';
     document.getElementById('mdTocContentStandalone').style.display = 'none';
-    document.getElementById('mdLogContent').style.display = 'none';
     updateMdPreview();
   });
 

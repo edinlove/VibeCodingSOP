@@ -71,7 +71,10 @@ export function initLineNumbers() {
   applyLineNumbersVisible(readLnSetting());
   var list = document.querySelectorAll('textarea');
   for (var i = 0; i < list.length; i++) {
-    if (list[i].id === 'mdTextarea') continue;
+    // 节点元数据（v2 JSON 只读文本框）不显示行号：nodeTextarea（右侧元数据）、modalTextarea（节点信息全文）；
+    // mdTextarea 隐藏不用；行号只用于正文编辑框（nodeBodyTextarea、bodyModalEditor）与 Markdown 预览。
+    var id = list[i].id;
+    if (id === 'mdTextarea' || id === 'nodeTextarea' || id === 'modalTextarea') continue;
     ensureEditorGutter(list[i]);
   }
   for (var j = 0; j < editorTas.length; j++) syncEditor(editorTas[j]);

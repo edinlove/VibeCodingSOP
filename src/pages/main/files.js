@@ -10,7 +10,7 @@ import { applyAllTempSaves, clearTempAfterSave } from './modals.js';
 import { addChild, addSibling, confirmDelete } from './nodeops.js';
 import { regenerateAllNodeInfo, syncPanelFromNode, updateBasicInfo } from './panel.js';
 import { showSingleSelectPanel, updateSelectedDOM } from './selection.js';
-import { countTempSaves, saveWithRetry, tempMdKey, tempNodePrefix } from './storage.js';
+import { countTempSaves, saveWithRetry, tempNodePrefix } from './storage.js';
 import { createNode, findNode, refreshSeq } from './tree.js';
 import { S } from './state.js';
 
@@ -292,8 +292,6 @@ function hasUnsavedChanges() {
 	      return true;
 	    }
 	    // 2. 检查是否有未应用的暂存（localStorage中有但尚未合并到文件）
-	    var tempMdKeyVal = tempMdKey(S.currentFileName);
-	    if (localStorage.getItem(tempMdKeyVal)) return true;
 	    var tempKeys = [];
 	    for (var i = 0; i < localStorage.length; i++) {
 	      var key = localStorage.key(i);
@@ -777,51 +775,6 @@ document.getElementById('newBtn').addEventListener('click', function() {
     doCreateNewFile();
   });
 
-function backupCurrentTemp(callback) {
-    if (!S.currentFileName) {
-      if (callback) callback();
-      return;
-    }
-    
-    // 检查是否有暂存内容
-    var key = tempMdKey(S.currentFileName);
-    var saved = localStorage.getItem(key);
-    if (!saved) {
-      if (callback) callback();
-      return;
-    }
-    
-    try {
-      var data = JSON.parse(saved);
-      var content = data.text || '';
-      
-            
-      // 备份到服务器.bak目录
-      fetch('/api/todo/backup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file: S.currentFileName, content: content })
-      })
-      .then(function(res) { 
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json(); 
-      })
-      .then(function(result) {
-        if (result.success) {
-          console.log('暂存已备份: ' + (result.backupFile || S.currentFileName));
-        }
-        if (callback) callback();
-      })
-      .catch(function(err) {
-        console.error('备份暂存失败:', err);
-        if (callback) callback(); // 即使备份失败也继续
-      });
-    } catch(e) {
-      console.error('备份暂存失败:', e);
-      if (callback) callback();
-    }
-  }
-
 function findUniqueFileName(baseFileName, callback) {
     fetch('/api/todo/files')
       .then(function(r) { return r.json(); })
@@ -922,4 +875,4 @@ function fallbackCopy(text) {
     document.body.removeChild(ta);
   }
 
-export { archiveFile, backupCurrentTemp, computeRenamePlan, copyToClipboard, doArchiveFile, doCreateNewFile, downloadFile, expandAncestors, fallbackCopy, findUniqueFileName, focusNode, formatFileSize, formatFileSizeSimple, formatFileTime, getDataSnapshot, hasFormatErrors, hasUnsavedChanges, hideFilePicker, loadFileList, loadTodoFile, looksLikeBodyLine, mdFileNameFromTitle, openFile, openFileFromPicker, removeNodeFromParent, sanitizeNameClient, saveDataSnapshot, saveFile, saveFileWithBackup, showFilePicker, uploadFile };
+export { archiveFile, computeRenamePlan, copyToClipboard, doArchiveFile, doCreateNewFile, downloadFile, expandAncestors, fallbackCopy, findUniqueFileName, focusNode, formatFileSize, formatFileSizeSimple, formatFileTime, getDataSnapshot, hasFormatErrors, hasUnsavedChanges, hideFilePicker, loadFileList, loadTodoFile, looksLikeBodyLine, mdFileNameFromTitle, openFile, openFileFromPicker, removeNodeFromParent, sanitizeNameClient, saveDataSnapshot, saveFile, saveFileWithBackup, showFilePicker, uploadFile };
