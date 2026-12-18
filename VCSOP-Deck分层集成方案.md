@@ -2,7 +2,11 @@
 
 日期：2026-12-18。对象：`https://github.com/fxt-gw-pb/pku_ppt_try`（PKU 红 · 文稿生成 PPT）。
 
-本文是**方案设计**，不包含代码改动。用户已于 2026-12-18 17:05 确认全部选型（`1A 2A 3A 4A 5A`），决策记录见第 9 节。**开工条件：D4/D5 全部通过后才开始 P0**；在此之前不改 Deck 代码。
+本文是**方案设计**，不包含代码改动。用户已于 2026-12-18 17:05 确认全部选型（`1A 2A 3A 4A 5A`），决策记录见第 9 节。**2026-12-19 起的时序修订**：先完成 [Deck 三阶段内容框架 B1](./VCSOP-Deck三阶段内容框架开发计划.md) 并经 Mac 验证，再完成 D4/D5，最后开始 Deck Studio P0；B1 只生成中性内容框架，不做 Deck Studio 页面或渲染。
+
+> **2026-12-19 更新**：D3 已通过。Builder / Deck 先按 [Deck 三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md) 实施阶段 A：Optimization 生成中性 `-Deck.md/.json` 内容框架包，由 LLM 产出完整底稿；阶段 B 才将底稿与受众/意图/叙事/阅读模式/页数合成为汇报中间脚本；阶段 C 才编译为页面。旧 `outline.json` 样例中的 brief/narrative/readingMode/slideBudget/style 属于阶段 B，不属于阶段 A。P0 开工仍在 B1 和 D4/D5 之后。
+
+> **2026-12-18 17:30 修订**：用户补充两点（框架不一定来自大模型，常来自外部框架文档；需要"有模板支撑的思维导图体系模板"），并要求分析 `hugohe3/ppt-master`。本版据此改写：Q2 框架来源扩为五种可组合来源（3.2a）；新增 **L1a 框架模板层**；并入 ppt-master 的叙事模式、沟通契约、两层产物（spec + lock）、模板分类与索引、关系原子、质量门、未改页保留等启发（1.5 节、10 节）。新选型见第 10 节。
 
 ---
 
@@ -19,6 +23,8 @@
 7. **数据层**：`deck/<id>/` 独立目录，**不修改 todo v2 格式**，只通过 journal 引用。
 
 **已采用「JS 原生重写，借鉴架构与模板，不引入 Python」**：VibeCodingSOP 的 server.js 是零依赖 Node，插件只打包 Node；引入 FastAPI/Python 运行时会破坏 Obsidian/VS Code 插件「复制即用、离线可运行」的定位（见第 1.3 节）。
+
+**修订后的一句话结论**：内容框架有**五种可组合来源**（框架模板 / 外部框架文档 / 思维导图映射 / 手动编辑 / LLM 只扩写选中章节），其中「**框架模板**」是新建 Deck 的默认起点——先实例化成一棵带提示的思维导图，用户在上面补充内容，再交给 Deck Studio 映射为可编辑 outline 与 16:9 页面。LLM 降级为可选增强，离线、零成本路径完整可跑。
 
 ---
 
@@ -94,6 +100,31 @@
 - 仓库根目录与 `pku-red-defense-ppt/` **未声明 license**；PKU 校徽、字体按各自许可。建议：先内部单机自用；若要对外分发，换成自己的模板/主题或仅参考设计，不打包校徽等素材。
 - 不引入其示例图片（`assets/media/` 数 MB、含校园照片与个人示例数据）。
 
+### 1.5 ppt-master（hugohe3/ppt-master）分析与启发（2026-12-18 补充）
+
+调研材料：GitHub 仓库文档与源码（MIT，Copyright 2025-2026 Hugo He；`skills/ppt-master/` 下 SKILL.md、workflows、references、templates、scripts；约 1.3 万个文件条目）。本地副本与笔记：`tmp/ppt-master/`、`tmp/ppt-master-research-notes.md`。用户无需下载。
+
+**定位**：它不是"文稿→PPT 的脚本"，而是**在任意 agent 工具里运行的 skill**：文稿/主题 → 分析 → **两阶段确认** → 写 `design_spec.md`（内容规划）→ 手写 **SVG 页面**（页面设计源）→ 质量门 → 编译成**原生可编辑 PPTX**（可选备注、动画、旁白）。本地运行、模型无关；Python 只是它的执行工具。
+
+**对本项目最有价值的 12 点启发**
+
+| # | ppt-master 的做法 | 对我们的意义 |
+|---|---|---|
+| 1 | **叙事模式 mode**：pyramid（结论先行/SCQA/MECE）、narrative（情境→冲突→解决）、instructional、showcase、briefing；与 visual style 正交 | 正是"内容框架骨架"。成为**框架模板**的 `narrative` 字段（5 种内置 + 自定义） |
+| 2 | **沟通契约 6 字段**（受众/意图/期望结果/核心信息/交付场景/交付后用途），均为开放散文 | 并入 outline 的 `brief`，Deck Studio 一页式确认即可；取代 pku 的"只给文稿" |
+| 3 | **阅读模式** text / balanced / presentation：决定页面密度、页数、备注职责 | outline 带 `readingMode`；同一框架导出讲稿版或阅读版 |
+| 4 | **用户给的 outline 只是 Reference**：可重排/重组标题，但事实与关系保留；"最终页序/措辞"需用户明确要求才锁定 | 外部框架文档导入后，允许整理重排，不静默改事实；`locked` 页永不重排 |
+| 5 | **两层产物**：`design_spec.md`（人读，§I–§X，schema 校验，禁止 `[fill]` 残留）+ `spec_lock.md`（机读锁定值）＋ GATE 1/2 防规划漂移 | 我们的 `outline.json`（可编辑内容）+ `deck.spec.json`（呈现/锁定值/模板 id/色板/字号/节奏），编译只读 spec，重编译不漂移 |
+| 6 | **模板四分类**：Brand（身份）/ Style（可移植方法与视觉默认值）/ Layout（品牌中立结构）/ Deck（一类可重复演示：语境+身份+结构）；目录即"工作区"，`templates/design_spec.md` 自描述；`*_index.json` 索引，只认精确 id，不扫目录、不按名字模糊解析 | `templates/deck/` 增加 kind 字段与索引；新增 `templates/frameworks/`（**框架模板**，第五类：内容结构）；选择器只认 id |
+| 7 | **Create Template**：从 PPTX/SVG/图片/文档/网站提炼可复用模板，强制先确认"模板简报"；standard / fidelity / mirror 三种策略 | P5：从你的框架文档/旧 PPT 提炼**框架模板**（先支持 Markdown；PPTX 提炼需 JSZip 读 XML，列为可选） |
+| 8 | **Relationships 原子**：order / link / parent / membership / contrast / overlap（顺序/依赖/层级/分组/对比/交集）决定拓扑；spine→nodes→connectors→labels→garnish 构造顺序 | L2 布局选择从"关键词匹配"升级为"**关系原子 → 拓扑 → layout**"；思维导图天然是 parent，兄弟节点同层默认 order |
+| 9 | **质量门**：early gate（P05 后）/ final gate（全部页后），0 error 才导出；交付检查报告；`failure-recovery` 治理 | L2 编译前 lint（error 阻止生成、warning 提示）+ L4 渲染后溢出/数字溯源检查；诊断写入 diagnostics.json |
+| 10 | **未改动页字节级保留**（Edit Native PPTX：填内容/改页/加备注，其余页原样） | 单页重新生成只重编译该页；其余页输出 hash 不变，可回归比对 |
+| 11 | **项目目录**：`projects/<name>/{sources, analysis, images, icons, templates, svg_output, notes, exports, validation, history}` | `deck/<id>/` 对齐：sources/ outline/ spec/ render/ exports/ validation/ history/ |
+| 12 | **路由**：按请求类型选 route/profile（Generate / Create Template / Edit Native / Quick / Beautify / Image to PPTX），权威文档只加载被选中的那一个 | Deck Studio 入口按来源分流：从框架模板 / 从框架文档 / 从导图 / 扩写选中 / 单页重生成；文档按层拆分，README 仍是唯一维护入口 |
+
+**不照搬**：Python 运行时；10 万行级 SVG→DrawingML 编译器与 PPTX 动画/转场/音频管线；12,027 个图标与音效（许可/体积）；两阶段 Web 确认 daemon（我们用本机 API + Deck Studio 面板）；Python 文本测量（用浏览器 `canvas.measureText` 做字数预算）。
+
 ---
 
 ## 2. 融合后的分层架构
@@ -114,10 +145,12 @@
 └───────┬─────────────┘        └──────────────────────┘
         │
 ┌───────▼──────────────── L1 内容框架层（outline v1，纯数据）──────────────────────────┐
-│ 来源：思维导图节点树 / Markdown 文稿 / 选中节点 / 手动编辑                            │
-│ 结构：title → chapters[] → slides[] → points[]；每点可带 source、data                 │
+│ 入口（可组合）：L1a 框架模板 / 外部框架文档导入 / 思维导图节点树 / 手动编辑 / LLM 扩写│
+│ L1a = templates/frameworks/<id>/framework.json：叙事骨架 + 阅读模式 + 骨架树          │
+│      → 实例化为 todo v2 思维导图（用户补充）或直接生成 outline 草稿                  │
+│ 结构：brief → chapters[] → slides[] → points[]；每点可带 source、data、rel           │
 └───────┬──────────────────────────────────────────────────────────────────────────────┘
-        │
+        │ outline.json + deck.spec.json（呈现规格与锁定值）
 ┌───────▼──────────────── L2 编译校验层（纯函数，可在 Node 与浏览器复用）──────────────┐
 │ layout registry（每模板支持哪些 layout、必填字段、条目数、字数预算）                    │
 │ 布局选择规则（内容类型→layout）→ 自动降级链 → 数字溯源校验 → 节奏约束 → 诊断报告     │
@@ -154,6 +187,9 @@
 ├── deck/                          # 用户数据（运行时生成；gitignore；迁移工具纳入）
 │   ├── <deckId>/                  # 例：2026-12-18-my-talk-a1b2
 │   │   ├── outline.json           # 唯一可编辑数据（vcsop-outline/1）
+│   │   ├── brief.json             # 沟通契约（受众/意图/结果/核心信息/场景/用途）
+│   │   ├── deck.spec.json         # 呈现规格与锁定值（vcsop-spec/1，编译输入）
+│   │   ├── framework.json         # 来源记录：框架模板 id + 实例化参数（可选）
 │   │   ├── deck.json              # 编译产物（vcsop-deck/1，可重建）
 │   │   ├── diagnostics.json       # 编译诊断（warning/error、数字溯源结果）
 │   │   ├── job.json               # LLM 任务状态（pending/running/done/failed）
@@ -164,11 +200,22 @@
 │   ├── vcsop-dark/                # 本项目深色主题
 │   ├── pku-red/                   # PKU 红学术答辩（借鉴其布局与视觉守则）
 │   ├── html-ppt-generic/          # 通用版式（MIT 的 shared/assets）
+│   ├── index.json                 # 模板索引（kind/id/名称/画布/layout 清单；只认 id）
 │   └── shared/                    # 公共 runtime、字体回退、zip 运行时
+├── templates/frameworks/          # 框架模板（思维导图体系模板，随项目分发）
+│   ├── index.json                 # 框架模板索引
+│   ├── framework.schema.json      # 框架模板 JSON Schema（P0 校验器参照）
+│   ├── generic/                   # 通用演示骨架（已交付）
+│   ├── academic-research/         # 学术研究框架（已交付）
+│   ├── paper-reading/             # 文献阅读拆解框架（已交付）
+│   ├── book-reading/              # 论著阅读拆解框架（已交付）
+│   └── <你的模板>/framework.json   # 由你的框架文档提取（P5 可做提取器）
 └── config.json                    # 仅非敏感配置（默认模板、页数、是否显示讲者备注）
 ```
 
 **LLM 密钥**：不放 `config.json`（会进 git），放 `data/llm.json`（`data/` 已在 `.gitignore`），只存本机；设置页只显示「已配置/未配置」，不回传 key；日志脱敏。
+
+> 框架模板资产已交付：见根目录 [VCSOP-Deck框架模板说明.md](./VCSOP-Deck框架模板说明.md)（4 套、46/75/60/53 节点、0 校验错误；Windows 静态校验，未在 Mac 运行）。实例化/导入功能在 P0 开发。
 
 ### 3.2 L1 内容框架层：outline v1
 
@@ -181,12 +228,23 @@
   "audience": "内部团队 / 答辩评委",
   "durationMin": 20,
   "slideBudget": { "min": 12, "max": 22 },
+  "brief": {
+    "audience": "内部团队 / 答辩评委",
+    "intent": "说明方案并推动决策",
+    "outcome": "评委/领导认可并同意下一步",
+    "coreMessage": "一句话核心结论",
+    "deliveryContext": "20 分钟现场讲解 + 会后阅读",
+    "afterlife": "审批记录"
+  },
+  "narrative": "pyramid",
+  "readingMode": "balanced",
+  "framework": { "templateId": "generic", "instantiatedAt": "2026-12-18T17:30:00+08:00" },
   "style": { "tone": "academic", "language": "zh", "templateId": "pku-red" },
   "source": {
-    "type": "todo-file",
-    "file": "A.md",
+    "type": "todo-file | framework-template | framework-doc | manual | llm",
+    "file": "A.md | framework.md",
     "nodeIds": ["a1b2c3d4-..."],
-    "generatedBy": "llm|map|manual",
+    "generatedBy": "framework|import|map|manual|llm",
     "provider": "deepseek|mock|none"
   },
   "chapters": [
@@ -199,7 +257,7 @@
           "id": "s01",
           "type": "section",
           "title": "背景与意义",
-          "points": [{ "id": "p1", "title": "外部驱动", "body": "…", "source": { "nodeId": "…", "text": "…" } }],
+          "points": [{ "id": "p1", "title": "外部驱动", "body": "…", "rel": "order", "source": { "nodeId": "…", "text": "…" } }],
           "layout": "auto",
           "notes": "口语化讲稿，50–120 字",
           "locked": false
@@ -210,6 +268,8 @@
 }
 ```
 
+> `brief`/`narrative`/`readingMode`/`framework`/`source.type` 为 2026-12-18 17:30 新增字段（借鉴 ppt-master 沟通契约、mode、阅读模式与项目目录）。`rel` 为关系原子（order/link/parent/membership/contrast/overlap/none），供 3.3 布局选择使用；旧 outline 缺少这些字段时按默认值补齐，不报错。
+
 **字段规则**
 
 - `type ∈ {cover, contents, section, content, closing}`（与 pku_ppt_try 一致，便于复用其 prompt 经验）。
@@ -218,15 +278,17 @@
 - `locked: true` 的页在整份重新生成时保持不动。
 - `source` 记录节点 uuid 与原文片段：这是**数据溯源**的关键，后面所有数字校验都基于它。
 
-**三种来源（互相可组合）**
+**五种来源（互相可组合；详见 3.2a）**
 
 | 来源 | 做法 | 特点 |
 |---|---|---|
-| A. 思维导图映射（确定性，不用 LLM） | 节点树 → 章节（Type=M 或 Level 1 节点）→ 要点（Level 2 节点）；body 作为要点正文；优先级/状态映射成顺序与标记 | 可复现、零成本、离线；适合「已有导图，要讲出来」 |
-| B. LLM 扩写 | 选中节点/整棵子树/粘贴文稿 → LLM（受约束的 SYSTEM_PROMPT）→ outline | 补全讲稿、备注、把要点写成「标题：正文」；必须做结构校验 |
-| C. 手动编辑 | Deck Studio 左侧大纲树直接编辑 | 兜底，也是生成后的修正入口 |
+| A. 框架模板（新增，默认起点） | `templates/frameworks/<id>/framework.json` → 生成带提示的 todo 思维导图或 outline 草稿 | 有骨架、有提示，用户在模板上补充内容；可离线 |
+| B. 外部框架文档导入（新增） | Markdown 标题层级/缩进列表/编号列表 → outline v1；保留原文为 `source.text` | 框架常来自别处，导入即可；不改源文件 |
+| C. 思维导图映射（确定性，不用 LLM） | 节点树 → 章节（Type=M 或 Level 1 节点）→ 要点（Level 2 节点）；body 作为要点正文；优先级/状态映射成顺序与标记 | 可复现、零成本、离线；适合「已有导图，要讲出来」 |
+| D. 手动编辑 | Deck Studio 左侧大纲树直接编辑 | 兜底，也是生成后的修正入口 |
+| E. LLM 扩写（可选） | **只对选中章节/单页**扩写（受约束的 SYSTEM_PROMPT） | 补全讲稿、备注、把要点写成「标题：正文」；必须做结构校验；Mock 可离线 |
 
-推荐默认流程：**A 生成初稿 → 用户在树上删改 → B 只对选中章节扩写 → 用户确认**。不一次性把全文交给 LLM 生成 20 页再让用户改，避免「改不动、不可信」。
+推荐默认流程：**A 选框架模板并实例化（或 B 导入你的框架文档）→ 用户在思维导图/大纲上补充内容 → E 只对选中章节扩写 → 用户确认**。不一次性把全文交给 LLM 生成 20 页再让用户改，避免「改不动、不可信」。
 
 **LLM 约束（移植其 SYSTEM_PROMPT 的核心规则）**
 
@@ -237,6 +299,70 @@
 - 同一种 layout 最多连续 2 页；内容不够时用 cards/bullets，不硬凑。
 - 输出长度上限：提示词、输入文本、输出 JSON 都设上限（默认 30000 字符输入，与 pku 一致），超出明确报错。
 - 校验失败时：把错误回传给 LLM 重试 1 次（只重试该段），仍失败则降级为「保留草稿 + diagnostics」。
+
+### 3.2a 框架来源与框架模板层（L1a，2026-12-18 修订）
+
+**背景**：用户明确要求两点：内容框架不一定来自大模型，常来自外部得到的框架文档；需要"有模板支撑的思维导图体系模板"，先有模板骨架，再在其上完善、丰富、补充。因此新增 **L1a 框架模板层**，并把框架来源扩为五种（见 3.2）。
+
+**A. 框架模板格式（`vcsop-framework/1`）**
+
+```json
+{
+  "schema": "vcsop-framework/1",
+  "id": "generic",
+  "name": "通用演示骨架",
+  "narrative": "pyramid",
+  "readingMode": "balanced",
+  "defaults": {
+    "templateId": "vcsop-dark",
+    "slideBudget": { "min": 12, "max": 22 },
+    "style": { "tone": "professional", "colorRoles": { "background": "#0B0B0B", "accent": "#4FC3F7" } }
+  },
+  "briefHints": { "audience": "谁来看", "intent": "要达成什么", "outcome": "希望对方做什么" },
+  "skeleton": {
+    "title": "{{演示题目}}",
+    "children": [
+      { "title": "背景与问题", "type": "F", "hint": "现状、痛点、为什么现在做", "slideRole": "section",
+        "children": [
+          { "title": "现状", "slideRole": "content", "hint": "1–3 个事实" },
+          { "title": "问题与影响", "slideRole": "content", "hint": "问题 → 影响 → 证据" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**B. 字段规则**
+
+| 字段 | 说明 |
+|---|---|
+| `narrative` | 叙事骨架（借鉴 ppt-master modes）：`pyramid`（结论先行）/ `narrative`（情境→冲突→解决）/ `instructional`（概念分解/步骤）/ `showcase`（视觉主导）/ `briefing`（中性完整）/ `custom` |
+| `readingMode` | `text`（阅读版，密）/ `balanced`（默认）/ `presentation`（讲稿版，疏）；决定每页要点条数与备注 |
+| `skeleton` | 只含 `title`、`type`（F/P/R…）、`hint`、`slideRole`（cover/contents/section/content/closing）；**不含 uuid/status/body**；`{{占位}}` 为待填项；hint 是提示，实例化时写入节点 body 作为"填写说明"，用户删掉即可 |
+| `briefHints` | 沟通契约的默认提示（受众/意图/期望结果），不是内容 |
+| `defaults` | 默认模板、页数区间、色板角色；用户可在确认页覆盖 |
+
+**C. 两种落地形式（可组合）**
+
+| 形式 | 做法 | 适用 |
+|---|---|---|
+| 思维导图实例化（默认） | 选模板 → 生成一棵 **vcsop v2 树**（全部节点 `type` 继承模板，`status=F`，Mainline=false，深度≤6）→ 保存为新 todo 文件（重名提示，不覆盖）→ 用户在画布上补充、调整；完成后在 Deck Studio「从导图生成」 | 你要的"在思维导图体系模板上完善内容" |
+| outline 草稿实例化 | 直接把骨架映射为 outline.json（章→页→要点），进入 Deck Studio 编辑 | 想直接在页面上调 |
+
+实例化前后 `framework.json` 记录在 `deck/<id>/framework.json`（模板 id、实例化时间、参数），便于回到模板来源；模板文件本身只读，用户修改保存为 `templates/frameworks/<新id>/` 的新副本。
+
+**D. 外部框架文档导入（`src/deck/import/`，纯 JS）**
+
+| 识别 | 规则 | 映射 |
+|---|---|---|
+| Markdown 标题层级 | `#` → 章（chapter），`##` → 页（slide），`###` 及以下 → 要点（points） | 标题文字 → title；正文段落 → body；`- [ ]`/`-` 列表 → points；`[封面]`、`[结论]`、`[致谢]`、`[章节]` 关键词（或标题含"封面/总结/致谢"）→ slideRole |
+| 缩进/编号列表 | 缩进层级 → 章节页/要点；`1. 2. 3.` → order 关系 | 同左；编号顺序保留 |
+| 纯文本 | 空行分段 + 标题行（短句）→ 页；段落 → body | 无法识别时整段保留为 point.body，不丢字 |
+
+导入结果：`outline.json` + `diagnostics.json`（无法识别的行、空章节、标题过长）；**不修改源文件**；用户可先预览再落盘；导入后每页 `locked:false`，原始文本写入 `source.text` 供数字溯源。框架文档中的 `{{...}}` 视为待填占位。
+
+**E. 与 LLM 的关系**：框架模板/框架文档导入都是**确定性**操作；LLM 只在用户点击"扩写选中章节/单页"时参与，输出必须通过 L2 校验，失败回退为原文保留。
 
 ### 3.3 L2 编译校验层
 
@@ -262,6 +388,8 @@
 
 **B. 布局选择规则（`auto` 时）**
 
+借鉴 ppt-master 的 **Relationships 原子**（顺序/依赖/层级/分组/对比/交集），先判关系再选 layout；关键词规则作为兜底：
+
 | 内容特征 | 首选 layout | 说明 |
 |---|---|---|
 | 封面/目录/章节扉页/致谢 | cover/contents/section-divider/closing | 由 type 直接决定 |
@@ -270,6 +398,18 @@
 | 有时间节点 | timeline | 不得虚构日期 |
 | 有先后依赖的步骤 | process-steps | 4 步以内 |
 | 纯论点、并列条目 | cards（3–6）或 bullets（5–7） | 默认 |
+
+**关系原子 → 拓扑 → layout（points[].rel 或自动推断；思维导图父子 = parent，兄弟同层 = order）**
+
+| 原子 | 含义 | 典型 layout | 拓扑 |
+|---|---|---|---|
+| `order` | 顺序/进度/排名 | timeline / process-steps / roadmap | 开放/闭合路径；直线/折线/阶梯；升降 |
+| `link` | 依赖/交换/影响 | flow / cycle / network | 链/分叉/汇合/反馈 |
+| `parent` | 层级/分解 | tree / hierarchy / org / mindmap | 根→深/扇出/兄弟权重 |
+| `membership` | 分组/泳道/阶段 | cards / kanban / lanes | 包含/分带/聚类 |
+| `contrast` | 对等/前后/方案对比 | comparison / vs / matrix | 共享基线；对立场 |
+| `overlap` | 交集/共同职责 | venn / matrix | 交集区 + 共同区 |
+| `none` | 无结构关系 | bullets / prose / quote | 文字优先，不硬凑图形 |
 
 规则必须写在**一个可读的配置对象**里，不散落在渲染器。
 
@@ -454,7 +594,7 @@ templates/deck/<templateId>/
 - Deck 数据只读节点（经 journal 引用 `deck/<id>/`），与 todo 相互独立；删 todo 文件不会删 deck（保留，引用变悬空由迁移工具 doctor 报告）。
 - 备份：每次写入 `outline.json` 前复制到 `deck/<id>/history/<ts>.json`（保留最近 N 份）；`deck/.bak/` 与 todo 同规则。
 - 迁移工具（`scripts/vcsop-data.js`）：export/import 的 `data/**` 规则扩展 `deck/`；链接重写把 `deck/<id>/` 引用视为相对路径；doctor 增加「deck 引用悬空、outline 校验失败、render 缺失」检查。
-- 插件打包：`templates/deck/` 随项目复制（Obsidian `build-obsidian.js` 的 dirsToCopy 增加；VS Code 默认包含）；用户 `deck/` 数据不进包（`.vscodeignore` 加 `deck/**`）。
+- 插件打包：`templates/deck/` 与 `templates/frameworks/` 随项目复制（Obsidian `build-obsidian.js` 的 dirsToCopy 增加；VS Code 默认包含）；用户 `deck/` 数据不进包（`.vscodeignore` 加 `deck/**`）。
 
 ---
 
@@ -480,12 +620,12 @@ templates/deck/<templateId>/
 
 | 阶段 | 内容 | 依赖 | 估算 | 验收 |
 |---|---|---|---|---|
-| **P0 只读预览** | `templates/deck/vcsop-dark` 模板包；`outline v1` + `deck v1`；`map` 确定性映射（节点树→outline）；`compile`（layout 选择/降级/诊断）；`render`（HTML）；Deck Studio 左侧树 + 右侧 iframe；`/api/deck/templates|outline/map|compile|render|preview` | D3 | 0.5–1 天 | 选一个 todo 文件，生成 outline → 预览 16:9 页面；Console 无报错；不改 todo 文件 |
-| **P1 编辑与导出** | outline 树编辑/排序/锁定/改 layout；保存/历史；zip 导出；PDF 打印；诊断条；来源节点定位 | P0 | 1–1.5 天 | 手改一页 → 预览立即更新 → 导出 zip 打开可翻页/打印 |
-| **P2 LLM 生成** | `data/llm.json` 配置页；Mock/OpenAI 兼容 provider；`outline/generate|expand`；校验重试；prompt 入库（Prompt Library `Deck` 类型） | P1 | 1–1.5 天 | 无 Key 的 Mock 全链路；有 Key 生成 outline 通过 L2 校验；错误可读 |
+| **P0 只读预览** | `templates/deck/vcsop-dark` 模板包；`outline v1` + `deck v1`；**L1a：框架模板实例化（todo 树 + outline 草稿）+ Markdown 框架文档导入**；框架模板选择器读取已交付的 `templates/frameworks/index.json`（generic/academic-research/paper-reading/book-reading 四套）；`map` 确定性映射（节点树→outline）；`compile`（关系原子→layout/降级/诊断）；`render`（HTML）；Deck Studio 左侧树 + 右侧 iframe；`/api/deck/frameworks|outline/import|map|compile|render|preview` | D4/D5 通过 | 1–1.5 天 | ①选框架模板 → 生成导图或大纲 → 预览 16:9 页面；②导入一份外部框架 md → 生成 outline → 预览；Console 无报错；不改 todo 文件 |
+| **P1 编辑与导出** | outline 树编辑/排序/锁定/改 layout；保存/历史；zip 导出；PDF 打印；诊断条；来源节点定位；**单页重生成只重编译该页（其余页不变）** | P0 | 1–1.5 天 | 手改一页 → 预览立即更新 → 导出 zip 打开可翻页/打印 |
+| **P2 LLM 生成** | `data/llm.json` 配置页；Mock/OpenAI 兼容 provider；`outline/expand`（**只扩写选中章节/单页**）；校验重试；prompt 入库（Prompt Library `Deck` 类型） | P1 | 1–1.5 天 | 无 Key 的 Mock 全链路；有 Key 扩写选中章节通过 L2 校验；错误可读 |
 | **P3 多模板** | `pku-red`（借鉴）、`html-ppt-generic`（MIT shared）；layout registry 按模板校验；单页重新生成 | P2 | 1–1.5 天 | 同一 outline 切换 3 个模板渲染成功；布局降级有诊断 |
 | **P4 导出扩展** | PPTX（PptxGenJS）、card-3x4 / longpage 输出目标、演讲备注视图 | P3 | 1–2 天 | 导出的 pptx 可在 Keynote/PowerPoint 打开；卡片模板可导出 |
-| **P5 质量** | 数字溯源报告面板、内容溢出高亮、性能（>100 页）与迁移工具扩展、文档 | P4 | 0.5–1 天 | doctor 覆盖 deck；回归测试通过 |
+| **P5 质量** | 数字溯源报告面板、内容溢出高亮、性能（>100 页）与迁移工具扩展、文档；**框架模板提炼器（从你的框架文档 → framework.json，借鉴 create-template）** | P4 | 1–1.5 天 | doctor 覆盖 deck；回归测试通过；新框架模板可被实例化 |
 
 **总估算：约 5–7 个工作日（不含 Mac 验证与你的反馈轮次）。**
 
@@ -526,16 +666,29 @@ templates/deck/<templateId>/
 
 ---
 
-## 9. 已确认的决策（2026-12-18 17:05，用户回复 `1A 2A 3A 4A 5A`）
+## 9. 已确认的决策（2026-12-18 17:05，用户回复 `1A 2A 3A 4A 5A`；Q2 已于 17:30 修订）
 
 | 问题 | 决策 | 对后续的影响 |
 |---|---|---|
 | Q1 集成方式 | **A：JS 原生重写**，借鉴架构/模板/约束，不引入 Python | 渲染器、校验、编译全部 JS（`src/deck/`）；不复制 18 个 Python 渲染器，只借鉴布局与约束 |
-| Q2 内容框架来源 | **A：思维导图映射 + LLM 只对选中章节扩写** | P0 先做确定性 `outline/map`；P2 的 `outline/expand` 只处理选中章节，不整份重写，便于溯源 |
+| Q2 内容框架来源 | **修订（17:30）：五种可组合来源**——框架模板 / 外部框架文档导入 / 思维导图映射 / 手动编辑 / LLM 只扩写选中章节 | P0 先做确定性框架模板实例化 + Markdown 框架文档导入 + `outline/map`；P2 的 `outline/expand` 只处理选中章节，不整份重写，便于溯源 |
 | Q3 LLM 接入 | **A：OpenAI 兼容**（DeepSeek/OpenAI/Ollama/LM Studio/自建），Mock 可离线 | `data/llm.json` 存 baseUrl/model/key；GET 不回传 key；默认 Mock |
 | Q4 Deck 数据位置 | **A：`deck/<id>/` 独立目录**，不改 todo v2，只 journal 引用 | 第 4 节的备份/迁移规则按此执行 |
 | Q5 首个模板 | **A：`vcsop-dark`（默认）+ `pku-red`（学术）** | P0 做 `vcsop-dark`；`pku-red` 在 P3 随多模板引入（不打包 PKU 校徽） |
 
 **排期：等 D4/D5 全部通过后再开始 P0**（用户选择）。在此之前不改 Deck 代码，只可做只读准备（调研笔记 `tmp/deck-research-notes.md`、本文档维护）。
 
-开工顺序：D3 通过 → D4（Vite 构建与三宿主接入）→ D5（全量回归）→ P0（只读预览）→ P1 → P2（LLM）→ P3（pku-red）→ P4 → P5。P0 验收项沿用第 6 节与第 8 节 R-DECK-01～04；P2 起补 R-DECK-05；三宿主一致性 R-DECK-06 在 P1 后补测。
+开工顺序：D3 通过 → D4（Vite 构建与三宿主接入）→ D5（全量回归）→ P0（只读预览 + 框架模板/框架文档导入）→ P1 → P2（LLM 只扩写选中章节）→ P3（pku-red）→ P4 → P5（模板提炼）。P0 验收项沿用第 6 节与第 8 节 R-DECK-01～04；P2 起补 R-DECK-05；三宿主一致性 R-DECK-06 在 P1 后补测。新增 R-DECK-07：框架模板实例化生成 todo 树不改动已有文件、可通过 parser 校验、可被 Deck Studio 映射为 outline；R-DECK-08：框架文档导入后原文完整保留（无丢字），可预览、可回退。
+
+---
+
+## 10. 补充选型：已确认（2026-12-18 17:40，用户回复 `6A 7A 8A 9A`）
+
+| 问题 | 决策 | 补充说明 |
+|---|---|---|
+| Q6 首批框架模板 | **6A**，但用户目前没有框架文档，要求由我提供：学术研究、文献阅读拆解、论著阅读拆解 3 套，外加通用骨架 | **已交付**（`templates/frameworks/`：generic 46 节点、academic-research 75、paper-reading 60、book-reading 53；校验 0 错误）。"你提供 1 份框架文档"改为 P5 提取器；你之后有框架文档时直接放入即可 |
+| Q7 外部框架文档导入 | **7A**：Markdown 标题层级 + 缩进/编号列表（纯 JS，零依赖） | P0 实现；docx/pdf 不在首批 |
+| Q8 框架模板落地 | **8A**：实例化为新 todo 思维导图文件，你在画布补充后再映射为 Deck | 不覆盖已有文件；实例化规则见 3.2a |
+| Q9 生成前确认 | **9A**：一页式确认（受众/意图/页数/阅读模式/模板/叙事骨架），可跳过用默认值 | 不做 ppt-master 式两阶段 |
+
+**交付与说明**：框架模板内容与数据模型、校验结果、修改方法见根目录 [VCSOP-Deck框架模板说明.md](./VCSOP-Deck框架模板说明.md)。模板是数据资产，**不含 Deck 代码**；实例化、框架文档导入、一页式确认面板均在 P0（D4/D5 全部通过后）开发。

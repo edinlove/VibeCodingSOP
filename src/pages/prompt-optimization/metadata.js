@@ -143,7 +143,9 @@ export function dfsSort(root, relevantIds) {
 }
 
 // ==================== 元数据整合区渲染 ====================
-export function initMetadataSection() {
+// preserve：同一批选中节点内的“数据刷新”（Title/正文等被编辑时由主页面推送），
+// 保留用户已勾选的祖宗/子孙复选框与卡片展开状态，避免每编辑一次就重置。
+export function initMetadataSection(preserve) {
   var body = document.getElementById('metadataBody');
   if (!S.currentTree || S.selectedNodeIds.length === 0) {
     body.innerHTML = '<div class="opt-placeholder">未收到选中节点数据</div>';
@@ -165,8 +167,14 @@ export function initMetadataSection() {
   });
 
   // 初始化卡片状态
+  var oldStates = (preserve && S.cardStates) ? S.cardStates : {};
+  var expandedIds = {};
+  if (preserve) {
+    body.querySelectorAll('.meta-card.expanded').forEach(function(c) { expandedIds[c.dataset.nodeId] = 1; });
+  }
   S.cardStates = {};
   S.selectedNodes.forEach(function(node) {
+    if (oldStates[node.id]) { S.cardStates[node.id] = oldStates[node.id]; return; }
     var state = { ancestors: {}, descendants: {} };
     var ancestors = getAncestors(node.id, S.currentTree);
     // 祖宗节点：默认只勾选父节点（最后一个）
@@ -183,27 +191,29 @@ export function initMetadataSection() {
     S.cardStates[node.id] = state;
   });
 
-  renderMetadataCards();
+  renderMetadataCards(preserve ? expandedIds : null);
   updateIntegrationContent();
   updateStatSelectedNodes(S.selectedNodes.length);
   updateStatRelatedNodes();
 }
 
-export function renderMetadataCards() {
+export function renderMetadataCards(expandedIds) {
   var body = document.getElementById('metadataBody');
   body.innerHTML = '';
 
   S.selectedNodes.forEach(function(node, index) {
-    var card = createNodeCard(node, index);
+    var expanded = expandedIds ? !!expandedIds[node.id] : index === 0;
+    var card = createNodeCard(node, index, expanded);
     body.appendChild(card);
   });
 }
 
-export function createNodeCard(node, index) {
+export function createNodeCard(node, index, expanded) {
+  if (expanded === undefined) expanded = index === 0;
   var card = document.createElement('div');
   card.className = 'meta-card';
   card.dataset.nodeId = node.id;
-  if (index === 0) card.classList.add('expanded');
+  if (expanded) card.classList.add('expanded');
 
   // 标题栏
   var header = document.createElement('div');
@@ -213,8 +223,8 @@ export function createNodeCard(node, index) {
   titleSpan.textContent = escapeHtml(node.title || '未命名');
   var toggleImg = document.createElement('img');
   toggleImg.className = 'meta-card-toggle';
-  toggleImg.src = index === 0 ? './assets/icon-template-expand-up.png' : './assets/icon-template-expand-down.png';
-  toggleImg.alt = index === 0 ? '折叠' : '展开';
+  toggleImg.src = expanded ? './assets/icon-template-expand-up.png' : './assets/icon-template-expand-down.png';
+  toggleImg.alt = expanded ? '折叠' : '展开';
   header.appendChild(titleSpan);
   header.appendChild(toggleImg);
   header.addEventListener('click', function() {
@@ -383,11 +393,16 @@ export function updateStatRelatedNodes() {
 
 export function handleSelectedNodesData(data) {
   var newIds = data.selectedIds || [];
+  var prevIds = S.selectedNodeIds || [];
+  // 选中集合不变（同一批节点被编辑后重新推送）：只刷新数据，保留勾选/展开状态
+  var sameSelection = !!S.currentTree && prevIds.length === newIds.length &&
+    newIds.every(function(id) { return prevIds.indexOf(id) !== -1; });
   S.currentTree = data.tree;
   S.selectedNodeIds = newIds;
+  S.currentFileName = data.fileName || null;
   S.previousSelectedIds = newIds.slice();
   console.log('[Optimization] Received tree + selectedIds:', S.selectedNodeIds);
-  initMetadataSection();
+  initMetadataSection(sameSelection);
 }
 
 export function bindMetadataEvents() {

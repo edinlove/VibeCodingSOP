@@ -18,14 +18,14 @@
         "Kimi2.6"
       ],
       "promptTemplateContent": {
-        "file": "./prompt/template/参考项目-1.0.0-20261216.md"
+        "file": "./prompt/template/参考项目-1.0.0-20261218.md"
       },
-      "promptTemplateTypeOrder": 1,
+      "promptTemplateTypeOrder": 3,
       "promptTemplateEnabled": true,
       "promptTemplateFavorite": false,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "edward",
-        "promptTemplateUpdatedTime": "2026-12-16 21:28:27"
+        "promptTemplateUpdatedTime": "2026-12-18 22:27:19"
       }
     },
     {
@@ -52,7 +52,7 @@
       "promptTemplateContent": {
         "file": "./prompt/template/参考项目2-1.0.1-20261217.md"
       },
-      "promptTemplateTypeOrder": 2,
+      "promptTemplateTypeOrder": 1,
       "promptTemplateEnabled": true,
       "promptTemplateFavorite": false,
       "promptTemplateMetadata": {
@@ -78,20 +78,17 @@
       "promptTemplateModel": [
         "Kimi 2.7",
         "GPT 5.1",
-        "QCode 3.0",
-        "Kimi 2.7",
-        "GPT 5.1",
         "QCode 3.0"
       ],
       "promptTemplateContent": {
-        "file": "./prompt/template/参考项目3-1.0.2-20261217.md"
+        "file": "./prompt/template/参考项目3-1.0.2-20261218.md"
       },
-      "promptTemplateTypeOrder": 3,
+      "promptTemplateTypeOrder": 2,
       "promptTemplateEnabled": true,
       "promptTemplateFavorite": false,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "edward3",
-        "promptTemplateUpdatedTime": "2026-12-17 11:54:51"
+        "promptTemplateUpdatedTime": "2026-12-18 22:27:28"
       }
     },
     {
@@ -114,14 +111,279 @@
         "Kimi2.6"
       ],
       "promptTemplateContent": {
-        "file": "./prompt/template/参考项目a-1.1.0-20261217.md"
+        "file": "./prompt/template/参考项目a-1.1.0-20261218.md"
       },
       "promptTemplateTypeOrder": 1,
       "promptTemplateEnabled": true,
       "promptTemplateFavorite": true,
       "promptTemplateMetadata": {
         "promptTemplateAuthor": "",
-        "promptTemplateUpdatedTime": "2026-12-17 11:33:04"
+        "promptTemplateUpdatedTime": "2026-12-18 20:57:07"
+      }
+    },
+    {
+      "promptTemplateID": "p-5",
+      "promptTemplateTitle": "测试数据",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 1,
+        "patch": 0
+      },
+      "promptTemplateType": "PromptStudio",
+      "promptTemplateTags": [
+        "常用",
+        "WM"
+      ],
+      "promptTemplateScope": "Project",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [
+        "Kimi 2.7",
+        "GPT 5.1",
+        "QCode 3.0"
+      ],
+      "promptTemplateContent": {
+        "file": "./prompt/template/测试数据-1.1.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 3,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": true,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "dd3",
+        "promptTemplateUpdatedTime": "2026-12-18 18:22:43"
+      }
+    },
+    {
+      "promptTemplateID": "p-6",
+      "promptTemplateTitle": "tstfadsfa",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "FormattedOutput",
+      "promptTemplateTags": [
+        "常用"
+      ],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./prompt/template/tstfadsfa-1.0.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": true,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-18 18:47:14"
+      }
+    },
+    {
+      "promptTemplateID": "p-7",
+      "promptTemplateTitle": "fadaf fadf a",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "FormattedOutput",
+      "promptTemplateTags": [
+        "常用"
+      ],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./prompt/template/fadaf fadf a-1.0.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-18 18:47:21"
+      }
+    },
+    {
+      "promptTemplateID": "p-8",
+      "promptTemplateTitle": "fasdf a fa fdaf a",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "FormattedOutput",
+      "promptTemplateTags": [
+        "常用"
+      ],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./prompt/template/fasdf a fa fdaf a-1.0.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-18 18:48:07"
+      }
+    },
+    {
+      "promptTemplateID": "p-9",
+      "promptTemplateTitle": "asdf as fas fas fd af",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "FormattedOutput",
+      "promptTemplateTags": [
+        "常用"
+      ],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./prompt/template/asdf as fas fas fd af-1.0.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-18 20:58:29"
+      }
+    },
+    {
+      "promptTemplateID": "p-10",
+      "promptTemplateTitle": "fasdf asf asf asf asf",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "FormattedOutput",
+      "promptTemplateTags": [],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./prompt/template/fasdf asf asf asf asf-1.0.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-18 20:57:33"
+      }
+    },
+    {
+      "promptTemplateID": "p-11",
+      "promptTemplateTitle": "fasdf asdfas asfas",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "FormattedOutput",
+      "promptTemplateTags": [],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./prompt/template/fasdf asdfas asfas-1.0.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-18 18:50:01"
+      }
+    },
+    {
+      "promptTemplateID": "p-12",
+      "promptTemplateTitle": "参考项目abc",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "Requirement",
+      "promptTemplateTags": [],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./prompt/template/参考项目abc-1.0.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-18 21:04:05"
+      }
+    },
+    {
+      "promptTemplateID": "p-13",
+      "promptTemplateTitle": "tsta",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "DevOps",
+      "promptTemplateTags": [],
+      "promptTemplateScope": "Project",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [
+        "Kimi2.6",
+        "Kimi 2.7",
+        "QCode 3.0"
+      ],
+      "promptTemplateContent": {
+        "file": "./prompt/template/tsta-1.0.0-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "",
+        "promptTemplateUpdatedTime": "2026-12-18 21:05:29"
+      }
+    },
+    {
+      "promptTemplateID": "p-14",
+      "promptTemplateTitle": "tstsabc123",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 3
+      },
+      "promptTemplateType": "Unknown",
+      "promptTemplateTags": [
+        "常用",
+        "tstab",
+        "tstc"
+      ],
+      "promptTemplateScope": "Task",
+      "promptTemplateDescription": "",
+      "promptTemplateModel": [
+        "tst-b"
+      ],
+      "promptTemplateContent": {
+        "file": "./prompt/template/tstsabc123-1.0.3-20261218.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": true,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "edward3",
+        "promptTemplateUpdatedTime": "2026-12-18 21:28:06"
       }
     }
   ]

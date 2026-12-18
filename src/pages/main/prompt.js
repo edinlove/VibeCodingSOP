@@ -25,7 +25,7 @@ document.addEventListener('click', function(e) {
     if (tab) {
       var idx = tab.getAttribute('data-tab');
       if (idx === '1') ensureIframeLoaded('promptOptimizationFrame');
-      else if (idx === '2') ensureIframeLoaded('promptHistorylogFrame');
+      else if (idx === '2') { ensureIframeLoaded('promptHistorylogFrame'); scheduleHistoryLogReload(); }
       else if (idx === '3') ensureIframeLoaded('promptLibraryFrame');
     }
   }, true);
@@ -118,9 +118,58 @@ function sendOptimizationNodeData() {
       optFrame.contentWindow.postMessage({
         type: 'SELECTED_NODES_DATA',
         selectedIds: selectedNodeIdsArray,
-        tree: serializeTreeForOptimization(S.data)
+        tree: serializeTreeForOptimization(S.data),
+        fileName: S.currentFileName || null // Q7：Builder 文件名前缀
       }, '*');
+      console.debug('[Optimization-Sync] sent SELECTED_NODES_DATA', selectedNodeIdsArray);
     }
+  }
+
+// 2026-12-18：主页面节点数据变化（Title/正文/选中节点等）后防抖推送最新树到 Optimization。
+// 只在 Prompt 面板打开且当前在 Optimization 选项卡、iframe 已加载时发送；
+// Optimization 收到后保留卡片勾选/展开状态（metadata.js handleSelectedNodesData 判断选中集合是否相同）。
+// 21:47：以 DOM 上的 .prompt-panel-open 为准（S.promptPanelOpen 可能与实际可见状态不一致）；
+// 不再用 document.readyState==='complete' 拦截（postMessage 在接收文档加载完成后才投递，监听器此时已就绪）；
+// 加 console.debug 便于 Mac 端排查（过滤 "[Optimization-Sync]"）。
+var optimizationSyncTimer = null;
+function scheduleOptimizationSync() {
+    clearTimeout(optimizationSyncTimer);
+    optimizationSyncTimer = setTimeout(function() {
+      var panel = document.getElementById('promptPanel');
+      var open = (panel && panel.classList.contains('prompt-panel-open')) || S.promptPanelOpen;
+      if (!open) return;
+      var tab = document.querySelector('.prompt-tab.active');
+      if (!tab || tab.getAttribute('data-tab') !== '1') {
+        console.debug('[Optimization-Sync] skip: active tab =', tab && tab.getAttribute('data-tab'));
+        return;
+      }
+      var f = document.getElementById('promptOptimizationFrame');
+      if (!f || !f.getAttribute('src') || !f.contentWindow) return;
+      sendOptimizationNodeData();
+    }, 300);
+  }
+// panel.js 通过 window 钩子调用（避免 panel.js ↔ prompt.js 顶层循环导入）
+window.__vcsopOptimizationSync = scheduleOptimizationSync;
+
+// Q6：通知 HistoryLog 页重新拉取文件列表（保持当前页与选中项，页面内 Toast 提示新增数量）
+function notifyHistoryLogReload() {
+    var f = document.getElementById('promptHistorylogFrame');
+    if (!f || !f.getAttribute('src') || !f.contentWindow) return;
+    try {
+      if (f.contentWindow.document && f.contentWindow.document.readyState === 'complete') {
+        f.contentWindow.postMessage({ type: 'RELOAD_HISTORYLOG' }, '*');
+      } else {
+        f.addEventListener('load', function once() {
+          f.removeEventListener('load', once);
+          try { f.contentWindow.postMessage({ type: 'RELOAD_HISTORYLOG' }, '*'); } catch (e) {}
+        });
+      }
+    } catch (e) {}
+  }
+var historyReloadTimer = null;
+function scheduleHistoryLogReload() {
+    clearTimeout(historyReloadTimer);
+    historyReloadTimer = setTimeout(notifyHistoryLogReload, 300);
   }
 
 window.addEventListener('message', function(event) {
@@ -133,6 +182,8 @@ window.addEventListener('message', function(event) {
         updateNodeJournal(nodeId, fileName, filePath);
       });
       showToastMsg('Journal 已更新：' + fileName + '，请点击保存按钮以持久化变更');
+      // Q6：Builder 已生成新文件，通知 HistoryLog（若已加载）
+      scheduleHistoryLogReload();
     } else if (event.data.type === 'REQUEST_NODES') {
       // iframe 加载完成后请求节点数据
       sendOptimizationNodeData();

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>History Log</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-  <link rel="stylesheet" href="styles/prompt-historylog.css?v=2">
+  <link rel="stylesheet" href="styles/prompt-historylog.css?v=2026121801">
   <script src="assets/marked.min.js" defer></script>
 </head>
 <body>
@@ -13,13 +13,18 @@
     <!-- 搜索栏 -->
     <div class="hl-search-bar">
       <div class="hl-search-left">
-        <select class="hl-search-select" id="searchType">
-          <option value="keyword">关键字</option>
-          <option value="uuid">UUID</option>
+        <select class="hl-search-select" id="searchMode" title="搜索范围">
+          <option value="name">文件名</option>
+          <option value="title">节点标题</option>
+          <option value="recent5">最近5个</option>
+          <option value="day1">最近1天</option>
+          <option value="week7">最近1周</option>
         </select>
         <div class="hl-search-input-wrap" id="searchInputWrap">
-          <input type="text" class="hl-search-input" id="searchInput" placeholder="输入关键字">
+          <input type="text" class="hl-search-input" id="searchInput" placeholder="输入文件名">
         </div>
+        <label class="hl-type-check"><input type="checkbox" id="typeMd" checked> md</label>
+        <label class="hl-type-check"><input type="checkbox" id="typeJson" checked> json</label>
       </div>
       <div class="hl-search-actions">
         <button class="hl-search-btn" id="searchBtn">搜索</button>
@@ -51,10 +56,12 @@
           <div class="hl-preview-main" id="previewMain">
             <div class="hl-placeholder">点击左侧文件查看内容</div>
           </div>
-          <button class="hl-toc-toggle-btn" id="hlTocToggleBtn" data-collapsed="false" title="折叠目录">
-            <img src="./assets/icon-contentsindex-fold.png" alt="折叠" class="toc-fold-icon" />
-            <img src="./assets/icon-contentsindex-unfold.png" alt="展开" class="toc-unfold-icon" style="display:none;" />
-          </button>
+          <div class="hl-toc-rail" id="hlTocRail">
+            <button class="hl-toc-toggle-btn" id="hlTocToggleBtn" data-collapsed="false" title="折叠目录">
+              <img src="./assets/icon-contentsindex-fold.png" alt="折叠" class="toc-fold-icon" />
+              <img src="./assets/icon-contentsindex-unfold.png" alt="展开" class="toc-unfold-icon" style="display:none;" />
+            </button>
+          </div>
           <div class="hl-toc-wrapper" id="hlTocWrapper">
             <div class="hl-toc-content" id="hlTocContent"></div>
           </div>

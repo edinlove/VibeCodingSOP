@@ -1,4 +1,7 @@
 // Prompt History Log 入口：状态、HTTP 回调与页面事件绑定。
+// 2026-12-18：Q6 自动刷新（保持当前页与选中项，仅 Toast "新增 N 个文件"）；
+// Q7.1 搜索项：文件名 / 节点标题 / 最近5个 / 最近1天 / 最近1周 + md/json 复选；
+// Q7.2 每页条数按列表区可见高度自动计算，翻页条常驻。
 import { listHistoryLog, fetchHistoryLogFile } from './api.js';
 import {
   renderFileList,
@@ -10,44 +13,116 @@ import {
   showToast,
 } from './render.js';
 
+var ROW_H = 26;        // 与 .hl-file-item 固定行高一致
+var BODY_PAD = 8;      // .hl-list-body 上下 padding
+var NEW_BADGE_MS = 60000;
+
 var state = {
   currentPage: 1,
-  pageSize: 30,
-  currentSearchType: 'keyword',
-  currentSearchValue: '',
+  pageSize: 0,
+  mode: 'name',
+  q: '',
+  types: { md: true, json: true },
   selectedFile: null,
   hlTocHeadings: [],
+  knownNames: null,    // null = 尚未建立基线（首屏不提示"新增"）
+  newFiles: new Set(),
+  requestSeq: 0
 };
 
-// ========== 搜索类型切换 ==========
-function onSearchTypeChange() {
-  state.currentSearchType = document.getElementById('searchType').value;
+function calcPageSize() {
+  var body = document.getElementById('fileListBody');
+  var h = body ? body.clientHeight : 0;
+  return Math.max(1, Math.floor((h - BODY_PAD) / ROW_H));
+}
+
+function typesParam() {
+  var out = [];
+  if (state.types.md) out.push('md');
+  if (state.types.json) out.push('json');
+  return out.length ? out.join(',') : 'none'; // 全不选 → 无结果
+}
+
+function query(page, size) {
+  return listHistoryLog(page, size, { mode: state.mode, q: state.q, types: typesParam() });
+}
+
+function needsText() { return state.mode === 'name' || state.mode === 'title'; }
+
+function updateModeUI() {
   var wrap = document.getElementById('searchInputWrap');
-  if (state.currentSearchType === 'uuid') {
-    wrap.innerHTML = '<input type="text" class="hl-search-input" id="searchInput" placeholder="输入UUID">';
-  } else {
-    wrap.innerHTML = '<input type="text" class="hl-search-input" id="searchInput" placeholder="输入关键字">';
-  }
+  var input = document.getElementById('searchInput');
+  if (!wrap || !input) return;
+  wrap.style.display = needsText() ? '' : 'none';
+  input.placeholder = state.mode === 'title' ? '输入节点标题（匹配文件名或内容 title）' : '输入文件名';
+}
+
+// ========== 新文件"新"标记：60 秒后自动清除 ==========
+function scheduleNewBadgeClear() {
+  var names = Array.from(state.newFiles);
+  if (!names.length) return;
+  setTimeout(function() {
+    names.forEach(function(n) {
+      state.newFiles.delete(n);
+      document.querySelectorAll('.hl-file-item').forEach(function(el) {
+        if (el.getAttribute('data-file') === n) el.classList.remove('is-new');
+      });
+    });
+  }, NEW_BADGE_MS);
 }
 
 // ========== 加载历史记录 ==========
 function loadHistoryLog(page) {
   state.currentPage = page;
-  listHistoryLog(state.currentPage, state.pageSize, state.currentSearchType, state.currentSearchValue)
+  state.pageSize = calcPageSize();
+  var seq = ++state.requestSeq;
+  query(state.currentPage, state.pageSize)
     .then(function(data) {
+      if (seq !== state.requestSeq) return;
+      var totalPages = Math.max(1, data.totalPages || 1);
+      if (state.currentPage > totalPages) { loadHistoryLog(totalPages); return; }
+      if (state.knownNames === null) state.knownNames = new Set();
+      (data.files || []).forEach(function(f) { state.knownNames.add(f.name); });
       renderFileList(data.files || [], state, loadFileContent, exportFile);
-      renderPagination(data.totalPages || 1, data.page || 1, onPageClick);
+      renderPagination(state.currentPage, totalPages, onPageClick);
       document.getElementById('listCount').textContent = '共 ' + (data.total || 0) + ' 条';
+      scheduleNewBadgeClear();
     })
-    .catch(function(err) {
+    .catch(function() {
+      if (seq !== state.requestSeq) return;
       document.getElementById('fileListBody').innerHTML = '<div class="hl-placeholder">加载失败</div>';
     });
 }
 
 function onPageClick(page) {
-  state.currentPage = parseInt(page);
-  loadHistoryLog(state.currentPage);
+  page = parseInt(page, 10);
+  if (!page || page < 1 || page === state.currentPage) return;
+  loadHistoryLog(page);
 }
+
+// Q6：收到父页面 RELOAD_HISTORYLOG（切到本选项卡 / Builder 生成文件后）
+function refreshFromMessage() {
+  query(1, Math.max(1, calcPageSize()))
+    .then(function(first) {
+      var initialized = state.knownNames !== null;
+      if (!initialized) state.knownNames = new Set();
+      var fresh = [];
+      (first.files || []).forEach(function(f) {
+        if (initialized && !state.knownNames.has(f.name)) fresh.push(f.name);
+        state.knownNames.add(f.name);
+      });
+      if (fresh.length) {
+        fresh.forEach(function(n) { state.newFiles.add(n); });
+        showToast('新增 ' + fresh.length + ' 个文件', 2500);
+      }
+      loadHistoryLog(state.currentPage); // 5C：不跳页，保持当前页与选中项
+    })
+    .catch(function() { loadHistoryLog(state.currentPage); });
+}
+
+window.addEventListener('message', function(event) {
+  if (event.data && event.data.type === 'RELOAD_HISTORYLOG') refreshFromMessage();
+});
 
 function setTocHeadings(headings) {
   state.hlTocHeadings = headings;
@@ -60,7 +135,7 @@ function loadFileContent(fileName) {
     .then(function(data) {
       renderFileContent(data.content || '', fileName, setTocHeadings);
     })
-    .catch(function(err) {
+    .catch(function() {
       document.getElementById('previewMain').innerHTML = '<div class="hl-placeholder">加载失败</div>';
     });
 }
@@ -83,34 +158,76 @@ function exportFile(fileName) {
       URL.revokeObjectURL(url);
       showToast('已导出：' + fileName, 2000);
     })
-    .catch(function(err) {
+    .catch(function() {
       showToast('导出失败', 2000);
     });
 }
 
 // ========== 搜索 ==========
 function doSearch() {
-  var input = document.getElementById('searchInput');
-  state.currentSearchValue = input ? (input.value || '') : '';
-  state.currentPage = 1;
+  state.mode = document.getElementById('searchMode').value;
+  state.q = needsText() ? (document.getElementById('searchInput').value || '').trim() : '';
+  state.types.md = document.getElementById('typeMd').checked;
+  state.types.json = document.getElementById('typeJson').checked;
+  state.currentPage = 1; // 搜索/筛选变化回到第 1 页
   loadHistoryLog(1);
 }
 
 function clearSearch() {
-  state.currentSearchValue = '';
+  state.mode = 'name';
+  state.q = '';
+  state.types = { md: true, json: true };
+  document.getElementById('searchMode').value = 'name';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('typeMd').checked = true;
+  document.getElementById('typeJson').checked = true;
   state.currentPage = 1;
-  onSearchTypeChange();
+  updateModeUI();
   loadHistoryLog(1);
 }
 
-document.getElementById('searchType').addEventListener('change', onSearchTypeChange);
+document.getElementById('searchMode').addEventListener('change', function() {
+  state.mode = this.value;
+  updateModeUI();
+  state.currentPage = 1;
+  loadHistoryLog(1);
+});
+document.getElementById('searchInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') doSearch();
+});
+document.getElementById('typeMd').addEventListener('change', doSearch);
+document.getElementById('typeJson').addEventListener('change', doSearch);
+document.getElementById('searchBtn').addEventListener('click', doSearch);
+document.getElementById('clearSearchBtn').addEventListener('click', clearSearch);
 document.getElementById('hlTocContent').addEventListener('click', onTocClick);
 if (document.getElementById('hlTocToggleBtn')) {
   document.getElementById('hlTocToggleBtn').addEventListener('click', toggleHlToc);
 }
-document.getElementById('searchBtn').addEventListener('click', doSearch);
-document.getElementById('clearSearchBtn').addEventListener('click', clearSearch);
+
+// ========== Q7.2：列表区高度变化 → 重算每页条数，尽量保持当前首项 ==========
+var resizeTimer = null;
+var lastSize = 0;
+function onListResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(function() {
+    var size = calcPageSize();
+    if (!size || size === lastSize) return;
+    var oldSize = state.pageSize || size;
+    var anchor = (state.currentPage - 1) * oldSize;
+    lastSize = size;
+    state.pageSize = size;
+    loadHistoryLog(Math.floor(anchor / size) + 1);
+  }, 150);
+}
 
 // ========== 初始化 ==========
-onSearchTypeChange();
+updateModeUI();
+state.pageSize = calcPageSize();
+lastSize = state.pageSize;
 loadHistoryLog(1);
+if (typeof ResizeObserver !== 'undefined') {
+  var body = document.getElementById('fileListBody');
+  if (body) new ResizeObserver(onListResize).observe(body);
+} else {
+  window.addEventListener('resize', onListResize);
+}

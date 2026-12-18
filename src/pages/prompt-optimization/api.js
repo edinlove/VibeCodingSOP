@@ -15,8 +15,15 @@ export function saveToHistoryLog(fileName, content) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fileName: fileName, content: content })
   }).then(function(r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
+    return r.json().catch(function() { return {}; }).then(function(j) {
+      if (!r.ok) {
+        var e = new Error(j.error === 'FILE_EXISTS' ? 'FILE_EXISTS' : (j.error || ('HTTP ' + r.status)));
+        e.code = j.error || '';
+        e.file = j.file || '';
+        throw e;
+      }
+      return j;
+    });
   });
 }
 

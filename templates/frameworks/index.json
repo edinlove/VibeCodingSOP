@@ -1,0 +1,92 @@
+{
+  "schema": "vcsop-framework-index/1",
+  "frameworks": [
+    {
+      "id": "generic",
+      "name": "通用演示骨架（项目 / 方案汇报）",
+      "kind": "mindmap",
+      "narrative": "pyramid",
+      "readingMode": "balanced",
+      "nodeCount": 46,
+      "maxDepth": 3,
+      "slideBudget": {
+        "min": 10,
+        "max": 20
+      },
+      "defaultTemplate": "vcsop-dark",
+      "tags": [
+        "通用",
+        "汇报",
+        "项目",
+        "方案"
+      ],
+      "path": "templates/frameworks/generic/framework.json"
+    },
+    {
+      "id": "academic-research",
+      "name": "学术研究框架（选题 → 设计 → 执行 → 成果）",
+      "kind": "mindmap",
+      "narrative": "pyramid",
+      "readingMode": "text",
+      "nodeCount": 75,
+      "maxDepth": 3,
+      "slideBudget": {
+        "min": 15,
+        "max": 30
+      },
+      "defaultTemplate": "vcsop-dark",
+      "tags": [
+        "学术研究",
+        "研究设计",
+        "开题",
+        "论文",
+        "研究方法"
+      ],
+      "path": "templates/frameworks/academic-research/framework.json"
+    },
+    {
+      "id": "paper-reading",
+      "name": "文献阅读拆解框架（单篇论文）",
+      "kind": "mindmap",
+      "narrative": "instructional",
+      "readingMode": "text",
+      "nodeCount": 60,
+      "maxDepth": 3,
+      "slideBudget": {
+        "min": 8,
+        "max": 16
+      },
+      "defaultTemplate": "vcsop-dark",
+      "tags": [
+        "文献阅读",
+        "论文拆解",
+        "文献综述",
+        "研究方法",
+        "批判性阅读"
+      ],
+      "path": "templates/frameworks/paper-reading/framework.json"
+    },
+    {
+      "id": "book-reading",
+      "name": "论著阅读拆解框架（专著 / 教材 / 学术著作）",
+      "kind": "mindmap",
+      "narrative": "instructional",
+      "readingMode": "text",
+      "nodeCount": 53,
+      "maxDepth": 3,
+      "slideBudget": {
+        "min": 8,
+        "max": 16
+      },
+      "defaultTemplate": "vcsop-dark",
+      "tags": [
+        "论著阅读",
+        "书籍拆解",
+        "读书笔记",
+        "理论框架",
+        "读书报告"
+      ],
+      "path": "templates/frameworks/book-reading/framework.json"
+    }
+  ]
+}

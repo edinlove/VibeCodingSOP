@@ -100,6 +100,75 @@ body {
 
 .toolbar-check input { cursor: pointer; }
 
+/* 2026-12-18 Q4.1：筛选栏（关键字 + 类型/标签/作用域/模型） */
+.library-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  background: #252526;
+  border-bottom: 1px solid #3a3a3a;
+  flex-shrink: 0;
+  min-height: 28px;
+}
+.lib-filter-input {
+  flex: 1 1 120px;
+  min-width: 0;
+  height: 24px;
+  background: #3a3a3a;
+  color: #e0e0e0;
+  border: 1px solid #505050;
+  border-radius: 3px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.lib-filter-input:focus, .lib-filter-select:focus { outline: none; border-color: #707070; }
+.lib-filter-select {
+  flex: 0 1 auto;
+  min-width: 76px;
+  max-width: 110px;
+  height: 24px;
+  background: #3a3a3a;
+  color: #e0e0e0;
+  border: 1px solid #505050;
+  border-radius: 3px;
+  font-size: 12px;
+  padding: 0 2px;
+}
+.lib-filter-clear {
+  height: 24px;
+  padding: 0 8px;
+  background: #2d2d2d;
+  color: #ccc;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.lib-filter-clear:hover { background: #3a3a3a; }
+.lib-filter-count { color: #888; font-size: 11px; white-space: nowrap; flex-shrink: 0; }
+
+/* Q2：拖拽排序（非常用卡片可拖） */
+/* 2026-12-18：改为左侧“≡”手柄 + Pointer 事件（不再整卡 HTML5 拖拽） */
+.template-card .card-drag-handle {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1;
+  color: #666;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.template-card .card-drag-handle:hover { color: #bbb; }
+.template-card.dragging { opacity: .4; }
+.template-card.dragging .card-drag-handle { cursor: grabbing; }
+.template-card.drop-before { box-shadow: 0 -2px 0 #4a90d9; }
+.template-card.drop-after { box-shadow: 0 2px 0 #4a90d9; }
+body.card-sorting, body.card-sorting * { cursor: grabbing !important; user-select: none !important; }
+.lib-order-error { margin-bottom: 6px; padding: 4px 8px; background: #5a2d2d; color: #f0c0c0; border-radius: 4px; font-size: 12px; }
+
 /* Group */
 .template-group {
   margin-bottom: 4px;
@@ -384,7 +453,7 @@ body {
 .modal-box {
   background: #2d2d2d;
   border-radius: 8px;
-  width: 520px;
+  width: 560px;
   max-width: 90vw;
   max-height: 90vh;
   display: flex;
@@ -427,8 +496,9 @@ body {
 }
 
 .modal-body {
-  padding: 8px 12px;
+  padding: 6px 10px;
   overflow-y: auto;
+  overflow-x: hidden;
   flex: 1;
 }
 
@@ -439,17 +509,19 @@ body {
 .form-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: 6px;
+  margin-bottom: 3px;
 }
 
 .form-row label {
-  width: 80px;
+  width: 72px;
   font-size: 12px;
   color: #a0a0a0;
   text-align: left;
   flex-shrink: 0;
 }
+
+.req-mark { color: #e04040; }
 
 .form-row input[type="text"],
 .form-row input[type="number"],
@@ -492,8 +564,17 @@ body {
 }
 
 .form-row .version-inputs input {
-  width: 50px;
+  width: 0;
+  flex: 1 1 0;
+  min-width: 44px;
   text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.form-row .version-inputs input::-webkit-inner-spin-button,
+.form-row .version-inputs input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .form-row .version-inputs span {
@@ -578,6 +659,26 @@ body {
   gap: 4px;
 }
 
+/* Q4：3 列复选框网格，最多约 4 行，超出内部滚动 */
+.tag-selector.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-height: 96px;
+  overflow-y: auto;
+  gap: 3px;
+  padding: 2px;
+  align-content: start;
+  min-width: 0;
+}
+.tag-selector.grid-3 .tag-pill {
+  justify-content: flex-start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  padding: 2px 6px;
+}
+
 .tag-pill {
   display: inline-flex;
   align-items: center;
@@ -634,6 +735,7 @@ body {
 
 .form-row.id-ver-split .field-group.ver-field {
   flex: 1;
+  min-width: 0;
 }
 
 .form-row.id-ver-split .field-group.ver-field .version-inputs {
@@ -644,8 +746,9 @@ body {
 }
 
 .form-row.id-ver-split .field-group.ver-field .version-inputs input {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 44px;
 }
 
 /* Compact footer row - right aligned */

@@ -14,5 +14,6 @@ export const S = {
   allTemplates: [],
   favCollapsed: true,
   WORK_DIR: '',
-  previousSelectedIds: []
+  previousSelectedIds: [],
+  currentFileName: null // Q7：Builder 文件名前缀（当前打开的 todo 文件基名）
 };

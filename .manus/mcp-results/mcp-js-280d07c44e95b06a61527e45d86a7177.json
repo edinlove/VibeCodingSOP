@@ -1,0 +1,297 @@
+{"schema":"manus.browser/v1","kind":"success","control":{"status":"ok","tabId":"tab_f62ecfe5-0eab-41f7-85e4-2ba6a35e3a48","documentRevision":"rev_0cef0692-ae08-45f1-a38a-390a44c38eba","requiresSnapshot":false},"page":{"contentTrust":"untrusted","url":"http://127.0.0.1:5599/index.html","title":"思维导图","data":{"messages":[]}},"data":{"returned":0,"dropped":0}}
+{"receipt":{"action":"browser_evaluate","outcome":"completed"},"control":{"status":"ok","tabId":"tab_f62ecfe5-0eab-41f7-85e4-2ba6a35e3a48","documentRevision":"rev_0cef0692-ae08-45f1-a38a-390a44c38eba","requiresSnapshot":true},"callIndex":2,"page":{"contentTrust":"untrusted","url":"http://127.0.0.1:5599/index.html","title":"思维导图","data":{"value":{"hasAssign":true,"hasFn":true,"hookType":"undefined","idx":"// 主页面入口：按原脚本顺序加载各模块（依赖先于使用者）\nimport './state.js';\nimport './storage.js';\nimport './tree.js';\nimport './history.js';\nimport './layout.js';\nimport './selection.js';\nimport './panel.js';\nimport './nodeo","len":9236}}}}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_f62ecfe5-0eab-41f7-85e4-2ba6a35e3a48, Title: "思维导图", URL: "http://127.0.0.1:5599/index.html".
+939 AXWebArea 思维导图
+  944 generic
+    945 generic
+      946 element
+        947 image 新建
+      948 element
+        949 image 打开
+      950 element
+        951 image Markdown预览
+      952 element
+        953 image TodoList
+      954 element
+        955 image Prompt
+      956 element
+        957 image Table视图
+      958 element
+        959 image 保存
+      960 element
+        961 image 设置
+    962 generic
+      963 element
+      964 generic
+        966 text Markdown预览
+        967 button 预览
+          968 image 预览
+        969 button 下载
+          970 image 下载
+      972 generic
+        973 generic
+        974 element
+        975 button 折叠, Description: 折叠目录
+          976 image 折叠
+        978 element
+    979 generic
+    980 generic
+      981 element
+        982 image 主线任务
+      983 element
+        984 image 正在进行
+      985 element
+        986 image 超时过期
+      987 element
+        988 image 节点搜索
+      989 option
+      990 option
+      991 option
+      992 option
+      993 option
+      994 option
+      995 option
+      996 option
+      997 option
+      998 option
+      999 option
+      1000 option
+      1001 option
+      1002 option
+      1003 option
+      1004 option
+      1005 option
+      1006 option
+      1007 option
+      1008 option
+      1009 option
+      1010 option
+      1011 option
+      1012 option
+      1013 option
+      1014 option
+      1015 option
+      1016 option
+      1017 option
+      1018 option
+      1019 option
+      1020 option
+      1021 option
+      1022 option
+      1023 option
+      1024 generic
+    1026 Iframe
+    1027 generic
+      1028 element Optimization
+      1030 element HistoryLog
+      1032 element Library
+      1034 element ✕
+      1038 Iframe
+    1039 element 100%
+      1040 image
+      1042 element 1.
+        1044 text Paulo
+        1046 element ▾
+          1047 image N
+        1050 element ▾
+          1051 image R
+        1054 element 2️⃣ ▾
+          1055 text 2️⃣
+          1056 text ▾
+        1058 element 🟢 ▾
+          1059 text 🟢
+          1060 text ▾
+      1061 generic
+        1063 text 100%
+        1064 element +
+        1066 element −
+        1068 element 1:1
+        1070 element
+          1071 image 展开节点
+        1072 element
+          1073 image 全部折叠
+        1074 element
+          1075 image 对齐布局
+        1076 element
+          1077 image 重新布局
+        1078 element
+          1079 image 变换位置
+        1080 element ↶
+        1082 element ↷
+        1084 element
+          1085 image 快捷键
+      1086 element
+        1087 image 关信息栏
+    1088 generic
+      1089 option
+      1090 option
+      1091 option
+      1092 option
+      1093 option
+      1094 option
+      1095 option
+      1096 generic
+        1097 text 节点基础信息
+        1098 element
+          1099 image 复制UUID
+        1100 element
+          1101 image 展开
+      1102 generic
+        1103 text 节点配置信息
+        1104 element
+          1105 image 折叠
+        1106 generic
+          1107 generic
+            1108 LabelText
+              1109 text Title:
+            1110 text field
+            1111 element
+              1112 image 扩展编辑
+          1113 LabelText
+            1114 text Type:
+          1115 element
+            1116 element R, Description: R
+              1117 image R
+            1118 element F, Description: F
+              1119 image F
+            1120 element P, Description: P
+              1121 image P
+          1122 generic
+          1123 generic
+            1124 LabelText
+              1125 text Mainline:
+            1126 element 🟢 🔴
+              1127 element 🟢
+              1129 element 🔴
+            1131 generic
+          1132 LabelText
+            1133 text Priority:
+          1134 element 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣
+            1135 element 1️⃣
+            1137 element 2️⃣
+            1139 element 3️⃣
+            1141 element 4️⃣
+            1143 element 5️⃣
+          1145 generic
+          1146 LabelText
+            1147 text Status:
+          1148 element
+            1149 element
+              1150 image N
+            1151 element
+              1152 image O
+            1153 element
+              1154 image D
+            1155 element
+              1156 image U
+            1157 element
+              1158 image C
+          1159 generic
+          1160 generic
+            1161 LabelText
+              1162 text Module:
+            1163 text field
+            1164 element
+              1165 image 扩展编辑
+            1166 generic
+          1167 generic
+            1168 LabelText
+              1169 text Created:
+            1170 text field
+          1171 generic
+            1172 LabelText
+              1173 text EstDays:
+            1174 combo box, Value: 0, Secondary actions: Expand
+              1175 option 0, selected
+              1176 option 1
+              1177 option 2
+              1178 option 3
+              1179 option 7
+              1180 option 14
+      1181 generic
+        1182 text 正文
+        1183 element
+          1184 image 保存
+        1185 element
+          1186 image 扩展编辑
+        1187 element
+          1188 image 折叠
+        1190 text 未选中节点：请先在画布中点击选中一个节点，正文不可编辑，也无法保存
+        1191 text field 保存到 body；正文可用 Markdown（# 标题、列表、~~删除线~~ 等）；正文中的 ```vcsop 围栏名称保留，需放入代码围栏, read only
+        1194 text 1
+      1195 generic
+        1196 text 节点元数据
+        1197 element
+          1198 image 复制节点元数据
+        1199 element
+          1200 image 暂存
+        1201 element
+          1202 image 扩展编辑
+        1203 element
+          1204 image 折叠
+        1205 text field v2 JSON只读视图，请编辑Title和结构化字段, read only
+    1207 table
+      1208 rowgroup
+        1209 row
+          1210 columnheader 快捷键
+          1212 columnheader 功能
+      1214 row
+        1215 cell Tab
+          1217 text Tab
+        1218 cell 添加子节点
+      1220 row
+        1221 cell Enter
+          1223 text Enter
+        1224 cell 添加兄弟节点（下方）
+      1226 row
+        1227 cell Shift + Enter
+          1229 text Shift
+          1230 text +
+          1232 text Enter
+        1233 cell 添加兄弟节点（上方）
+      1235 row
+        1236 cell Shift + Enter （右侧正文框内）
+          1238 text Shift
+          1239 text +
+          1241 text Enter
+          1242 text （右侧正文框内）
+        1243 cell 保存当前文件（可在设置→快捷键修改或关闭）
+      1245 row
+        1246 cell Cmd / Ctrl + S （正文弹窗内）
+          1248 text Cmd
+          1249 text /
+          1251 text Ctrl
+          1252 text +
+          1254 text S
+          1255 text （正文弹窗内）
+        1256 cell 保存正文； Esc 关闭（有修改时确认）
+          1257 text 保存正文；
+          1259 text Esc
+          1260 text  关闭（有修改时确认）
+      1261 row
+        1262 cell F2
+          1264 text F2
+        1265 cell 编辑选中节点标题
+      1267 row
+        1268 cell Alt + ↑ / ↓
+          1270 text Alt
+          1271 text +
+          1273 text ↑
+          1274 text  / 
+          1276 text ↓
+        1277 cell 同级上移 / 下移
+      1279 row
+        1280 cell Alt + C
+          1282 text Alt
+          1283 text +
+          1285 text C
+        1286 cell 折叠 / 展开当前节点
+      1288 row
+        1289 cell Alt + ← / →
+          1291 text Alt
+          1292 text +
+          1294 text ←
+
+[AX evidence truncated; observe before using undisplayed targets.]
+Screenshot reference: {"path":"C:\\Users\\huang\\AppData\\Local\\Temp\\manus-browser-artifacts-GaXx9D\\screenshot-La7lW4\\思维导图.png","mimeType":"image/png"}

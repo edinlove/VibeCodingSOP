@@ -107,7 +107,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 }
 
 .hl-list-header, .hl-preview-header {
-  padding: 5px 8px;
+  padding: 3px 6px;
   font-size: 13px;
   font-weight: 600;
   border-bottom: 1px solid #3a3a3a;
@@ -136,8 +136,9 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 
 .hl-list-body {
   flex: 1;
-  overflow-y: auto;
+  overflow: hidden;          /* Q7.2：每页条数 = 可见高度 / 行高，不出现滚动条 */
   padding: 4px 0;
+  box-sizing: border-box;
 }
 
 .hl-preview-body {
@@ -156,7 +157,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 .hl-placeholder {
   color: #888;
   font-size: 13px;
-  padding: 12px;
+  padding: 8px;
   text-align: center;
   font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
 }
@@ -166,11 +167,14 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 6px 8px;
+  height: 26px;              /* Q7.2：与 index.js ROW_H 一致 */
+  padding: 0 8px;
+  box-sizing: border-box;
   cursor: pointer;
   border-bottom: 1px dashed #444;
   font-size: 13px;
   gap: 6px;
+  overflow: hidden;
 }
 
 .hl-file-item:hover { background: #3a3a3a; }
@@ -184,8 +188,36 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
   min-width: 0;
 }
 
-.hl-file-name { color: #ccc; word-break: break-all; font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif; }
+.hl-file-name { color: #ccc; font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-file-time { color: #888; font-size: 12px; white-space: nowrap; margin-left: 8px; font-family: monospace; }
+
+/* Q6：新生成文件标记（60 秒后自动消失） */
+.hl-file-new {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #0b2e13;
+  background: #4caf50;
+  border-radius: 8px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.hl-file-item.is-new .hl-file-name { color: #fff; font-weight: 600; }
+
+/* Q7.1：md/json 复选 */
+.hl-type-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: #ccc;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+.hl-type-check input { accent-color: #888; cursor: pointer; margin: 0; }
 
 /* 导出按钮 */
 .hl-export-btn {
@@ -213,12 +245,26 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 /* 分页 */
 .hl-pagination {
   display: flex;
+  align-items: center;
   gap: 4px;
   padding: 4px 8px;
   border-top: 1px solid #3a3a3a;
   justify-content: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  min-height: 28px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  white-space: nowrap;
 }
+
+.hl-page-info, .hl-page-sep {
+  font-size: 12px;
+  color: #aaa;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
+  white-space: nowrap;
+}
+.hl-page-sep { color: #555; }
 
 .hl-page-num {
   padding: 2px 8px;
@@ -227,14 +273,22 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
   cursor: pointer;
   border-radius: 3px;
   font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .hl-page-num:hover { background: #3a3a3a; }
 .hl-page-num.active { background: #505050; color: #fff; }
+.hl-page-num.disabled { color: #555; cursor: default; background: transparent; }
+/* 2026-12-18：回到首页/回到尾页，用蓝色区分“跳转”类按钮 */
+.hl-page-num.hl-page-edge { color: #7fb2ff; }
+.hl-page-num.hl-page-edge:hover { background: #2d3f5c; }
+.hl-page-num.hl-page-edge.disabled { color: #555; background: transparent; }
 
 /* 预览内容 */
+/* 2026-12-18：用户要求预览内容与预览区左/右/上/下边框的间距尽量小 */
 .hl-preview-content {
-  padding: 8px;
+  padding: 2px 4px;
   font-size: 13px;
   line-height: 1.6;
   color: #ccc;
@@ -245,7 +299,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 
 /* Markdown 渲染 */
 .hl-md-content {
-  padding: 8px 12px;
+  padding: 2px 4px 4px 4px;
   font-size: 13px;
   line-height: 1.6;
   color: #ccc;
@@ -259,7 +313,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 .hl-md-content h5,
 .hl-md-content h6 {
   color: #e04040;
-  margin: 12px 0 6px;
+  margin: 8px 0 4px;
   font-weight: 600;
   border-bottom: 1px solid #3a3a3a;
   padding-bottom: 3px;
@@ -268,9 +322,12 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 .hl-md-content h1 { font-size: 16px; }
 .hl-md-content h2 { font-size: 15px; }
 .hl-md-content h3 { font-size: 14px; }
-.hl-md-content p { margin: 6px 0; }
-.hl-md-content ul, .hl-md-content ol { margin: 6px 0; padding-left: 20px; }
+.hl-md-content p { margin: 4px 0; }
+.hl-md-content ul, .hl-md-content ol { margin: 4px 0; padding-left: 20px; }
 .hl-md-content li { margin: 2px 0; }
+/* 首/尾元素去掉外边距，避免内容与边框之间出现额外空隙 */
+.hl-md-content > :first-child { margin-top: 0 !important; }
+.hl-md-content > :last-child { margin-bottom: 0 !important; }
 .hl-md-content code {
   background: #3a3a3a;
   padding: 1px 4px;
@@ -283,21 +340,21 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
   padding: 8px;
   border-radius: 4px;
   overflow-x: auto;
-  margin: 6px 0;
+  margin: 4px 0;
 }
 .hl-md-content pre code { background: transparent; padding: 0; }
 .hl-md-content blockquote {
   border-left: 3px solid #e04040;
-  margin: 6px 0;
+  margin: 4px 0;
   padding-left: 10px;
   color: #aaa;
 }
 .hl-md-content a { color: #e04040; }
-.hl-md-content hr { border: none; border-top: 1px solid #3a3a3a; margin: 8px 0; }
+.hl-md-content hr { border: none; border-top: 1px solid #3a3a3a; margin: 6px 0; }
 .hl-md-content table {
   border-collapse: collapse;
   width: 100%;
-  margin: 6px 0;
+  margin: 4px 0;
 }
 .hl-md-content th, .hl-md-content td {
   border: 1px solid #3a3a3a;
@@ -356,19 +413,26 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 
 .hl-toc-item a:hover { text-decoration: underline; }
 
-/* TOC toggle button */
+/* TOC toggle button：放在目录左侧竖栏顶部，紧贴目录左边线，避开底部节点配置折叠按钮 */
+.hl-toc-rail {
+  flex: 0 0 26px;
+  width: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+}
+
 .hl-toc-toggle-btn {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
+  position: static;
   width: 22px;
   height: 22px;
+  margin: 0;
   padding: 2px;
   background: #2d2d2d;
   border: 1px solid #3a3a3a;
   border-radius: 4px;
   cursor: pointer;
-  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;

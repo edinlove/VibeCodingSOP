@@ -1,0 +1,4 @@
+In-app Browser JS state was reset; rebuild state before continuing.
+Browser cell stopped: ACTION_IN_DOUBT
+ERROR ACTION_IN_DOUBT
+{"control":{"documentRevision":"rev_0cef0692-ae08-45f1-a38a-390a44c38eba","error":{"code":"ACTION_IN_DOUBT","retryable":false},"requiresSnapshot":true,"status":"in_doubt","tabId":"tab_f62ecfe5-0eab-41f7-85e4-2ba6a35e3a48"},"kind":"error","schema":"manus.browser/v1"}

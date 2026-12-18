@@ -22,10 +22,10 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 ├── src/                        # 前端 ES modules（D1/D2）
 │   ├── core/                   # 共享层：config、utils、toc、format（parser 适配）、store、logger、api/client、ui/toast、ui/confirm
 │   ├── pages/table-viewer/     # D3：loader（Tabulator 本地优先/CDN 回退）、app、ui（表头悬停提示）、index
-│   ├── pages/prompt-library/   # D3：state、utils、api、render（分组/计数/折叠）、modal（导入/编辑）、index
+│   ├── pages/prompt-library/   # D3：state（含 filters）、utils、api、render（分组/计数/折叠/搜索筛选/组内拖拽排序）、modal（导入/编辑，名称+类型必填，标签/模型 3 列网格）、index
 │   ├── pages/prompt-optimization/ # D3：state、utils、api、metadata（节点卡片）、workspace（文件树）、template（模板集成）、filters（筛选/结果/常用）、selected（已选）、builder（Builder-md/json）、index
-│   ├── pages/prompt-historylog/ # D3：api、render（列表/分页/Markdown/目录）、index
-│   └── pages/main/             # 主页面 19 个模块：state、storage、tree、history、layout、selection、panel、nodeops、md、files、table、logs、todolist、prompt、modals、settings、init、index、shortcuts
+│   ├── pages/prompt-historylog/ # D3：api（mode/q/types）、render（列表/新标记/常驻分页/Markdown/目录）、index（按高度算每页条数、RELOAD_HISTORYLOG 自动刷新）
+│   └── pages/main/             # 主页面 20 个模块：state、storage、tree、history、layout、selection、panel、nodeops、md、files、table、logs、todolist、prompt、modals、settings、libraryConfig、init、index、shortcuts
 ├── table-viewer.html           # Table视图独立页面（Tabulator表格）
 ├── prompt-library.html         # Prompt Library独立页面（iframe嵌入Prompt面板第3个Tab）
 ├── prompt-optimization.html    # Prompt Optimization页面（iframe嵌入Prompt面板第2个Tab）
@@ -114,13 +114,15 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 接口 | 方法 | 功能 |
 |------|------|------|
 | `/api/prompt/config` | GET | 读取 `prompt/promptTemplateConfig.json` |
+| `/api/prompt/config` | POST | 2026-12-18 Q1：保存 Library 配置（类型/标签/作用域/模型，需为 JSON 对象），自动备份，`writeAtomic` 写入；客户端随后同步模板库 |
 | `/api/prompt/library` | GET | 读取 `prompt/promptTemplateLibrary.json` |
 | `/api/prompt/library` | POST | 保存模板库 JSON（自动备份到 `todo/.bak/`） |
 | `/api/prompt/template` | POST | 保存模板 MD 文件（自动备份到 `todo/.bak/`） |
 | `/api/prompt/template/:file` | GET | 读取单个模板 MD 文件内容；兼容 `prompt/template/<名>.md`、`./prompt/template/<名>.md` 与裸文件名（路径穿越拒绝） |
 | `/api/config/debug` | POST | 6C：写 `config.json` 的 `debugLog`（保留其他键），重载日志级别；返回 `debugLog/logLevel` |
 | `/api/todo/files` | GET | 列出 `todo/*.md`（name/size/modified）；目录 mtime 变化或 1s TTL 到期才重建（B3） |
-| `/api/prompt/historylog` | GET | 分页列出 historylog；关键词搜索只读 mtime 变化的文件（B3），`searchType=uuid` 按文件名 |
+| `/api/prompt/historylog` | GET | 分页列出 historylog（`page/limit`）；2026-12-18：`mode=name/title/recent5/day1/week7` + `q`（文件名 / 文件名+内容 JSON title / 最近5个 / 最近1天 / 最近1周），`types=md,json` 筛选；旧参数 `searchType=uuid`（文件名）/`keyword`（内容）仍兼容；内容搜索只读 mtime 变化的文件（B3） |
+| `/api/prompt/historylog` | POST | 写 Builder 生成文件（保留 `.md/.json`，基名净化）；2026-12-18：同名已存在返回 **409 `{error:FILE_EXISTS, file}`**，不覆盖、不 +1；`overwrite:true` 仅供测试/维护 |
 | 静态文件 | GET | `ETag`/`Last-Modified`、`If-None-Match` → 304；文本资源 >1KB 且接受 gzip 时压缩（B4）；API 响应不受影响 |
 | 插件启动接口 | `startServer(port, workDir)` / `configureWorkDir()` | 启动前设置工作目录、todo/prompt/备份路径并重置索引；不依赖模块缓存。控制器复用模块，先完成旧实例 close 再重新 listen |
 
@@ -235,7 +237,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 ### D1/D2 主页面模块（src/，2026-12-18 起）
 
-> 批次 1（D1+D2）已由用户在 Mac 验证通过（2026-12-18）；验证步骤与用例见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。批次 2（D3+D4+D5）进行中：D3 代码已完成，**Mac 未验证**，不得标为通过，见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；D4 在 D3 通过后开始。
+> 批次 1（D1+D2）已由用户在 Mac 验证通过（2026-12-18）；验证步骤与用例见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。批次 2（D3+D4+D5）进行中：D3 已在 Mac 验证全部通过（2026-12-18 22:31 用户确认，D3-01～D3-32 + R1～R5），见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；用户要求在 D4 前先完成 Deck 内容框架 B1。依据 [VCSOP-Deck三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md)：阶段 A 生成中性内容框架，阶段 B 生成汇报中间脚本，阶段 C 编译最终产物；F1/1C/2C-3/3C-S+P1/W1/7W1/8B 已确认，规则模板与主 LLM 指令的最终契约待选；未实现。
 
 **core（`src/core/`）**
 
@@ -268,9 +270,10 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | `table.js` | Table 视图 iframe、updateData 推送（只读） |
 | `logs.js` | 日志面板、自动保存、备份恢复（bindBackupRestore） |
 | `todolist.js` | TodoList 排序/筛选/搜索、bindTodolistControls |
-| `prompt.js` | Prompt 面板、iframe 懒加载、postMessage（SELECTED_NODES_DATA/REQUEST_NODES/UPDATE_JOURNAL） |
+| `prompt.js` | Prompt 面板、iframe 懒加载、postMessage（SELECTED_NODES_DATA/REQUEST_NODES/UPDATE_JOURNAL）；SELECTED_NODES_DATA 带 `fileName`（Builder 文件名前缀）；切到 HistoryLog 或 UPDATE_JOURNAL 后 300ms 发 `RELOAD_HISTORYLOG`（Q6） |
 | `modals.js` | 节点弹窗、目录、确认弹窗、closeModalWithConfirm；扩展编辑信息弹窗（bodyModal 全屏：左编辑右预览、可折叠目录、保存/关闭确认；Title/Module 只读纯文本；节点元数据只读 JSON） |
 | `settings.js` | 设置面板（6C）、readSetting/writeSetting、日志查看器、SETTINGS_SELECTS 挂接 |
+| `libraryConfig.js` | 2026-12-18 Q1：设置 → 外观 → "Library分组&标签"内嵌列表（类型/标签/作用域/模型：新增/删除确认/↑↓/保存）；删类型→相关模板归 `Unknown`；删或改名标签/作用域/模型→同步模板库；保存后向已加载的 Library 发 `RELOAD_CONFIG`、Optimization 发 `RELOAD_TEMPLATES`（不弹窗套弹窗） |
 | `init.js` | 启动：configureToast、/api/config、根节点、fullRender、initCanvas、autoSave、全局 error/unhandledrejection |
 | `index.js` | 入口：按顺序导入 state → storage → … → init |
 

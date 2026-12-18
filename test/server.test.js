@@ -272,6 +272,55 @@ test('historylog POST 保留 .json 扩展名（Builder-json），不再生成 .j
   assert.strictEqual(r2.json.file, 'a-b.json');
 });
 
+test('2026-12-18：Builder 同秒同名不覆盖、不 +1，返回 409；overwrite 仅供测试', async () => {
+  const dir = path.join(WORK, 'prompt', '.historylog');
+  const name = '测试A-节点1-20261218120000-Builder.md';
+  const r1 = await post('/api/prompt/historylog', { fileName: name, content: 'v1' });
+  assert.strictEqual(r1.status, 200, JSON.stringify(r1.json));
+  const r2 = await post('/api/prompt/historylog', { fileName: name, content: 'v2' });
+  assert.strictEqual(r2.status, 409);
+  assert.strictEqual(r2.json.error, 'FILE_EXISTS');
+  assert.strictEqual(fs.readFileSync(path.join(dir, name), 'utf8'), 'v1', '原文件未被覆盖');
+  const r3 = await post('/api/prompt/historylog', { fileName: name, content: 'v3', overwrite: true });
+  assert.strictEqual(r3.status, 200);
+  assert.strictEqual(fs.readFileSync(path.join(dir, name), 'utf8'), 'v3');
+});
+
+test('2026-12-18：HistoryLog 文件名/节点标题/最近5个/最近1天/类型筛选', async () => {
+  for (let i = 0; i < 7; i++) {
+    const ext = i % 2 === 0 ? 'md' : 'json';
+    const body = ext === 'json'
+      ? JSON.stringify({ schema: 2, nodes: [{ title: '节点标题' + i }] }, null, 2)
+      : '# t\n\n```vcsop\n{"title": "节点标题' + i + '"}\n```\n';
+    const r = await post('/api/prompt/historylog', { fileName: '文件' + i + '-builder.' + ext, content: body });
+    assert.strictEqual(r.status, 200);
+  }
+  const q = async (qs) => (await fetch(base + '/api/prompt/historylog?' + qs + '&limit=50')).json();
+  let j = await q('mode=name&q=' + encodeURIComponent('文件3'));
+  assert.ok(j.files.some(f => f.name.indexOf('文件3-') === 0));
+  j = await q('mode=title&q=' + encodeURIComponent('节点标题5'));
+  assert.ok(j.files.some(f => f.name.indexOf('文件5-') === 0), 'JSON/MD 内容中的 title 可命中');
+  j = await q('mode=recent5');
+  assert.strictEqual(j.files.length, 5);
+  assert.strictEqual(j.total, 5);
+  j = await q('mode=day1&types=md');
+  assert.ok(j.files.length > 0 && j.files.every(f => /\.md$/i.test(f.name)));
+  j = await q('types=json');
+  assert.ok(j.files.length > 0 && j.files.every(f => /\.json$/i.test(f.name)));
+});
+
+test('2026-12-18：POST /api/prompt/config 保存配置并保留其他键', async () => {
+  const cfgPath = path.join(WORK, 'prompt', 'promptTemplateConfig.json');
+  fs.writeFileSync(cfgPath, JSON.stringify({ promptTemplateType: [{ id: 'Development', order: 1, promptTemplateTypeName: '开发实施' }], promptTemplateTags: [] }, null, 2));
+  const before = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  const next = Object.assign({}, before, { promptTemplateScope: [{ id: 'Global', order: 1, promptTemplateScopeName: 'Global' }] });
+  const r = await post('/api/prompt/config', next);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  const after = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  assert.strictEqual(after.promptTemplateScope.length, 1);
+  assert.deepStrictEqual(after.promptTemplateType, before.promptTemplateType);
+});
+
 // ---------- B3 索引缓存 / B4 静态资源缓存 ----------
 
 const http = require('node:http');
@@ -361,7 +410,7 @@ test('B3：historylog 搜索缓存——写入后立即反映新内容，旧内�
   assert.ok(j.files.some(f => f.name === 'search-1.md'));
   assert.ok(!('lowerText' in j.files[0]) && !('dir' in j.files[0]), '响应不带内部字段');
 
-  await post('/api/prompt/historylog', { fileName: 'search-1.md', content: 'Beta keyword' });
+  await post('/api/prompt/historylog', { fileName: 'search-1.md', content: 'Beta keyword', overwrite: true });
   j = await q('beta', 'keyword');
   assert.ok(j.files.some(f => f.name === 'search-1.md'), '新内容命中');
   j = await q('alpha', 'keyword');

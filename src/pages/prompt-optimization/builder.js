@@ -22,6 +22,48 @@ export function getSelectedNodeUuidsInOrder() {
   return result;
 }
 
+// 2026-12-18 Q7：<文件基名>-<节点标题>-<YYYYMMDDHHMMSS>-Builder.md/.json；
+// 多选/未选节点：<文件基名>-<YYYYMMDDHHMMSS>-MultiBuilder.md/.json（不带节点标题）。
+function findNodeById(node, id) {
+  if (!node) return null;
+  if (node.id === id) return node;
+  var kids = node.children || [];
+  for (var i = 0; i < kids.length; i++) {
+    var r = findNodeById(kids[i], id);
+    if (r) return r;
+  }
+  return null;
+}
+
+function sanitizeTitlePart(s) {
+  var t = String(s || '').replace(/[\x00-\x1f\x7f\/\\:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
+  if (t.length > 60) t = t.slice(0, 60);
+  return t;
+}
+
+function buildFileName(ext) {
+  var base = sanitizeTitlePart(String(S.currentFileName || '').replace(/\.md$/i, '')) || '未命名';
+  var now = new Date();
+  var pad = function(n) { return String(n).padStart(2, '0'); };
+  var ts = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+  var multi = !S.selectedNodeIds || S.selectedNodeIds.length !== 1;
+  if (multi) return base + '-' + ts + '-MultiBuilder.' + ext;
+  var node = S.currentTree ? findNodeById(S.currentTree, S.selectedNodeIds[0]) : null;
+  var title = sanitizeTitlePart(node && node.title) || '未命名节点';
+  return base + '-' + title + '-' + ts + '-Builder.' + ext;
+}
+
+// 同秒同名冲突的提示（服务端不覆盖、不 +1，返回 409）
+function showBuilderSaveError(label, fileName, err) {
+  if (err && err.code === 'FILE_EXISTS') {
+    var single = S.selectedNodeIds && S.selectedNodeIds.length === 1;
+    showToast(label + ' 文件冲突：prompt/.historylog/' + (err.file || fileName) +
+      ' 已存在（同一秒内已生成同名文件），本次未保存，原文件未被覆盖。请等待 1 秒后重试' + (single ? '，或修改节点标题。' : '。'), 6000);
+    return;
+  }
+  showToast(label + ' 保存失败：' + (err && err.message));
+}
+
 export function buildMdContent() {
   var parts = [];
   // 1. 模板配置整合内容
@@ -87,22 +129,13 @@ export function builderMd() {
       return;
     }
     var v2Content = '# Builder\n\n```vcsop\n' + buildBuilderV2Content() + '\n```\n\n' + content;
-    var now = new Date();
-    var ts = now.getFullYear() +
-      String(now.getMonth() + 1).padStart(2, '0') +
-      String(now.getDate()).padStart(2, '0') +
-      String(now.getHours()).padStart(2, '0') +
-      String(now.getMinutes()).padStart(2, '0') +
-      String(now.getSeconds()).padStart(2, '0');
-    var uuids = getSelectedNodeUuidsInOrder();
-    var uuidSuffix = uuids.length > 0 ? '-' + uuids.join('-') : '';
-    var fileName = 'prompt-' + ts + uuidSuffix + '.md';
+    var fileName = buildFileName('md');
     saveToHistoryLog(fileName, v2Content).then(function(res) {
       var saved = (res && res.file) || fileName;
       showToast('Builder-md 保存成功：' + saved);
       sendUpdateJournal(saved);
     }).catch(function(err) {
-      showToast('Builder-md 保存失败：' + err.message);
+      showBuilderSaveError('Builder-md', fileName, err);
     });
   });
 }
@@ -119,22 +152,13 @@ export function builderJson() {
       return;
     }
     var jsonStr = buildBuilderV2Content();
-    var now = new Date();
-    var ts = now.getFullYear() +
-      String(now.getMonth() + 1).padStart(2, '0') +
-      String(now.getDate()).padStart(2, '0') +
-      String(now.getHours()).padStart(2, '0') +
-      String(now.getMinutes()).padStart(2, '0') +
-      String(now.getSeconds()).padStart(2, '0');
-    var uuids = getSelectedNodeUuidsInOrder();
-    var uuidSuffix = uuids.length > 0 ? '-' + uuids.join('-') : '';
-    var fileName = 'prompt-' + ts + uuidSuffix + '.json';
+    var fileName = buildFileName('json');
     saveToHistoryLog(fileName, jsonStr).then(function(res) {
       var saved = (res && res.file) || fileName;
       showToast('Builder-json 保存成功：' + saved);
       sendUpdateJournal(saved);
     }).catch(function(err) {
-      showToast('Builder-json 保存失败：' + err.message);
+      showBuilderSaveError('Builder-json', fileName, err);
     });
   });
 }

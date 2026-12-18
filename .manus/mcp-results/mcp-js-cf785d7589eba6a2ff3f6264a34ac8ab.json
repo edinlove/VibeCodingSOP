@@ -1,0 +1,295 @@
+- generic [ref=e4]:
+  - generic [ref=e5]: Library分组&标签
+  - generic [ref=e6]:
+    - button "模板类型" [ref=e7] [cursor=pointer]
+    - button "模板标签" [ref=e8] [cursor=pointer]
+    - button "模板作用域" [ref=e9] [cursor=pointer]
+    - button "支持模型" [ref=e10] [cursor=pointer]
+  - generic [ref=e11]:
+    - generic [ref=e12]:
+      - generic [ref=e13]: "1"
+      - textbox "FormattedOutput" [ref=e14]:
+        - /placeholder: 新类型
+        - text: 格式化输出
+      - generic [ref=e15]: FormattedOutput
+      - generic [ref=e16]: 7 个模板
+      - button "↑" [ref=e17] [cursor=pointer]
+      - button "↓" [ref=e18] [cursor=pointer]
+      - button "×" [ref=e19] [cursor=pointer]
+    - generic [ref=e20]:
+      - generic [ref=e21]: "2"
+      - textbox "Requirement" [ref=e22]:
+        - /placeholder: 新类型
+        - text: 需求分析
+      - generic [ref=e23]: Requirement
+      - generic [ref=e24]: 1 个模板
+      - button "↑" [ref=e25] [cursor=pointer]
+      - button "↓" [ref=e26] [cursor=pointer]
+      - button "×" [ref=e27] [cursor=pointer]
+    - generic [ref=e28]:
+      - generic [ref=e29]: "3"
+      - textbox "FeatureDesign" [ref=e30]:
+        - /placeholder: 新类型
+        - text: 功能设计
+      - generic [ref=e31]: FeatureDesign
+      - generic [ref=e32]: 未使用
+      - button "↑" [ref=e33] [cursor=pointer]
+      - button "↓" [ref=e34] [cursor=pointer]
+      - button "×" [ref=e35] [cursor=pointer]
+    - generic [ref=e36]:
+      - generic [ref=e37]: "4"
+      - textbox "Architecture" [ref=e38]:
+        - /placeholder: 新类型
+        - text: 架构设计
+      - generic [ref=e39]: Architecture
+      - generic [ref=e40]: 未使用
+      - button "↑" [ref=e41] [cursor=pointer]
+      - button "↓" [ref=e42] [cursor=pointer]
+      - button "×" [ref=e43] [cursor=pointer]
+    - generic [ref=e44]:
+      - generic [ref=e45]: "5"
+      - textbox "Development" [ref=e46]:
+        - /placeholder: 新类型
+        - text: 开发实施
+      - generic [ref=e47]: Development
+      - generic [ref=e48]: 3 个模板
+      - button "↑" [ref=e49] [cursor=pointer]
+      - button "↓" [ref=e50] [cursor=pointer]
+      - button "×" [ref=e51] [cursor=pointer]
+    - generic [ref=e52]:
+      - generic [ref=e53]: "6"
+      - textbox "Bugfix" [ref=e54]:
+        - /placeholder: 新类型
+        - text: 缺陷修复
+      - generic [ref=e55]: Bugfix
+      - generic [ref=e56]: 未使用
+      - button "↑" [ref=e57] [cursor=pointer]
+      - button "↓" [ref=e58] [cursor=pointer]
+      - button "×" [ref=e59] [cursor=pointer]
+    - generic [ref=e60]:
+      - generic [ref=e61]: "7"
+      - textbox "Refactoring" [ref=e62]:
+        - /placeholder: 新类型
+        - text: 系统重构
+      - generic [ref=e63]: Refactoring
+      - generic [ref=e64]: 未使用
+      - button "↑" [ref=e65] [cursor=pointer]
+      - button "↓" [ref=e66] [cursor=pointer]
+      - button "×" [ref=e67] [cursor=pointer]
+    - generic [ref=e68]:
+      - generic [ref=e69]: "8"
+      - textbox "CodeReview" [ref=e70]:
+        - /placeholder: 新类型
+        - text: 代码评审
+      - generic [ref=e71]: CodeReview
+      - generic [ref=e72]: 未使用
+      - button "↑" [ref=e73] [cursor=pointer]
+      - button "↓" [ref=e74] [cursor=pointer]
+      - button "×" [ref=e75] [cursor=pointer]
+    - generic [ref=e76]:
+      - generic [ref=e77]: "9"
+      - textbox "Testing" [ref=e78]:
+        - /placeholder: 新类型
+        - text: 测试验证
+      - generic [ref=e79]: Testing
+      - generic [ref=e80]: 未使用
+      - button "↑" [ref=e81] [cursor=pointer]
+      - button "↓" [ref=e82] [cursor=pointer]
+      - button "×" [ref=e83] [cursor=pointer]
+    - generic [ref=e84]:
+      - generic [ref=e85]: "10"
+      - textbox "Security" [ref=e86]:
+        - /placeholder: 新类型
+        - text: 安全加固
+      - generic [ref=e87]: Security
+      - generic [ref=e88]: 未使用
+      - button "↑" [ref=e89] [cursor=pointer]
+      - button "↓" [ref=e90] [cursor=pointer]
+      - button "×" [ref=e91] [cursor=pointer]
+    - generic [ref=e92]:
+      - generic [ref=e93]: "11"
+      - textbox "DevOps" [ref=e94]:
+        - /placeholder: 新类型
+      - generic [ref=e95]: DevOps
+      - generic [ref=e96]: 1 个模板
+      - button "↑" [ref=e97] [cursor=pointer]
+      - button "↓" [ref=e98] [cursor=pointer]
+      - button "×" [ref=e99] [cursor=pointer]
+    - generic [ref=e100]:
+      - generic [ref=e101]: "12"
+      - textbox "Documentation" [ref=e102]:
+        - /placeholder: 新类型
+        - text: 文档编写
+      - generic [ref=e103]: Documentation
+      - generic [ref=e104]: 未使用
+      - button "↑" [ref=e105] [cursor=pointer]
+      - button "↓" [ref=e106] [cursor=pointer]
+      - button "×" [ref=e107] [cursor=pointer]
+    - generic [ref=e108]:
+      - generic [ref=e109]: "13"
+      - textbox "PromptStudio" [ref=e110]:
+        - /placeholder: 新类型
+      - generic [ref=e111]: PromptStudio
+      - generic [ref=e112]: 1 个模板
+      - button "↑" [ref=e113] [cursor=pointer]
+      - button "↓" [ref=e114] [cursor=pointer]
+      - button "×" [ref=e115] [cursor=pointer]
+    - generic [ref=e116]:
+      - generic [ref=e117]: "14"
+      - textbox "Type-mxt0tzw61er" [ref=e118]:
+        - /placeholder: 新类型
+        - text: tst2
+      - generic [ref=e119]: Type-mxt0tzw61er
+      - generic [ref=e120]: 1 个模板
+      - button "↑" [ref=e121] [cursor=pointer]
+      - button "↓" [ref=e122] [cursor=pointer]
+      - button "×" [ref=e123] [cursor=pointer]
+    - generic [ref=e124]:
+      - generic [ref=e125]: "15"
+      - textbox "Type-mxt0tzw6u26" [ref=e126]:
+        - /placeholder: 新类型
+        - text: tst3
+      - generic [ref=e127]: Type-mxt0tzw6u26
+      - generic [ref=e128]: 未使用
+      - button "↑" [ref=e129] [cursor=pointer]
+      - button "↓" [ref=e130] [cursor=pointer]
+      - button "×" [ref=e131] [cursor=pointer]
+  - generic [ref=e132]:
+    - button "新增" [ref=e133] [cursor=pointer]
+    - button "保存配置" [ref=e134] [cursor=pointer]
+    - generic [ref=e135]: 保存后写入 prompt/promptTemplateConfig.json（自动备份）；删除或改名会同步到模板库。
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_1f8260af-664f-4f9b-9e0c-f45c81bf3abd, Title: "libcfg test", URL: "http://127.0.0.1:5599/tmp/test-libcfg.html".
+1 AXWebArea libcfg test
+  3 generic
+    5 text Library分组&标签
+    6 generic
+      7 button 模板类型
+      9 button 模板标签
+      11 button 模板作用域
+      13 button 支持模型
+    15 generic
+      16 text 1
+      17 text field FormattedOutput, Value: 格式化输出
+      18 text FormattedOutput
+      19 text 7 个模板
+      20 button ↑, Description: 上移
+      22 button ↓, Description: 下移
+      24 button ×, Description: 删除
+      26 text 2
+      27 text field Requirement, Value: 需求分析
+      28 text Requirement
+      29 text 1 个模板
+      30 button ↑, Description: 上移
+      32 button ↓, Description: 下移
+      34 button ×, Description: 删除
+      36 text 3
+      37 text field FeatureDesign, Value: 功能设计
+      38 text FeatureDesign
+      39 text 未使用
+      40 button ↑, Description: 上移
+      42 button ↓, Description: 下移
+      44 button ×, Description: 删除
+      46 text 4
+      47 text field Architecture, Value: 架构设计
+      48 text Architecture
+      49 text 未使用
+      50 button ↑, Description: 上移
+      52 button ↓, Description: 下移
+      54 button ×, Description: 删除
+      56 text 5
+      57 text field Development, Value: 开发实施
+      58 text Development
+      59 text 3 个模板
+      60 button ↑, Description: 上移
+      62 button ↓, Description: 下移
+      64 button ×, Description: 删除
+      66 text 6
+      67 text field Bugfix, Value: 缺陷修复
+      68 text Bugfix
+      69 text 未使用
+      70 button ↑, Description: 上移
+      72 button ↓, Description: 下移
+      74 button ×, Description: 删除
+      76 text 7
+      77 text field Refactoring, Value: 系统重构
+      78 text Refactoring
+      79 text 未使用
+      80 button ↑, Description: 上移
+      82 button ↓, Description: 下移
+      84 button ×, Description: 删除
+      86 text 8
+      87 text field CodeReview, Value: 代码评审
+      88 text CodeReview
+      89 text 未使用
+      90 button ↑, Description: 上移
+      92 button ↓, Description: 下移
+      94 button ×, Description: 删除
+      96 text 9
+      97 text field Testing, Value: 测试验证
+      98 text Testing
+      99 text 未使用
+      100 button ↑, Description: 上移
+      102 button ↓, Description: 下移
+      104 button ×, Description: 删除
+      106 text 10
+      107 text field Security, Value: 安全加固
+      108 text Security
+      109 text 未使用
+      110 button ↑, Description: 上移
+      112 button ↓, Description: 下移
+      114 button ×, Description: 删除
+      116 text 11
+      117 text field DevOps
+      118 text DevOps
+      119 text 1 个模板
+      120 button ↑, Description: 上移
+      122 button ↓, Description: 下移
+      124 button ×, Description: 删除
+      126 text 12
+      127 text field Documentation, Value: 文档编写
+      128 text Documentation
+      129 text 未使用
+      130 button ↑, Description: 上移
+      132 button ↓, Description: 下移
+      134 button ×, Description: 删除
+      136 text 13
+      137 text field PromptStudio
+      138 text PromptStudio
+      139 text 1 个模板
+      140 button ↑, Description: 上移
+      142 button ↓, Description: 下移
+      144 button ×, Description: 删除
+      146 text 14
+      147 text field Type-mxt0tzw61er, Value: tst2
+      148 text Type-mxt0tzw61er
+      149 text 1 个模板
+      150 button ↑, Description: 上移
+      152 button ↓, Description: 下移
+      154 button ×, Description: 删除
+      156 text 15
+      157 text field Type-mxt0tzw6u26, Value: tst3
+      158 text Type-mxt0tzw6u26
+      159 text 未使用
+      160 button ↑, Description: 上移
+      162 button ↓, Description: 下移
+      164 button ×, Description: 删除
+    166 button 新增
+    168 button 保存配置
+    171 text 保存后写入 prompt/promptTemplateConfig.json（自动备份）；删除或改名会同步到模板库。
+        187 text 格式化输出
+        188 text 需求分析
+        189 text 功能设计
+        190 text 架构设计
+        191 text 开发实施
+        192 text 缺陷修复
+        193 text 系统重构
+        194 text 代码评审
+        195 text 测试验证
+        196 text 安全加固
+        197 text DevOps
+        198 text 文档编写
+        199 text PromptStudio
+        200 text tst2
+        201 text tst3
+Screenshot reference: {"path":"C:\\Users\\huang\\AppData\\Local\\Temp\\manus-browser-artifacts-GaXx9D\\screenshot-oYzGaH\\libcfg test.png","mimeType":"image/png"}

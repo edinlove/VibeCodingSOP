@@ -1,4 +1,6 @@
 // Modal ownership and exact original save/rename sequencing.
+// 2026-12-18：模板作用域/支持模型改为配置化（promptTemplateConfig.json），模型由文本框改为多选 pills；
+// 必填：模板名称 + 模板类型；组内排序号自动生成（拖拽后按顺序重排，见 render.js）。
 import { S } from './state.js';
 import { escapeHtml, now, showToast, notifyLibraryUpdated } from './utils.js';
 import { renameTemplate, saveLibrary, saveTemplate } from './api.js';
@@ -28,6 +30,37 @@ const mFavorite = document.getElementById('mFavorite');
 const mAuthor = document.getElementById('mAuthor');
 const mUpdated = document.getElementById('mUpdated');
 
+const DEFAULT_SCOPES = [
+  { id: 'Global', promptTemplateScopeName: 'Global' },
+  { id: 'Project', promptTemplateScopeName: 'Project' },
+  { id: 'Task', promptTemplateScopeName: 'Task' }
+];
+
+function getScopeOptions() {
+  var list = (S.config && Array.isArray(S.config.promptTemplateScope)) ? S.config.promptTemplateScope : [];
+  if (!list.length) list = DEFAULT_SCOPES;
+  return list;
+}
+
+// 模型：配置中的模型 + 库中已有模型（去重，保持配置顺序在前）
+function getModelOptions() {
+  var out = [];
+  var seen = {};
+  var add = function(id, name) {
+    var k = String(id || '').trim();
+    if (!k || seen[k]) return;
+    seen[k] = 1;
+    out.push({ id: k, promptTemplateModelName: name || k });
+  };
+  if (S.config && Array.isArray(S.config.promptTemplateModel)) {
+    S.config.promptTemplateModel.forEach(function(m) { add(m.id, m.promptTemplateModelName || m.id); });
+  }
+  ((S.library && S.library.template) || []).forEach(function(t) {
+    (Array.isArray(t.promptTemplateModel) ? t.promptTemplateModel : []).forEach(function(m) { add(m, m); });
+  });
+  return out;
+}
+
 export function initializeModalOptions() {
   // Init modal form options
   mType.innerHTML = '';
@@ -39,9 +72,28 @@ export function initializeModalOptions() {
       mType.appendChild(opt);
     });
   }
-  if (S.config && S.config.promptTemplateTags && Array.isArray(S.config.promptTemplateTags)) {
-    buildMultiSelect(mTags, S.config.promptTemplateTags);
+  // 作用域：配置优先，回退 Global/Project/Task；保留当前已选值（库中旧值不在配置里时也可见）
+  var curScope = mScope.value;
+  var scopes = getScopeOptions();
+  mScope.innerHTML = '';
+  var seenScope = {};
+  scopes.forEach(function(s) {
+    var opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = s.promptTemplateScopeName || s.id;
+    mScope.appendChild(opt);
+    seenScope[s.id] = 1;
+  });
+  if (curScope && !seenScope[curScope]) {
+    var opt2 = document.createElement('option');
+    opt2.value = curScope;
+    opt2.textContent = curScope;
+    mScope.appendChild(opt2);
   }
+  if (curScope) mScope.value = curScope;
+  // 始终重建（配置中标签被删光时清空旧 pills，避免显示过期值）
+  buildMultiSelect(mTags, (S.config && Array.isArray(S.config.promptTemplateTags)) ? S.config.promptTemplateTags : []);
+  buildMultiSelect(mModel, getModelOptions());
 }
 
 // File input - import md file
@@ -68,6 +120,17 @@ fileInput.addEventListener('change', function(e) {
   reader.readAsText(file);
 });
 
+// 组内下一个排序号 = 同类型模板的最大值 + 1
+function nextOrderForType(type) {
+  var max = 0;
+  ((S.library && S.library.template) || []).forEach(function(t) {
+    if ((t.promptTemplateType || '') !== (type || '')) return;
+    var o = parseInt(t.promptTemplateTypeOrder, 10) || 0;
+    if (o > max) max = o;
+  });
+  return max + 1;
+}
+
 export function openImportModal(fileName) {
   modalTitle.textContent = 'Prompt模板元数据';
   modalSave.textContent = '保存并导入';
@@ -78,11 +141,12 @@ export function openImportModal(fileName) {
   mVerMajor.value = 1; mVerMinor.value = 0; mVerPatch.value = 0;
   mType.value = (S.config && S.config.promptTemplateType && S.config.promptTemplateType[0]) ? S.config.promptTemplateType[0].id : '';
   clearMultiSelect(mTags);
+  clearMultiSelect(mModel);
   mScope.value = 'Global';
+  if (!mScope.value && mScope.options.length) mScope.value = mScope.options[0].value;
   mDesc.value = '';
-  mModel.value = '';
   mContent.value = '';
-  mOrder.value = 1;
+  mOrder.value = nextOrderForType(mType.value);
   mEnabled.checked = true;
   mFavorite.checked = false;
   mAuthor.value = '';
@@ -102,9 +166,27 @@ export function openEditModal(template) {
   mVerPatch.value = (template.promptTemplateVersion && template.promptTemplateVersion.patch) || 0;
   mType.value = template.promptTemplateType || '';
   setMultiSelect(mTags, template.promptTemplateTags || []);
-  mScope.value = template.promptTemplateScope || 'Global';
+  // 库中的模型若不在配置里，补进 pills，避免编辑时被丢弃
+  var modelValues = Array.isArray(template.promptTemplateModel) ? template.promptTemplateModel : [];
+  var known = {};
+  mModel.querySelectorAll('.tag-pill').forEach(function(p) { known[p.getAttribute('data-value')] = 1; });
+  var missing = modelValues.filter(function(m) { return !known[m]; });
+  if (missing.length) {
+    var opts = getModelOptions().concat(missing.map(function(m) { return { id: m, promptTemplateModelName: m }; }));
+    buildMultiSelect(mModel, opts);
+  }
+  setMultiSelect(mModel, modelValues);
+  // 作用域不在配置中时补一个选项
+  var sc = template.promptTemplateScope || 'Global';
+  var has = false;
+  mScope.querySelectorAll('option').forEach(function(o) { if (o.value === sc) has = true; });
+  if (!has) {
+    var opt = document.createElement('option');
+    opt.value = sc; opt.textContent = sc;
+    mScope.appendChild(opt);
+  }
+  mScope.value = sc;
   mDesc.value = template.promptTemplateDescription || '';
-  mModel.value = (template.promptTemplateModel || []).join(', ');
   mContent.value = (template.promptTemplateContent && template.promptTemplateContent.file) || '';
   mOrder.value = template.promptTemplateTypeOrder || 1;
   mEnabled.checked = template.promptTemplateEnabled !== false;
@@ -114,12 +196,16 @@ export function openEditModal(template) {
   importModal.style.display = 'flex';
 }
 
+// 导入模式切换类型时，自动更新排序号
+mType.addEventListener('change', function() {
+  if (!S.isEditMode) mOrder.value = nextOrderForType(mType.value);
+});
+
 function closeModal() {
   importModal.style.display = 'none';
   fileInput.value = '';
   S.currentMdContent = '';
 }
-
 modalClose.addEventListener('click', closeModal);
 modalCancel.addEventListener('click', closeModal);
 importModal.addEventListener('click', function(e) {
@@ -137,28 +223,37 @@ function sanitizeTitleForFile(name) {
   return s;
 }
 
+// 非负整数校验：非法返回 null
+function parseIntNonNeg(el) {
+  var v = String(el.value || '').trim();
+  if (v === '') return 0;
+  if (!/^\d+$/.test(v)) return null;
+  return parseInt(v, 10);
+}
+
 modalSave.addEventListener('click', function() {
   var title = mTitle.value.trim();
-  if (!title) { showToast('模板名称不能为空'); return; }
-
-  var major = parseInt(mVerMajor.value) || 0;
-  var minor = parseInt(mVerMinor.value) || 0;
-  var patch = parseInt(mVerPatch.value) || 0;
+  if (!title) { showToast('模板名称不能为空'); mTitle.focus(); return; }
+  var type = mType.value;
+  if (!type) { showToast('请选择模板类型'); mType.focus(); return; }
+  var major = parseIntNonNeg(mVerMajor);
+  var minor = parseIntNonNeg(mVerMinor);
+  var patch = parseIntNonNeg(mVerPatch);
+  if (major === null || minor === null || patch === null) { showToast('版本号只能填非负整数'); return; }
   var versionStr = major + '.' + minor + '.' + patch;
   var dateStr = now().slice(0, 10).replace(/-/g, '');
   var fileName = sanitizeTitleForFile(title) + '-' + versionStr + '-' + dateStr + '.md';
-
   var templateObj = {
     promptTemplateID: mId.value,
     promptTemplateTitle: title,
     promptTemplateVersion: { major: major, minor: minor, patch: patch },
-    promptTemplateType: mType.value,
+    promptTemplateType: type,
     promptTemplateTags: getMultiSelectValues(mTags),
     promptTemplateScope: mScope.value,
     promptTemplateDescription: mDesc.value.trim(),
-    promptTemplateModel: mModel.value.split(',').map(function(s) { return s.trim(); }).filter(function(s) { return s; }),
+    promptTemplateModel: getMultiSelectValues(mModel),
     promptTemplateContent: { file: './prompt/template/' + fileName },
-    promptTemplateTypeOrder: parseInt(mOrder.value) || 1,
+    promptTemplateTypeOrder: parseInt(mOrder.value, 10) || nextOrderForType(type),
     promptTemplateEnabled: mEnabled.checked,
     promptTemplateFavorite: mFavorite.checked,
     promptTemplateMetadata: {
@@ -166,7 +261,6 @@ modalSave.addEventListener('click', function() {
       promptTemplateUpdatedTime: now()
     }
   };
-
   // A5 D-04：编辑时保留原 file；标题/版本/日期变化时先重命名模板文件，再写库。
   // 重命名失败（如目标已存在 409）时中止，库与文件都不改。
   var renamePromise = Promise.resolve(null);
@@ -182,7 +276,6 @@ modalSave.addEventListener('click', function() {
   } else {
     S.library.template.push(templateObj);
   }
-
   renamePromise.then(function() {
     return saveLibrary(S.library);
   }).then(function(libRes) {
@@ -207,40 +300,35 @@ modalSave.addEventListener('click', function() {
   });
 });
 
-// Tag selector helpers
+// Tag/model selector helpers
 function buildMultiSelect(container, options) {
   container.innerHTML = '';
   options.forEach(function(opt) {
     var pill = document.createElement('span');
     pill.className = 'tag-pill';
     pill.setAttribute('data-value', opt.id);
-    pill.innerHTML = '<span class="check">&#10003;</span>' + escapeHtml(opt.promptTemplateTagName || opt.id);
+    pill.title = opt.promptTemplateTagName || opt.promptTemplateModelName || opt.id;
+    pill.innerHTML = '<span class="check">&#10003;</span>' + escapeHtml(opt.promptTemplateTagName || opt.promptTemplateModelName || opt.id);
     pill.addEventListener('click', function() {
       pill.classList.toggle('active');
     });
     container.appendChild(pill);
   });
 }
-
 function clearMultiSelect(container) {
   var pills = container.querySelectorAll('.tag-pill');
   pills.forEach(function(pill) { pill.classList.remove('active'); });
 }
-
 function setMultiSelect(container, values) {
   var pills = container.querySelectorAll('.tag-pill');
-  pills.forEach(function(pill) {
-    pill.classList.toggle('active', values.indexOf(pill.getAttribute('data-value')) !== -1);
-  });
+  pills.forEach(function(pill) { pill.classList.toggle('active', values.indexOf(pill.getAttribute('data-value')) !== -1); });
 }
-
 function getMultiSelectValues(container) {
   var values = [];
   var pills = container.querySelectorAll('.tag-pill.active');
   pills.forEach(function(pill) { values.push(pill.getAttribute('data-value')); });
   return values;
 }
-
 function generateNextId() {
   var max = 0;
   S.library.template.forEach(function(t) {

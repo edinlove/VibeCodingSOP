@@ -1,0 +1,67 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"location":"at <anonymous> (in-app-browser.js:6:24)"}
+'setTimeout' is not defined
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_1f8260af-664f-4f9b-9e0c-f45c81bf3abd, Title: "libcfg test", URL: "http://127.0.0.1:5599/tmp/test-libcfg.html".
+1 AXWebArea libcfg test
+  3 generic
+    5 text Library分组&标签
+    6 generic
+      7 button 模板类型
+      9 button 模板标签
+      11 button 模板作用域
+      13 button 支持模型
+    15 generic
+      404 text 1
+      405 text field VC
+      406 text 2 个模板
+      407 button ↑, Description: 上移
+      409 button ↓, Description: 下移
+      411 button ×, Description: 删除
+      413 text 2
+      414 text field WM
+      415 text 4 个模板
+      416 button ↑, Description: 上移
+      418 button ↓, Description: 下移
+      420 button ×, Description: 删除
+      422 text 3
+      423 text field 电商
+      424 text 3 个模板
+      425 button ↑, Description: 上移
+      427 button ↓, Description: 下移
+      429 button ×, Description: 删除
+      431 text 4
+      432 text field tsta
+      433 text 1 个模板
+      434 button ↑, Description: 上移
+      436 button ↓, Description: 下移
+      438 button ×, Description: 删除
+      440 text 5
+      441 text field tstab
+      442 text 1 个模板
+      443 button ↑, Description: 上移
+      445 button ↓, Description: 下移
+      447 button ×, Description: 删除
+      449 text 6
+      450 text field tstc
+      451 text 1 个模板
+      452 button ↑, Description: 上移
+      454 button ↓, Description: 下移
+      456 button ×, Description: 删除
+    166 button 新增
+    168 button 保存配置
+    459 text 保存后写入 prompt/promptTemplateConfig.json（自动备份）；删除或改名会同步到模板库。
+  461 option
+  462 option
+  463 option
+  464 option
+  465 option
+  466 option
+  467 option
+        474 text VC
+        475 text WM
+        476 text 电商
+        477 text tsta
+        478 text tstab
+        479 text tstc
+Screenshot reference: {"path":"C:\\Users\\huang\\AppData\\Local\\Temp\\manus-browser-artifacts-GaXx9D\\screenshot-o87Hy4\\libcfg test.png","mimeType":"image/png"}

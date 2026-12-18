@@ -282,6 +282,18 @@ function historyMatches(f, s) {
   try { return fs.readFileSync(path.join(f.dir, f.name), 'utf-8').toLowerCase().indexOf(s) >= 0; } catch (_) { return false; }
 }
 
+// 节点标题搜索：文件名子串 + 内容中 JSON 的 "title": "..." 子串（Builder .md/.json 都含该字段）
+function historyTitleMatches(f, q) {
+  if (!q) return true;
+  if (f.name.toLowerCase().indexOf(q) >= 0) return true;
+  let text = f.lowerText;
+  if (text == null) {
+    try { text = fs.readFileSync(path.join(f.dir, f.name), 'utf-8').toLowerCase(); } catch (_) { return false; }
+  }
+  const esc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('"title"\\s*:\\s*"[^"]*' + esc).test(text);
+}
+
 // 原子写：临时文件与目标同目录 → fsync → rename；失败时删除临时文件，原文件不动
 function writeAtomic(file, data) {
   const dir = path.dirname(file);
@@ -885,6 +897,37 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // POST /api/prompt/config — 保存 Library 分组/标签/作用域/模型配置（2026-12-18 Q1，自动备份）
+  if (urlPath === '/api/prompt/config' && req.method === 'POST') {
+    let body = '';
+    let bodySize = 0;
+    req.on('data', chunk => {
+      bodySize += chunk.length;
+      if (bodySize > MAX_BODY_SIZE) {
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Request too large' }));
+        return;
+      }
+      body += chunk;
+    });
+    req.on('end', () => {
+      try {
+        const cfg = JSON.parse(body);
+        if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error('配置格式错误');
+        fs.mkdirSync(PROMPT_DIR, { recursive: true });
+        createBackup(PROMPT_CONFIG_PATH);
+        writeAtomic(PROMPT_CONFIG_PATH, JSON.stringify(cfg, null, 2));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true }));
+      } catch (err) {
+        console.error('Prompt config save error:', err.message);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    });
+    return;
+  }
+
   // GET /api/prompt/library — read prompt template library
   if (urlPath === '/api/prompt/library' && req.method === 'GET') {
     try {
@@ -1303,10 +1346,29 @@ const server = http.createServer((req, res) => {
         const limit = parseInt(urlObj.searchParams.get('limit') || '30');
         const searchType = urlObj.searchParams.get('searchType') || '';
         const search = urlObj.searchParams.get('search') || '';
+        // 2026-12-18：HistoryLog 搜索项 = 文件名 / 节点标题 / 最近5个 / 最近1天 / 最近1周；types = md,json
+        const mode = urlObj.searchParams.get('mode') || '';
+        const q = (urlObj.searchParams.get('q') || '').toLowerCase();
+        const typesParam = (urlObj.searchParams.get('types') || 'md,json').toLowerCase();
+        const wantMd = typesParam.indexOf('md') >= 0;
+        const wantJson = typesParam.indexOf('json') >= 0;
         let files = [];
         if (fs.existsSync(HISTORY_DIR)) files = listHistoryFiles(HISTORY_DIR);
-        // Apply search filter
-        if (search) {
+        if (!wantMd || !wantJson) {
+          files = files.filter(f => (/\.json$/i.test(f.name) ? wantJson : wantMd));
+        }
+        if (mode === 'name' && q) {
+          files = files.filter(f => f.name.toLowerCase().indexOf(q) >= 0);
+        } else if (mode === 'title' && q) {
+          files = files.filter(f => historyTitleMatches(f, q));
+        } else if (mode === 'recent5') {
+          files = files.slice(0, 5);
+        } else if (mode === 'day1' || mode === 'week7') {
+          const span = (mode === 'day1' ? 24 : 24 * 7) * 3600 * 1000;
+          const from = Date.now() - span;
+          files = files.filter(f => f.time >= from);
+        } else if (!mode && search) {
+          // 兼容旧参数（searchType=uuid 按文件名，keyword 按内容）
           const s = search.toLowerCase();
           if (searchType === 'uuid') {
             files = files.filter(f => f.name.toLowerCase().indexOf(s) >= 0);
@@ -1350,6 +1412,12 @@ const server = http.createServer((req, res) => {
             if (!filePath) {
               res.writeHead(400, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ error: 'Invalid file name' }));
+              return;
+            }
+            // 2026-12-18：Builder 同秒同名不覆盖、不 +1，返回 409；overwrite 仅供测试/维护使用
+            if (fs.existsSync(filePath) && !data.overwrite) {
+              res.writeHead(409, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'FILE_EXISTS', file: path.basename(filePath) }));
               return;
             }
             writeAtomic(filePath, data.content || '');

@@ -21,14 +21,17 @@
 - **分组展示**：按 PromptType 自动分组，支持常用（标签“常用”或已收藏）置顶
 - **版本控制**：模板支持版本号管理，自动备份历史版本
 - **Builder 功能（C1）**：按选中顺序输出真实 v2 节点与模板数据包，journal 追加到元数据数组，不写入正文
-- **History Log**：记录 Builder 生成文件，路径为工作目录相对的 `prompt/.historylog/<文件名>`
+- **History Log**：记录 Builder 生成文件，路径为工作目录相对的 `prompt/.historylog/<文件名>`；切换选项卡或 Builder 生成后自动刷新（保持当前页与选中文件，仅 Toast“新增 N 个文件”，新文件带“新”标记）；搜索项：文件名 / 节点标题 / 最近5个 / 最近1天 / 最近1周，筛选项 md / json；每页条数按列表区可见高度自动计算，翻页条常驻“第 x 页 ｜ 共 y 页 ｜ 上一页 ｜ 下一页”
+- **Library 配置（2026-12-18）**：设置 → 外观 → “Library分组&标签”，页内直接编辑模板类型（分组）、标签、作用域、支持模型，支持新增/删除/↑↓排序；保存写入 `prompt/promptTemplateConfig.json`（自动备份）。删除使用中的类型时相关模板归入“未分类”；删除标签/作用域/模型时从相关模板中移除。Library 工具栏提供搜索框（名称/ID）+ 类型/标签/作用域/模型 4 个下拉（AND）；模板名称与类型为必填；组内卡片可拖拽排序，常用（收藏/“常用”标签）置顶且不可拖，排序号 1..N 自动生成并持久化到 `promptTemplateTypeOrder`
 - **模板选择（Optimization 页）**：顶部按“类型 / 标签 / 关键词 / 仅常用”筛选，筛选结果直接列出并带复选框，勾选即加入“已选模板”；“常用模板”包括标签含“常用”或已收藏的生效模板，换行展示，超过 2 行显示“展开/收起”。标签“常用”与收藏任一开启即计入；两者都关闭才移除。Library 与 Optimization 使用同一判断，保存标签或收藏后自动重新加载，见 [常用标签同步修复记录](./VCSOP-Prompt常用标签同步修复.md)
 
 ### Builder 输出文件
 
-- Builder-md 生成 `prompt-<时间>-<节点UUID后8位>.md`（Markdown）。
-- Builder-json 生成 `prompt-<时间>-<节点UUID后8位>.json`，内容为 `{schema:2,kind:"vcsop-builder",version:1,nodes,templates,workspace}`；Builder-md 顶部附同结构 vcsop 围栏，后面保留模板、元数据与工作目录的可读内容。该数据包不是 `todo/*.md` 单根树文档，不能直接作为 `parseDocument` 输入。
+- 命名规则（2026-12-18）：单节点 `<当前文件基名>-<节点标题>-<YYYYMMDDHHMMSS>-Builder.md` / `.json`；多选或未选节点 `<当前文件基名>-<YYYYMMDDHHMMSS>-MultiBuilder.md` / `.json`（不带节点标题）。文件基名取当前打开的 todo 文件名（去掉 `.md`），未保存的新文件为“未命名”；节点标题为空时为“未命名节点”；非法字符替换为 `-`。
+- Builder-json 内容为 `{schema:2,kind:"vcsop-builder",version:1,nodes,templates,workspace}`；Builder-md 顶部附同结构 vcsop 围栏，后面保留模板、元数据与工作目录的可读内容。该数据包不是 `todo/*.md` 单根树文档，不能直接作为 `parseDocument` 输入。
+- **Deck 内容框架（设计中，未实现）**：旧 Builder 保持为 Prompt 包；将新增独立的 `Deck（内容框架）` 按钮，生成 `-Deck.md` 与 `-Deck.json` 成对文件。它先把导图结构（Level/LevelOrder/父子关系）、节点事实、元数据、用户选择的 Library 规则、框架规则和工作区文件清单整理成中性内容框架，供任意大模型生成完整文档/脚本/报告。之后才由 Deck Studio 为具体汇报场景生成中间脚本，并编译成 PPT/网页等产物。详见 [Deck 三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md)；未确认完计划中的设计契约前不实现。
 - 文件存放在 `WORK_DIR/prompt/.historylog/`，服务端会保留 `.md` 与 `.json` 扩展名（只对文件名基名做净化），不会出现 `.json.md`。
+- 同一秒内同名文件已存在时**不覆盖、不自动加序号**：服务端返回 409，页面 Toast 提示“文件冲突：prompt/.historylog/<文件名> 已存在（同一秒内已生成同名文件），本次未保存，原文件未被覆盖。请等待 1 秒后重试（单节点可修改节点标题）”。此时不追加节点 journal。
 - 节点 journal 中记录的链接使用服务端返回的实际文件名，点击可直接打开。
 - 若生成文件里出现 `{"error":"Invalid file name"}`，说明模板内容读取失败（模板库 `file` 字段带 `prompt/template/` 前缀，接口已兼容，2026-12-16 修复）。请重启 `node server.js`，删除旧的错误文件后重新 Builder；修复后模板读取失败时 Builder 会提示“模板内容加载失败”，不会再生成文件。
 
@@ -123,8 +126,9 @@ node server.js    # 启动本地服务，端口 5501
 - `build:vscode` 与 `build` 不是一回事：前者是插件打包，后者是前端构建。首次验证 Vite 用 `npm run build`。
 - 当前 `.vsix` 与 Obsidian 产物仍直接使用**源码目录**；Vite 产物（`dist/`）已可构建，但尚未接入插件打包（计划 D4）。在此之前插件打包不依赖 `npm run build`。
 - **D1/D2（2026-12-18 起）**：主页面已改为 ES modules（`src/`），`index.html` 只剩 HTML 与模块入口 `<script type="module" src="./src/pages/main/index.js">`，`js/parser.js` 仍是模块之前的经典脚本。插件打包直接复制源码目录，因此 Obsidian 构建已同步复制 `src/`（`scripts/build-obsidian.js`），VS Code 打包默认包含 `src/`。D1/D2 不要求运行 `npm run build`；Vite 多入口构建与三宿主接入在 D4 完成。验证步骤见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。
-- **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 HTML 与 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)。
+- **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 HTML 与 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；**D3 已 Mac 验证通过（2026-12-18 22:31，用户确认）**，D4 可以开始。
 - Vite 版本固定为 `8.4.4`（`package.json` 精确版本，`package-lock.json` 锁定）；Node 要求 ≥ 22，已在 Node 24.21、npm 11.19 验证。
+- Mac 测试服务地址：`http://192.168.0.212:5501`（Mac 端 `node server.js`；局域网 IP 会随网段变化，以实际为准）。
 - 预览或开发模式连接的是项目根目录的 `server.js`，**保存会真实写盘**；测试请先复制一份 `todo/`，或测试后用 `git checkout -- todo prompt` 还原。
 - **离线运行（2026-12-18 起）**：单机离线使用不依赖外网。页面不再 `@import` Google Fonts（`styles/main.css`，离线时会阻塞渲染约 10 秒），改用系统字体回退（`Noto Serif SC → Source Han Serif SC → Songti SC/STSong → serif`）；5 个 HTML 均引用本地 `/assets/icon-logo.png` 作 favicon，`server.js` 也把 `/favicon.ico` 映射到该图标；Tabulator 本地优先（`assets/vendor/`，已含 5.5.2 的 js/css），缺失时才回退 CDN；`js/parser.js`、`marked.min.js` 均为本地文件。注意：浏览器扩展（如 `content.js`、`zotero.js`）自身的外网请求与本项目无关。
 - 验证日志与临时产物（测试日志、构建日志、测试前的 `todo/` 与 `prompt/` 备份）统一写到**项目根目录下的 `tmp/`**，例如 `mkdir -p ./tmp && npm test 2>&1 | tee ./tmp/vcsop-test.log`。不要写系统 `/tmp`。`tmp/` 已在 `.gitignore` 中忽略，可随时整体删除。`npm test` 的临时工作目录同样放在 `tmp/` 下，测试结束自动删除。

@@ -23,12 +23,14 @@ export function renderFileList(files, state, onSelect, onExport) {
   var html = '';
   files.forEach(function(f) {
     var isSelected = state.selectedFile === f.name ? ' selected' : '';
-    html += '<div class="hl-file-item' + isSelected + '" data-file="' + f.name + '">' +
+    var isNew = state.newFiles && state.newFiles.has(f.name) ? ' is-new' : '';
+    html += '<div class="hl-file-item' + isSelected + isNew + '" data-file="' + escapeAttr(f.name) + '">' +
             '<div class="hl-file-main">' +
-            '<span class="hl-file-name">' + f.name + '</span>' +
+            '<span class="hl-file-name" title="' + escapeAttr(f.name) + '">' + escapeHtml(f.name) +
+            (isNew ? '<span class="hl-file-new">新</span>' : '') + '</span>' +
             '<span class="hl-file-time">' + formatTime(f.time) + '</span>' +
             '</div>' +
-            '<button class="hl-export-btn" data-file="' + f.name + '" title="导出History Log文件">' +
+            '<button class="hl-export-btn" data-file="' + escapeAttr(f.name) + '" title="导出History Log文件">' +
             '<img src="./assets/icon-table-export.png" alt="导出">' +
             '</button>' +
             '</div>';
@@ -57,31 +59,38 @@ export function renderFileList(files, state, onSelect, onExport) {
 }
 
 // ========== 渲染分页 ==========
-export function renderPagination(totalPages, page, onPageClick) {
+// Q7.2：翻页条常驻：第 x 页 ｜ 共 y 页 ｜ 上一页 ｜ 下一页 ｜ 回到首页 ｜ 回到尾页（已在首/尾页的按钮禁用）
+// 2026-12-18：按用户反馈新增“回到首页”“回到尾页”，显示在上一页/下一页之后。
+export function renderPagination(page, totalPages, onPageClick) {
   var el = document.getElementById('pagination');
-  if (totalPages <= 1) { el.innerHTML = ''; return; }
-  var html = '';
-  // Prev
-  if (page > 1) {
-    html += '<span class="hl-page-num" data-page="' + (page - 1) + '">上一页</span>';
-  }
-  // Page numbers (show max 10)
-  var startPage = Math.max(1, page - 4);
-  var endPage = Math.min(totalPages, startPage + 9);
-  if (endPage - startPage < 9) { startPage = Math.max(1, endPage - 9); }
-  for (var i = startPage; i <= endPage; i++) {
-    html += '<span class="hl-page-num ' + (i === page ? 'active' : '') + '" data-page="' + i + '">' + i + '</span>';
-  }
-  // Next
-  if (page < totalPages) {
-    html += '<span class="hl-page-num" data-page="' + (page + 1) + '">下一页</span>';
-  }
-  el.innerHTML = html;
+  if (!el) return;
+  if (!totalPages || totalPages < 1) totalPages = 1;
+  var prevCls = page > 1 ? '' : ' disabled';
+  var nextCls = page < totalPages ? '' : ' disabled';
+  var firstCls = page > 1 ? '' : ' disabled';
+  var lastCls = page < totalPages ? '' : ' disabled';
+  el.innerHTML =
+    '<span class="hl-page-info">第 ' + page + ' 页</span>' +
+    '<span class="hl-page-sep">｜</span>' +
+    '<span class="hl-page-info">共 ' + totalPages + ' 页</span>' +
+    '<span class="hl-page-sep">｜</span>' +
+    '<span class="hl-page-num' + prevCls + '" data-page="' + (page - 1) + '">上一页</span>' +
+    '<span class="hl-page-sep">｜</span>' +
+    '<span class="hl-page-num' + nextCls + '" data-page="' + (page + 1) + '">下一页</span>' +
+    '<span class="hl-page-sep">｜</span>' +
+    '<span class="hl-page-num hl-page-edge' + firstCls + '" data-page="1" title="回到首页">回到首页</span>' +
+    '<span class="hl-page-sep">｜</span>' +
+    '<span class="hl-page-num hl-page-edge' + lastCls + '" data-page="' + totalPages + '" title="回到尾页">回到尾页</span>';
   el.querySelectorAll('.hl-page-num').forEach(function(p) {
+    if (p.classList.contains('disabled')) return;
     p.addEventListener('click', function() {
       onPageClick(this.getAttribute('data-page'));
     });
   });
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 export function renderFileName(fileName) {
@@ -101,12 +110,12 @@ export function renderFileContent(content, fileName, setTocHeadings) {
     hardenLinks(document.getElementById('previewMain'));
     document.getElementById('hlTocContent').innerHTML = tocData.html;
     document.getElementById('hlTocWrapper').style.display = tocData.headings.length > 0 ? 'flex' : 'none';
-    document.getElementById('hlTocToggleBtn').style.display = tocData.headings.length > 0 ? 'flex' : 'none';
+    document.getElementById('hlTocRail').style.display = tocData.headings.length > 0 ? 'flex' : 'none';
   } else {
     document.getElementById('previewMain').innerHTML = '<pre class="hl-preview-content">' + escapeHtml(content) + '</pre>';
     document.getElementById('hlTocContent').innerHTML = '';
     document.getElementById('hlTocWrapper').style.display = 'none';
-    document.getElementById('hlTocToggleBtn').style.display = 'none';
+    document.getElementById('hlTocRail').style.display = 'none';
   }
 }
 

@@ -656,6 +656,22 @@
           </div>
           <div class="settings-note">亮色主题为试验特性：只作用于主窗口的画布与面板，Table / Prompt 子页面仍为深色。节点尺寸修改后画布会重新布局。</div>
         </div>
+        <!-- 2026-12-18 Q1：Library 分组与标签（类型/标签/作用域/模型，内嵌列表，不使用嵌套弹窗） -->
+        <div class="settings-group" id="settingsLibraryConfig">
+          <div class="settings-group-title">Library分组&amp;标签</div>
+          <div class="settings-subtabs" id="libCfgSubtabs">
+            <button type="button" class="settings-subtab active" data-kind="type">模板类型</button>
+            <button type="button" class="settings-subtab" data-kind="tag">模板标签</button>
+            <button type="button" class="settings-subtab" data-kind="scope">模板作用域</button>
+            <button type="button" class="settings-subtab" data-kind="model">支持模型</button>
+          </div>
+          <div class="settings-list" id="libCfgList">加载中...</div>
+          <div class="settings-lib-actions">
+            <button type="button" class="settings-btn" id="libCfgAddBtn">新增</button>
+            <button type="button" class="settings-btn settings-btn-primary" id="libCfgSaveBtn">保存配置</button>
+            <span class="settings-note" id="libCfgNote"></span>
+          </div>
+        </div>
         </div>
 <div class="settings-page" id="settingsPageShortcut" style="display:none;">
         <!-- 行为 -->
@@ -747,6 +763,7 @@
         </div>
         </div>
     </div>
+    </div><!-- /.page-container -->
         <script src="js/parser.js"></script>
     <script type="module" src="./src/pages/main/index.js"></script>
 

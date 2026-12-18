@@ -6,6 +6,7 @@ import { addLog } from './logs.js';
 import { closeSettingsPanel } from './modals.js';
 import { S } from './state.js';
 import { applyLineNumbersVisible } from '../../core/lineNumbers.js';
+import { initLibraryConfig, reloadLibraryConfig } from './libraryConfig.js';
 // 设置项与处理函数的挂接：state.js 是叶子模块（不导入其他页面模块），
 // 否则 state→settings→logs/md/files→state 会在模块加载期读取尚未初始化的 S（TDZ 报错）。
 S.SETTINGS_SELECTS.forEach(function (it) {
@@ -139,6 +140,8 @@ function syncSettingsExtraUI() {
       var v = readSetting(item.key);
       el.checked = (v === '') ? item.defOn : (v === '1');
     });
+    // 打开设置时刷新 Library 配置（读取最新 config/library，避免显示旧数据）
+    if (reloadLibraryConfig) reloadLibraryConfig();
   }
 
 function initSettingsExtra() {
@@ -217,6 +220,7 @@ function initSettingsExtra() {
     }
     var closeBtn = document.getElementById('settingsCloseBtn');
     if (closeBtn) closeBtn.addEventListener('click', closeSettingsPanel);
+    initLibraryConfig();
   }
 
 export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initSettingsExtra, loadLogViewer, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };

@@ -295,6 +295,7 @@ function applyPanelBody(value) {
     refreshJsonViews(node);
     scheduleAutoTempSave();
     scheduleRefreshMdEditor();
+    if (typeof window.__vcsopOptimizationSync === 'function') window.__vcsopOptimizationSync();
   }
 
 function truncateText(str, n) {
@@ -372,9 +373,11 @@ function refreshNodeViews(node, opts) {
     scheduleRefreshMdEditor();
     scheduleTodolistRefresh();
     scheduleTableUpdate();
+    if (typeof window.__vcsopOptimizationSync === 'function') window.__vcsopOptimizationSync();
   }
 
 function syncPanelFromNode(skipTempRestore) {
+    if (typeof window.__vcsopOptimizationSync === 'function') window.__vcsopOptimizationSync();
     var node = getSelected();
     var bodyModule = document.getElementById('nodeBodyModule');
     if (!node) { if (bodyModule) bodyModule.style.display = ''; updateBodyNodeInfo(null); return; }
