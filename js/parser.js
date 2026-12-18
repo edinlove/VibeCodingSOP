@@ -188,8 +188,7 @@
         normalizeMeta(effective, node, warnings, true);
       } catch (e) { errors.push(where + '：' + e.message); }
       var body = has(node, 'body') ? node.body : node.request;
-      if (typeof body === 'string' && headings(body.split('\n')).length) errors.push(where + ' 的正文含未围栏的标题，请把正文标题放入代码围栏');
-      if (typeof body === 'string' && scanMetadataBlocks(body).length) errors.push(where + ' 的正文含未围栏的 vcsop 块，该围栏名称已保留');
+        if (typeof body === 'string' && scanMetadataBlocks(body).length) errors.push(where + ' 的正文含未围栏的 vcsop 块，该围栏名称已保留');
       if (node.children != null && !array(node.children)) errors.push(where + ' 的 children 不是数组');
       else (node.children || []).forEach(function (child, i) { visit(child, depth + 1, where + ' > 子节点 ' + (i + 1)); });
     }
@@ -247,6 +246,18 @@
     }
     return result;
   }
+  // v2（2026-12-18 调整）：只有“ATX 标题行 + 其后（跳过空行）紧跟 ```vcsop 元数据块”才是节点标题；
+  // 正文里的其它 ATX 标题不再被当成子节点，可自由使用，不再要求放进代码围栏。
+  function nodeHeadings(lines) {
+    var hs = headings(lines);
+    if (hs.length <= 1) return hs;
+    var result = [hs[0]];
+    for (var i = 1; i < hs.length; i++) {
+      var end = i + 1 < hs.length ? hs[i + 1].line : lines.length;
+      if (!metadata(lines, hs[i].line + 1, end).error) result.push(hs[i]);
+    }
+    return result;
+  }
   function metadata(lines, start, end) {
     var i = start, fence = null;
     while (i < end && !lines[i].trim()) i++;
@@ -290,7 +301,7 @@
     var source = String(input == null ? '' : input).replace(/^\uFEFF/, '');
     var opts = optionsFor(options), lines = text(input).split('\n'), warnings = [];
     if (!lines.join('').trim()) throw error('Markdown 为空，无法解析 v2');
-    var hs = headings(lines), root = null, first = 0, baseLevel = 0, rootTitle = '', metaStart = 0, rootEnd = lines.length;
+    var hs = nodeHeadings(lines), root = null, first = 0, baseLevel = 0, rootTitle = '', metaStart = 0, rootEnd = lines.length;
     if (hs.length && hs[0].line === 0) {
       rootTitle = hs[0].title; metaStart = 1; first = 1; baseLevel = hs[0].level; rootEnd = hs.length > 1 ? hs[1].line : lines.length;
     } else {

@@ -1397,6 +1397,8 @@ const server = http.createServer((req, res) => {
   }
 
   if (urlPath === '/') urlPath = '/index.html';
+  // 单机离线：浏览器默认请求 /favicon.ico，映射到本地图标，避免 404 噪音
+  if (urlPath === '/favicon.ico') urlPath = '/assets/icon-logo.png';
 
   let decodedUrlPath = urlPath;
   try { decodedUrlPath = decodeURIComponent(urlPath); } catch (_) { /* 非法编码按原样处理 */ }

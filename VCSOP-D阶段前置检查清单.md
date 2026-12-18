@@ -2,8 +2,9 @@
 
 日期：2026-12-17 22:27。用途：D 阶段（F1A：ES modules + Vite；F2A：全部页面模块化）开始前的依赖核对与快速冒烟测试。**C5 以本清单代替**：全部通过后才开始 D1；未运行项不标为通过。D 阶段拆分过程中不改交互逻辑，D5 再做全量回归。
 
-> 2026-12-17 23:31 用户确认本清单（SM-01～SM-12）全部通过。随后修正 4 项（亮色对比度、默认 Type、Table 表头、日志方案 A），见 [设置与日志整改验证](./VCSOP-设置与日志整改验证.md)；该修正须 Mac 复测后，D1 才可开始（`npm test` 预期 74 项）。Table 视图只读与配色、点击行不选中也须一并复测，见 [Table 视图只读与配色整改](./VCSOP-Table视图只读与配色整改.md) TBL-00～07。
+> 2026-12-17 23:31 用户确认本清单（SM-01～SM-12）全部通过。随后修正 4 项（亮色对比度、默认 Type、Table 表头、日志方案 A），见 [设置与日志整改验证](./VCSOP-设置与日志整改验证.md)；该修正须 Mac 复测后，D1 才可开始（`npm test` 预期 75 项）。Table 视图只读与配色、点击行不选中也须一并复测，见 [Table 视图只读与配色整改](./VCSOP-Table视图只读与配色整改.md) TBL-00～07。
 
+> 2026-12-18 00:52 更新：用户确认 4 项修正与 Table 只读/点击行不选中全部通过后，D1+D2（批次 1）编码已完成，Mac 验证步骤与用例见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。批次 2（D3+D4+D5）在批次 1 通过后开始；本清单的 SM 用例继续作为 D5 回归基线。
 执行环境：Mac（`/Users/ed/Documents/edwin/Paucode/VibeCodingSOP`，Node v24.21.0、npm 11.19.0）。日志一律写项目根 `./tmp/`，不写系统 `/tmp`。测试前停掉正在运行的插件服务；不要用真实 todo/prompt 当测试数据，需要时复制到 `./tmp/`。
 
 ## 1. D 阶段依赖的既有模块
@@ -12,7 +13,7 @@ D1～D5 只重构**前端结构与构建方式**，不改数据格式、不改�
 
 | # | 依赖模块（阶段） | D 中用在哪 | 必须保持的契约 | 冒烟用例 |
 |---|---|---|---|---|
-| 1 | `js/parser.js` 格式 v2（C1）：`parseDocument`/`serializeDocument`/`validateNodeV2`/`normalizeNodeV2`/`addJournal`/`scanMetadataBlocks` | D1 包成 `core/format`；D2 的解析/导出/MD 面板 | 文件格式不变；函数行为不变；`npm test` 74 项保持通过（D1 才把 UMD 经典脚本改为 ES module） | SM-01、SM-02 |
+| 1 | `js/parser.js` 格式 v2（C1）：`parseDocument`/`serializeDocument`/`validateNodeV2`/`normalizeNodeV2`/`addJournal`/`scanMetadataBlocks` | D1 包成 `core/format`；D2 的解析/导出/MD 面板 | 文件格式不变；函数行为不变；`npm test` 75 项保持通过（D1 才把 UMD 经典脚本改为 ES module） | SM-01、SM-02 |
 | 2 | 节点字段唯一真源与同步（B6）：`refreshNodeViews`、`applyFieldToNode`、`applyPanelField`、`resolveTextareaOwner` | D1 `state/`；D2 `render/`、`events/`、`panels/` | 画布标题编辑不回写文本节点（光标不跳行首、输入法不打断）；右侧 Title / 画布 / 元数据 JSON 同步；TodoList 由节点字段派生 | SM-03、SM-04 |
 | 3 | 暂存（1B：固定端口 5501 + localStorage，uuid 作键）、撤销/重做、UI 整改 1～5（正文默认折叠、↶/↷ 按钮、Ctrl+ 组合键移除、meta 去 tags） | D1 `state/`（撤销栈）；D2 `events/`、`panels/`、`modals/` | 暂存关闭插件后仍在、节点增删不串；撤销/重做按钮可用；正文默认折叠；tags 不再写出 | SM-03、SM-04、SM-05、SM-08 |
 | 4 | 备份与恢复（A3/A4）：`/api/todo/backups`、`/api/todo/restore`，`maxBackups` 按文件保留、内容未变不重复备份 | D1 `api/`；D2 设置面板“备份恢复” | 恢复前先自动备份；接口与返回格式不变 | SM-06、SM-07 |

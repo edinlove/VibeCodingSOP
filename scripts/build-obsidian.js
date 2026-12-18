@@ -45,6 +45,7 @@ const dirsToCopy = [
   { src: 'styles', dst: 'styles' },
   { src: 'assets', dst: 'assets' },
   { src: 'js', dst: 'js' },
+  { src: 'src', dst: 'src' },
   { src: 'prompt', dst: 'prompt' }
 ];
 

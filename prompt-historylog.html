@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>History Log</title>
+  <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
   <link rel="stylesheet" href="styles/prompt-historylog.css?v=2">
   <script src="assets/marked.min.js" defer></script>
 </head>
@@ -201,6 +202,7 @@
             var htmlWithAnchors = addHeadingAnchors(content, tocData.headings);
             var html = marked.parse(htmlWithAnchors);
             document.getElementById('previewMain').innerHTML = '<div class="hl-md-content">' + html + '</div>';
+            Array.prototype.forEach.call(document.querySelectorAll('#previewMain a[href]'), function(a) { var h = a.getAttribute('href') || ''; if (h.charAt(0) === '#') return; a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); });
             document.getElementById('hlTocContent').innerHTML = tocData.html;
             document.getElementById('hlTocWrapper').style.display = tocData.headings.length > 0 ? 'flex' : 'none';
             document.getElementById('hlTocToggleBtn').style.display = tocData.headings.length > 0 ? 'flex' : 'none';

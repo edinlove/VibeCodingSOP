@@ -6,11 +6,12 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 ## 技术栈
 
-- 前端：原生 HTML/CSS/JavaScript
+- 前端：原生 HTML/CSS/JavaScript；**D1/D2（2026-12-18 起）主页面为 ES modules（`src/`），入口 `src/pages/main/index.js`**，index.html 不再有内联脚本；其余 4 页仍是内联脚本（D3 拆分）
 - 格式：vcsop schema 2（不兼容旧格式）；`js/parser.js` 为经典脚本 UMD，无 DOM/Node 外部依赖，C1 不迁移到 ESM，D1 才做模块化适配
 - 依赖：marked.js（本地 `assets/marked.min.js`）；Vite 8.4.4 为开发依赖，当前五页构建产物 `dist/` 尚未接入插件发布（D4）
 - 第三方：Tabulator 5.5.2（`assets/vendor/` 本地优先，缺失时回退 unpkg CDN；仅 Table 视图使用）
 - 存储：localStorage（暂存）+ 文件系统（持久化）
+- 离线优先（2026-12-18）：无外部字体（main.css 不再 @import Google Fonts，系统字体回退 Songti SC/STSong）、无外部脚本；favicon 本地（/assets/icon-logo.png，server.js 映射 /favicon.ico）；Tabulator 本地优先（assets/vendor 已含 5.5.2）
 - 运行模式：独立 HTTP Server / VS Code 插件（Extension Host + iframe）/ Obsidian 插件（Electron + iframe，桌面端 only）
 
 ## 目录结构
@@ -18,6 +19,9 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 ```
 /workspace/projects/
 ├── index.html                  # 主页面（思维导图 + Markdown面板 + 节点信息）
+├── src/                        # 前端 ES modules（D1/D2）
+│   ├── core/                   # 共享层：config、utils、toc、format（parser 适配）、store、logger、api/client、ui/toast、ui/confirm
+│   └── pages/main/             # 主页面 19 个模块：state、storage、tree、history、layout、selection、panel、nodeops、md、files、table、logs、todolist、prompt、modals、settings、init、index、shortcuts
 ├── table-viewer.html           # Table视图独立页面（Tabulator表格）
 ├── prompt-library.html         # Prompt Library独立页面（iframe嵌入Prompt面板第3个Tab）
 ├── prompt-optimization.html    # Prompt Optimization页面（iframe嵌入Prompt面板第2个Tab）
@@ -142,7 +146,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 | 模块名 | 主要函数 | 职责 |
 |---|---|---|
-| 解析 | `parseDocument()` | `# 标题` + ```vcsop JSON``` + 正文；标题层级推导树，围栏内标题不解析；JSON title/id 优先，缺/重复 uuid 修复并警告；坏 JSON/字段/深度保留完整 raw（BOM 除外），parseError 禁止保存 |
+| 解析 | `parseDocument()` | `# 标题` + ```vcsop JSON``` + 正文；标题层级推导树，围栏内标题不解析；**2026-12-18 起**只有“标题行后紧跟 vcsop 块”才是节点，正文裸 `#` 标题保留为 body（`nodeHeadings()`）；JSON title/id 优先，缺/重复 uuid 修复并警告；坏 JSON/字段/深度保留完整 raw（BOM 除外），parseError 禁止保存 |
 | 序列化 | `serializeDocument()` / `serializeNodeV2()` | 固定 schema/id/title/meta/journal/body 顺序、meta 顺序、2 空格 JSON、NFC/LF；无效树抛 Error；缺 id 可生成，生成重复 id 二次校验拒绝 |
 | 校验 | `validateNodeV2()` | 严格 UUID/Type/Status/meta 字段/journal/正文保留围栏/6 级深度/重复 id；运行时字段优先，meta/nodeInfo 只是派生 JSON |
 | 编辑 | `addJournal()` / `appendJournal()` | 只改 journal[] 数组，不改正文；相对路径校验、去重、幂等，围栏内伪 vcsop 不参与改写 |
@@ -150,7 +154,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 ### C1 页面接入与错误保护
 
-`index.html` 已引入 parser；`createNode()`、`generateMetadata()`、`parseMD()`、`exportMD()`、`collectFormatErrors()`、`previewMD()`、新建文件统一使用 v2。三个元数据 textarea 与节点全文弹窗只读，右侧 `nodeBodyTextarea` 是正文编辑入口（`applyPanelBody()`），不重建画布、不跳光标。暂存快照为 `{schema:2,node:<v2 object>,time}`，恢复仅按 uuid 合并合法 body/meta/journal。坏根/子节点保护完整原文，MD 面板可修复，但保存/自动保存/窗口隐藏保存/Builder journal 追加均被阻止。Builder 输出 `kind:'vcsop-builder'` 数据包，非 todo 单根树文档。正文裸 ATX 标题与保留 vcsop 围栏必须放代码围栏；不要恢复 nodeInfo 反向解析。详见 [C1 计划](./VCSOP-C1格式v2执行计划.md)、[C1 验证清单](./VCSOP-C1格式v2验证清单.md)。
+`index.html` 已引入 parser；`createNode()`、`generateMetadata()`、`parseMD()`、`exportMD()`、`collectFormatErrors()`、`previewMD()`、新建文件统一使用 v2。三个元数据 textarea 与节点全文弹窗只读，右侧 `nodeBodyTextarea` 是正文编辑入口（`applyPanelBody()`），不重建画布、不跳光标。暂存快照为 `{schema:2,node:<v2 object>,time}`，恢复仅按 uuid 合并合法 body/meta/journal。坏根/子节点保护完整原文（MD 面板只读预览，修复用外部编辑器），但保存/自动保存/窗口隐藏保存/Builder journal 追加均被阻止。Builder 输出 `kind:'vcsop-builder'` 数据包，非 todo 单根树文档。正文可用裸 ATX 标题（2026-12-18 起；只有标题后紧跟 vcsop 块才算节点），保留的 vcsop 围栏需放代码围栏；不要恢复 nodeInfo 反向解析。详见 [C1 计划](./VCSOP-C1格式v2执行计划.md)、[C1 验证清单](./VCSOP-C1格式v2验证清单.md)。
 
 ### server.js 缓存与静态资源（B3/B4）
 
@@ -196,7 +200,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 刷新监听 | `window` `message`（`RELOAD_TEMPLATES`、`TEMPLATE_LIBRARY_UPDATED`） | 父页面通知后重新加载，解决取消收藏后仍显示旧数据 |
 | Builder | `builderMd()`, `builderJson()`, `sendUpdateJournal(fileName)` | Builder-md 生成 `.md`，Builder-json 生成 `.json`（服务端保留扩展名）；journal 引用用服务端返回的实际文件名 |
 
-### JavaScript 模块（index.html 按行号范围）
+### JavaScript 模块（index.html 按行号范围；D1/D2 起这些行号仅作历史参考，实际代码在 src/pages/main/，见下表「D1/D2 主页面模块」）
 
 | 模块名 | 行号范围 | 主要函数 | 职责 |
 |--------|----------|----------|------|
@@ -224,6 +228,49 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 暂存功能 | 3486-3595 | restoreTempSave, clearTempSavesForFile, applyAllTempSaves | 暂存管理 |
 | Builder 功能 | 1876-1920 | updateNodeJournal, sendUpdateJournal | 追加 History Log 引用到节点 |
 | iframe 通信 | 5800-5880 | postMessage 监听（SELECTED_NODES_DATA / REQUEST_NODES / UPDATE_JOURNAL） | 与 prompt-optimization.html 通信 |
+
+### D1/D2 主页面模块（src/，2026-12-18 起）
+
+> 批次 1（D1+D2）已完成代码生成，**Mac 未验证**，不得标为通过；验证步骤与用例见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。批次 2（D3+D4+D5）在批次 1 通过后开始。
+
+**core（`src/core/`）**
+
+| 文件 | 导出 | 职责 |
+|---|---|---|
+| `config.js` | `CONFIG` | 布局/保存等默认参数（原 js/config.js） |
+| `utils.js` | `now`, `deepClone`, `generateUUID`, `escapeHtml`, `renderMarkdown`, `hardenLinks`, `ensureMarkedExtensions` | 通用工具；`escapeHtml` 只转义 `& < >`；`renderMarkdown` = marked + `++下划线++` 扩展；`hardenLinks` 让非锚点链接新标签页打开 |
+| `toc.js` | `generateToc` | 目录生成（Markdown 标题 → 目录 HTML） |
+| `format.js` | `VCSOPParser`, `requireParser()` | 读取 `globalThis.VCSOPParser`（`js/parser.js` 经典脚本，必须在模块前加载）；不改 parser 的 CommonJS |
+| `api/client.js` | `fetchWithRetry` | 带重试的 fetch |
+| `logger.js` | `clientLog` | 前端日志 → `POST /api/log` |
+| `ui/toast.js` | `showToastMsg`, `configureToast` | Toast 提示 |
+| `ui/confirm.js` | `showConfirm` | 浏览器原生 `confirm`（原 inline 代码调用未定义函数，属修正） |
+| `store.js` | `createStore` | 轻量状态容器，供批次 2 用 |
+
+**主页面（`src/pages/main/`，按原内联脚本行号顺序拆分）**
+
+| 模块 | 职责（主要函数） |
+|---|---|
+| `state.js` | 共享状态 `S`（原 IIFE 闭包中 132 个全局变量）；**叶子模块，不导入其他页面模块**；`S.SETTINGS_SELECTS.apply` 由 settings.js 挂接 |
+| `storage.js` | 暂存（localStorage，uuid 键）、cleanupLegacyTempSaves |
+| `tree.js` | createNode、generateMetadata、refreshMetadata、树遍历/查找 |
+| `history.js` | saveState/undo/redo |
+| `layout.js` | 布局算法（layoutNode、变宽布局、alignLayout、relayout）、`window.vcsopLayout.set` |
+| `selection.js` | 选中、多选、拖拽/框选、画布缩放平移 |
+| `panel.js` | 右侧信息栏同步（refreshNodeViews、applyFieldToNode、applyPanelField 等，B6 契约） |
+| `nodeops.js` | 添加/删除节点 |
+| `md.js` | MD 解析/导出、MD 面板（2026-12-18 只读预览：buildPreviewMarkdown 节点 body 内嵌、标题层级偏移、++下划线++）、预览与目录 |
+| `files.js` | 打开/保存/新建/上传/备份、文件选择器、键鼠事件 |
+| `table.js` | Table 视图 iframe、updateData 推送（只读） |
+| `logs.js` | 日志面板、自动保存、备份恢复（bindBackupRestore） |
+| `todolist.js` | TodoList 排序/筛选/搜索、bindTodolistControls |
+| `prompt.js` | Prompt 面板、iframe 懒加载、postMessage（SELECTED_NODES_DATA/REQUEST_NODES/UPDATE_JOURNAL） |
+| `modals.js` | 节点弹窗、目录、确认弹窗、closeModalWithConfirm；扩展编辑信息弹窗（bodyModal 全屏：左编辑右预览、可折叠目录、保存/关闭确认；Title/Module 只读纯文本；节点元数据只读 JSON） |
+| `settings.js` | 设置面板（6C）、readSetting/writeSetting、日志查看器、SETTINGS_SELECTS 挂接 |
+| `init.js` | 启动：configureToast、/api/config、根节点、fullRender、initCanvas、autoSave、全局 error/unhandledrejection |
+| `index.js` | 入口：按顺序导入 state → storage → … → init |
+
+约定：模块顶层只放 `import`、函数声明、少量 `addEventListener`；模块间循环导入是函数级调用，加载期安全；`node --check` 需用 `node --input-type=module --check < 文件`（package.json 无 `type: module`）。构建：Obsidian `build-obsidian.js` 已复制 `src/`，VS Code 默认包含；D4 再接入 Vite。
 
 ### CSS 模块（styles/main.css）
 
@@ -334,6 +381,9 @@ var EST_H = 58;     // 估计高度
 
 - 唯一真源是节点字段；`refreshNodeViews(node, opts)` 刷新画布/右侧面板/三个元数据 textarea，聚焦 textarea 不回写；`syncPanelFromNode()` 只调用它，`syncPanelToNode()` 为 no-op。
 - 画布标题 contentEditable 输入调用 `refreshNodeViews(node, { replaceCanvas: false, skipCanvasTitle: true })`：跳过画布标题文本节点回写，避免光标跳行/打断中文输入法；右侧 Title、元数据 textarea、MD 面板照常同步，失焦后 updateSingleNode 正常刷新。
+- 画布快捷键（2026-12-18，方案 A）：`src/pages/main/shortcuts.js`（index.js 最后导入）；F2 编辑标题；快捷设置字段：Alt/Option+T/M/P 循环 Type/Mainline/Priority、Alt+Shift+S 循环 Status（多选批量，saveState 一次 + fullRender，FIELD_CYCLES/actCycleField）；Alt+↑/↓ 同级排序（saveStateNow→交换 children→refreshSeq→fullRender）、Alt+C 折叠、Alt+←/→ 跳父/首子、Alt+Shift+E/C 全部展开/折叠、Mod+S 保存（默认 off）；只在未编辑、无弹窗/设置面板时响应，输入法选字不触发；设置→快捷键 渲染自 `renderShortcutSettings()`，键表 `md_keys_json`，重复组合 Toast 警告。
+- 正文保存快捷键（2026-12-18）：`modals.js` 中 `saveBodyNow()` 为标题栏按钮与正文框 `keydown` 共用；正文框 `Shift+Enter`（默认，设置键 `md_body_save_key`）保存，输入法选字不触发；设置项在 settings.js 的 `S.SETTINGS_SELECTS`（`settingsBodySaveKey`）。
+- 正文保存按钮（2026-12-18）：`#saveBodyBtn` 在“正文（Markdown）”标题栏，图标 `assets/icon-save.png`，绑定在 `src/pages/main/modals.js`；点击先 `applyPanelBody()` 同步输入框到当前节点，再调用 `files.js` 的 `saveFile()`（与工具栏保存相同）。
 - `applyFieldToNode(node, field, value)`：画布/TodoList 下拉统一入口（saveState、继承、重生成 nodeInfo、fullRender）；`applyPanelField(field, value)`、`applySelectorField(field, value)`：右侧输入/按钮。
 - `resolveTextareaOwner(el)` + `bindMetadataTextarea(el)`：textarea 的 dataset.ownerId 防止切换节点后旧文本写入新节点；`onMetadataTextareaInput` / `normalizeMetadataTextarea` 解析首行标题、代码块字段、正文；`syncCodeBlockFieldsToNode` 兼容 requirement/feature/prompt 任意前缀。
 - 暂存只在打开文件时 `applyAllTempSaves()`；保存成功 `clearTempAfterSave()`；`fullRender({skipTempSave:true})` 用于打开文件。旧 `syncPanelFromNodeLegacy` / `syncPanelToNodeLegacy` / `setupPanelEventsLegacy` 保留但无调用，B6 验证通过后删除。
@@ -342,13 +392,13 @@ var EST_H = 58;     // 估计高度
 
 ### UI 整改（2026-12-17 起）
 
-- 右侧信息栏“正文（Markdown）”模块（`#nodeBodyModule`）默认折叠（`.collapsed`），标题栏 `#toggleBodyBtn` 展开/折叠，展开后 textarea 填满模块（样式在 styles/main.css 末尾“正文模块折叠 & 信息栏紧凑化”）；多选时仍用 `style.display='none'` 隐藏。
+- 右侧信息栏“正文（Markdown）”模块（`#nodeBodyModule`）默认展开（2026-12-18 起；`md_body_open` 默认开，用户显式关闭过则按设置折叠），标题栏 `#toggleBodyBtn` 展开/折叠；输入框上方只读信息行 `#bodyNodeInfo`（未选中节点时红色提示、textarea 只读且保存按钮不保存；选中节点显示 Title/Type/Status/Priority/Module，超长截断）；标题栏还有 `#saveBodyBtn`（调用 `saveFile()`）；“节点元数据”标题栏新增 `#toggleMetaBtn` 折叠/展开（位于复制、暂存、展开节点信息三个图标右侧）；多选时仍用 `style.display='none'` 隐藏。
 - `hasFormatErrors()`：当前树有 `parseError` 或 `validateNodeV2` 不通过时返回 true；`openFileFromPicker`/新建按钮遇到它不弹“保存并备份”直接打开/新建，`saveFile`/`saveFileWithBackup` 入口拦截。
 - 节点 meta 去掉 `tags`（parser.js `META_KEYS` 不再含它；旧文件中的 tags 读取时忽略、保存不写出）。模板库的 `promptTemplateTags` 是另一套概念，不受影响。
 - Ctrl+ 组合键（Ctrl+O/S/Z/Y/Shift+Z/=/−）已移除，快捷键面板只列单键与 Shift+Enter；撤销/重做改用画布右下角 `#undoBtn`/`#redoBtn`。Ctrl+点击多选保留。
 - Table 视图（table-viewer.html）：表头筛选框白底黑字，表头深灰底白字；表头文字被截断时鼠标悬停显示完整标题（`.vcsop-header-tip`），移开即隐藏。**2026-12-18 起只读**：所有行统一深色底（`#1e1e1e`）+ 亮色文字，ID 前后列无色差；无单元格编辑器、无“暂存”按钮；节点数据变化自动推送 `updateData`（300ms 防抖，保留筛选/滚动位置）；点击行不选中、不切换右侧信息栏。
 - 设置面板（6C，2026-12-17）：`#settingsPanel` 移到主脚本之前，分七组（运行信息 / 保存与备份 / 备份恢复 / 显示 / 外观 / 行为 / 诊断）。自动保存间隔、备份数、备份恢复从 MD 日志面板迁入（保留原元素 id，`refreshBackupList()`、`bindBackupRestore()` 等 JS 不变）；日志面板只留状态、`#autoSaveToggleBtn` 同步暂停、日志列表。
-- 新 localStorage 键：`md_font_size`、`md_theme`、`md_node_width`、`md_h_gap`、`md_v_gap`、`md_body_open`、`md_default_type`、`md_default_priority`、`md_ctrl_multi`；辅助函数 `readSetting()/writeSetting()`、`applyFontSize()`、`applyTheme()`、`applyBodyDefault()`、`applyLayoutFromSettings()`、`syncSettingsExtraUI()`、`initSettingsExtra()`（DOMContentLoaded 绑定）。默认值与旧行为一致，不写 todo/prompt 数据。
+- 新 localStorage 键：`md_font_size`、`md_theme`、`md_node_width`、`md_h_gap`、`md_v_gap`、`md_body_open`、`md_default_type`、`md_default_priority`、`md_body_save_key`（正文框保存快捷键：shift-enter / mod-enter / alt-enter / off）、`md_keys_json`（画布快捷键表：F2/Alt+Up/Alt+Down/Alt+C/Alt+Left/Alt+Right/Alt+Shift+E/Alt+Shift+C/Mod+S，off 关闭）、`md_ctrl_multi`；辅助函数 `readSetting()/writeSetting()`、`applyFontSize()`、`applyTheme()`、`applyBodyDefault()`、`applyLayoutFromSettings()`、`syncSettingsExtraUI()`、`initSettingsExtra()`（DOMContentLoaded 绑定）。默认值与旧行为一致，不写 todo/prompt 数据。
 - 节点宽度/间距：`NODE_W/H_GAP/V_GAP` 仍是闭包 `var`，`window.vcsopLayout.set({nodeW,hGap,vGap})` 修改后 `fullRender()` 重新布局；`js/config.js` 的 CONFIG 只是默认值参考，不随设置变化。
 - 字体大小：`body.vcsop-font-12` / `vcsop-font-14` 覆盖右侧信息栏与设置面板字号（main.css 末尾）；亮色主题：`styles/light-theme.css` 的 `body.vcsop-light`（试验，iframe 子页面仍深色）。
 - `server.js`：`logLevel` 改为 `let`，启动时 `applyDebugLogFromConfig()` 读 `config.json` 的 `debugLog`（环境变量优先）；新增 `POST /api/config/debug`（只接受布尔 `debugLog`，`writeAtomic` 写回 `config.json` 并保留其他键）；`/api/config` 返回 `debugLog`（布尔）与 `logLevel`。详见 README「设置面板（6C）」。
@@ -389,12 +439,13 @@ var autoSaveInterval = null; // 自动保存定时器
 
 ### 添加新功能
 1. 在对应模块区域添加函数
+   - D1/D2 起主页面：在 `src/pages/main/` 对应模块添加函数并 `export`；共享状态字段加在 `state.js` 的 `S` 对象；`index.html` 不再放脚本
 2. 如需 UI，在 HTML 对应区域添加元素
 3. 如需样式，在 CSS 对应区域添加规则
 4. 更新本文件索引
 
 ### 修改布局参数
-修改第340-344行的全局变量：
+修改 `state.js` 中的 `S.NODE_W / S.H_GAP / S.V_GAP`（默认值同时在 `src/core/config.js`；D1/D2 前为 index.html 第 340-344 行的全局变量）：
 ```javascript
 var NODE_W = 130;  // 节点宽度
 var H_GAP = 60;    // 水平间距
@@ -436,7 +487,7 @@ var V_GAP = 16;    // 垂直间距
 - [ ] 思维导图：框选多节点
 - [ ] 布局：对齐布局/重新布局
 - [ ] 节点信息栏：编辑/暂存
-- [ ] Markdown 面板：编辑/预览/目录/保存
+- [ ] Markdown 面板：预览/目录/保存（编辑入口已移除，2026-12-18）
 - [ ] 节点信息面板：编辑/预览/暂存
 - [ ] 文件：打开/保存/自动保存
 - [ ] 撤销/重做
@@ -528,4 +579,6 @@ var V_GAP = 16;    // 垂直间距
 
 - 忽略名单：`.gitignore`（已有 `logs/`）、`.vscodeignore`（`logs/**`）、`scripts/build-obsidian.js` 与 `vite.config.mjs` 的 `SKIP` 含 `logs`。
 - 行为设置修正：`md_default_type`/`md_default_priority` 留空=跟随父节点；`createNode()` 顺序为“设置固定值 → 继承父节点 → R/2️⃣”。
-- 自动测试：`test/server.test.js` 新增 LOG 3 项，预期基线 74 项。
+- 自动测试：`test/server.test.js` 新增 LOG 3 项、离线用例 1 项（favicon 200、main.css 无外部字体），预期基线 75 项。
+
+- 2026-12-18：左侧工具栏“节点信息”按钮及对应左侧滑出面板（nodeInfoPanel/JSON 编辑/预览/目录/暂存）已删除；md.js 中 updateNodeInfoPanelContent/updateNodeInfoPreview/generateNodeInfoToc 一并移除。右侧“节点元数据”区域的“节点信息全文/扩展编辑”保留。

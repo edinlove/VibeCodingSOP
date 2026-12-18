@@ -1,0 +1,19 @@
+// 主页面入口：按原脚本顺序加载各模块（依赖先于使用者）
+import './state.js';
+import './storage.js';
+import './tree.js';
+import './history.js';
+import './layout.js';
+import './selection.js';
+import './panel.js';
+import './nodeops.js';
+import './md.js';
+import './files.js';
+import './table.js';
+import './logs.js';
+import './todolist.js';
+import './prompt.js';
+import './modals.js';
+import './settings.js';
+import './init.js';
+import './shortcuts.js'; // 画布快捷键（依赖上面的模块，放最后）

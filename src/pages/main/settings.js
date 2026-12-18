@@ -1,0 +1,213 @@
+// 自动拆分自 index.html（D1/D2），保持原逻辑；共享状态见 state.js
+import { clientLog } from '../../core/logger.js';
+import { showToastMsg } from '../../core/ui/toast.js';
+import { saveFileWithBackup } from './files.js';
+import { addLog } from './logs.js';
+import { closeSettingsPanel } from './modals.js';
+import { S } from './state.js';
+import { applyLineNumbersVisible } from '../../core/lineNumbers.js';
+// 设置项与处理函数的挂接：state.js 是叶子模块（不导入其他页面模块），
+// 否则 state→settings→logs/md/files→state 会在模块加载期读取尚未初始化的 S（TDZ 报错）。
+S.SETTINGS_SELECTS.forEach(function (it) {
+    if (it.key === 'md_font_size') it.apply = applyFontSize;
+    else if (it.key === 'md_theme') it.apply = applyTheme;
+    else if (it.key === 'md_node_width' || it.key === 'md_h_gap' || it.key === 'md_v_gap') it.apply = applyLayoutFromSettings;
+});
+
+function readSetting(key) {
+    try { var v = localStorage.getItem(key); return (v === null || v === undefined || v === '') ? '' : v; } catch (e) { return ''; }
+  }
+
+function writeSetting(key, val) {
+    try { localStorage.setItem(key, String(val)); } catch (e) {}
+  }
+
+function applyFontSize(size) {
+    document.body.classList.remove('vcsop-font-12', 'vcsop-font-14');
+    if (size === '12') document.body.classList.add('vcsop-font-12');
+    else if (size === '14') document.body.classList.add('vcsop-font-14');
+  }
+
+function applyTheme(theme) {
+    document.body.classList.toggle('vcsop-light', theme === 'light');
+  }
+
+function applyLayoutFromSettings() {
+    if (window.vcsopLayout && typeof window.vcsopLayout.set === 'function') {
+      window.vcsopLayout.set({
+        nodeW: parseInt(readSetting('md_node_width') || '130', 10),
+        hGap: parseInt(readSetting('md_h_gap') || '60', 10),
+        vGap: parseInt(readSetting('md_v_gap') || '16', 10)
+      });
+    }
+  }
+
+function applyBodyDefault() {
+    var module = document.getElementById('nodeBodyModule');
+    var btn = document.getElementById('toggleBodyBtn');
+    if (!module || !btn) return;
+    var bodyOpenSetting = readSetting('md_body_open');
+    var open = (bodyOpenSetting === '') ? true : bodyOpenSetting === '1'; // 2026-12-18 默认展开；用户显式选过则以设置为准
+    module.classList.toggle('collapsed', !open);
+    btn.setAttribute('data-tooltip', open ? '折叠正文' : '展开正文');
+    btn.querySelector('img').src = open ? 'assets/icon-infobar-reduce.png' : 'assets/icon-infobar-add.png';
+    btn.querySelector('img').alt = open ? '折叠' : '展开';
+    btn.querySelector('.toast').textContent = open ? '折叠正文' : '展开正文';
+  }
+
+function copyTextToClipboard(text) {
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToastMsg(ok ? '已复制日志路径' : '复制失败，请手动复制');
+      } catch (e) { showToastMsg('复制失败，请手动复制'); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() { showToastMsg('已复制日志路径'); }, fallback);
+    } else fallback();
+  }
+
+function closeLogViewer() { var ov = document.getElementById('logViewerOverlay'); if (ov) ov.classList.remove('open'); }
+
+function loadLogViewer() {
+    var body = document.getElementById('logViewerBody');
+    if (!body) return;
+    body.textContent = '加载中…';
+    fetch('/api/log/tail?stream=' + S.logViewerStream + '&lines=200')
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        document.getElementById('logViewerPath').textContent = (res && res.file) || '';
+        var arr = (res && res.lines) || [];
+        if (!arr.length) { body.textContent = '(日志为空：尚无记录)'; return; }
+        body.textContent = arr.map(function(line) {
+          try {
+            var o = JSON.parse(line);
+            var d = o.data && o.data !== 'null' ? (' ' + o.data) : '';
+            return String(o.t || '').replace('T', ' ').slice(0, 19) + ' [' + (o.level || '') + '] ' + (o.msg || '') + d;
+          } catch (e) { return line; }
+        }).join('\n');
+        body.scrollTop = body.scrollHeight;
+      })
+      .catch(function(e) { body.textContent = '读取失败：' + e.message; });
+  }
+
+function showLogViewer(stream) {
+    if (!S.logViewerBuilt) {
+      var ov = document.createElement('div');
+      ov.id = 'logViewerOverlay';
+      ov.className = 'log-viewer-overlay';
+      ov.innerHTML = '<div class="log-viewer-panel" role="dialog" aria-modal="true">' +
+        '<div class="log-viewer-header"><span id="logViewerTitle">日志</span><div class="log-viewer-actions">' +
+        '<button class="settings-btn" id="logViewerRefresh">刷新</button>' +
+        '<button class="settings-btn" id="logViewerClose">关闭</button></div></div>' +
+        '<div class="log-viewer-path" id="logViewerPath"></div>' +
+        '<pre class="log-viewer-body" id="logViewerBody"></pre></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', function(e) { if (e.target === ov) closeLogViewer(); });
+      document.getElementById('logViewerClose').addEventListener('click', closeLogViewer);
+      document.getElementById('logViewerRefresh').addEventListener('click', loadLogViewer);
+      document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && ov.classList.contains('open')) closeLogViewer(); });
+      S.logViewerBuilt = true;
+    }
+    S.logViewerStream = stream === 'client' ? 'client' : 'server';
+    document.getElementById('logViewerTitle').textContent = (S.logViewerStream === 'client' ? 'client.log' : 'server.log') + '（最近 200 行）';
+    document.getElementById('logViewerOverlay').classList.add('open');
+    loadLogViewer();
+  }
+
+function syncSettingsExtraUI() {
+    S.SETTINGS_SELECTS.forEach(function(item) {
+      var el = document.getElementById(item.id);
+      if (el) el.value = readSetting(item.key) || item.def;
+    });
+    S.SETTINGS_CHECKS.forEach(function(item) {
+      var el = document.getElementById(item.id);
+      if (!el) return;
+      var v = readSetting(item.key);
+      el.checked = (v === '') ? item.defOn : (v === '1');
+    });
+  }
+
+function initSettingsExtra() {
+    // 初次应用（默认值与旧行为一致：13px、深色、130/60/16、正文默认折叠、Ctrl 多选开）
+    applyFontSize(readSetting('md_font_size') || '13');
+    applyTheme(readSetting('md_theme') || 'dark');
+    applyBodyDefault();
+    applyLayoutFromSettings();
+    applyLineNumbersVisible(readSetting('md_line_numbers') !== '0');
+    S.SETTINGS_SELECTS.forEach(function(item) {
+      var el = document.getElementById(item.id);
+      if (!el) return;
+      el.value = readSetting(item.key) || item.def;
+      el.addEventListener('change', function() {
+        writeSetting(item.key, this.value);
+        if (item.apply) item.apply(this.value);
+        clientLog('info', '设置变更：' + item.key, { value: this.value });
+        if (S.currentFileName) addLog(S.currentFileName, 'success', '设置已更新：' + this.options[this.selectedIndex].text);
+      });
+    });
+    S.SETTINGS_CHECKS.forEach(function(item) {
+      var el = document.getElementById(item.id);
+      if (!el) return;
+      var v = readSetting(item.key);
+      el.checked = (v === '') ? item.defOn : (v === '1');
+      el.addEventListener('change', function() {
+        writeSetting(item.key, this.checked ? '1' : '0');
+        if (item.key === 'md_body_open') applyBodyDefault();
+        if (item.key === 'md_line_numbers') applyLineNumbersVisible(this.checked);
+        clientLog('info', '设置变更：' + item.key, { value: this.checked ? '1' : '0' });
+      });
+    });
+    var dbgEl = document.getElementById('settingsDebugLog');
+    if (dbgEl) {
+      dbgEl.addEventListener('change', function() {
+        var on = this.checked;
+        fetch('/api/config/debug', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ debugLog: on })
+        })
+          .then(function(r) { return r.json(); })
+          .then(function(res) {
+            if (!res || res.error) {
+              showToastMsg('保存诊断设置失败: ' + ((res && res.error) || '未知错误'));
+              dbgEl.checked = !on;
+              return;
+            }
+            var note = document.getElementById('settingsDebugLogNote');
+            if (note) note.textContent = '已保存：debugLog=' + res.debugLog + '，服务端日志级别 ' + res.logLevel + '。写入 config.json，重启后保持。环境变量 MD2MIND_LOG_LEVEL 优先。';
+            clientLog('info', '调试日志已' + (on ? '开启' : '关闭'), { debugLog: res.debugLog, logLevel: res.logLevel });
+            if (S.currentFileName) addLog(S.currentFileName, 'success', '调试日志已' + (on ? '开启' : '关闭'));
+          })
+          .catch(function() {
+            showToastMsg('保存诊断设置失败: 网络错误');
+            dbgEl.checked = !on;
+          });
+      });
+    }
+    var copyLogBtn = document.getElementById('settingsCopyLogDirBtn');
+    if (copyLogBtn) copyLogBtn.addEventListener('click', function() {
+      var el = document.getElementById('settingsLogDir');
+      var p = (window.__vcsopLogPaths && window.__vcsopLogPaths.dir) || (el ? el.textContent : '');
+      copyTextToClipboard(p);
+    });
+    var viewServerBtn = document.getElementById('settingsViewServerLogBtn');
+    if (viewServerBtn) viewServerBtn.addEventListener('click', function() { showLogViewer('server'); });
+    var viewClientBtn = document.getElementById('settingsViewClientLogBtn');
+    if (viewClientBtn) viewClientBtn.addEventListener('click', function() { showLogViewer('client'); });
+    var backupNowBtn = document.getElementById('settingsBackupNowBtn');
+    if (backupNowBtn) {
+      backupNowBtn.addEventListener('click', function() {
+        if (!S.currentFileName) { showToastMsg('请先打开文件'); return; }
+        saveFileWithBackup(function() {});
+      });
+    }
+    var closeBtn = document.getElementById('settingsCloseBtn');
+    if (closeBtn) closeBtn.addEventListener('click', closeSettingsPanel);
+  }
+
+export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initSettingsExtra, loadLogViewer, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };

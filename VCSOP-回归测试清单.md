@@ -66,7 +66,7 @@
 | R-FMT-08 | 导出 MD 与保存文件对比 | 同一序列化逻辑，内容一致（C1） | |
 | R-FMT-09 | 三个元数据框及节点全文弹窗输入文字 | 全部只读，不跳光标、不反向修改节点；右侧 Title 可编辑且同步（C1、B6 回归） | |
 | R-FMT-10 | 右侧“正文（Markdown）”编辑引用块、多行段落、`***` | 只更新 body/派生 JSON；画布标题与光标不动；保存往返一致（C1） | |
-| R-FMT-11 | 正文写裸 `# 标题` 或裸 vcsop 围栏 | 保存提示“请放入代码围栏”，不静默当成正文；代码围栏内可保存（C1） | |
+| R-FMT-11 | 正文写裸 `# 标题` 或裸 vcsop 围栏（2026-12-18 调整） | 裸标题可保存、原样为正文，不变成节点；裸 vcsop 围栏仍提示放入代码围栏 | |
 | R-FMT-12 | Builder-md/json 查看 journal 与文件内容 | journal 数组增加且正文不变；json 为 vcsop-builder 包，不能当 todo 单根树导入（C1） | |
 | R-FMT-13 | 暂存、关闭插件、重新打开同 uuid 文件 | 仅合并合法 v2 body/meta/journal，不串 uuid，不恢复旧 nodeInfo（C1） | |
 | R-FMT-14 | 迁移 doctor 输入非法 meta/journal/大小写重复 uuid | 报告 error；正文围栏内伪 vcsop 不参与链接改写（C1） | |

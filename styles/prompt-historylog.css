@@ -1,7 +1,7 @@
 /* prompt-historylog.css */
 
 * { margin:0; padding:0; box-sizing:border-box; }
-html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:13px; background:#1e1e1e; color:#ccc; }
+html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif; font-size:13px; background:#1e1e1e; color:#ccc; }
 
 .hl-container {
   padding: 8px;
@@ -37,7 +37,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   border: 1px solid #555;
   border-radius: 3px;
   color: #333;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
   min-width: 80px;
 }
 
@@ -56,7 +56,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   border: 1px solid #555;
   border-radius: 3px;
   color: #333;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
 }
 
 .hl-search-dropdown {
@@ -77,7 +77,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   border: none;
   border-radius: 3px;
   cursor: pointer;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
 }
 
 .hl-search-btn:hover { background: #505050; }
@@ -158,7 +158,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   font-size: 13px;
   padding: 12px;
   text-align: center;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
 }
 
 /* 文件列表 */
@@ -184,7 +184,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   min-width: 0;
 }
 
-.hl-file-name { color: #ccc; word-break: break-all; font-family: 'Source Han Serif CN', serif; }
+.hl-file-name { color: #ccc; word-break: break-all; font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif; }
 .hl-file-time { color: #888; font-size: 12px; white-space: nowrap; margin-left: 8px; font-family: monospace; }
 
 /* 导出按钮 */
@@ -226,7 +226,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   color: #aaa;
   cursor: pointer;
   border-radius: 3px;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
 }
 
 .hl-page-num:hover { background: #3a3a3a; }
@@ -240,7 +240,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   color: #ccc;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
 }
 
 /* Markdown 渲染 */
@@ -249,7 +249,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   font-size: 13px;
   line-height: 1.6;
   color: #ccc;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
 }
 
 .hl-md-content h1,
@@ -394,7 +394,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   padding: 8px 16px;
   border-radius: 4px;
   font-size: 13px;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
   border: 1px solid #3a3a3a;
   box-shadow: 0 2px 8px rgba(0,0,0,0.5);
   opacity: 0;

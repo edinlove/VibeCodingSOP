@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Table视图</title>
+  <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
   <!-- Tabulator CSS/JS 由页面底部加载器按“本地优先、CDN 回退”加载（B5） -->
   <style>
     * {
@@ -31,7 +32,7 @@
       background: #2d2d2d;
       padding: 4px 8px;
       display: flex;
-      justify-content: flex-end; /* 右对齐 */
+      justify-content: space-between; /* 标题左对齐，按钮右对齐 */
       align-items: center;
       border-bottom: 1px solid #3a3a3a;
       flex-shrink: 0;
@@ -40,6 +41,16 @@
     .toolbar-right {
       display: flex;
       gap: 4px; /* 紧凑间距 */
+    }
+    /* 页面标题：与“正文”模块标题同字体样式（13px/600/0.5px，亮色） */
+    .table-view-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      color: #e0e0e0;
+      padding: 0 6px 0 2px;
+      display: flex;
+      align-items: center;
     }
     
     .toolbar-btn {
@@ -259,6 +270,7 @@
 <body>
   <div class="table-view-container">
     <div class="table-toolbar">
+      <span class="table-view-title">Table视图</span>
       <div class="toolbar-right">
         <button class="toolbar-btn icon-only" id="refreshBtn" data-tooltip="刷新">
           <img src="assets/icon-relayout.png" alt="刷新" />

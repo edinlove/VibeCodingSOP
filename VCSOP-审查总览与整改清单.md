@@ -123,6 +123,8 @@
 
 > 当前状态（2026-12-17 22:27）：C 阶段功能验收已由用户确认基本完成；D 阶段开始前先执行前置冒烟用例 SM-01～SM-12，通过后从 D1 开始，详见 [D 阶段前置检查清单](./VCSOP-D阶段前置检查清单.md)。
 
+> 2026-12-18 00:52 更新：D 阶段**分 2 批**，不整体开发（理由：index.html 单体拆分、其余 4 页拆分、构建、三宿主打包同时改动会让失败难以归因，验证轮次反而增加）。**批次 1（D1+D2）编码完成，待 Mac 验证**，清单见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)；批次 2（D3+D4+D5）在批次 1 通过后开始。Windows 侧只做了静态检查，未运行 Node/浏览器，不宣称通过。
+
 目标：把 `index.html` 约 6,756 行的单体 JS 与其他页面拆成模块，提升可维护性；**功能与交互逻辑保持不变**，不新增功能。
 
 | 任务 | 内容 | 估算（F1A、F2A） | 产出 | 验收（简） |
@@ -172,11 +174,11 @@ D 阶段总估算约 18 小时（F1A、F2A，均已确认）。
 | C4 | 0.5 小时 | 未开始 | | | |
 | C5 | 2.5 小时 | 未开始 | | | |
 | C6 | 0.75 小时 | 未开始 | | | |
-| D1 | 4 小时 | 未开始 | | | F1A、F2A |
-| D2 | 6 小时 | 未开始 | | | F1A、F2A |
-| D3 | 4 小时 | 未开始 | | | F1A、F2A |
-| D4 | 2 小时 | 未开始 | | | F1A、F2A |
-| D5 | 2 小时 | 未开始 | | | F1A、F2A |
+| D1 | 4 小时 | 编码完成，待 Mac 验证（批次 1） | 2026-12-18 | | 新增 `src/core/`（config/utils/toc/format/api/logger/ui/store）；不要求运行 npm run build |
+| D2 | 6 小时 | 编码完成，待 Mac 验证（批次 1） | 2026-12-18 | | index.html 改为模块入口，`src/pages/main/` 18 个模块；静态检查通过，未运行浏览器 |
+| D3 | 4 小时 | 未开始（批次 2） | | | 批次 1 通过后开始 |
+| D4 | 2 小时 | 未开始（批次 2） | | | Vite 多入口、三宿主接入 |
+| D5 | 2 小时 | 未开始（批次 2） | | | 全量回归 |
 | 可选：D-15 无工作区回退 | 0.1 小时 | 未开始 | | | 5 行 |
 | 附带：Prompt 面板交互整改 | 约 3 小时 | 已验证 | 2026-12-16 | 2026-12-16 | 1A 筛选栏 + 结果列表 + 已选列表；2A 常用模板折叠；Library 计数与缓存；取消收藏刷新；Builder-json 后缀；Builder 模板内容 `{"error"}` 回归修复 |
 
@@ -250,3 +252,5 @@ D 阶段总估算约 18 小时（F1A、F2A，均已确认）。
 | 2026-12-17 | 设置面板 6C 编码完成（用户选 6C）：七组设置；日志面板减负；`server.js` 的 debugLog 真正生效并新增 `POST /api/config/debug`；亮色主题试验（`styles/light-theme.css`）；节点宽度/间距可调并重新布局；默认值与旧行为一致。新增 server 用例 1 项，自动测试预期 71 项，待 Mac 复测 |
 | 2026-12-17 | 6C 后续 4 项修正（用户反馈，前置 SM 检查已通过）：(1) 亮色主题对比度：重写 `styles/light-theme.css`（约 130 条硬编码深色规则覆盖、深灰边框/深色文字、连线深灰/主线深红、网格深色线）；(2) 新建节点默认 Type/Priority 修正：新增“跟随父节点（默认）”选项，固定值优先于继承（根因：原实现 `inheritType || 设置 || R`，父节点为 F 时设置被绕过）；(3) Table 视图表头：Tabulator 运行时默认 CSS 后加载导致 ID 前列白字白底，注入 `!important` 深灰底白字表头；(4) 日志方案 A（用户选 A：双文件）：`<WORK_DIR>/logs/server.log` + `client.log`，JSON Lines、5MB×5 轮转、`POST /api/log`、`GET /api/log/tail`、设置面板“诊断与日志”（路径/复制/查看最近 200 行）；`logs/` 加入 `.gitignore`（已有）、`.vscodeignore`、build/vite SKIP。新增 server 用例 3 项，自动测试预期 74 项，待 Mac 复测 |
 | 2026-12-18 | Table 视图只读与配色（用户反馈：奇数行灰白底白字看不清、ID 前后列底色不同；Table 编辑节点后画布不更新）：评估后同意只读——父页面 `cellEdited` 仅改节点字段，未经过 B6 `applyFieldToNode`（撤销/继承/nodeInfo 重生成/重绘缺失），易埋数据不一致。实施：`table-viewer.html` 去掉所有 `editor`、`cellEdited`、`tempSave`、暂存按钮，统一深色底亮色文字（`!important` 覆盖 Tabulator 奇数行 `#f7f7f7`）；`index.html` 删除 `cellEdited`/`tempSave` 消息分支，新增 `scheduleTableUpdate()`（`fullRender`/`refreshNodeViews` 后 300ms 防抖推送 `updateData`）；子页面 `renderRows` 保留筛选/滚动位置。不改 server/测试，`npm test` 仍预期 74 项。**2026-12-18 00:25 追加**：用户反馈 Table 点击行像选中、没必要 → 去掉行选中（删除 `rowClick`→`nodeSelected`、`selectable`、`highlightNode`、选中样式；`index.html` 删除 `nodeSelected` 分支），表格仅展示，悬停提亮保留 |
+| 2026-12-18 | D1+D2 编码完成（批次 1，用户确认 4 项修正后授权开始 D；D 分 2 批）：index.html 的 6,400 余行内联 IIFE 拆为 `src/pages/main/` 18 个 ES modules + `src/core/` 10 个文件；共享状态集中在 `state.js` 的 `S`（977 处作用域感知重命名）；修复 `closeModalWithConfirm` 调用未定义 `showConfirm`；`escapeHtml` 统一为只转义 `& < >`；删除父页面无用的 Tabulator CDN；`build-obsidian.js` 复制 `src/`。修复生成过程中的 `state→settings→logs→state` 加载期 TDZ（state.js 改为叶子模块，settings.js 挂接 SETTINGS_SELECTS.apply）。Windows 侧静态检查：27 模块解析、230 导出名、导入路径、id 引用、TDZ 模拟通过；**未运行 node --check/npm test/浏览器**，待 Mac 验证，`npm test` 预期 75 项（离线修复新增 1 项）。批次 2 待批次 1 通过后开始 |
+| 2026-12-18 | 离线化修复（用户反馈：断网时首次加载转圈 10+ 秒、Network 有 `fonts.gstatic.cn` 报错、`/favicon.ico` 404）：(1) `styles/main.css` 删除 render-blocking 的 Google Fonts `@import`，所有 styles 的衬线字体补 `Songti SC/STSong` 本地回退；(2) 5 个 HTML 增加本地 favicon，`server.js` 将 `/favicon.ico` 映射到 `assets/icon-logo.png`；(3) 新增 server 用例 1 项（favicon 200、main.css 无外部字体），基线 75 项。`gator.volces.com`、`content.js`、`zotero.js` 为浏览器扩展请求，与本项目无关。Windows 侧未运行 Node/浏览器，待 Mac 复测 |

@@ -1,7 +1,7 @@
 /* prompt-optimization.css */
 
 * { margin:0; padding:0; box-sizing:border-box; }
-html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:13px; background:#1e1e1e; color:#ccc; }
+html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif; font-size:13px; background:#1e1e1e; color:#ccc; }
 
 .opt-container {
   padding: 3px;
@@ -246,7 +246,7 @@ html, body { height:100%; font-family: 'Source Han Serif CN', serif; font-size:1
   font-size: 12px;
   line-height: 1.5;
   color: #ccc;
-  font-family: 'Source Han Serif CN', serif;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
   box-sizing: border-box;
 }
 

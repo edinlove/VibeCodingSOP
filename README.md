@@ -9,7 +9,7 @@
 ### 思维导图核心
 - **Markdown 双向转换**：支持从 Markdown 导入生成思维导图，也支持将思维导图导出为 Markdown
 - **节点元数据（C1）**：标题、结构化 meta、正文与 journal 分开存储；Type/Status/Priority/Mainline/Module/Created/EstDays 仍从原控件编辑，元数据 JSON 为只读视图
-- **正文编辑**：右侧“正文（Markdown）”直接编辑 `body`；MD 面板中裸 ATX 标题会被识别为子节点，正文标题请放在代码围栏内
+- **正文编辑**：右侧“正文（Markdown）”直接编辑 `body`，支持 Markdown（`#` 标题、列表、`~~删除线~~` 等）；**2026-12-18 起**只有“标题行后紧跟 `vcsop` 元数据块”的才是节点，正文中的 `# 标题` 不再被识别为子节点，也不再要求放入代码围栏
 - **拖拽与布局**：支持节点拖拽、自动对齐布局、缩放平移
 - **批量操作**：框选多节点、批量编辑
 - **撤销/重做**：完整的历史记录栈
@@ -64,7 +64,7 @@
 
 **数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 5501 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
 
-**更新已安装插件**：先停止服务并备份 Vault 数据，在项目根运行 `npm run build:obsidian`，再在 Obsidian 中重新加载插件。Obsidian 插件目录必须包含 `server.js`、`index.html`、`main.js`、`styles.css`、`manifest.json`，以及 `assets/`、`styles/`、`js/`、`prompt/` 等构建资源；**不能只复制 main.js 和 styles.css**。新安装或旧目录不完整时，复制完整构建内容（不要复制到已存在的插件目录里面再套一层）：
+**更新已安装插件**：先停止服务并备份 Vault 数据，在项目根运行 `npm run build:obsidian`，再在 Obsidian 中重新加载插件。Obsidian 插件目录必须包含 `server.js`、`index.html`、`main.js`、`styles.css`、`manifest.json`，以及 `assets/`、`styles/`、`js/`、`src/`、`prompt/` 等构建资源（`src/` 为 D1/D2 起的主页面 ES modules，缺失会白屏）；**不能只复制 main.js 和 styles.css**。新安装或旧目录不完整时，复制完整构建内容（不要复制到已存在的插件目录里面再套一层）：
 
 ```bash
 # 替换为真实 Vault 路径，先停止插件并备份数据
@@ -101,6 +101,8 @@ node server.js    # 启动本地服务，端口 5501
 
 然后打开浏览器访问 `http://localhost:5501`（**不要用 127.0.0.1**：localStorage 按 origin 隔离，换主机名暂存会读不到）。
 
+**单机离线测试与控制台噪音（2026-12-18）**：真实离线测试请关闭 Mac 的 Wi-Fi/以太网，**不要**勾开发者工具 Network 面板里的 `Offline`（它会连 localhost 一起拦截，页面无法加载）。浏览器扩展（`content.js`、`zotero.js` 等，如 `gator.volces.com` 请求）的报错与项目无关。`node server.js` 停止后，已打开页面里的自动保存/日志上报会失败（`ERR_CONNECTION_REFUSED`）：现在保存失败只提示“服务未运行或已停止，请重新启动 node server.js 后重试”，不再重试 3 次，`client.log` 也停止上报；重启服务后刷新页面即可。
+
 ## 构建、打包与部署
 
 命令分工（容易混淆，务必分清）：
@@ -120,8 +122,10 @@ node server.js    # 启动本地服务，端口 5501
 
 - `build:vscode` 与 `build` 不是一回事：前者是插件打包，后者是前端构建。首次验证 Vite 用 `npm run build`。
 - 当前 `.vsix` 与 Obsidian 产物仍直接使用**源码目录**；Vite 产物（`dist/`）已可构建，但尚未接入插件打包（计划 D4）。在此之前插件打包不依赖 `npm run build`。
+- **D1/D2（2026-12-18 起）**：主页面已改为 ES modules（`src/`），`index.html` 只剩 HTML 与模块入口 `<script type="module" src="./src/pages/main/index.js">`，`js/parser.js` 仍是模块之前的经典脚本。插件打包直接复制源码目录，因此 Obsidian 构建已同步复制 `src/`（`scripts/build-obsidian.js`），VS Code 打包默认包含 `src/`。D1/D2 不要求运行 `npm run build`；Vite 多入口构建与三宿主接入在 D4 完成。验证步骤见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。
 - Vite 版本固定为 `8.4.4`（`package.json` 精确版本，`package-lock.json` 锁定）；Node 要求 ≥ 22，已在 Node 24.21、npm 11.19 验证。
 - 预览或开发模式连接的是项目根目录的 `server.js`，**保存会真实写盘**；测试请先复制一份 `todo/`，或测试后用 `git checkout -- todo prompt` 还原。
+- **离线运行（2026-12-18 起）**：单机离线使用不依赖外网。页面不再 `@import` Google Fonts（`styles/main.css`，离线时会阻塞渲染约 10 秒），改用系统字体回退（`Noto Serif SC → Source Han Serif SC → Songti SC/STSong → serif`）；5 个 HTML 均引用本地 `/assets/icon-logo.png` 作 favicon，`server.js` 也把 `/favicon.ico` 映射到该图标；Tabulator 本地优先（`assets/vendor/`，已含 5.5.2 的 js/css），缺失时才回退 CDN；`js/parser.js`、`marked.min.js` 均为本地文件。注意：浏览器扩展（如 `content.js`、`zotero.js`）自身的外网请求与本项目无关。
 - 验证日志与临时产物（测试日志、构建日志、测试前的 `todo/` 与 `prompt/` 备份）统一写到**项目根目录下的 `tmp/`**，例如 `mkdir -p ./tmp && npm test 2>&1 | tee ./tmp/vcsop-test.log`。不要写系统 `/tmp`。`tmp/` 已在 `.gitignore` 中忽略，可随时整体删除。`npm test` 的临时工作目录同样放在 `tmp/` 下，测试结束自动删除。
 
 一键构建插件：
@@ -171,7 +175,10 @@ release/
 ├── .vscodeignore               # VS Code 打包排除配置
 ├── styles/                     # 样式文件
 ├── assets/                     # 图标资源；assets/vendor/ 为可选第三方本地文件（Tabulator）
-├── js/                         # 独立 JS 模块
+├── src/                        # 前端 ES modules（D1/D2）
+│   ├── core/                   # 共享层：config、utils、toc、format（parser 适配）、store、logger、api/client、ui/toast、ui/confirm
+│   └── pages/main/             # 主页面 19 个模块：state、storage、tree、history、layout、selection、panel、nodeops、md、files、table、logs、todolist、prompt、modals、settings、init、index、shortcuts
+├── js/                         # parser.js（经典脚本）；config.js/utils.js/toc.js 仅作参考，页面不再加载
 ├── prompt/                     # Prompt 模板库数据
 │   ├── promptTemplateConfig.json
 │   ├── promptTemplateLibrary.json
@@ -211,7 +218,7 @@ release/
 
 每个节点由标题行、紧邻的 ` ```vcsop ` JSON 块与可选正文组成；子节点标题层级由 `#` 推导，根为 `#`，最深 6 级。JSON 核心字段固定为 `schema,id,title,meta,journal,body`，`body` 供 Builder 结构化读取；文件正文在围栏之外，journal 不会追加到正文。不兼容旧格式，不维护旧 `UUID::`、`AITaskJournal::` 或 `nodeInfo` 文件（Q6B）。迁移工具中的旧行识别只保留为引用检查兼容路径，不执行旧格式转换。
 
-元数据文本框与“节点信息全文”弹窗只读，不反向解析文本；标题仍可在画布、右侧 Title 中编辑，正文通过右侧“正文（Markdown）”编辑。保存/导出共用 `js/parser.js`。标题须为单行且非空，首尾空格会清理；为避免 Markdown 封闭标题歧义，不允许以空格加 `#` 结尾。正文裸 ATX 标题会被当成子节点，标题示例请放代码围栏；`***`、表格、嵌套列表保留为正文。JSON 缺失/无效、缺 uuid 不可修复、重复 uuid、深度溢出、非法字段或类型错误会阻止保存并保留原文，自动保存与 journal 追加也拒绝写坏文件。MD 面板显示原始全文，可修复 JSON 后重新解析。代码围栏内伪 vcsop 不参与扫描；vcsop 围栏名称在正文中保留。
+元数据文本框与“节点信息全文”弹窗只读，不反向解析文本；标题仍可在画布、右侧 Title 中编辑，正文通过右侧“正文（Markdown）”编辑。保存/导出共用 `js/parser.js`。标题须为单行且非空，首尾空格会清理；为避免 Markdown 封闭标题歧义，不允许以空格加 `#` 结尾。正文可用裸 ATX 标题（2026-12-18 起；节点标题必须后跟 `vcsop` 块）；正文中裸 `vcsop` 围栏名仍保留，需放进代码围栏；`***`、表格、嵌套列表保留为正文。JSON 缺失/无效、缺 uuid 不可修复、重复 uuid、深度溢出、非法字段或类型错误会阻止保存并保留原文，自动保存与 journal 追加也拒绝写坏文件。MD 面板显示原始全文，可修复 JSON 后重新解析。代码围栏内伪 vcsop 不参与扫描；vcsop 围栏名称在正文中保留。
 
 `body` JSON 字段是文件正文的结构化镜像；手工修改造成双份不一致时会警告，并以文件围栏外正文为准。正常应用编辑和 Builder 读取保持一致。
 
@@ -240,18 +247,28 @@ release/
 | 文件 | 说明 |
 |------|------|
 | `index.html` | 主页面，包含所有核心 JS 逻辑（约 6000+ 行） |
+| `src/pages/main/index.js` | 主页面模块入口；各功能模块与 `state.js`（共享状态 `S`）在同目录 |
+| `src/core/` | 共享层：配置、工具、目录、格式解析适配、日志、Toast/确认框、API 客户端 |
 | `server.js` | HTTP 服务，支持独立运行或被 VS Code/Obsidian 插件 require；插件通过 `startServer(port, workDir)` 显式指定数据目录 |
 | `extension.js` | VS Code 插件入口 |
 | `obsidian/main.js` | Obsidian 插件入口 |
 | `styles/main.css` | 主样式文件 |
-| `js/config.js` | 全局配置参数参考 |
+| `js/config.js` | 全局配置参数参考（已由 `src/core/config.js` 取代，页面不再加载） |
 
 ### 添加新功能
 1. 在 `index.html` 对应模块区域添加函数
+   - 主页面：在 `src/pages/main/` 对应模块添加函数（`export` 后由其他模块 `import`）；共享状态字段加在 `state.js` 的 `S` 对象
 2. 如需 UI，在 HTML 对应区域添加元素
 3. 如需样式，在 `styles/main.css` 对应区域添加规则
 4. 更新 `AGENTS.md` 索引
 5. 重新运行 `npm run build:release` 生成两个平台插件
+
+### 前端模块化约定（D1/D2）
+
+- 模块顶层只放 `import`、函数声明和少量 `addEventListener` 注册；不要放依赖其他模块状态的初始化语句。`state.js` 先求值且是叶子模块（不导入其他页面模块），`S` 对象承载原 IIFE 闭包中的全部全局变量。
+- 页面模块之间可以循环导入，因为只有函数级调用；`settings.js` 负责把 `applyFontSize/applyTheme/applyLayoutFromSettings` 挂到 `S.SETTINGS_SELECTS`，避免 `state→settings→logs→state` 的加载期 TDZ。
+- `js/parser.js` 仍是 UMD 经典脚本，必须在模块脚本之前引入；页面通过 `src/core/format.js` 的 `VCSOPParser`/`requireParser()` 访问，不改 parser 的 CommonJS 测试。
+- 其余 4 个页面（prompt-library、prompt-optimization、prompt-historylog、table-viewer）在 D3 拆分，共享 `src/core/`。
 
 ## 打包配置
 
@@ -336,8 +353,20 @@ node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时
 
 - 唯一数据源是节点字段；节点元数据、右侧配置、画布、MD 面板、TodoList 是派生视图。C1 起元数据框为只读 JSON，首行改标题请在右侧 Title/画布标题编辑；Type 改变后 JSON 的 `meta.type` 与文本前缀不再共用真源。
 - 三个元数据 textarea 各自记录 `dataset.ownerId`：聚焦中切换节点不会把旧文本写到新节点；节点删除后的失焦解析丢弃。
+- **正文区域默认展开与节点信息行（2026-12-18）**：正文模块默认展开（`node-body-module` 不再带 `collapsed`，`md_body_open` 默认开）；输入框上方新增只读信息行 `#bodyNodeInfo`，显示“Title：… · Type:… · Status:… · Priority:… · Module:…”，Title 超过 28 字符、Module 超过 16 字符截断并加 `…`（CSS 单行省略号兜底，悬停显示当前节点名与 uuid）；未选中节点时该行为红色“未选中节点：请先在画布中点击选中一个节点，正文不可编辑，也无法保存”，textarea 只读、清空并显示“请先选中一个节点”，保存按钮点击只提示不保存。信息行由 `panel.js` 的 `updateBodyNodeInfo(node)` 在 `refreshNodeViews`、`syncPanelFromNode`（无节点/多选）、`selection.js` 的 `clearPanel()` 中更新。
+- **节点元数据折叠按钮（2026-12-18）**：`#nodeMetaModule` 标题栏新增 `#toggleMetaBtn`（`assets/icon-infobar-add.png`/`icon-infobar-reduce.png`，样式同正文折叠按钮），位于原有图标（复制、暂存、展开节点信息）右侧；点击切换 `.collapsed`，折叠时只保留标题栏，状态不持久化，默认展开。
+- **正文可含 Markdown 标题（2026-12-18）**：`js/parser.js` 的 `parseDocument()` 改用 `nodeHeadings()`：只有“ATX 标题行 + 其后（跳过空行）紧跟 ```vcsop 元数据块”才被识别为节点；正文里的其它 `#` 标题原样保留为 body，`validateNodeV2()` 不再拒绝正文裸标题（保留 vcsop 围栏仍拒绝）。`test/parser.test.js` 已改写为“正文可含裸 ATX 标题（节点标题必须后跟 vcsop 块）；保留 vcsop 围栏仍拒绝”。
+- **节点信息全文改为只读 JSON 预览（2026-12-18）**：`expandNodeInfoBtn` 打开的弹窗取消“编辑/目录/暂存”，只保留“预览”；JSON 按 2 空格缩进在 `<pre class="modal-json">` 中格式化显示（`modals.js` 的 `setNodeModalMode('preview')`，`S.nodeModalKind === 'json'`），不再经 Markdown 渲染压成一行。
+- **Mac 的 Option = Alt（2026-12-18）**：`src/pages/main/shortcuts.js` 的 `matchCombo()` 改为按 `KeyboardEvent.code`（物理键位：`KeyC`、`ArrowUp`、`F2`…）匹配，不再依赖 `e.key`。Mac 上按住 Option 时 `e.key` 会变成特殊字符（Option+C → ç、Option+E 为重音符、Option+K → ˚ 等），这是之前“Alt+ 组合键都用不了”的原因；Windows 上 `e.code` 同样有效，Alt 行为不变。设置下拉和快捷键面板在 Mac 上显示为 Option（`macLabel()`/`applyPlatformKeyLabels()`）。Mac 上 `F2` 可能需要 `Fn+F2`，也可在设置里把“编辑标题”改为 `Option+E` 等选项。（`Option+E`、`Option+U`、`Option+N`、`Option+I`、``Option+` `` 在 Mac 上是重音“死键”，触发后若发现下次输入多出重音符号，请换用 `F2` 或其他选项。）按物理键位匹配，使用非 QWERTY 键盘布局（如 Dvorak）时以物理位置为准。
+- **扩展编辑与正文弹窗（2026-12-18）**：正文、节点元数据、Title、Module 四个“扩展编辑”按钮（`expandBodyBtn`、`expandNodeInfoBtn`、`expandTitleBtn`、`expandModuleBtn`）统一提示“扩展编辑”；正文标题栏顺序为“保存 → 扩展编辑”。正文弹窗 `#bodyModal` 为**全屏 100vw×100vh**，头部用 Markdown 面板同款图标 tab（编辑/预览/目录/保存；**点击“编辑”切换编辑区显示/隐藏，点击“预览”切换预览区显示/隐藏，隐藏后另一区域占满，至少保留一个可见**），左侧编辑、右侧预览、右侧可折叠目录（`++下划线++` 由 marked 扩展渲染）。Title/Module 弹窗为只读纯文本 `#inputModal`（修复原实现把内容写进 nodeModal 元素导致空白）；节点元数据弹窗为只读 JSON（“扩展编辑信息 — 节点元数据”）。保存/关闭/`Esc` 行为与之前一致（`hasFormatErrors()` 阻止坏格式写盘）。
+- **Markdown 面板只读预览 + body 内嵌（2026-12-18，方案 A）**：左侧“Markdown预览”**移除“编辑”tab**（避免反向解析与 B6 单一真源冲突），只保留预览、日志、下载暂存、暂存按钮。预览按节点树生成：每个节点“标题 → 可折叠 vcsop JSON 元数据 → body（Markdown）”；body 标题层级 = body 层级 + 节点层级（最多 6 级；如节点二级，body 一级变三级、二级变四级），代码围栏内不动；目录按调整后标题生成，可点击跳转；加粗/列表/表格/引用/删除线/代码/链接/层级保留；`<u>`、`<span style="color:red">`、`<!-- 注释 -->` 原样渲染（marked v15，单机自用），新增 `++下划线++` → `<u>`。实现：`md.js` 的 `buildPreviewMarkdown()`、`shiftBodyHeadings()`、`collectPreviewHeadings()`、`updateMdPreview()`；节点字段变化后 300ms 防抖刷新（`scheduleRefreshMdEditor`）。坏格式文件在预览中显示原文，修复请用外部编辑器（MD 面板无编辑入口）。
+- **链接新标签页（2026-12-18）**：所有渲染出的非锚点链接（MD 预览、节点信息预览、正文弹窗、节点元数据/Title 弹窗、Prompt History Log）统一 `target="_blank" rel="noopener noreferrer"`；`href="#"` 锚点仍在页内跳转。实现：`core/utils.js` 的 `renderMarkdown()`/`hardenLinks()`，各 `marked.parse` 调用点已替换。**注意**：VSCode/Obsidian 的 iframe 内 `target=_blank` 受宿主控制，可能被拦截或改用系统浏览器，需 Mac 实测确认。
+- **快捷设置字段（2026-12-18，方案 A）**：选中节点（支持多选，批量作用于所有选中节点）后：`Option/Alt+T` 循环 Type（R→F→P→R）、`Option/Alt+M` 循环 Mainline（🟢→🔴）、`Option/Alt+P` 循环 Priority（5→4→3→2→1→5）、`Option/Alt+Shift+S` 循环 Status（N→O→D→U→C），当前空值时取列表第一个。只修改节点字段（`type/mainline/priority/status`）并 `generateMetadata()`，一次 `saveState()`、一次 `fullRender()`，撤销/重做、右侧面板、TodoList、MD 预览、Table 同步；无选中时 Toast 提示，输入框/画布标题编辑/弹窗/设置打开时不响应，输入法选字不触发。全部在 设置→快捷键（新“快捷设置”组）可关闭或改键（`md_keys_json`）。与现有快捷键无冲突（`Alt+S` 保存选项默认关，Status 用 `Alt+Shift+S`）。实现：`shortcuts.js` 的 `FIELD_CYCLES`、`actCycleField()`。
+- **画布快捷键（2026-12-18，方案 A）**：`src/pages/main/shortcuts.js`（`index.js` 最后加载）统一监听 `keydown`，只在“未编辑、无弹窗/设置面板”时响应，输入法选字不触发。默认：`F2` 编辑选中节点标题（复用 `addChild` 的全选编辑逻辑）；`Alt+↑/↓` 同级上移/下移（`saveStateNow` → 交换 `parent.children` → `refreshSeq()` → `fullRender()`，uuid/字段/正文不变）；`Alt+C` 折叠/展开当前节点；`Alt+←/→` 跳父节点/第一个子节点；`Alt+Shift+E/C` 全部展开/折叠；`Cmd/Ctrl+S` 保存（**默认关闭**，可能被 VSCode/Obsidian 占用）。设置→快捷键 中每项可选组合或关闭，`md_keys_json` 存储，`恢复默认` 一键还原，重复组合会 Toast 警告。方案文档：[VCSOP-画布键盘快捷键方案](./VCSOP-画布键盘快捷键方案.md)。画布上的 `Tab/Enter/Shift+Enter/Delete/Esc` 仍由 `files.js` 的全局 `keydown` 处理（未改动）。
+- **正文保存快捷键（2026-12-18）**：光标在正文输入框内时，`Shift + Enter`（默认，可在 设置→快捷键 改为 `Cmd/Ctrl + Enter`、`Alt + Enter` 或关闭，键名 `md_body_save_key`）与标题栏保存按钮执行同一动作（`saveBodyNow()`，`src/pages/main/modals.js`）；`e.isComposing`/`keyCode 229` 时（输入法选字）不触发，`preventDefault` 后不换行。
+- **正文保存按钮（2026-12-18）**：右侧“正文（Markdown）”标题栏新增保存图标（`#saveBodyBtn`，`assets/icon-save.png`，与“节点元数据”区域的图标按钮同位置、同样式，悬停提示“保存到文件（同工具栏保存）”）。点击时先把输入框内容同步到当前节点（只作用于 `dataset.ownerId` 与当前选中节点一致的输入框，防止切换节点后旧文本写到新节点），再调用与工具栏“保存”相同的 `saveFile()`：写文件并生成 `.bak` 备份、清理暂存。正文输入时本身已实时写入 `node.body`（`applyPanelBody`），并由自动保存定时器兜底，回车只换行；按钮用于“立即保存”。
 - 排序默认值：主线/进行中按优先级 5→1，同级按 Created 早→晚；超时按逾期天数从多到少。排序手动选择后切 tab 保留；搜索 tab 不显示排序/筛选。
-- 已知限制：MD 面板自动同步以画布导出为准，节点编辑可能覆盖手动编辑的未保存 MD 文本；需要保留时先退出编辑/先暂存。C1 元数据 JSON 只读，正文使用独立入口，不再出现 journal 追加后失焦反向解析覆盖。
+- 已知限制（2026-12-18 更新）：MD 面板**只读预览**，编辑入口已移除，不再存在“画布编辑覆盖手动 MD 文本”的问题；坏格式文件需用外部编辑器修复。C1 元数据 JSON 只读，正文使用独立入口，不再出现 journal 追加后失焦反向解析覆盖。
 - 验证：B 阶段已由用户确认完成；C1 编码及首轮自动测试失败修复已完成，Mac 复测待执行；C2（prod 接口与前端 prod 分支删除）编码完成、待 Mac 复测，清单见 [C1 格式 v2 验证清单](./VCSOP-C1格式v2验证清单.md)。画布标题光标与元数据首行编辑两条 B6 历史行为说明保留在 [节点同步问题分析与修复方案](./VCSOP-节点同步问题分析与修复方案.md)，C1 改为只读视图后以右侧标题编辑为准。
 
 ## 自动测试
@@ -356,8 +385,8 @@ set +o pipefail
 - 首次实跑（2026-12-17，`./tmp/vcsop-c1-test.log`）：69 项，37 通过、32 失败（parser 29、server 21、vcsop-data 19）。已按日志修复：`js/parser.js` 的 `normalizeNodeV2`/`serializeNodeV2` 无限递归、`parseError` 取值、6 级深度边界、未知元数据字段校验、`journal: null` 回退、未闭合围栏检测；测试断言改为按只读 JSON 视图 `JSON.parse(r.meta)` 取值；`scripts/vcsop-data.js` 链接重写与 doctor 校验。修复后数量仍以 Mac 复测的 `./tmp/vcsop-c1-test.log` 为准，尚未宣称通过。
 - 第二轮实跑：69 项，66 通过、3 失败（均在 parser）。已修复：根节点 `_parseWarnings` 同步文档级警告；`normalizeMeta` 取值改为节点运行时字段优先（修复"画布改 Type 后保存被旧 JSON 视图改回"）；坏 `body` 类型测试改为按"保留原文 + parseError + 禁止保存"设计断言。
 - 第三轮实跑（2026-12-17 16:05，用户 Mac，Node v24.21.0）：`syntax exit: 0`，**69 项全部通过、0 失败，`test exit: 0`**。当时基线为 69 项（parser 29、server 21、vcsop-data 19）。
-- 2026-12-17 17:09 新增 1 项 parser 用例“旧版 v1 文件（首行无 # 标题）拒绝解析”；2026-12-17 22:20（6C）新增 1 项 server 用例“readProjectConfig：读取 debugLog，容忍注释与坏 JSON”；2026-12-17 23:45（日志方案 A）新增 3 项 server 用例（`/api/log` 写入与 tail 读取、非法/超长 body 与访问日志、5MB 轮转保留 5 份）。**预期基线 74 项**（parser 30、server 25、vcsop-data 19），待 Mac 复测确认。
-- **打开文件修复（2026-12-17，仅改 `index.html`）**：打开旧版 v1 文件（首行无 `# 标题`，如 `todo/A.md`）会被解析器按设计拒绝（Q6B 不兼容旧格式），树带 `parseError` 时 `exportMD()` 必然抛错。原逻辑在该状态下再点“打开/新建”会弹“保存并备份”，点保存必然出现“保存失败: 首行必须是根节点标题…”。现新增 `hasFormatErrors()`：格式错误的树不再弹保存确认，直接打开/新建并提示“已放弃未保存的修改”；`saveFile()`、`saveFileWithBackup()` 入口也先拦截并提示“已禁止保存，请在 MD 面板修复格式”。打开坏文件时的提示改为“文件格式有误（常见原因：旧版 v1 文件，或首行不是 # 标题）…”。旧版文件不会自动转换，需要人工补全首行 `# 标题` 与 vcsop 元数据块。
+- 2026-12-17 17:09 新增 1 项 parser 用例“旧版 v1 文件（首行无 # 标题）拒绝解析”；2026-12-17 22:20（6C）新增 1 项 server 用例“readProjectConfig：读取 debugLog，容忍注释与坏 JSON”；2026-12-17 23:45（日志方案 A）新增 3 项 server 用例（`/api/log` 写入与 tail 读取、非法/超长 body 与访问日志、5MB 轮转保留 5 份）。**预期基线 75 项**（parser 30、server 26、vcsop-data 19），待 Mac 复测确认。
+- **打开文件修复（2026-12-17，仅改 `index.html`）**：打开旧版 v1 文件（首行无 `# 标题`，如 `todo/A.md`）会被解析器按设计拒绝（Q6B 不兼容旧格式），树带 `parseError` 时 `exportMD()` 必然抛错。原逻辑在该状态下再点“打开/新建”会弹“保存并备份”，点保存必然出现“保存失败: 首行必须是根节点标题…”。现新增 `hasFormatErrors()`：格式错误的树不再弹保存确认，直接打开/新建并提示“已放弃未保存的修改”；`saveFile()`、`saveFileWithBackup()` 入口也先拦截并提示“已禁止保存，请在外部编辑器修复文件格式后重新打开”（2026-12-18 MD 面板编辑已移除，原提示“请在 MD 面板修复格式”已改）。打开坏文件时的提示改为“文件格式有误（常见原因：旧版 v1 文件，或首行不是 # 标题）…”。旧版文件不会自动转换，需要人工用外部编辑器补全首行 `# 标题` 与 vcsop 元数据块。
 - **UI 整改（2026-12-17，改 `index.html`、`styles/main.css`、`table-viewer.html`、`js/parser.js`、`prompt-optimization.html`、`test/parser.test.js`）**：(1) 右侧“正文（Markdown）”模块默认折叠，标题栏有展开/折叠按钮（复用节点配置信息的图标），展开后文本框填满模块，底部不再留空；(2) 节点 meta 去掉 `tags`（旧文件读取时忽略、保存不再写出；模板库 `promptTemplateTags` 不受影响）；(3) 右侧模块外边距 8→4px、内边距 3→2px，间距更紧凑；(4) Table 视图白底输入框/下拉框改黑字，单元格与表头对比度提高，表头文字被截断时鼠标悬停显示完整标题；(5) 去掉 Ctrl+ 快捷键（Ctrl+O/S/Z/Y/Shift+Z/=/−）及快捷键面板对应行，撤销/重做改为画布右下角 ↶/↷ 按钮，Ctrl+点击多选保留；(6) 设置面板扩展 6C 已实施，见下文「设置面板（6C）」。
 - 临时目录全部在 `./tmp/` 下，测试结束自动清理；不会写系统 `/tmp`。运行时的应用日志写到工作目录 `logs/`（见下文「日志」），不属于测试临时产物。
 - B6/B6.1 只改 `index.html` 与 `styles/main.css`；2026-12-17 自动测试修复另改 `scripts/vcsop-data.js` 与 `test/server.test.js` 的 Vary 断言，见 [B 阶段自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。修复后需重新运行测试，前端 R-SYNC-01..14 仍需手工验证。
@@ -374,12 +403,13 @@ set +o pipefail
 | 保存与备份 | 立即备份当前文件 | — | — | 调用 `saveFileWithBackup()`（保存 + `.bak`） |
 | 备份恢复 | 当前文件备份下拉、刷新、恢复 | `/api/todo/backups`、`/api/todo/restore` | — | 恢复前会先自动备份当前内容 |
 | 显示 | 优先级色带、状态色带、网格背景 | `md_style_*` | 开 | 立即生效、刷新保留 |
-| 显示 | 正文默认展开 | `md_body_open` | 关 | 下次打开页面时生效 |
+| 显示 | 正文默认展开 | `md_body_open` | 开（2026-12-18 起，原为关） | 下次打开页面时生效；用户显式设置过则以设置为准 |
 | 外观 | 字体大小 | `md_font_size` | 13 | 12 / 13 / 14 px（右侧信息栏与设置面板） |
 | 外观 | 主题 | `md_theme` | dark | 亮色为试验：只作用于主窗口画布与面板，Table / Prompt 子页面仍为深色 |
 | 外观 | 节点宽度、水平间距、垂直间距 | `md_node_width`、`md_h_gap`、`md_v_gap` | 130 / 60 / 16 | 修改后 `window.vcsopLayout.set()` 重新布局；不影响文件格式 |
 | 行为 | 新建节点默认 Type / Priority | `md_default_type`、`md_default_priority` | 跟随父节点（空） | 留空=新建节点继承父节点（根节点回退 R / 2️⃣）；选 R/F/P、1-5 后所有新建节点（含根节点与子节点）都使用该固定值。2026-12-17 修正：原实现是“先继承父节点、父节点为空才用默认值”，导致父节点为 F 时选 R/P 不生效 |
 | 行为 | Ctrl + 点击多选节点 | `md_ctrl_multi` | 开 | 关闭后 Ctrl+点击只单选 |
+| 快捷键 | 正文输入框内保存 | `md_body_save_key` | `shift-enter` | 可选 `Shift+Enter` / `Cmd+Enter`（Windows 为 `Ctrl+Enter`）/ `Alt+Enter` / 关闭；只在右侧“正文（Markdown）”输入框内生效，保存动作与工具栏保存完全相同（写文件 + `.bak` 备份 + Toast 提示），普通 `Enter` 仍为换行，输入法选字中不触发。若宿主占用该组合（VSCode / Obsidian / 浏览器），换用 `Cmd+Enter` 或关闭。画布快捷键方案见 [VCSOP-画布键盘快捷键方案](./VCSOP-画布键盘快捷键方案.md) || 快捷键 | 画布快捷键（编辑标题/排序/折叠/跳转/展开全部/保存） | `md_keys_json` | 见上文 | 设置→快捷键 中逐项选择组合或“关闭”，支持“恢复默认”；`Cmd/Ctrl+S` 默认关闭。只在未编辑时生效，输入框/画布标题编辑中不响应；`md_keys_json` 格式 `{动作: 组合}`，组合为 `F2`、`Alt+Up`、`Alt+Shift+E`、`Mod+S`（Cmd/Ctrl）等，`off` 表示关闭 |
 | 诊断与日志 | 调试日志（debug 级详细日志） | `config.json` 的 `debugLog`，`POST /api/config/debug` | false | 环境变量 `MD2MIND_LOG_LEVEL` 优先；写回时保留其他键。info/warn/error 始终写入 server.log，debug 级（每个请求等）只在开启时写 |
 | 诊断与日志 | 日志存放路径 / 复制日志目录 | `/api/config` 的 `logDir/serverLog/clientLog` | — | `<workDir>/logs/server.log`、`<workDir>/logs/client.log` |
 | 诊断与日志 | 查看 server.log / client.log（最近 200 行） | `GET /api/log/tail?stream=server\|client&lines=200` | — | 弹窗展示，支持刷新、Esc/点遮罩关闭 |
@@ -399,8 +429,32 @@ set +o pipefail
 - 轮转：每个文件达到 5MB（`LOG_MAX_BYTES`）时轮转为 `server.log.1`，旧档依次后移，保留 5 份（`LOG_KEEP`，`.1`~`.5`）。写入失败只忽略，不影响保存等主流程。
 - `POST /api/log`：前端上报，body 上限 64KB（超出 413），非法 JSON 400，未知 level 归为 info；`GET /api/log/tail?stream=server|client&lines=200`：返回 `{stream, file, lines[]}`（lines 为原始行字符串，最多 500 行）。
 - 设置面板「诊断与日志」：显示日志路径、复制日志目录、查看最近 200 行（server/client）；调试日志开关只控制 debug 级，info/warn/error 始终记录。
+- 前端 `clientLog()` 在浏览器离线（`navigator.onLine === false`）或最近一次请求确认服务已停止时跳过上报，避免控制台/网络面板刷屏；下一次成功请求后自动恢复。
 - 验证用例 LOG-01..06 见 [设置与日志整改验证](./VCSOP-设置与日志整改验证.md)。
 
 ## 许可证
 
 MIT
+
+- **紧凑行号**（2026-12-18）：编辑区 textarea（正文框、节点元数据、节点信息、MD 节点区、扩展编辑编辑器）左侧显示行号栏，随滚动同步；Markdown 预览（MD 面板、扩展编辑信息预览、节点信息预览）每个块左侧显示其源文本起始行号（近似映射）。实现：`src/core/lineNumbers.js`，样式 `.ln-*` 在 `styles/main.css`。
+
+- **软换行**（2026-12-18，方案 A）：预览渲染开启 GFM `breaks: true`，段落内单个回车即换行，不必补两个空格；只改预览，不改保存的 .md 文件。实现：`src/core/utils.js` 的 `ensureMarkedExtensions()`。
+
+- **节点元数据折叠联动**（2026-12-18）：折叠“节点元数据”后，右侧“正文”模块伸展占满剩余高度（`.node-body-module.meta-collapsed`）；展开元数据后正文恢复 170px。
+
+- **Table 视图标题**（2026-12-18）：表格工具栏左侧显示“Table视图”（左对齐，刷新/导出按钮在右），字体样式与“正文”模块标题一致。
+
+- **显示行号开关**（2026-12-18）：设置 → 显示 → “显示行号”（默认开，localStorage 键 `md_line_numbers`，立即生效，刷新后保留）；关闭后编辑区行号栏与预览块行号均隐藏。
+
+- **行号开关修复**（2026-12-18）：关闭“显示行号”后再打开，编辑区左侧重新留出 30px，行号不再压住文字（`src/core/lineNumbers.js` 每次同步都按开关状态设置 padding）。
+- **右侧信息栏高对比度**（2026-12-18）：`#infoPanel` 文字纯白（#fff），模块/输入框/正文/元数据底纹纯黑（#000），边框 #4a4a4a。
+
+- **亮色主题下的左侧工具栏**（2026-12-18）：亮色主题时左侧工具栏仍保持深色（#252525，悬停 #505050），与深色主题一致，白色图标可见。
+
+- **亮色主题下的底部图标栏**（2026-12-18）：思维导图底部缩放/布局/撤销/快捷键图标在亮色主题下为黑色底纹（#000，悬停 #505050）、白色图标，对比度更高。
+
+- **亮色主题范围重定义**（2026-12-18）：亮色（试验）只作用于画布（背景、节点、连线、网格）。左侧工具栏、底部图标栏、工具栏展开的面板（MD 预览、节点信息、TodoList、Table、Prompt、设置）、右侧信息栏、右下角“关/开信息栏”按钮、所有弹窗（节点弹窗、确认框、文件选择、日志查看器、快捷键面板）均保持深色：黑底、白/浅色文字。实现方式：`styles/light-theme.css` 对面板/弹窗容器重置深色 CSS 变量，不再维护逐条亮色覆盖（文件从 313 行精简为 99 行）。
+
+- **移除左侧工具栏“节点信息”**（2026-12-18）：删除工具栏“节点信息”按钮及对应的左侧滑出面板（JSON 编辑/预览/目录/暂存）。右侧“节点元数据”区域的“节点信息全文/扩展编辑”不受影响；删除代码见 md.js（updateNodeInfoPanelContent/updateNodeInfoPreview/generateNodeInfoToc 及事件）、state.js 对应状态、panel.js/selection.js 调用。图标 assets/icon-nodeinfo.png 已不再被引用（可后续清理）。
+
+- **修复页面空白（2026-12-18）**：MD 面板旧“节点”区（mdNodeContent/mdNodeTabEdit 等）元素已在早前改版删除，但 md.js 仍对其调用 `addEventListener`，模块加载时抛错导致整个页面不渲染（画布/右侧区/设置均异常）。已删除 md.js/state.js/panel.js/logs.js 中全部 md-node 残留代码（updateNodePanel/updateNodePreview/generateNodeToc 及相关监听），并在 `tmp/scan_ids.py` 中增加了“JS 引用的 id 必须在 index.html 中存在”的静态检查（动态创建的 logViewer* 除外）。

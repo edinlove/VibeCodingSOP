@@ -307,6 +307,15 @@ test('B4：静态资源 ETag/Last-Modified；If-None-Match 命中 304 且无响�
   await miss.arrayBuffer();
 });
 
+test('离线：/favicon.ico 返回本地图标 200（不再 404），且页面样式无外部字体 @import', async () => {
+  const r = await fetch(base + '/favicon.ico');
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.headers.get('content-type'), 'image/png');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles', 'main.css'), 'utf8');
+  assert.ok(!/fonts\.(googleapis|gstatic)/.test(css), 'main.css 不应引用 Google Fonts');
+  assert.ok(!/@import\s+url\(['"]?https?:/.test(css), 'main.css 不应有外部 @import');
+});
+
 test('B4：文本资源按 Accept-Encoding 返回 gzip，解压后与原文一致；API 响应不变', async () => {
   const plain = await rawGet('/styles/main.css', {});
   assert.ok(plain.body.length > 1024, 'main.css 应大于 1KB，实际 ' + plain.body.length);

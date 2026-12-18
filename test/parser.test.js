@@ -250,12 +250,20 @@ test('严格校验拒绝类型错误、大小写重复uuid与旧journal文本', 
   assert.equal(P.normalizeNodeV2({ ...base, title: '  标题  ' }).node.title, '标题');
 });
 
-test('正文裸标题与保留vcsop围栏拒绝序列化，代码围栏内可保留', () => {
-  const n = { id: UUID1, title: '根', meta: META, journal: [], body: '# 裸标题' };
-  assert.throws(() => P.serializeDocument(n), /正文含未围栏的标题/);
+test('正文可含裸ATX标题（节点标题必须后跟vcsop块）；保留vcsop围栏仍拒绝', () => {
+  const n = { id: UUID1, title: '根', meta: META, journal: [], body: '# a\n\n## test\n\n~~这首歌什么～～' };
+  const md = P.serializeDocument(n);
+  const back = P.parseDocument(md).root;
+  assert.equal(back.body, n.body);
+  assert.equal(back.children.length, 0);
   assert.throws(() => P.serializeDocument({ ...n, body: '```vcsop\n{}\n```' }), /正文含未围栏的 vcsop/);
   n.body = '```md\n# 示例标题\n```vcsop\n{}\n```\n```';
   assert.equal(P.parseDocument(P.serializeDocument(n)).root.body, n.body);
+  // 没有 vcsop 块的“标题”行只是正文，不会产生子节点
+  const doc = '# 根\n\n```vcsop\n' + JSON.stringify({ schema: 2, id: UUID1, title: '根', meta: META, journal: [] }) + '\n```\n\n## 只是正文标题\n\n内容';
+  const r = P.parseDocument(doc).root;
+  assert.equal(r.children.length, 0);
+  assert.equal(r.body, '## 只是正文标题\n\n内容');
 });
 
 test('缺根标题与缺元数据完整保留尾部LF，根缺uuid+子缺uuid生成不冲突', () => {
