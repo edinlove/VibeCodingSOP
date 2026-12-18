@@ -1,0 +1,42 @@
+// 本页保持原 fetch 行为（无重试），仅集中网络访问入口
+import { S } from './state.js';
+
+export function getPromptConfig() {
+  return fetch('/api/prompt/config?_=' + Date.now()).then(function(r) { return r.json(); });
+}
+
+export function getPromptLibrary() {
+  return fetch('/api/prompt/library?_=' + Date.now()).then(function(r) { return r.json(); });
+}
+
+export function saveToHistoryLog(fileName, content) {
+  return fetch('/api/prompt/historylog', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileName: fileName, content: content })
+  }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+export function fetchTemplateText(apiPath) {
+  return fetch('/api/prompt/template/' + encodeURIComponent(apiPath))
+    .then(function(r) {
+      return r.text().then(function(text) {
+        if (!r.ok) throw new Error(text || ('HTTP ' + r.status));
+        return text;
+      });
+    });
+}
+
+export function loadWorkDirConfig() {
+  fetch('/api/config')
+    .then(function(r) { return r.json(); })
+    .then(function(cfg) {
+      if (cfg && cfg.workDir) {
+        S.WORK_DIR = cfg.workDir;
+      }
+    })
+    .catch(function() {});
+}

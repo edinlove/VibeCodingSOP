@@ -123,6 +123,7 @@ node server.js    # 启动本地服务，端口 5501
 - `build:vscode` 与 `build` 不是一回事：前者是插件打包，后者是前端构建。首次验证 Vite 用 `npm run build`。
 - 当前 `.vsix` 与 Obsidian 产物仍直接使用**源码目录**；Vite 产物（`dist/`）已可构建，但尚未接入插件打包（计划 D4）。在此之前插件打包不依赖 `npm run build`。
 - **D1/D2（2026-12-18 起）**：主页面已改为 ES modules（`src/`），`index.html` 只剩 HTML 与模块入口 `<script type="module" src="./src/pages/main/index.js">`，`js/parser.js` 仍是模块之前的经典脚本。插件打包直接复制源码目录，因此 Obsidian 构建已同步复制 `src/`（`scripts/build-obsidian.js`），VS Code 打包默认包含 `src/`。D1/D2 不要求运行 `npm run build`；Vite 多入口构建与三宿主接入在 D4 完成。验证步骤见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。
+- **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 HTML 与 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)。
 - Vite 版本固定为 `8.4.4`（`package.json` 精确版本，`package-lock.json` 锁定）；Node 要求 ≥ 22，已在 Node 24.21、npm 11.19 验证。
 - 预览或开发模式连接的是项目根目录的 `server.js`，**保存会真实写盘**；测试请先复制一份 `todo/`，或测试后用 `git checkout -- todo prompt` 还原。
 - **离线运行（2026-12-18 起）**：单机离线使用不依赖外网。页面不再 `@import` Google Fonts（`styles/main.css`，离线时会阻塞渲染约 10 秒），改用系统字体回退（`Noto Serif SC → Source Han Serif SC → Songti SC/STSong → serif`）；5 个 HTML 均引用本地 `/assets/icon-logo.png` 作 favicon，`server.js` 也把 `/favicon.ico` 映射到该图标；Tabulator 本地优先（`assets/vendor/`，已含 5.5.2 的 js/css），缺失时才回退 CDN；`js/parser.js`、`marked.min.js` 均为本地文件。注意：浏览器扩展（如 `content.js`、`zotero.js`）自身的外网请求与本项目无关。
@@ -268,7 +269,7 @@ release/
 - 模块顶层只放 `import`、函数声明和少量 `addEventListener` 注册；不要放依赖其他模块状态的初始化语句。`state.js` 先求值且是叶子模块（不导入其他页面模块），`S` 对象承载原 IIFE 闭包中的全部全局变量。
 - 页面模块之间可以循环导入，因为只有函数级调用；`settings.js` 负责把 `applyFontSize/applyTheme/applyLayoutFromSettings` 挂到 `S.SETTINGS_SELECTS`，避免 `state→settings→logs→state` 的加载期 TDZ。
 - `js/parser.js` 仍是 UMD 经典脚本，必须在模块脚本之前引入；页面通过 `src/core/format.js` 的 `VCSOPParser`/`requireParser()` 访问，不改 parser 的 CommonJS 测试。
-- 其余 4 个页面（prompt-library、prompt-optimization、prompt-historylog、table-viewer）在 D3 拆分，共享 `src/core/`。
+- 其余 4 个页面已在 D3 拆分（`src/pages/table-viewer/`、`prompt-library/`、`prompt-optimization/`、`prompt-historylog/`），共享 `src/core/`；各页 `index.js` 为入口，与主页面约定相同。
 
 ## 打包配置
 

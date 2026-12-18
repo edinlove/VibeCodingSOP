@@ -1,0 +1,185 @@
+// 工作目录文件树、勾选统计、整合内容生成与导出
+import { S } from './state.js';
+import { showToast } from './utils.js';
+
+export function loadFileTree() {
+  fetch('/api/files/tree')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      S.fileTreeData = Array.isArray(data) ? data : [];
+      renderFileTree(S.fileTreeData);
+      return fetch('/api/prompt/config');
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(config) {
+      if (config && config.AIAutomaticallySelectsFiles) {
+        S.aiAutoSelectFiles = config.AIAutomaticallySelectsFiles;
+      }
+    })
+    .catch(function(err) {
+      console.error('Load file tree failed:', err);
+      document.getElementById('workspaceFileTree').textContent = '加载失败: ' + err.message;
+    });
+}
+
+export function renderFileTree(items, container, level) {
+  container = container || document.getElementById('workspaceFileTree');
+  level = level || 0;
+  if (!items || items.length === 0) return;
+  if (level === 0) container.innerHTML = '';
+
+  items.forEach(function(item) {
+    var row = document.createElement('div');
+    row.className = 'opt-file-tree-item' + (item.type === 'dir' ? ' folder' : '');
+    row.style.paddingLeft = (level * 12) + 'px';
+
+    var toggle = document.createElement('img');
+    toggle.className = 'opt-file-tree-toggle';
+    toggle.style.visibility = item.type === 'dir' ? 'visible' : 'hidden';
+    toggle.src = './assets/icon-folder-unfold.png';
+    toggle.alt = '展开';
+    toggle.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var children = row.querySelector('.opt-file-tree-children');
+      if (children) {
+        children.classList.toggle('expanded');
+        row.classList.toggle('expanded');
+        toggle.src = row.classList.contains('expanded') ? './assets/icon-folder-fold.png' : './assets/icon-folder-unfold.png';
+        toggle.alt = row.classList.contains('expanded') ? '折叠' : '展开';
+      }
+    });
+
+    var checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'opt-file-tree-checkbox';
+    checkbox.dataset.path = item.path;
+    checkbox.dataset.type = item.type;
+    checkbox.addEventListener('change', function() {
+      if (item.type === 'dir') {
+        var childrenWrap = row.querySelector('.opt-file-tree-children');
+        if (childrenWrap) {
+          childrenWrap.querySelectorAll('.opt-file-tree-checkbox').forEach(function(cb) {
+            cb.checked = checkbox.checked;
+          });
+        }
+      }
+      updateWorkspaceStats();
+    });
+
+    var icon = document.createElement('img');
+    icon.className = 'opt-file-tree-icon';
+    icon.src = item.type === 'dir' ? './assets/icon-folder.png' : './assets/icon-file.png';
+    icon.alt = item.type === 'dir' ? '文件夹' : '文件';
+
+    var name = document.createElement('span');
+    name.className = 'opt-file-tree-name';
+    name.textContent = item.name;
+    name.title = item.path;
+
+    row.appendChild(toggle);
+    row.appendChild(checkbox);
+    row.appendChild(icon);
+    row.appendChild(name);
+    container.appendChild(row);
+
+    if (item.type === 'dir' && item.children && item.children.length > 0) {
+      var childrenWrap = document.createElement('div');
+      childrenWrap.className = 'opt-file-tree-children';
+      renderFileTree(item.children, childrenWrap, level + 1);
+      row.appendChild(childrenWrap);
+    }
+  });
+}
+
+export function getAllCheckboxes() {
+  return document.querySelectorAll('#workspaceFileTree .opt-file-tree-checkbox');
+}
+
+export function updateWorkspaceStats() {
+  var checked = Array.from(getAllCheckboxes()).filter(function(cb) { return cb.checked; });
+  var folders = checked.filter(function(cb) { return cb.dataset.type === 'dir'; });
+  var files = checked.filter(function(cb) { return cb.dataset.type === 'file'; });
+  document.getElementById('statFolders').textContent = folders.length;
+  document.getElementById('statFiles').textContent = files.length;
+  updateWorkspaceIntegration();
+}
+
+export function updateWorkspaceIntegration() {
+  var checked = Array.from(getAllCheckboxes()).filter(function(cb) { return cb.checked; });
+  var lines = ['# 工作目录文件清单'];
+  if (checked.length === 0) {
+    lines.push('');
+    lines.push('（未勾选任何文件或文件夹）');
+  } else {
+    checked.forEach(function(cb) {
+      lines.push('- ' + cb.dataset.path);
+    });
+  }
+  document.getElementById('workspaceIntegration').value = lines.join('\n');
+}
+
+export function exportWorkspaceIntegration() {
+  var content = document.getElementById('workspaceIntegration').value;
+  if (!content || content.indexOf('（未勾选任何文件或文件夹）') !== -1) {
+    showToast('没有可导出的工作目录内容');
+    return;
+  }
+  var now = new Date();
+  var ts = now.getFullYear() +
+    String(now.getMonth() + 1).padStart(2, '0') +
+    String(now.getDate()).padStart(2, '0') +
+    String(now.getHours()).padStart(2, '0') +
+    String(now.getMinutes()).padStart(2, '0') +
+    String(now.getSeconds()).padStart(2, '0');
+  var filename = '工作目录整合内容' + ts + '.md';
+  var blob = new Blob([content], { type: 'text/markdown' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('工作目录整合内容已导出');
+}
+
+export function bindWorkspaceEvents() {
+  document.getElementById('checkAllFiles').addEventListener('change', function() {
+    if (this.checked) {
+      getAllCheckboxes().forEach(function(cb) { cb.checked = true; });
+      document.getElementById('uncheckAllFiles').checked = false;
+      document.getElementById('aiSelectFiles').checked = false;
+    }
+    updateWorkspaceStats();
+  });
+
+  document.getElementById('uncheckAllFiles').addEventListener('change', function() {
+    if (this.checked) {
+      getAllCheckboxes().forEach(function(cb) { cb.checked = false; });
+      document.getElementById('checkAllFiles').checked = false;
+      document.getElementById('aiSelectFiles').checked = false;
+    }
+    updateWorkspaceStats();
+  });
+
+  document.getElementById('aiSelectFiles').addEventListener('change', function() {
+    if (this.checked) {
+      getAllCheckboxes().forEach(function(cb) { cb.checked = false; });
+      if (S.aiAutoSelectFiles.length > 0) {
+        getAllCheckboxes().forEach(function(cb) {
+          if (S.aiAutoSelectFiles.indexOf(cb.dataset.path) !== -1) {
+            cb.checked = true;
+          }
+        });
+      }
+      document.getElementById('checkAllFiles').checked = false;
+      document.getElementById('uncheckAllFiles').checked = false;
+    }
+    updateWorkspaceStats();
+  });
+  document.getElementById('configWorkspaceBtn').addEventListener('click', function() {
+    showToast('工作目录：' + (window.location.pathname || '/'));
+  });
+
+  // 工作目录导出按钮
+  document.getElementById('exportWorkspaceBtn').addEventListener('click', exportWorkspaceIntegration);
+}

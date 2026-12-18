@@ -6,7 +6,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 ## 技术栈
 
-- 前端：原生 HTML/CSS/JavaScript；**D1/D2（2026-12-18 起）主页面为 ES modules（`src/`），入口 `src/pages/main/index.js`**，index.html 不再有内联脚本；其余 4 页仍是内联脚本（D3 拆分）
+- 前端：原生 HTML/CSS/JavaScript；**D1/D2（2026-12-18 起）主页面为 ES modules（`src/`），入口 `src/pages/main/index.js`**，index.html 不再有内联脚本；**D3（2026-12-18 起）其余 4 页也已拆成 ES modules**，入口分别为 `src/pages/table-viewer/index.js`、`prompt-library/index.js`、`prompt-optimization/index.js`、`prompt-historylog/index.js`
 - 格式：vcsop schema 2（不兼容旧格式）；`js/parser.js` 为经典脚本 UMD，无 DOM/Node 外部依赖，C1 不迁移到 ESM，D1 才做模块化适配
 - 依赖：marked.js（本地 `assets/marked.min.js`）；Vite 8.4.4 为开发依赖，当前五页构建产物 `dist/` 尚未接入插件发布（D4）
 - 第三方：Tabulator 5.5.2（`assets/vendor/` 本地优先，缺失时回退 unpkg CDN；仅 Table 视图使用）
@@ -21,6 +21,10 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 ├── index.html                  # 主页面（思维导图 + Markdown面板 + 节点信息）
 ├── src/                        # 前端 ES modules（D1/D2）
 │   ├── core/                   # 共享层：config、utils、toc、format（parser 适配）、store、logger、api/client、ui/toast、ui/confirm
+│   ├── pages/table-viewer/     # D3：loader（Tabulator 本地优先/CDN 回退）、app、ui（表头悬停提示）、index
+│   ├── pages/prompt-library/   # D3：state、utils、api、render（分组/计数/折叠）、modal（导入/编辑）、index
+│   ├── pages/prompt-optimization/ # D3：state、utils、api、metadata（节点卡片）、workspace（文件树）、template（模板集成）、filters（筛选/结果/常用）、selected（已选）、builder（Builder-md/json）、index
+│   ├── pages/prompt-historylog/ # D3：api、render（列表/分页/Markdown/目录）、index
 │   └── pages/main/             # 主页面 19 个模块：state、storage、tree、history、layout、selection、panel、nodeops、md、files、table、logs、todolist、prompt、modals、settings、init、index、shortcuts
 ├── table-viewer.html           # Table视图独立页面（Tabulator表格）
 ├── prompt-library.html         # Prompt Library独立页面（iframe嵌入Prompt面板第3个Tab）
@@ -231,7 +235,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 ### D1/D2 主页面模块（src/，2026-12-18 起）
 
-> 批次 1（D1+D2）已完成代码生成，**Mac 未验证**，不得标为通过；验证步骤与用例见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。批次 2（D3+D4+D5）在批次 1 通过后开始。
+> 批次 1（D1+D2）已由用户在 Mac 验证通过（2026-12-18）；验证步骤与用例见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。批次 2（D3+D4+D5）进行中：D3 代码已完成，**Mac 未验证**，不得标为通过，见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；D4 在 D3 通过后开始。
 
 **core（`src/core/`）**
 
@@ -440,6 +444,7 @@ var autoSaveInterval = null; // 自动保存定时器
 ### 添加新功能
 1. 在对应模块区域添加函数
    - D1/D2 起主页面：在 `src/pages/main/` 对应模块添加函数并 `export`；共享状态字段加在 `state.js` 的 `S` 对象；`index.html` 不再放脚本
+- D3 起其余 4 页同理：代码在 `src/pages/<页面>/`，HTML 只放模块入口；页面内状态放该页 `state.js`（或 `index.js` 的 `state`），跨页共享的放 `src/core/`
 2. 如需 UI，在 HTML 对应区域添加元素
 3. 如需样式，在 CSS 对应区域添加规则
 4. 更新本文件索引
