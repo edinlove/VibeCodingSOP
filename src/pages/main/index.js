@@ -9,6 +9,7 @@ import './panel.js';
 import './nodeops.js';
 import './md.js';
 import './files.js';
+import './frameworkManager.js';
 import './table.js';
 import './logs.js';
 import './todolist.js';

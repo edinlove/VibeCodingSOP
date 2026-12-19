@@ -15,5 +15,7 @@ export const S = {
   favCollapsed: true,
   WORK_DIR: '',
   previousSelectedIds: [],
+  deckSelection: { instructionTemplateId: '', libraryRuleTemplateIds: [], moduleMode: 'appendix' },
+  deckTemplateCache: {},
   currentFileName: null // Q7：Builder 文件名前缀（当前打开的 todo 文件基名）
 };

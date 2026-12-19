@@ -487,3 +487,121 @@ test('LOG：超过 5MB 轮转为 server.log.1，保留 5 份', () => {
   for (let i = 1; i <= I.LOG_KEEP; i++) assert.ok(fs.existsSync(f + '.' + i), '.', i);
   assert.ok(!fs.existsSync(f + '.' + (I.LOG_KEEP + 1)), '不保留第 6 份');
 });
+
+// ---------- B1：框架独占创建 / md+json 成对保存 ----------
+
+function pairFixture(prefix) {
+  const bundleId = 'deck-test-' + prefix + '-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+  const base = '回归-' + prefix + '-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8);
+  const mdFile = base + '.md';
+  const jsonFile = base + '.json';
+  const mdContent = '# 内容框架\n\nbundleId: ' + bundleId + '\n';
+  const jsonContent = JSON.stringify({ schema: 'vcsop-content-framework/1', bundle: { id: bundleId, mdFile, jsonFile }, structure: { nodes: [] } }, null, 2) + '\n';
+  return { bundleId, mdFile, jsonFile, mdFileName: mdFile, jsonFileName: jsonFile, mdContent, jsonContent };
+}
+
+test('B1 createOnly：独占创建成功；同名 409 不覆盖；并发只成功一个', async () => {
+  const dir = tmpDir('create-only');
+  const file = path.join(dir, '任务.md');
+  I.createOnlyFile(file, 'v1');
+  assert.throws(() => I.createOnlyFile(file, 'v2'), e => e.code === 'FILE_EXISTS');
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), 'v1');
+  const name = 'frame-create-' + Date.now() + '.md';
+  const body = { file: name, content: '# 新任务\n', createOnly: true };
+  // 独占创建是幂等冲突断言：NAS 高负载偶发响应连接重置，仅此处重试一次。
+  // 不重试普通 POST，以免隐藏真实保存失败；服务器仍需恰好 200/409 各一个。
+  const createPost = async () => {
+    try { return await post('/api/todo/save', body); }
+    catch (e) {
+      if (e.cause && e.cause.code === 'ECONNRESET') {
+        await new Promise(r => setTimeout(r, 100));
+        return post('/api/todo/save', body);
+      }
+      throw e;
+    }
+  };
+  const rs = await Promise.all([createPost(), createPost()]);
+  assert.deepStrictEqual(rs.map(r => r.status).sort(), [200, 409]);
+  assert.strictEqual(fs.readFileSync(path.join(TODO, name), 'utf8'), '# 新任务\n');
+});
+
+test('B1 pair：md/json 成功成对保存，HistoryLog 立即列出；同名 409 两个都不覆盖', async () => {
+  const f = pairFixture('success');
+  let r = await post('/api/prompt/historylog/pair', f);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  assert.strictEqual(r.json.bundleId, f.bundleId);
+  const dir = path.join(WORK, 'prompt', '.historylog');
+  assert.strictEqual(fs.readFileSync(path.join(dir, f.mdFile), 'utf8'), f.mdContent);
+  assert.strictEqual(fs.readFileSync(path.join(dir, f.jsonFile), 'utf8'), f.jsonContent);
+  const list = await (await fetch(base + '/api/prompt/historylog?limit=500')).json();
+  assert.ok(list.files.some(x => x.name === f.mdFile));
+  assert.ok(list.files.some(x => x.name === f.jsonFile));
+  assert.strictEqual(fs.readdirSync(dir).filter(n => n.endsWith('.tmp')).length, 0);
+  r = await post('/api/prompt/historylog/pair', { ...f, mdContent: 'changed', jsonContent: 'changed' });
+  assert.strictEqual(r.status, 409);
+  assert.strictEqual(r.json.error, 'FILE_EXISTS');
+  assert.strictEqual(fs.readFileSync(path.join(dir, f.mdFile), 'utf8'), f.mdContent);
+  assert.strictEqual(fs.readFileSync(path.join(dir, f.jsonFile), 'utf8'), f.jsonContent);
+});
+
+test('B1 pair：任一同名冲突，另一个文件也不新建；既有文件不变', async () => {
+  for (const existing of ['md', 'json']) {
+    const f = pairFixture('conflict-' + existing);
+    const name = existing === 'md' ? f.mdFile : f.jsonFile;
+    await post('/api/prompt/historylog', { fileName: name, content: 'keep' });
+    const r = await post('/api/prompt/historylog/pair', f);
+    assert.strictEqual(r.status, 409);
+    const dir = path.join(WORK, 'prompt', '.historylog');
+    const other = existing === 'md' ? f.jsonFile : f.mdFile;
+    assert.strictEqual(fs.existsSync(path.join(dir, other)), false, '冲突时不能留半对文件');
+    assert.strictEqual(fs.readFileSync(path.join(dir, name), 'utf8'), 'keep');
+  }
+});
+
+test('B1 pair：并发同名只允许一对成功，失败请求不删除另一请求的合法文件', async () => {
+  const f = pairFixture('concurrent');
+  const rs = await Promise.all([post('/api/prompt/historylog/pair', f), post('/api/prompt/historylog/pair', f)]);
+  assert.deepStrictEqual(rs.map(r => r.status).sort(), [200, 409]);
+  const dir = path.join(WORK, 'prompt', '.historylog');
+  assert.strictEqual(fs.readFileSync(path.join(dir, f.mdFile), 'utf8'), f.mdContent);
+  assert.strictEqual(fs.readFileSync(path.join(dir, f.jsonFile), 'utf8'), f.jsonContent);
+  assert.strictEqual(fs.readdirSync(dir).filter(n => n.includes(f.bundleId)).length, 0);
+});
+
+test('B1 pair：非法路径、扩展名/基名不一致、bundleId 不一致、坏 JSON 阻止且不落盘', async () => {
+  const f = pairFixture('validation');
+  const bad = [
+    { ...f, mdFileName: '../x.md' },
+    { ...f, jsonFileName: '../x.json' },
+    { ...f, jsonFileName: f.mdFile },
+    { ...f, jsonFileName: f.jsonFile.replace('.json', '-other.json') },
+    { ...f, bundleId: 'wrong-bundle' },
+    { ...f, jsonContent: 'not-json' },
+    { ...f, mdContent: 'no bundle id here' }
+  ];
+  const dir = path.join(WORK, 'prompt', '.historylog');
+  for (const payload of bad) {
+    const r = await post('/api/prompt/historylog/pair', payload);
+    assert.ok(r.status >= 400 && r.status < 500, JSON.stringify(r.json));
+    assert.strictEqual(fs.existsSync(path.join(dir, f.mdFile)), false);
+    assert.strictEqual(fs.existsSync(path.join(dir, f.jsonFile)), false);
+  }
+  assert.strictEqual(fs.readdirSync(dir).filter(n => n.endsWith('.tmp')).length, 0);
+});
+
+test('B1 pair：第二份提交失败回滚第一份，无临时文件，journal 调用者不触发', () => {
+  const dir = tmpDir('pair-rollback');
+  const f = pairFixture('rollback');
+  const { mdFileName, jsonFileName, mdContent, jsonContent, bundleId } = f;
+  try {
+    I.setPairTestHook(stage => { if (stage === 'afterMd') { const e = new Error('模拟第二份写入失败'); e.code = 'TEST_SECOND_FAIL'; throw e; } });
+    assert.throws(() => I.savePair(dir, mdFileName, mdContent, jsonFileName, jsonContent, bundleId), e => e.code === 'TEST_SECOND_FAIL' && e.rollbackOk === true);
+    assert.strictEqual(fs.existsSync(path.join(dir, mdFileName)), false);
+    assert.strictEqual(fs.existsSync(path.join(dir, jsonFileName)), false);
+    assert.deepStrictEqual(fs.readdirSync(dir).filter(n => n.endsWith('.tmp')), []);
+    I.setPairTestHook(null);
+    const ok = I.savePair(dir, mdFileName, mdContent, jsonFileName, jsonContent, bundleId);
+    assert.strictEqual(ok.success, true);
+    assert.strictEqual(fs.readFileSync(path.join(dir, mdFileName), 'utf8'), mdContent);
+  } finally { I.setPairTestHook(null); }
+});

@@ -34,7 +34,7 @@ applyDebugLogFromConfig();
 // client.log：前端上报（POST /api/log：解析失败、保存失败、API 失败、Builder 生成、设置变更、未捕获异常）
 // 每个文件 5MB 轮转，保留 5 份 .1~.5；写失败只忽略，不影响主流程。
 function logDebug(...args) { if (logLevel === 'debug') { console.log('[DEBUG]', ...args); writeLogLine('server', 'debug', fmtArgs(args)); } }
-function logInfo(...args)  { if (logLevel === 'info' || logLevel === 'debug') console.log(...args); writeLogLine('server', 'info', fmtArgs(args)); }
+function logInfo(...args)  { if (logLevel !== 'silent') console.log(...args); writeLogLine('server', 'info', fmtArgs(args)); }
 function logWarn(...args)  { console.warn(...args); writeLogLine('server', 'warn', fmtArgs(args)); }
 function logError(...args) { console.error(...args); writeLogLine('server', 'error', fmtArgs(args)); }
 
@@ -102,7 +102,14 @@ function writeLogLine(stream, level, msg, data) {
       if (dataStr && dataStr.length > 4000) dataStr = dataStr.slice(0, 4000) + '…';
     }
     const line = JSON.stringify({ t: new Date().toISOString(), level, msg: String(msg).slice(0, 2000), data: dataStr });
-    fs.appendFileSync(file, line + '\n', 'utf-8');
+    // Windows/SMB 的 O_APPEND 曾返回 EBADF 或写入 NUL；这里不依赖追加模式。
+    // 同一服务实例内同步写入，显式写到已读取的文件尾位置；日志失败仍不影响主流程。
+    const exists = fs.existsSync(file);
+    const fd = fs.openSync(file, exists ? 'r+' : 'wx');
+    try {
+      const bytes = Buffer.from(line + '\n', 'utf-8');
+      fs.writeSync(fd, bytes, 0, bytes.length, exists ? fs.fstatSync(fd).size : 0);
+    } finally { fs.closeSync(fd); }
   } catch (_) { /* 日志写入失败不影响主流程 */ }
 }
 function readLogTail(stream, lines) {
@@ -185,6 +192,76 @@ function resolveInside(baseDir, name) {
   const rel = path.relative(baseDir, resolved);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
   return resolved;
+}
+
+
+function createOnlyFile(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  let fd;
+  try { fd = fs.openSync(file, 'wx'); }
+  catch (e) { if (e.code === 'EEXIST') { const err = new Error('FILE_EXISTS'); err.code = 'FILE_EXISTS'; throw err; } throw e; }
+  try { fs.writeFileSync(fd, content || ''); fs.fsyncSync(fd); }
+  catch (e) { fs.closeSync(fd); try { fs.unlinkSync(file); } catch (_) {} throw e; }
+  fs.closeSync(fd);
+  todoFilesIndexDirty = true;
+}
+
+let pairTestHook = null; // 仅供 Node 测试模拟第二份写入失败
+function strictHistoryName(name, ext) {
+  if (typeof name !== 'string' || name.length > 200 || !name.toLowerCase().endsWith('.' + ext)) return null;
+  if (/[\/\\:*?"<>|\x00-\x1f\x7f]/.test(name) || /^[.\s]/.test(name) || /[.\s]$/.test(name)) return null;
+  return name;
+}
+function commitPairNoClobber(tmp, final) {
+  try { fs.linkSync(tmp, final); return; }
+  catch (e) {
+    if (e.code === 'EEXIST') throw e;
+    // Windows SMB 共享不支持硬链接时返回 EINVAL；退回 wx 独占创建，不覆盖已有文件。
+    if (['EPERM', 'ENOSYS', 'EXDEV', 'EOPNOTSUPP', 'EINVAL'].indexOf(e.code) < 0) throw e;
+  }
+  const fd = fs.openSync(final, 'wx');
+  try { fs.writeFileSync(fd, fs.readFileSync(tmp)); fs.fsyncSync(fd); }
+  catch (e) { fs.closeSync(fd); try { fs.unlinkSync(final); } catch (_) {} throw e; }
+  fs.closeSync(fd);
+}
+function savePair(dir, mdName, mdContent, jsonName, jsonContent, bundleId) {
+  const mdPath = resolveInside(dir, mdName), jsonPath = resolveInside(dir, jsonName);
+  const fail = (code, message) => { const e = new Error(message || code); e.code = code; throw e; };
+  if (!strictHistoryName(mdName, 'md') || !strictHistoryName(jsonName, 'json') || !mdPath || !jsonPath) fail('INVALID_NAME', '文件名必须恰好是一个 .md 和一个 .json，禁止路径');
+  if (mdName.replace(/\.md$/i, '').replace(/\.json$/i, '') !== jsonName.replace(/\.json$/i, '') || mdPath.toLowerCase() === jsonPath.toLowerCase()) fail('INVALID_NAME', 'md/json 必须是同一基名的两个不同文件');
+  if (!bundleId || typeof bundleId !== 'string' || bundleId.length > 200) fail('MISSING_BUNDLE', '缺少 bundleId');
+  // 同名是主键级冲突，先于坏 JSON/大小预检返回 409；不读取或覆盖已有文件。
+  if (fs.existsSync(mdPath) || fs.existsSync(jsonPath)) fail('FILE_EXISTS', '同名文件已存在');
+  if (Buffer.byteLength(mdContent || '') > 4 * 1024 * 1024 || Buffer.byteLength(jsonContent || '') > 4 * 1024 * 1024) fail('PAIR_TOO_LARGE', '每个文件不得超过 4 MiB');
+  let parsed;
+  try { parsed = JSON.parse(jsonContent); } catch (_) { fail('BAD_JSON', 'JSON 文件解析失败'); }
+  if (!parsed || !parsed.bundle || parsed.bundle.id !== bundleId || parsed.bundle.mdFile !== mdName || parsed.bundle.jsonFile !== jsonName) fail('BUNDLE_MISMATCH', 'md/json 文件名或 bundleId 不一致');
+  if (mdContent.indexOf(bundleId) < 0) fail('MD_BUNDLE_MISMATCH', 'md 中缺少 bundleId');
+  fs.mkdirSync(dir, { recursive: true });
+  const token = '.pair-' + process.pid + '-' + Date.now() + '-' + crypto.randomBytes(4).toString('hex');
+  const tmpMd = path.join(dir, token + '.md.tmp'), tmpJson = path.join(dir, token + '.json.tmp');
+  let committedMd = false, committedJson = false, cleanupError = null;
+  try {
+    writeAtomic(tmpMd, mdContent || '');
+    writeAtomic(tmpJson, jsonContent || '');
+    if (pairTestHook) pairTestHook('beforeCommit');
+    commitPairNoClobber(tmpMd, mdPath); committedMd = true;
+    if (pairTestHook) pairTestHook('afterMd');
+    commitPairNoClobber(tmpJson, jsonPath); committedJson = true;
+    historyTextCache = new Map();
+    return { success: true, bundleId, mdFile: mdName, jsonFile: jsonName };
+  } catch (e) {
+    if (committedJson) { try { fs.unlinkSync(jsonPath); } catch (x) { cleanupError = x; } }
+    if (committedMd) { try { fs.unlinkSync(mdPath); } catch (x) { cleanupError = x; } }
+    if (cleanupError) logError('[historylog/pair] rollback failed:', cleanupError.message, 'bundleId:', bundleId);
+    if (e.code === 'EEXIST') e.code = 'FILE_EXISTS';
+    e.rollbackOk = !cleanupError;
+    throw e;
+  } finally {
+    try { fs.unlinkSync(tmpMd); } catch (_) {}
+    try { fs.unlinkSync(tmpJson); } catch (_) {}
+    todoFilesIndexDirty = true;
+  }
 }
 
 // ---------- 索引缓存（B3）：目录 mtime 变化才重建；写入后置 dirty ----------
@@ -501,7 +578,8 @@ const server = http.createServer((req, res) => {
       let backupInfo = null;
       let responseSent = false;
       try {
-        const { file, content } = JSON.parse(body);
+        const payload = JSON.parse(body);
+        const { file, content } = payload;
         const safeFile = sanitizeFileName(file);
         if (!safeFile) {
           responseSent = true;
@@ -520,9 +598,21 @@ const server = http.createServer((req, res) => {
           fs.mkdirSync(TODO_DIR, { recursive: true });
         }
 
-        // 备份原文件（如果存在），再原子写入新内容
-        backupInfo = createBackup(filePath);
-        writeAtomic(filePath, content || '');
+        // createOnly：框架新建独占创建；任何情况下都不覆盖已有 todo。
+        if (payload.createOnly) {
+          try { createOnlyFile(filePath, content || ''); }
+          catch (e) {
+            if (e.code === 'FILE_EXISTS') {
+              res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ error: 'FILE_EXISTS', file: safeFile }));
+              return;
+            }
+            throw e;
+          }
+        } else {
+          backupInfo = createBackup(filePath);
+          writeAtomic(filePath, content || '');
+        }
         responseSent = true;
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: true, backup: backupInfo }));
@@ -1333,6 +1423,35 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+
+  // B1/F1：成对保存，放在 historylog/:file 通用 GET 路由之前。
+  if (urlPath === '/api/prompt/historylog/pair' && req.method === 'POST') {
+    let body = '', bodySize = 0, tooLarge = false;
+    req.on('data', chunk => {
+      bodySize += chunk.length;
+      if (bodySize > MAX_BODY_SIZE) {
+        tooLarge = true;
+        res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'PAIR_TOO_LARGE' }));
+      } else if (!tooLarge) body += chunk;
+    });
+    req.on('end', () => {
+      if (tooLarge) return;
+      try {
+        const data = JSON.parse(body);
+        const result = savePair(path.join(PROMPT_DIR, '.historylog'), data.mdFileName, data.mdContent, data.jsonFileName, data.jsonContent, data.bundleId);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(result));
+      } catch (e) {
+        const status = e.code === 'FILE_EXISTS' ? 409 : (['INVALID_NAME', 'MISSING_BUNDLE', 'BAD_JSON', 'BUNDLE_MISMATCH', 'MD_BUNDLE_MISMATCH', 'PAIR_TOO_LARGE'].indexOf(e.code) >= 0 ? 400 : 500);
+        logWarn('[historylog/pair]', e.code || e.message);
+        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e.code || 'PAIR_SAVE_FAILED', message: e.message, rollbackOk: e.rollbackOk !== false }));
+      }
+    });
+    return;
+  }
+
   // /api/prompt/historylog - Create or list history log files
   const historyLogMatch = urlPath.match(/^\/api\/prompt\/historylog\/?$/);
   if (historyLogMatch) {
@@ -1611,5 +1730,8 @@ module.exports = {
     LOG_MAX_BYTES,
     LOG_KEEP,
     CLIENT_LOG_MAX_BODY,
+    savePair,
+    createOnlyFile,
+    setPairTestHook: hook => { pairTestHook = hook || null; },
   },
 };

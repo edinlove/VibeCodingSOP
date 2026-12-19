@@ -366,6 +366,24 @@ test('CLI：export → verify → doctor → import → rollback 全流程退出
   assert.strictEqual(D.main(['doctor', '--work-dir', work]), 0);
   const target = tmpDir('cli-target');
   assert.strictEqual(D.main(['import', out, '--target', target, '--report', path.join(ROOT, 'report-cli.json')]), 0);
-  assert.strictEqual(D.main(['verify', path.join(target, 'x-not-exist.zip')]), 1);
-  assert.strictEqual(D.main(['unknown-cmd']), 2);
+  // 负例必须失败，但预期诊断被捕获断言，不能把“错误：ENOENT”误认为测试失败。
+  const runNegative = (argv, expectedExit) => {
+    const stdout = [], stderr = [];
+    const originalLog = console.log, originalError = console.error;
+    console.log = (...args) => stdout.push(args.join(' '));
+    console.error = (...args) => stderr.push(args.join(' '));
+    try {
+      assert.strictEqual(D.main(argv), expectedExit);
+    } finally {
+      console.log = originalLog;
+      console.error = originalError;
+    }
+    return { stdout: stdout.join('\n'), stderr: stderr.join('\n') };
+  };
+  const missing = runNegative(['verify', path.join(target, 'x-not-exist.zip')], 1);
+  assert.match(missing.stderr, /ENOENT/);
+  assert.equal(missing.stdout, '');
+  const unknown = runNegative(['unknown-cmd'], 2);
+  assert.match(unknown.stdout, /VCSOP 数据迁移工具 v1/);
+  assert.equal(unknown.stderr, '');
 });

@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const assetCheck = require('./check-package-assets.js');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
@@ -46,7 +47,8 @@ const dirsToCopy = [
   { src: 'assets', dst: 'assets' },
   { src: 'js', dst: 'js' },
   { src: 'src', dst: 'src' },
-  { src: 'prompt', dst: 'prompt' }
+  { src: 'prompt', dst: 'prompt' },
+  { src: 'templates/frameworks', dst: 'templates/frameworks' }
 ];
 
 // C4：不进入发布包的目录名与文件名后缀（系统垃圾、日志、缓存、构建产物）
@@ -129,6 +131,13 @@ function copyDir(src, dst) {
 function build() {
   console.log('=== VibeCodingSOP Obsidian 插件构建 ===\n');
 
+  const assets = assetCheck.scanSource(PROJECT_ROOT);
+  if (!assets.ok) {
+    console.error(assetCheck.formatReport(assets));
+    throw new Error('源码发布资产不完整；已中止，未修改 release/');
+  }
+  console.log(assetCheck.formatReport(assets));
+
   // 同步版本号
   const version = syncVersion();
 
@@ -148,6 +157,15 @@ function build() {
   for (const item of dirsToCopy) {
     copyDir(item.src, item.dst);
   }
+
+  const installed = assetCheck.checkRequired(DIST_DIR, assets.required);
+  assetCheck.writeReport(PROJECT_ROOT, 'tmp/package-assets-obsidian.json', { ...assets, ...installed });
+  fs.writeFileSync(path.join(PROJECT_ROOT, 'tmp/package-assets-required.json'), JSON.stringify({ assets: assets.required }, null, 2) + '\n');
+  if (!installed.ok) {
+    console.error(assetCheck.formatReport({ ...assets, ...installed }));
+    throw new Error('Obsidian 产物缺少 Library/框架资产；请不要安装该产物');
+  }
+  console.log('[ASSETS] Obsidian 包内 ' + assets.required.length + ' 个 Library/框架必需文件完整；报告：tmp/package-assets-obsidian.json');
 
   console.log('\n=== 构建完成 ===');
   console.log('版本号:', version);

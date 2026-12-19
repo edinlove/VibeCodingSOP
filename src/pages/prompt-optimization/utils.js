@@ -1,7 +1,7 @@
 // 保留本页原有的 DOM 转义与提示条，以及模板类型/标签/常用判定
 import { S } from './state.js';
 
-export function showToast(msg) {
+export function showToast(msg, duration = 2000) {
   var el = document.getElementById('metadataToast');
   if (!el) {
     el = document.createElement('div');
@@ -11,7 +11,9 @@ export function showToast(msg) {
   }
   el.textContent = msg;
   el.style.opacity = '1';
-  setTimeout(function() { el.style.opacity = '0'; }, 2000);
+  clearTimeout(el.__vcsopToastTimer);
+  const ms = Number.isFinite(Number(duration)) && Number(duration) >= 1000 ? Number(duration) : 2000;
+  el.__vcsopToastTimer = setTimeout(function() { el.style.opacity = '0'; }, ms);
 }
 
 export function escapeHtml(text) {

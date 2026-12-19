@@ -724,14 +724,31 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
       }
     });
     const srcTemplateDir = path.join(pluginDir, 'prompt', 'template');
-    if (!fs.existsSync(srcTemplateDir)) return;
-    for (const file of fs.readdirSync(srcTemplateDir)) {
-      const src = path.join(srcTemplateDir, file);
-      const dst = path.join(templateDir, file);
-      if (fs.statSync(src).isFile() && !fs.existsSync(dst)) {
-        try { fs.copyFileSync(src, dst); }
-        catch (err) { console.warn('复制默认模板失败:', file, errorText(err)); }
+    if (fs.existsSync(srcTemplateDir)) {
+      for (const file of fs.readdirSync(srcTemplateDir)) {
+        const src = path.join(srcTemplateDir, file);
+        const dst = path.join(templateDir, file);
+        if (fs.statSync(src).isFile() && !fs.existsSync(dst)) {
+          try { fs.copyFileSync(src, dst); }
+          catch (err) { console.warn('复制默认模板失败:', file, errorText(err)); }
+        }
       }
+    }
+
+    // B1：只补缺失的内置 LLM 指令，不覆盖用户库/角色/删除项，不自动选中。
+    try {
+      const helperPath = path.join(pluginDir, 'js', 'library-defaults.js');
+      if (!fs.existsSync(helperPath)) throw new Error('插件缺少内置 Library 补齐模块：' + helperPath);
+      const helper = require(helperPath);
+      const merged = helper.mergeDefaultDeckInstructions(
+        path.join(pluginDir, 'prompt', 'promptTemplateLibrary.json'),
+        path.join(promptDir, 'promptTemplateLibrary.json'), bakDir
+      );
+      if (!merged.ok) throw new Error(merged.error);
+      if (merged.added.length) console.log('已补齐内置 LLM 指令模板:', merged.added.join(', '), '；原库备份:', merged.backup);
+      if (merged.rollbackOk === false) console.error('内置 Library 迁移回滚失败，请从备份恢复:', merged.backup);
+    } catch (err) {
+      console.warn('补齐内置 Library 失败（服务仍可用，已保留原库）:', errorText(err));
     }
   }
 

@@ -675,3 +675,69 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* B1 Deck 规则与预览 */
+.opt-deck-section{flex:0 0 auto;max-height:36vh;overflow:auto;border:1px solid #555}.opt-sources-status{font-size:11px;color:#aaa;text-align:right;max-width:65%}.deck-rule-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0;font-size:12px;color:#ddd}.deck-rule-row label{flex:0 0 auto}.deck-rule-row select{flex:1;min-width:200px;background:#111;color:#eee;border:1px solid #777;border-radius:4px;padding:4px;font-size:12px}.deck-source-info{color:#9ecbff;font-size:11px;word-break:break-all;margin:3px 0 6px}.deck-rule-results{display:flex;flex-wrap:wrap;gap:6px 14px;max-height:100px;overflow:auto;padding:4px;border:1px solid #444}.deck-rule-result{display:flex;align-items:center;gap:5px;font-size:12px;max-width:48%}.deck-rule-result span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.deck-rule-selected{margin:4px 0;border:1px solid #444;padding:3px;max-height:100px;overflow:auto}.deck-selected-row{display:flex;gap:4px;align-items:center;padding:2px 0}.deck-template-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#fff}.deck-selected-row button{background:#222;border:1px solid #777;color:#fff;border-radius:3px;width:24px;height:22px;cursor:pointer}.deck-selected-row button:disabled{opacity:.35}.deck-node-scope{font-size:12px;color:#cfc;margin:5px 0;padding:4px;border-left:3px solid #6c9;background:#233}.deck-error{color:#ff8a8a!important}.deck-preview-body{overflow:auto}.deck-preview-summary{font-size:13px;line-height:1.7}.deck-preview-summary p{margin:5px 0}.deck-preview-diagnostics{margin-top:8px;border-top:1px solid #555;padding-top:8px}.deck-preview-json pre{white-space:pre-wrap;word-break:break-word;background:#111;padding:8px;border:1px solid #444;max-height:40vh;overflow:auto;font-size:11px}.deck-preview-json{margin-top:10px}
+
+/* 布局A（2026-12-19）：正常流滚动 + 底栏 sticky 占位，不覆盖 Deck 末项。 */
+html, body { height:auto; min-height:100%; }
+body { min-height:100vh; overflow-y:auto; }
+.opt-container { height:auto; min-height:0; padding:3px; }
+#metadataSection { flex:0 0 auto; max-height:none; overflow:visible; }
+#metadataSection > .opt-section-body { max-height:55vh; overflow-y:auto; }
+.opt-bottom-row { flex:0 0 auto; min-height:0; align-items:flex-start; }
+/* 短内容紧跟 Deck；长内容滚动时底栏保持可见，且参与流布局而非覆盖末项。 */
+.opt-footer {
+  position:sticky; top:auto; bottom:0; left:auto; right:auto;
+  flex:0 0 auto; width:100%; margin-top:3px;
+}
+.opt-half { flex:1 1 0; min-width:0; }
+.opt-half > .opt-section-body { flex:0 0 auto; min-height:0; height:clamp(320px, 52vh, 460px); overflow-y:auto; }
+.opt-section-header { gap:4px; }
+.opt-section-header[tabindex="0"]:focus-visible { outline:2px solid #9ecbff; outline-offset:-2px; }
+.opt-header-actions { flex:0 0 auto; }
+.opt-section-toggle { flex:0 0 auto; }
+.opt-section-body[hidden] { display:none !important; }
+.opt-collapsible.is-collapsed > .opt-section-header { border-bottom:0; }
+
+.opt-deck-section { flex:0 0 auto; max-height:none; overflow:visible; border:1px solid #555; margin-bottom:0; }
+.opt-deck-section > .opt-section-header, .opt-footer { scroll-margin-bottom:3px; }
+.opt-deck-section > .opt-section-body { padding:6px; }
+.opt-deck-section .opt-sources-status {
+  flex:1 1 auto; min-width:0; max-width:none; padding:0 6px;
+  font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.deck-rule-grid { display:grid; grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr); gap:10px 14px; align-items:start; }
+.deck-primary-column, .deck-rules-column { min-width:0; }
+.deck-subsection-heading { color:#ddd; font-size:11px; font-weight:600; line-height:1.45; margin:1px 0 4px; }
+.deck-subsection-heading:not(:first-child) { margin-top:7px; }
+.deck-rule-row { gap:5px 8px; margin:5px 0; line-height:1.4; }
+.deck-rule-row label { min-width:0; }
+.deck-rule-row select { flex:1 1 150px; min-width:0; background:#111; color:#eee; border:1px solid #777; border-radius:4px; padding:4px; font-size:12px; }
+.deck-source-info { min-height:0; margin:2px 0 5px; line-height:1.45; word-break:break-word; }
+.deck-source-info:empty { display:none; }
+.deck-rule-results { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:3px 10px; max-height:112px; min-height:70px; overflow:auto; padding:4px; border:1px solid #444; }
+.deck-rule-result { display:flex; align-items:center; gap:5px; font-size:12px; max-width:100%; min-width:0; }
+.deck-rule-result span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.deck-rule-selected { margin:0; min-height:44px; max-height:120px; overflow:auto; border:1px solid #444; padding:3px; }
+.deck-selected-row { gap:4px; padding:2px 0; }
+.deck-selected-row button { width:22px; height:20px; font-size:11px; }
+.deck-template-name { font-size:11px; }
+.deck-node-scope { margin:5px 0; min-height:0; padding:5px; border-left:3px solid #6c9; background:#233; font-size:11px; line-height:1.5; }
+.deck-phase-note { margin:5px 0 0; font-size:11px; line-height:1.5; }
+.deck-preview-summary { font-size:13px; line-height:1.7; }
+.deck-preview-diagnostics { margin-top:8px; border-top:1px solid #555; padding-top:8px; }
+.deck-preview-json pre { white-space:pre-wrap; word-break:break-word; background:#111; padding:8px; border:1px solid #444; max-height:40vh; overflow:auto; font-size:11px; }
+.deck-preview-json { margin-top:10px; }
+
+@media (max-width:860px) {
+  .deck-rule-grid { grid-template-columns:minmax(0, 1fr); gap:8px; }
+  .opt-deck-section .opt-sources-status { display:none; }
+}
+@media (max-width:700px) {
+  .opt-bottom-row { flex-direction:column; }
+  .opt-half { flex:0 0 auto; width:100%; }
+  .opt-half > .opt-section-body { height:auto; max-height:55vh; }
+  .opt-footer { flex-wrap:wrap; gap:4px 10px; }
+  .opt-footer-right { flex-wrap:wrap; }
+}

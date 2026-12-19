@@ -5,15 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-  <link rel="stylesheet" href="styles/prompt-optimization.css?v=2">
+  <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026121903">
 </head>
 <body>
   <div class="opt-container">
     <!-- 元数据整合区 -->
-    <div class="opt-section" id="metadataSection">
-      <div class="opt-section-header">
+    <div class="opt-section opt-collapsible" id="metadataSection">
+      <div class="opt-section-header" id="metadataHeader" tabindex="0">
         <span class="opt-section-title">元数据整合</span>
         <div class="opt-header-actions">
+          <button type="button" class="opt-icon-btn opt-section-toggle" id="metadataSectionToggle" aria-expanded="true" aria-controls="metadataBody" aria-label="折叠元数据整合"><img src="./assets/icon-template-expand-up.png" alt=""></button>
           <button class="opt-icon-btn" id="refreshMetadataBtn" title="刷新选中节点信息">
             <img src="./assets/icon-refresh.png" alt="刷新">
           </button>
@@ -30,15 +31,16 @@
     <!-- 下半部分：工作目录 + 模板配置 -->
     <div class="opt-bottom-row">
       <!-- 工作目录配置区 -->
-      <div class="opt-section opt-half" id="workspaceSection">
-        <div class="opt-section-header">
+      <div class="opt-section opt-half opt-collapsible" id="workspaceSection">
+        <div class="opt-section-header" id="workspaceHeader" tabindex="0">
           <span class="opt-section-title">工作目录（可读写）配置</span>
           <div class="opt-header-actions">
+            <button type="button" class="opt-icon-btn opt-section-toggle" id="workspaceSectionToggle" aria-expanded="true" aria-controls="workspaceBody" aria-label="折叠工作目录配置"><img src="./assets/icon-template-expand-up.png" alt=""></button>
             <button class="opt-icon-btn" id="exportWorkspaceBtn" title="导出工作目录整合内容">
-              <img src="assets/icon-table-export.png" alt="导出">
+              <img src="./assets/icon-table-export.png" alt="导出">
             </button>
             <button class="opt-icon-btn" id="configWorkspaceBtn" title="配置工作目录整合内容">
-              <img src="assets/icon_setting-config.png" alt="配置">
+              <img src="./assets/icon_setting-config.png" alt="配置">
             </button>
           </div>
         </div>
@@ -56,12 +58,15 @@
       </div>
 
       <!-- 模板配置区 -->
-      <div class="opt-section opt-half" id="templateSection">
-        <div class="opt-section-header">
+      <div class="opt-section opt-half opt-collapsible" id="templateSection">
+        <div class="opt-section-header" id="templateHeader" tabindex="0">
           <span class="opt-section-title">模板配置</span>
-          <button class="opt-icon-btn" id="exportTemplateBtn" title="导出模板配置整合内容">
-            <img src="assets/icon-table-export.png" alt="导出">
-          </button>
+          <div class="opt-header-actions">
+            <button type="button" class="opt-icon-btn opt-section-toggle" id="templateSectionToggle" aria-expanded="true" aria-controls="templateBody" aria-label="折叠模板配置"><img src="./assets/icon-template-expand-up.png" alt=""></button>
+            <button type="button" class="opt-icon-btn" id="exportTemplateBtn" title="导出模板配置整合内容">
+              <img src="assets/icon-table-export.png" alt="导出">
+            </button>
+          </div>
         </div>
         <div class="opt-section-body opt-template-body" id="templateBody">
           <!-- 筛选栏（1A）：选类型/标签/搜索后，下方列表立即显示匹配模板 -->
@@ -106,25 +111,62 @@
         </div>
       </div>
     </div>
-  </div>
-
-  <!-- 底部按钮区 -->
-  <div class="opt-footer" id="optFooter">
-    <div class="opt-footer-left">
-      <span class="opt-stat">选中节点数：<b id="statSelectedNodes">0</b></span>
-      <span class="opt-stat">相关节点数：<b id="statRelatedNodes">0</b></span>
-      <span class="opt-stat">选中文件夹数：<b id="statFolders">0</b></span>
-      <span class="opt-stat">选中文件数：<b id="statFiles">0</b></span>
-      <span class="opt-stat">选中模板数：<b id="statTemplates">0</b></span>
+    <!-- B1：独立 Deck 规则来源；Library 与旧 Builder 选择互不影响，默认均不选 -->
+    <div class="opt-section opt-deck-section opt-collapsible" id="deckSection">
+      <div class="opt-section-header" id="deckHeader" tabindex="0">
+        <span class="opt-section-title">Deck 规则来源（内容框架）</span>
+        <span class="opt-sources-status" id="deckSourcesStatus" title="结构与事实优先；规则不重排导图，知识层仅文件清单。"></span>
+        <button type="button" class="opt-icon-btn opt-section-toggle" id="deckSectionToggle" aria-expanded="true" aria-controls="deckBody" aria-label="折叠Deck规则来源"><img src="./assets/icon-template-expand-up.png" alt=""></button>
+      </div>
+      <div class="opt-section-body" id="deckBody">
+        <div class="deck-rule-grid">
+          <div class="deck-primary-column">
+            <div class="deck-rule-row"><label for="deckInstructionSelect">主 LLM 指令（恰好 1 个，默认不选）</label><select id="deckInstructionSelect"><option value="">请选择 LLM 指令模板</option></select></div>
+            <div class="deck-source-info" id="deckPrimaryInfo"></div>
+            <div class="deck-rule-row"><label for="deckModuleMode">Module 专题</label><select id="deckModuleMode"><option value="appendix">附录汇总（默认）</option><option value="chapter">独立专题章（原树章之后）</option></select></div>
+            <div class="deck-node-scope" id="deckNodeScope"></div>
+            <p class="fm-muted deck-phase-note">阶段 A：结构/正文/Journal/元数据 + 所选 Library 模板 + 工作区文件清单。不含受众、叙事、页数或视觉模板；知识清单仅路径，请一并上传实际文件。</p>
+          </div>
+          <div class="deck-rules-column">
+            <div class="deck-subsection-heading">Library 补充规则（默认无，顺序即优先顺序；已选 <b id="deckRuleCount">0</b>）</div>
+            <div class="deck-rule-results" id="deckRuleResults"></div>
+            <div class="deck-subsection-heading">已选规则（可上移/下移/移除）</div>
+            <div class="deck-rule-selected" id="deckRuleSelected"></div>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="opt-footer-right">
-      <button class="opt-btn opt-btn-secondary" id="cancelBtn">取消</button>
-      <button class="opt-btn opt-btn-primary" id="builderMdBtn">Builder-md</button>
-      <button class="opt-btn opt-btn-primary" id="builderJsonBtn">Builder-json</button>
+
+    <!-- 底部按钮区：在正常流中占位，长页面滚动时 sticky 保持可见。 -->
+    <div class="opt-footer" id="optFooter">
+      <div class="opt-footer-left">
+        <span class="opt-stat">选中节点数：<b id="statSelectedNodes">0</b></span>
+        <span class="opt-stat">相关节点数：<b id="statRelatedNodes">0</b></span>
+        <span class="opt-stat">选中文件夹数：<b id="statFolders">0</b></span>
+        <span class="opt-stat">选中文件数：<b id="statFiles">0</b></span>
+        <span class="opt-stat">Builder 模板数：<b id="statTemplates">0</b></span>
+        <span class="opt-stat">Deck 规则：<b id="statDeckRules">0</b></span>
+      </div>
+      <div class="opt-footer-right">
+        <button class="opt-btn opt-btn-secondary" id="cancelBtn">取消</button>
+        <button class="opt-btn opt-btn-primary" id="builderMdBtn">Builder-md</button>
+        <button class="opt-btn opt-btn-primary" id="builderJsonBtn">Builder-json</button>
+        <button class="opt-btn opt-btn-primary" id="deckBtn" title="生成 md+json 内容框架包（需选中节点和 1 个 LLM 指令模板）">Deck（内容框架）</button>
+      </div>
     </div>
   </div>
 
   <script src="js/parser.js"></script>
+  <script src="js/deck-framework.js"></script>
+
+  <div class="framework-modal-overlay" id="deckPreviewOverlay" style="display:none;">
+    <div class="framework-modal deck-preview-modal" role="dialog" aria-label="Deck 内容框架生成确认">
+      <div class="framework-modal-header"><span>生成 Deck 内容框架包</span><button type="button" id="deckPreviewClose" aria-label="关闭">&times;</button></div>
+      <div class="framework-modal-body deck-preview-body"><div id="deckPreviewContent"></div></div>
+      <div class="framework-modal-footer"><span class="fm-muted">确认后才写入 HistoryLog；取消不落盘。</span><button type="button" id="deckPreviewCancel">取消</button><button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button></div>
+    </div>
+  </div>
+
   <script type="module" src="./src/pages/prompt-optimization/index.js"></script>
 </body>
 </html>

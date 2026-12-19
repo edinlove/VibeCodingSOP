@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Prompt Library</title>
 <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-library.css?v=20261218">
+<link rel="stylesheet" href="styles/prompt-library.css?v=20261219">
 </head>
 <body>
 <div class="library-container">
@@ -25,6 +25,7 @@
     <select class="lib-filter-select" id="libFilterTag"><option value="">全部标签</option></select>
     <select class="lib-filter-select" id="libFilterScope"><option value="">全部作用域</option></select>
     <select class="lib-filter-select" id="libFilterModel"><option value="">全部模型</option></select>
+    <select class="lib-filter-select" id="libFilterDeckRole"><option value="">全部 Deck 用途</option><option value="general">一般模板</option><option value="llmInstruction">LLM 指令模板</option><option value="rule">规则模板</option></select>
     <button class="lib-filter-clear" id="libSearchClear" type="button">清空</button>
     <span class="lib-filter-count" id="libSearchCount"></span>
   </div>
@@ -48,6 +49,10 @@
       <div class="form-row">
         <label>模板类型 <span class="req-mark">*</span></label>
         <select id="mType"></select>
+      </div>
+      <div class="form-row">
+        <label title="Deck 用途：一般模板不自动使用；每次 Deck 恰好选一个 LLM 指令模板；规则模板可多选排序">Deck 用途</label>
+        <select id="mDeckRole"><option value="general">一般模板</option><option value="llmInstruction">LLM 指令模板</option><option value="rule">规则模板</option></select>
       </div>
       <div class="form-row">
         <label title="选择“常用”标签也会计入 Optimization 的常用模板">模板标签</label>

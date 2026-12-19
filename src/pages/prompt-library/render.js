@@ -3,6 +3,7 @@
 import { S } from './state.js';
 import { escapeHtml, isCommonTemplate, notifyLibraryUpdated, showToast } from './utils.js';
 import { saveLibrary } from './api.js';
+import { normalizeDeckRole, deckRoleLabel } from '../../core/deckRole.js';
 
 const libraryContent = document.getElementById('libraryContent');
 const toolbarStats = document.getElementById('toolbarStats');
@@ -50,7 +51,7 @@ function formatVersion(v) {
 
 function isFilterActive() {
   var f = S.filters || {};
-  return !!(f.q || f.type || f.tag || f.scope || f.model);
+  return !!(f.q || f.type || f.tag || f.scope || f.model || f.deckRole);
 }
 
 function matchesFilter(t) {
@@ -63,6 +64,7 @@ function matchesFilter(t) {
   if (f.tag && !(Array.isArray(t.promptTemplateTags) && t.promptTemplateTags.indexOf(f.tag) !== -1)) return false;
   if (f.scope && (t.promptTemplateScope || '') !== f.scope) return false;
   if (f.model && !(Array.isArray(t.promptTemplateModel) && t.promptTemplateModel.indexOf(f.model) !== -1)) return false;
+  if (f.deckRole && normalizeDeckRole(t) !== f.deckRole) return false;
   return true;
 }
 
@@ -72,7 +74,8 @@ function populateFilterSelects() {
     { id: 'libFilterType', list: (S.config && S.config.promptTemplateType) || [], nameKey: 'promptTemplateTypeName', all: '全部类型' },
     { id: 'libFilterTag', list: (S.config && S.config.promptTemplateTags) || [], nameKey: 'promptTemplateTagName', all: '全部标签' },
     { id: 'libFilterScope', list: (S.config && Array.isArray(S.config.promptTemplateScope) && S.config.promptTemplateScope.length) ? S.config.promptTemplateScope : [{ id: 'Global', promptTemplateScopeName: 'Global' }, { id: 'Project', promptTemplateScopeName: 'Project' }, { id: 'Task', promptTemplateScopeName: 'Task' }], nameKey: 'promptTemplateScopeName', all: '全部作用域' },
-    { id: 'libFilterModel', list: null, nameKey: 'promptTemplateModelName', all: '全部模型' }
+    { id: 'libFilterModel', list: null, nameKey: 'promptTemplateModelName', all: '全部模型' },
+    { id: 'libFilterDeckRole', list: [{id:'general',name:'一般模板'},{id:'llmInstruction',name:'LLM 指令模板'},{id:'rule',name:'规则模板'}], nameKey: 'name', all: '全部 Deck 用途' }
   ];
   // 模型：配置 + 库中已有值（去重）
   var modelList = [];
@@ -370,6 +373,8 @@ function renderTemplateCard(t, draggable) {
   html += '<span class="card-title" title="' + escapeHtml(title) + '">' + escapeHtml(title) + '</span>';
   html += '<div class="card-header-right">';
   html += '<span class="card-version">' + escapeHtml(version) + '</span>';
+  var role = normalizeDeckRole(t);
+  html += '<span class="card-deck-role role-' + role + '" title="Deck 用途">' + escapeHtml(deckRoleLabel(role)) + '</span>';
   html += '<button class="fav-btn ' + (isFav ? 'active' : '') + '" data-id="' + escapeHtml(t.promptTemplateID || '') + '" title="收藏（也计入常用模板）">';
   html += '<img src="assets/' + (isFav ? 'icon-like-done.png' : 'icon-like.png') + '" alt="收藏">';
   html += '</button>';

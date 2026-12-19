@@ -2,7 +2,7 @@
   "name": "vibecodingsop",
   "displayName": "VibeCodingSOP",
   "description": "思维导图编辑器，支持Markdown导入导出、节点信息管理",
-  "version": "1.0.21",
+  "version": "1.0.22",
   "publisher": "EdPau",
   "license": "MIT",
   "repository": {
@@ -27,6 +27,25 @@
     "onCommand:md2mind.open"
   ],
   "main": "./extension.js",
+  "files": [
+    "index.html",
+    "table-viewer.html",
+    "prompt-library.html",
+    "prompt-optimization.html",
+    "prompt-historylog.html",
+    "server.js",
+    "extension.js",
+    "config.json",
+    "README.md",
+    "assets/**",
+    "js/**",
+    "src/**",
+    "styles/**",
+    "prompt/promptTemplateConfig.json",
+    "prompt/promptTemplateLibrary.json",
+    "prompt/template/*.md",
+    "templates/frameworks/**"
+  ],
   "contributes": {
     "commands": [
       {
@@ -115,7 +134,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js",
+    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js",
+    "check:package-assets": "node scripts/check-package-assets.js",
+    "check:obsidian-assets": "node scripts/check-package-assets.js --assets=release/vibecodingsop --report=tmp/package-assets-obsidian.json",
     "migrate": "node scripts/vcsop-data.js"
   },
   "devDependencies": {

@@ -37,6 +37,21 @@ export function fetchTemplateText(apiPath) {
     });
 }
 
+export function saveDeckPair(payload) {
+  return fetch('/api/prompt/historylog/pair', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+  }).then(function(r) {
+    return r.json().catch(function() { return {}; }).then(function(j) {
+      if (!r.ok) {
+        var e = new Error(j.message || j.error || ('HTTP ' + r.status));
+        e.code = j.error || ''; e.file = j.file || ''; e.rollbackOk = j.rollbackOk;
+        throw e;
+      }
+      return j;
+    });
+  });
+}
+
 export function loadWorkDirConfig() {
   fetch('/api/config')
     .then(function(r) { return r.json(); })

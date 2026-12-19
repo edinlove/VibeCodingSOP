@@ -1,14 +1,14 @@
 # Deck 三阶段内容框架开发计划
 
-> **状态：设计确认中，尚未开始功能代码。** 本文是当前 Deck 内容框架功能的实施依据。已有设计见 [VCSOP-Builder输出与Deck内容框架衔接设计方案-V3](./VCSOP-Builder输出与Deck内容框架衔接设计方案-V3.md)，但 V3 中关于规则默认全选和固定全局 LLM 指令块的部分已被本计划修订。
+> **状态：决策已全部确认；B1、布局A/C整子树已实现并经 Windows 便携 Node 九文件自动回归129/129、源码语法83/83、退出码0；实际1.0.22 VSIX/33项资产检查通过，框架新建弹窗初始化错误已修复。Mac V-01～V-05与R-A/H仍待验收，尚未宣称B1通过。** 验证按 [VCSOP-Deck内容框架验证](./VCSOP-Deck内容框架验证.md)，全部通过后才进入D4/D5。A1将框架改为思维导图画布入口；B1为Library新增用途字段；G2要求未选节点禁止生成Deck。D/E/G3因A1自动取消。V3中关于规则默认全选、固定全局LLM指令块、框架作为Deck规则的部分均以本计划为准。C节点整子树排除已由用户确认并实施。
 
-**目标：** 在不改变 todo v2、parser、旧 Builder-md/json 的前提下，先让 Optimization 的 Deck 按钮生成一对可交给任意大模型使用的“中性内容框架包”；后续再由 Deck Studio 将完整底稿转换为面向具体场合的汇报脚本，最后编译为 PPT 或网页等最终产物。
+**目标：** 在不改变 todo v2、parser、旧 Builder-md/json 的前提下，新增“从框架新建导图”，并让 Optimization 的 Deck 按钮生成一对可交给任意大模型使用的“中性内容框架包”；后续再由 Deck Studio 将完整底稿转换为面向具体场合的汇报脚本，最后编译为 PPT 或网页等最终产物。
 
 **架构：** 全流程严格分为三个阶段。阶段 A 只整理导图结构、节点事实、元数据、显式选择的规则和知识库清单；阶段 B 才引入受众、意图、叙事、阅读密度和页数；阶段 C 才引入具体视觉主题、版式和输出格式。每一阶段有自己的数据真源，后一步不得静默改写前一步的结构或事实。
 
 **技术栈：** 原生 HTML/CSS/JavaScript、ES modules、Node 内置模块、`js/parser.js` UMD、local HistoryLog；不增加外部依赖，不调用 LLM API，不引入数据库。
 
-**范围：** 本计划位于项目根目录，符合本项目“所有生成 Markdown 在根目录”的约定。当前不 commit、不发布；验证产物只写 `./tmp/`；B1 完成并经 Mac 验证后，才进入 D4/D5。
+**范围：** 本计划位于项目根目录。B1 包含：框架实例化、Library 用途字段、Deck 规则来源、内容框架包、成对 HistoryLog 保存、测试与构建资产复制；这些属于 Deck 功能依赖，不等于提前做 D4。当前不 commit、不发布；验证产物只写 `./tmp/`；B1 完成并经 Mac 验证后，才进入 D4/D5。
 
 ---
 
@@ -23,9 +23,17 @@
 | Q3a | 3C-S | Priority/Mainline/Status/EstDays 用于标签、汇总、风险与阅读建议；不重排树 |
 | Q3b | P1 | 生成“进度总览”和“总结与复盘”两类追加页 |
 | Q4 | W1 | 严格执行本文定义的三阶段；brief 等汇报配置不进入当前 Deck 输出 |
-| Q5 | 用户修订 | Library 规则默认不选；框架规则默认不选；两者均允许多选，不能默认全选 |
+| Q5 | 用户修订 | Library 规则默认不选，可多选、按顺序；不允许默认全选；框架不再作为 Deck 规则 |
 | Q7 | 7W1 | 工作区输出文件清单与“请一并上传实际文件”的提示，不内嵌本地文件全文 |
 | Q8 | 8B | 一个 Deck 按钮，同时生成 `-Deck.md` 与 `-Deck.json` 一对文件 |
+| C1 | 已确认 | 新增一份可编辑的内置 Library 模板“内容框架→完整底稿”，用途=`llmInstruction`，不自动选中 |
+| F1 | 已确认 | 新增 HistoryLog 成对保存接口：预检两个文件名与 bundleId，staging + 回滚，杜绝半对文件 |
+| A | A1 已确认 | 框架改为思维导图画布框架：新建 todo 导图，节点=任务；Deck 输出不引用框架，D/E/G3 取消 |
+| B | B1 已确认 | Library 顶层 `promptTemplateDeckRole`：general/llmInstruction/rule；旧模板缺省 general；每次 Deck 恰好 1 个主指令；规则可多选 |
+| G | G2 已确认 | 未选中任何节点禁止生成 Deck；至少选 1 个节点，输出其完整子树，祖先仅作路径上下文 |
+| UI | 已确认 | 界面C：文件面板“从框架新建”；类型C：根 R、其余继承；正文A：hint/example + 根质量检查；命名A：可编辑文件名、不覆盖、不自动加序号 |
+| 管理 | M2 已确认 | 文件面板“框架管理”只读弹窗；不新增写盘/导入；外部编辑器修改源文件 |
+| 打包 | 已确认 | VS Code 与 Obsidian 包都必须包含 Library 配置/库/模板文件与 frameworks 全部资产；B1 增加构建/打包验收 |
 
 ### 1.1 Level 与 LevelOrder 的强制结构契约
 
@@ -44,9 +52,10 @@
 
 ```text
 阶段 A：内容框架（本轮先实现）
+  「从框架新建导图」→ 新建 todo 任务框架 → 用户在画布完成
   Optimization 的 Deck 按钮
   导图结构 + 节点正文/Journal + 元数据
-  + 主 LLM 指令模板 + 补充规则模板 + 框架规则 + 工作区文件清单
+  + 主 LLM 指令模板 + 补充规则模板 + 工作区文件清单
       ↓
   -Deck.md + -Deck.json（中性内容框架包）
       ↓ 由用户交给任意大模型，并按需要附上工作区实际文件
@@ -75,14 +84,16 @@
 | 受众、意图、核心结论、交付场景 | 不出现 | 配置项 | 只读使用 |
 | narrative、readingMode、slideBudget | 不出现 | 配置项 | 只读使用 |
 | 视觉模板、字体、配色、具体 layout | 不出现 | 可记录目标约束 | 选择与实现 |
-| Library 规则、框架规则 | 显式选择并做快照 | 作为来源可回查 | 不改写 |
+| Library 规则 | 显式选择并做快照 | 作为来源可回查 | 不改写 |
+| 框架资产 | 只在新建导图时使用，不进入 Deck | 不选择框架规则 | 不适用 |
 
 ### 2.2 阶段 A 的名称与文件名
 
-界面继续用简洁的 **Deck** 按钮，因为用户已确定命名；产物的真实定位是“Deck 内容框架包”，而不是 PPT 或演示稿。
+界面继续用简洁的 **Deck** 按钮；产物的真实定位是“Deck 内容框架包”，而不是 PPT 或演示稿。
 
 - 单节点：`<文件基名>-<节点标题>-<YYYYMMDDHHMMSS>-Deck.md` 与 `.json`。
-- 多选或未选：`<文件基名>-<YYYYMMDDHHMMSS>-MultiDeck.md` 与 `.json`。
+- 多选：`<文件基名>-<YYYYMMDDHHMMSS>-MultiDeck.md` 与 `.json`。
+- **未选中节点：按 G2 禁止生成**，不生成 `MultiDeck`，不默认整树。
 - 建议 JSON schema：`vcsop-content-framework/1`，`kind: "vcsop-content-framework"`。它避免与阶段 B 的汇报脚本、阶段 C 的编译 Deck 混淆。
 - 两个文件共享 `bundleId`、`createdAt`、`sourceHash`、对方文件名和相同输入快照。
 
@@ -97,7 +108,7 @@
 | 结构层 | 根节点、父子关系、`children`、Level、LevelOrder、path | 固定最终文档的逻辑顺序 | 否 |
 | 事实层 | 节点正文、Journal、被显式引用的知识文件 | 提供可写入内容的事实、数字、引用 | 否 |
 | 元数据层 | Type、Mainline、Priority、Status、Module、EstDays、created | 提供角色、状态、专题、风险和汇总依据 | 不改变结构 |
-| 规则层 | 主 LLM 指令模板、Library 补充规则、框架模板投影 | 约束大模型如何写完整底稿 | 不覆盖结构或事实 |
+| 规则层 | 主 LLM 指令模板、Library 补充规则 | 约束大模型如何写完整底稿 | 不覆盖结构或事实 |
 | 知识层 | 工作区文件清单 | 告诉用户应随 Deck 文件一并交给大模型的资料范围 | 不覆盖前四层 |
 
 ### 3.2 固定优先级
@@ -105,20 +116,19 @@
 1. 结构层（不可变）。
 2. 事实层（不可被模板改写）。
 3. 元数据层（只用于解释、汇总、风险和角色）。
-4. 主 LLM 指令模板。
-5. Library 补充规则（按用户手动顺序）。
-6. 框架规则（按用户手动顺序）。
-7. 工作区知识层（可引用资料，不是规则）。
+4. 主 LLM 指令模板（每次恰好 1 个）。
+5. Library 补充规则（0..N，按用户手动顺序）。
+6. 工作区知识层（可引用资料，不是规则）。
 
-框架要求某章节而导图没有对应节点时，生成 `FRAMEWORK_GAP` 诊断和 `{{待补}}`，不自动新增节点、章节或事实。规则之间无法机械判断的语义冲突会保留来源并写入诊断；不让系统伪造“已解决”的结论。
+规则要求的事实或证据在节点/知识库中缺失时，保留 `{{待补}}` 并记录来源；不自动新增节点、章节或事实。Library 规则之间无法机械判断的语义冲突会保留来源并写入诊断，不伪造“已解决”的结论。
 
-### 3.3 选中范围（待最后确认）
+### 3.3 选中范围（G2 已确认）
 
-推荐规则：
-
-- 没有选中节点：输出整棵导图。
-- 选中一个或多个节点：输出每个选中节点及其完整子树；对于保证路径连续所需的祖先，只写为结构上下文，并保留原顺序。
-- 多选分支按整棵树 DFS 的原顺序合并；重复祖先只出现一次。
+- **没有选中节点：禁止生成**，按钮给出 Toast 提示“请先在画布选中至少一个节点”，不落盘任何文件。
+- 选中一个或多个节点：输出每个选中节点及其完整子树；保证路径连续所需的祖先只作为结构上下文，不把祖先的全部子孙一并带入。
+- 多选分支按整棵树 DFS 的原顺序合并；重复祖先/重叠子树只出现一次，以最上层选中节点为准。
+- 单节点输出使用 `-Deck`，多选输出使用 `-MultiDeck`；选中根节点时输出根节点整树（这属于“明确选中根”，不是未选中）。
+- 旧 Builder 的范围与选择逻辑保持不变，Deck 使用独立范围逻辑。
 
 这个规则替换旧 Builder 中“卡片勾选的祖先/子孙影响输出”的不透明逻辑。旧 Builder 不改；Deck 使用独立范围逻辑。
 
@@ -146,7 +156,7 @@ JSON 是同一批输入的完整机器快照，后续 Deck Studio 默认读取�
     "structureImmutable": true,
     "factsImmutable": true,
     "treeOrder": "children",
-    "priority": ["structure", "facts", "metadata", "instruction", "libraryRules", "frameworkRules", "knowledge"]
+    "priority": ["structure", "facts", "metadata", "instruction", "libraryRules", "knowledge"]
   },
   "structure": {
     "nodes": [
@@ -165,7 +175,7 @@ JSON 是同一批输入的完整机器快照，后续 Deck Studio 默认读取�
     ]
   },
   "instructions": { "primary": { "ref": {}, "content": "主 LLM 指令模板全文快照" } },
-  "rules": { "library": [], "frameworks": [] },
+  "rules": { "library": [] },
   "knowledgeBase": { "mode": "file-list", "files": [] },
   "summaries": [],
   "diagnostics": []
@@ -180,11 +190,12 @@ MD 不会另起一套内容真源。它由 JSON 的同一快照渲染，供用�
 2. 结构清单（Level、LevelOrder、path、parentId、角色）。
 3. 节点正文、Journal、元数据和来源。
 4. 唯一主 LLM 指令模板的来源信息和全文。
-5. Library 补充规则的来源信息和全文。
-6. 框架规则的有效投影。
-7. 工作区文件清单与“请一并上传相应文件”的提示。
-8. Module 专题、进度总览、总结与复盘。
-9. 待补、规则冲突、空正文、逾期等诊断。
+5. Library 补充规则的来源信息和全文（按选择顺序）。
+6. 工作区文件清单与“请一并上传相应文件”的提示。
+7. Module 专题、进度总览、总结与复盘。
+8. 待补、规则冲突、空正文、逾期等诊断。
+
+**阶段 A 边界：** 不出现框架字段、框架规则、brief、受众、意图、叙事、阅读密度、页数预算、视觉模板、slideRole/layout/rel，也不写 `vcsop-deck` 节点块。框架只在新建 todo 时使用。
 
 如果以后允许编辑 MD，必须提供“导入为新的 JSON 快照”的显式动作。阶段 B 默认只读取 JSON，避免用户手改 MD 后和 JSON 脱节。
 
@@ -209,7 +220,11 @@ POST /api/prompt/historylog/pair
 
 ## 5. Library 模板：主 LLM 指令与补充规则
 
-### 5.1 为什么需要新增 Deck 用途字段
+### 5.1 B1：Deck 用途字段（已确认）
+
+**已确认方案：** 每条模板新增顶层 `promptTemplateDeckRole`；旧模板缺字段视为 `general`；每次 Deck 恰好选 1 个 `llmInstruction`，`rule` 可 0..N 个、按手动顺序。不自动猜测，不批量迁移。
+
+为什么需要新增 Deck 用途字段
 
 当前 `promptTemplateType` 表示“需求分析、开发实施、格式化输出”等业务分组；标签、作用域、模型也只是检索/适用范围信息。它们不能可靠表达“这份模板在 Deck 内容框架里扮演什么角色”。
 
@@ -225,7 +240,7 @@ POST /api/prompt/historylog/pair
 | `llmInstruction` | LLM 指令模板 | 规定大模型要生成什么完整底稿、以何种格式生成 | 每次 Deck 必须且只能选 1 个 |
 | `rule` | 规则模板 | 补充研究方法、写作规范、引用、质量和格式要求 | 可选 0 项或多项，按手动顺序 |
 
-旧模板没有该字段时，按 `general` 处理；不自动猜测，不批量迁移。导入新模板默认也是 `general`。模板禁用、删除、角色变化或正文无法读取时，Deck 生成前校验并给出 Toast/诊断。
+旧模板没有该字段时，按 `general` 处理；不自动猜测，不批量迁移。导入新模板默认也是 `general`。模板禁用、删除、角色变化或正文无法读取时，Deck 生成前校验并给出 Toast/诊断。Library 编辑弹窗保存时必须显式保留/写入此字段（当前 `modal.js` 保存时重建模板对象，不能只改 HTML）。
 
 ### 5.2 主 LLM 指令模板（Q6 的核心）
 
@@ -251,6 +266,8 @@ POST /api/prompt/historylog/pair
 
 ### 5.3 Library 规则模板（Q5 已确认）
 
+以下规则替代旧的“框架规则可多选”方案；框架不再作为 Deck 规则。
+
 - 默认不选。
 - 不提供“默认全选”或“全部加入 Deck”。
 - 用户可逐项选择多个 `rule` 模板并上移/下移，顺序即优先级。
@@ -259,61 +276,38 @@ POST /api/prompt/historylog/pair
 
 ### 5.4 Library 管理交互
 
+C1 已确认：新增一份可编辑的内置 Library 模板“内容框架→完整底稿”，用途为 `llmInstruction`，但不自动选中；用户可在 Library 修改其正文或另选模板。
+
 在 Library 的导入/编辑弹窗中增加“Deck 用途”下拉：一般模板 / LLM 指令模板 / 规则模板。Library 卡片显示角色徽标，并支持按 Deck 用途筛选。该字段写入模板对象顶层，保留现有类型、标签、作用域、模型、排序等逻辑。
 
 ---
 
-## 6. 框架模板：定义、选择时点、交互与 Deck 文件关系
+## 6. 框架模板：A1 已确认，实例化为思维导图（B1 新增）
 
-### 6.1 框架模板是什么
+### 6.1 定位与三阶段关系
 
-现有 `templates/frameworks/` 下的 `generic`、`academic-research`、`paper-reading`、`book-reading` 是**可复用的整体内容结构规则资产**。一个框架模板包含：
+`templates/frameworks/` 是可复用的**任务骨架**，不是 Library 规则，也不进入阶段 A 的 Deck 规则选择。框架的节点就是小任务，`hint` 是填写说明；用户在画布补充正文、状态和 journal，再交给 Deck 生成内容框架包。
 
-- 适用场景、标签、描述。
-- 骨架标题与填写提示（`title`、`hint`、`type`、`required`）。
-- 质量检查项。
-- 目前还带有叙事、阅读模式、页数、默认视觉模板、slideRole/layout/rel 等过去为 Deck Studio 准备的字段。
-
-在阶段 A，框架模板**不是本次导图的独立章节，也不直接生成 PPT**。它的作用是检查“当前导图是否覆盖了某项研究/阅读/报告应考虑的主题”，再把缺口列为 `FRAMEWORK_GAP`，供 LLM 在完整底稿中标记待补。
-
-### 6.2 三阶段中的选择时点
-
-| 选择 | 阶段 | 作用 | 不做什么 |
-|---|---|---|---|
-| 内容框架模板 | A，Optimization 的 Deck 规则来源区 | 作为覆盖检查、填写提示、质量要求 | 不改导图、不造章节、不选视觉模板 |
-| 汇报场景配置 | B，Deck Studio 配置面板 | 受众、意图、结果、叙事、阅读密度、时长/页数 | 不改 A 的源结构和事实 |
-| 视觉/渲染模板 | C，Deck Studio 编译区 | 主题、配色、字体、具体 layout、输出目标 | 不改 B 的中间脚本内容 |
-| 新建自框架导图 | A 之前的独立创作入口（P0 后） | 用框架创建新的 todo 导图，再由用户补充 | 不等同于 Deck 按钮输出 |
-
-### 6.3 阶段 A 的“有效规则投影”
-
-框架的原始 JSON 不应把汇报和视觉字段偷带入中性内容框架。Deck 文件写入的是可追溯的有效规则投影：
-
-| 原始字段 | 阶段 A 是否进入规则投影 | 用途 |
+| 时点 | 框架的作用 | 不做什么 |
 |---|---|---|
-| id、name、description、tags、useCases | 是 | 来源与适用范围 |
-| skeleton 的 title、hint、type、required | 是 | 覆盖检查、填写提示 |
-| qualityChecks | 是 | 完整底稿质量检查 |
-| narrative、readingMode、defaultTemplate、slideBudget、briefHints | 否 | 留到阶段 B |
-| variants | 否 | 留到 P0/P5 的框架实例化 |
-| slideRole、layout、rel | 否 | 留到阶段 C 的呈现/布局编译 |
+| 创建导图（阶段 A 之前） | 新建 todo 任务框架，提供起点与填写提示 | 不覆盖已有 todo，不改动框架源文件 |
+| Deck 生成（阶段 A） | 不使用框架规则；输出导图本身 | 不自动插章、不读 narrative/页数/视觉字段 |
+| 阶段 B | 以后由 Deck Studio 使用完整底稿和汇报配置 | 不修改 A 的结构与事实 |
+| 阶段 C | 以后编译最终产物 | 不反向改 todo |
 
-Deck JSON 保存 `id`、原始路径、原始内容 hash、选择顺序和有效规则投影。这样以后改了内置框架，旧 HistoryLog 的含义仍保持不变。
+### 6.2 B1 实例化规则
 
-### 6.4 Optimization 的交互建议
+1. **入口（界面C）：** 在工具栏“打开”的文件面板中加入“从框架新建”，不改变现有工具栏“新建/打开”和空白 `Paulo.md` 创建。点击后选择框架与变体；没有未保存修改时直接打开选择弹窗，有未保存修改时复用现有“保存并继续”确认。
+2. **来源：** 先读 `templates/frameworks/index.json`，按精确 id 读对应 `framework.json`；路径必须位于 `templates/frameworks/`，拒绝路径穿越。读不到/JSON 坏/框架校验失败时 Toast，不创建文件。
+3. **变体：** 下拉提供“完整骨架”和各 `variants`。变体按 `include` 中的章 `key` 保留章，根始终保留；只影响**新文件**，不修改框架资产，不把 slideBudget 等字段写入 todo。
+4. **节点（类型C）：** 每个框架节点生成新的 UUID，`children` 原顺序；**根节点强制 R（总需求/总任务），其余节点继承模板 R/F/P**；`status=N`、`mainline=🟢`、`priority` 用现有默认、`estDays='0'`、`module=''`、`created` 当前时间、`journal=[]`。不写 slideRole/layout/rel/narrative/readingMode/slideBudget/defaultTemplate/briefHints 到 v2。
+5. **正文：** 写入任务说明与示例（引用块），保留 `{{...}}` 占位；可选章提示“可选，没有内容可删除此节点”；根节点正文附框架来源、变体、hash 和质量检查（均为提示，完成后可删）。不写 `vcsop-deck` 围栏，不生成假数据。
+6. **保存（命名A）：** 默认文件名为 `<框架名>-<变体名>.md`（完整骨架为 `<框架名>-完整骨架.md`），弹窗可改名；已存在时**不覆盖、不自动 +1、不自动加时间戳**，返回明确提示让用户改名。
+7. **校验与构建：** 新文件必须能通过现有 v2 parser 校验；Obsidian 构建复制 `templates/frameworks/`，VS Code 打包验证资产存在；Vite 静态资源复制接入仍留到 D4。框架选择/实例化用到的共享纯逻辑放在 `js/framework-instantiate.js`（UMD/CommonJS 可测），主页面通过 `src/core` 适配器使用，不把 Node 依赖带入浏览器。
 
-新增独立的 **“Deck 规则来源”** 区，不和旧 Builder 的“模板配置”选择状态混用：
+### 6.3 已确认的实例化界面
 
-1. **主 LLM 指令**：只显示 `llmInstruction` 的生效 Library 模板；单选；未选时 Deck 按钮禁用。
-2. **Library 补充规则**：只显示 `rule` 的生效模板；复选、多选、↑↓排序；默认无。
-3. **框架规则**：从 `templates/frameworks/index.json` 读精确 ID；复选、多选、↑↓排序；默认无。
-4. **一般模板**：显示为不可加入 Deck 的灰色提示，引导用户到 Library 修改 Deck 用途。
-5. **生成前预检摘要**：来源节点数、规则数、文件清单数、空正文数、结构/规则诊断数。它不是阶段 B 的受众/页数确认面板。
-6. 页脚新增按钮文案：**`Deck（内容框架）`**，放在旧 Builder-md / Builder-json 旁边。
-
-当前 Obsidian 构建脚本没有复制 `templates/`。B1 为使三宿主可用，需要把 `templates/frameworks/` 随 Obsidian 构建复制；VS Code 打包需显式验证未被 `.vscodeignore` 排除。Vite 发布接入仍留在 D4，不提前开展 D4。
-
----
+界面C：文件面板“从框架新建” → 选择框架/变体弹窗（节点数/章数/可选章预览 + 可编辑文件名）→ 创建并打开。类型C：根 R、其余继承；正文A：hint/example + 根质量检查；命名A：不覆盖、不自动加序号。只新建，不修改旧文件。集中管理采用第 19 节已确认的 M2：只读列表/预览/打开源文件/刷新，不提供应用内编辑。
 
 ## 7. Module、元数据与追加页
 
@@ -345,29 +339,49 @@ Deck JSON 保存 `id`、原始路径、原始内容 hash、选择顺序和有效
 
 ---
 
-## 8. 待最终确认的设计契约
+## 8. 已确认契约与实现默认（A1/B1/G2）
 
-以下条目是实现前仅剩的产品选择。用户已确认的决策不再重复询问。
+用户已确认的决策不再重复询问；界面C/类型C/正文A/命名A、M2 和打包要求均已锁定。D/E/G3 在 A1 下不适用。
 
 | 编号 | 选项 | 推荐 |
 |---|---|---|
-| T1 | Deck 角色存储：T1A 顶层 `promptTemplateDeckRole`；T1B 放入 metadata；T1C 复用标签/类型 | T1A |
-| T2 | 旧模板无 Deck 角色：T2A 视为 `general`，不进 Deck；T2B 视为 `rule` | T2A |
-| T3 | 主 LLM 指令数量：T3A 每次恰好一个；T3B 一个主指令 + 补充指令；T3C 多个对等主指令 | T3A |
-| T4 | 首个主指令模板：T4A 新增一份可编辑的内置“内容框架→完整底稿”模板（不自动选择）；T4B 不新增，由用户将现有或新建模板标为主指令 | T4A |
-| T5 | 规则优先级：T5A 主指令 > Library 规则 > 框架规则，各组内手动排序；T5B Library/框架合成一个跨组总规则栈 | T5A |
-| T6 | 框架写入 Deck：T6A 写“阶段 A 有效规则投影”，过滤汇报/视觉字段；T6B 写完整原始 framework.json 并标记无效字段 | T6A |
-| T7 | md/json 保存：T7A 新增成对保存接口（预检 + staging + 回滚）；T7B 顺序保存，允许残留半对 | T7A |
-| T8 | 无选中节点范围：T8A 输出整棵导图；T8B 禁止生成并要求选节点 | T8A |
-| T9 | 选择多个框架：T9A 允许多选，分别做覆盖检查且记录潜在冲突；T9B 只允许一个 | T9A |
+| T1 | Deck 角色存储：顶层 `promptTemplateDeckRole` | **已确认 T1A（B1）** |
+| T2 | 旧模板无 Deck 角色 | **已确认 T2A：视为 general** |
+| T3 | 主 LLM 指令数量 | **已确认 T3A：每次恰好一个** |
+| T4 | 首个主指令模板：T4A 新增一份可编辑的内置“内容框架→完整底稿”模板（不自动选择） | **已确认 T4A（C1）** |
+| T5 | 规则优先级 | **不适用**（A1 无框架规则）；结构/事实 > 主指令 > Library 规则 > 知识层 |
+| T6 | 框架写入 Deck | **不适用**（A1：框架不进入 Deck） |
+| T7 | md/json 保存：T7A 新增成对保存接口（预检 + staging + 回滚） | **已确认 T7A（F1）** |
+| T8 | 无选中节点范围 | **已确认 T8B（G2）：禁止生成并要求选节点** |
+| T9 | 选择多个框架作为 Deck 规则 | **不适用**（A1：Deck 不选择框架） |
 | T10 | 视觉模板时点：T10A 阶段 C 才选具体视觉模板；T10B 阶段 B 锁定视觉模板 | T10A |
-| T11 | 规则/内容大小限制：T11A 规则输入 256 KiB 警告、1 MiB 阻止；完整 Deck 1 MiB 警告、4 MiB 阻止；T11B 只警告 | T11A |
+| T11 | 规则/内容大小限制 | 实现默认：规则输入 256 KiB 警告、1 MiB 阻止；完整 Deck 1 MiB 警告、4 MiB 阻止（安全阈值，可在验证前调整） |
 
-推荐最终组合：`T1A T2A T3A T4A T5A T6A T7A T8A T9A T10A T11A`。
+已确认：A1、B1、G2、C1（T4A）、F1（T7A）。D/E/G3 自动取消；T10 视觉模板仍在阶段 C，不提前实现。
 
 ---
 
-## 9. B1 实施任务（待第 8 节确认后开始）
+## 9. B1 实施任务（已实施；待 Mac 验证）
+
+### Task 0：框架实例化为新 todo（A1）
+
+**文件：**
+- 新建：`js/framework-instantiate.js`（纯逻辑：框架校验、变体筛选、skeleton→v2 树、命名/来源）
+- 新建：`src/core/frameworks.js`（浏览器适配：读取 `/templates/frameworks/` 静态资产）
+- 新建：`src/pages/main/frameworkManager.js`（M2 只读管理：列表、骨架/变体/质量检查预览、打开源文件、复制路径、刷新；不写盘）
+- 修改：`src/pages/main/files.js`（新建框架文件入口，复用保存确认/打开流程）
+- 修改：`index.html`、`styles/main.css`（文件面板“从框架新建”/“框架管理”及只读预览弹窗）
+- 修改：`scripts/build-obsidian.js`（确保 prompt/ 与 templates/frameworks/ 都完整复制；不复制 .bak/.historylog）
+- 修改：`.vscodeignore`（仅在必要时确认排除规则）
+- 新建/修改：`test/framework-instantiate.test.js`、`package.json`
+
+**接口：**
+- `instantiateFramework(framework, variantId, options) -> { document, diagnostics }`
+- `selectVariantSkeleton(framework, variantId) -> skeleton`（按 include 章 key，根保留）
+- `buildFrameworkFileName(framework, variant, overrideName, existingNames) -> { fileName, conflict }`
+- `validateFrameworkAsset(framework) -> diagnostics`
+
+**验收：** M2 管理只读、不写 todo/框架/localStorage；四种框架均能生成可被 parser 校验的 v2 单根树；根类型 R、其余继承；变体筛选正确；children 顺序不变；UUID 全新建；不覆盖已有文件、不写框架视觉/页数字段、不生成假数据；旧“新建/打开/保存”行为不变。
 
 ### Task 1：修复树顺序并建立可测试的结构遍历
 
@@ -411,7 +425,7 @@ Deck JSON 保存 `id`、原始路径、原始内容 hash、选择顺序和有效
 
 **验收：** 旧模板不丢字段；无角色默认为一般模板；主指令/规则/一般模板在 Library 中可见且可编辑；旧 Builder 选择行为不变。
 
-### Task 4：加载框架资产并实现独立 Deck 规则来源区
+### Task 4：实现独立 Deck 规则来源区（不含框架规则）
 
 **文件：**
 - 新建：`src/pages/prompt-optimization/deckRules.js`
@@ -419,15 +433,13 @@ Deck JSON 保存 `id`、原始路径、原始内容 hash、选择顺序和有效
 - 修改：`src/pages/prompt-optimization/index.js`
 - 修改：`prompt-optimization.html`
 - 修改：`styles/prompt-optimization.css`
-- 修改：`scripts/build-obsidian.js`
-- 必要时修改：`server.js`（只读框架索引/内容接口）
 
 **接口：**
-- `S.deckSelection = { instructionTemplateId, libraryRuleTemplateIds, frameworkIds, moduleMode }`
+- `S.deckSelection = { instructionTemplateId, libraryRuleTemplateIds, moduleMode }`
 - `loadDeckRuleSources() -> Promise<DeckSources>`
 - `validateDeckSelection() -> diagnostics`
 
-**验收：** Deck 选择与旧 `S.selectedTemplates` 完全独立；默认均为空；无主指令不可生成；框架按精确 id 读取并做 hash 快照；三宿主构建路径可访问。
+**验收：Deck 选择与旧 `S.selectedTemplates` 完全独立；默认均为空；无主指令不可生成；未选节点按 G2 阻止；只显示 llmInstruction/rule，不显示框架选择。
 
 ### Task 5：生成 md/json 内容框架包
 
@@ -443,7 +455,7 @@ Deck JSON 保存 `id`、原始路径、原始内容 hash、选择顺序和有效
 - `renderContentFrameworkMd(json) -> string`
 - `validateContentFramework(json) -> diagnostics`
 
-**验收：** JSON 是机器真源；MD 是同一快照投影；包含主指令完整快照、规则完整快照、框架有效投影、工作区清单；不含 brief/narrative/readingMode/slideBudget/视觉模板/vcsop-deck node block。
+**验收：** JSON 是机器真源；MD 是同一快照投影；包含主指令完整快照、Library 规则完整快照、工作区清单；不含框架字段、brief/narrative/readingMode/slideBudget/视觉模板/vcsop-deck node block。
 
 ### Task 6：成对 HistoryLog 保存与 journal 更新
 
@@ -458,6 +470,28 @@ Deck JSON 保存 `id`、原始路径、原始内容 hash、选择顺序和有效
 - `saveDeckPair({ mdFileName, mdContent, jsonFileName, jsonContent, bundleId }) -> Promise<PairResult>`
 
 **验收：** 冲突、第二份写入失败、非法名、超量、成功保存、journal 更新、HistoryLog 刷新均覆盖；失败不留下正常可见半对文件。
+
+### Task 8：Library/框架资产的构建与打包验收
+
+**要求：** 插件安装后必须自带 Library 的 `prompt/promptTemplateConfig.json`、`prompt/promptTemplateLibrary.json`、全部被引用的 `prompt/template/*.md`，以及 `templates/frameworks/` 的 `index.json`、`framework.schema.json`、四套 `framework.json/outline.md/README.md`。否则 Library、框架新建、M2 管理和 Deck 的主指令模板读取都会缺文件。
+
+**文件：**
+- 修改：`scripts/build-obsidian.js`（`prompt` 已有；新增 `templates/frameworks` 复制；不复制用户数据/备份/日志）
+- 修改：`package.json.files`（仅列运行时文件与目录，含 `prompt/template/*.md`、`templates/frameworks/**`；不混用 `.vscodeignore`）
+- 修改：`scripts/build-vscode.js`（本地 vsce bin；运行时文件复制到 `tmp/vscode-package-staging` 再打包，避免先 glob 整个 tmp/用户数据）
+- 新建：`scripts/check-package-assets.js`（零依赖 Node；校验 Library 引用的模板文件、框架索引/资产；检查 Obsidian 产物或 VS Code `vsce ls` 清单）
+- 修改：`package.json`（增加 `check:package-assets` 等脚本；测试脚本加入新测试）
+- 修改：`README.md`（构建产物资产清单、验证命令、缺文件时的恢复步骤）
+
+**实施/验证：**
+1. Obsidian 构建后扫描 `release/vibecodingsop/`，逐项确认 Library 配置、库 JSON、被引用模板、框架资产存在；不得只凭“复制了目录”判定成功。
+2. VS Code 打包前检查源资产；使用工作区已安装 `@vscode/vsce` 的 bin（不新增依赖），核对实际ZIP的 `extension/prompt/...` 与 `extension/templates/frameworks/...`，输出清单到 `./tmp/package-assets-*.txt`。真实VSIX有根 `[Content_Types].xml/extension.vsixmanifest/_rels`，不能把合法根元数据判为非法路径；全部条目校验CRC、重复/NFC/穿越段。
+3. 核对 Library JSON 中每个模板 `promptTemplateContent.file` 都指向存在的 MD；内置主指令模板的正文文件存在且可读取；框架 index 中每个 path 存在且位于 `templates/frameworks/`。发布必需文件还包含 `js/library-defaults.js`；当前应核对 **33 个必需文件**。实际 VSIX ZIP 检查用 `node scripts/check-package-assets.js --vsix=<新包路径> --report=tmp/package-assets-vscode.json`；报告接口只接受项目内相对路径。
+4. Vite 构建的 `templates/` 静态复制仍在 D4 接入；B1 的验收范围是“源码/HTTP 服务 + VS Code/Obsidian 打包”，不把 Vite 接入提前完成。
+
+**实现核对（2026-12-19）：** 源码 Library 15 条（14 general、1 llmInstruction、0 rule），全部引用15个MD，模板目录共16个文件；Obsidian构建复制全部模板及四套框架。Windows 便携 Node v24.21.0 最新八文件测试 **124/124、fail 0、退出码0、159304.2061ms**，日志 `tmp/vcsop-b1-fix-v124-test.log`；81个源码JS真实CJS/ESM语法81/81、退出码0，日志 `tmp/vcsop-b1-fix-v123-node-check.log`。**实际 VS Code VSIX构建/资产检查退出0**：806136字节、187条目、33项必需文件，日志见验证2.3；不是用ZIP夹具代替真实产物。Mac首轮120/106/14保留，后续修复见验证2.1；Vite/Obsidian实际构建与宿主UI未执行。pair同名检查先于坏JSON，SMB `linkSync` EINVAL用wx独占回退，日志追加不依赖O_APPEND；ZIP拒绝穿越段并验证中央目录CRC。根节点参与总览但不进入逾期/下一步行动项；历史实现初期C只排除自身正文；用户现已确认C整子树排除，见第21节与验证2.5。
+
+5. **内置Library到用户WORK_DIR的升级**：宿主旧复制逻辑不整体替换用户Library。`js/library-defaults.js`在默认文件复制后只补缺失的llmInstruction（p-15），保留原顺序/普通模板/用户已改角色，不自动选中；写库前备份`todo/.bak/promptTemplateLibrary.*.default-merge.bak`，临时文件+rename，失败回滚原库。已有p-15时幂等，不重复备份；缺辅助模块或库损坏只告警，不阻断服务。VS Code与Obsidian均已接入，测试见`test/library-defaults.test.js`。这是“安装包包含资产”到“已有用户目录实际可用”的必需迁移，不改变todo v2。
 
 ### Task 7：回归、文档与 Mac 验证
 
@@ -477,17 +511,22 @@ Deck JSON 保存 `id`、原始路径、原始内容 hash、选择顺序和有效
 | 编号 | 场景 | 预期 |
 |---|---|---|
 | R-A01 | UUID 前缀与 children 顺序相反 | 输出顺序仍严格等于 LevelOrder |
-| R-A02 | 单节点、多节点、无选中节点 | 范围符合 T8；path 和祖先上下文正确 |
+| R-A02 | 单节点、多节点、无选中节点 | 单/多选输出范围正确；无选中按 G2 阻止且不落盘；path 和祖先上下文正确 |
 | R-A03 | P 在章层、空正文、取消节点 | 不伪造内容；输出诊断；C 不进正文 |
 | R-A04 | Module 跨多个层级 | 原树不重排；附录/专题按设置产生 |
 | R-A05 | 状态、主线、Priority、EstDays | 进度总览与总结复盘的计数、逾期、下一步排序正确 |
 | R-A06 | 主指令缺失/模板不可读 | 阻止生成，Toast 和 JSON 诊断明确 |
-| R-A07 | 多个 Library 规则、多个框架 | 顺序、快照、来源、冲突诊断正确；不成为导图章节 |
+| R-A07 | 多个 Library 规则 | 顺序、快照、来源、冲突诊断正确；不成为导图章节；不选择框架 |
 | R-A08 | 工作区 7W1 | 只输出文件清单和上传提示，不读取本地文件全文 |
 | R-A09 | 同秒文件冲突 | md/json 均不覆盖、均不新建、journal 不更新 |
 | R-A10 | 第二文件写入失败 | 清理本次第一文件；返回恢复错误；不更新 journal |
 | R-A11 | 旧 Builder-md/json | 内容语义不变，只修复同级 UUID 顺序 bug |
-| R-A12 | 阶段边界 | 阶段 A 产物无 brief、narrative、readingMode、slideBudget、视觉模板或节点注解块 |
+| R-A12 | 阶段边界 | 阶段 A 产物无框架字段/规则、brief、narrative、readingMode、slideBudget、视觉模板或节点注解块 |
+| R-A13 | 从框架新建导图 | 四套框架/变体均能建新 todo；不覆盖已有文件；parser 校验通过；源框架不变 |
+| R-A14 | 框架任务说明 | hint/example/占位保留为正文提示；视觉/页数/幻灯片角色字段不写入 v2 |
+| R-A15 | M2 只读管理 | 列表/骨架/变体/质量检查可查看、可刷新；不写 todo/框架；无编辑/导入入口 |
+| R-A16 | Obsidian 打包资产 | prompt 配置/库/全部引用模板 + frameworks 全部资产存在；不包含备份/日志/用户 todo |
+| R-A17 | VS Code 打包资产 | `vsce ls` 含 extension/prompt/** 与 extension/templates/frameworks/**；Library 引用文件无缺失 |
 
 ---
 
@@ -508,6 +547,109 @@ Deck JSON 保存 `id`、原始路径、原始内容 hash、选择顺序和有效
 - 不生成完整底稿；Deck 按钮只生成框架包。
 - 不做 Deck Studio、页面预览、HTML 幻灯片、PPTX、PDF、长页、卡片、布局编译。
 - 不写 `vcsop-deck` 注释块到节点 body，不改变 parser/todo v2/meta。
-- 不实例化框架为新 todo、不导入外部框架文档、不做自定义框架提取。
-- 不提前做 D4/D5；只有必要的框架资产复制支持属于 B1 功能依赖，不等同于 Vite 三宿主打包接入。
+- 不做外部框架文档导入、不做自定义框架提取；框架实例化已由 A1 纳入 B1。
+- 不提前做 D4/D5；框架资产复制、成对 HistoryLog 接口属于 B1 功能依赖，不等同于 Vite 三宿主打包接入。
 - 不 commit、不发布。
+
+## 13. A1：框架模板已确认的去向
+
+| 资产 | 决定 |
+|---|---|
+| generic / academic-research / paper-reading / book-reading | 作为“从框架新建导图”的任务骨架；节点=小任务，hint=任务说明 |
+| Library 模板 | 继续作为主指令/补充规则；不把框架塞入 Library |
+| Deck 输出 | 读取完成的导图 + 明确选择的 Library 模板 + 知识清单；**不包含框架规则** |
+| 原 framework.json 的叙事/阅读模式/页数/视觉/layout 字段 | 仅保留在框架资产中，不进入 todo，也不进入阶段 A 的 Deck |
+
+## 14. B1：模板用途已确认
+
+| 用途 | 含义 | Deck 行为 |
+|---|---|---|
+| general | 旧 Library/Builder 使用的模板，无 Deck 用途 | 默认不使用 |
+| llmInstruction | 规定生成什么完整底稿、角色和成品格式 | 每次恰好选 1 个 |
+| rule | 补充研究/写作/引用/质量规则 | 默认无，可多选并按顺序 |
+
+旧模板缺字段一律 general；C1 新增内置“内容框架→完整底稿”主指令模板，不自动选中。
+
+## 15. D/E/G3：因 A1 不适用
+
+D（主指令/Library/框架规则谁优先）和 E（框架规则快照）不再需要选择；规则优先级简化为“结构/事实 > 主指令 > Library 规则 > 知识层”。G3（允许多个框架/只允许一个框架）也不再需要选择，因为 Deck 不选择框架。
+
+## 16. G2：范围与限制已确认
+
+- 未选中任何节点：禁止生成，Toast 要求先选中；不落盘、不追加 journal。
+- 选中 1 个节点：该节点及其完整子树；选中多个：按原树 DFS 顺序合并完整子树，祖先只作上下文。
+- 默认安全阈值：规则输入 256 KiB 警告 / 1 MiB 阻止；完整 Deck 1 MiB 警告 / 4 MiB 阻止。阈值属于实现默认，可调整。
+
+## 17. 完整开发路线与下一阶段
+
+| 顺序 | 工作 | 交付/门槛 |
+|---|---|---|
+| 0（完成） | 界面C/类型C/正文A/命名A、M2、Library+框架打包要求已确认 | 决策全部锁定 |
+| 1（当前） | B1：框架实例化/M2 → 结构修复 → 汇总 → Library用途 → Deck规则 → md/json → 成对保存 → Library/框架打包/宿主补齐 → 回归文档 → V05/框架弹窗修复 | 代码完成；Windows九文件129/129、83源码语法、实际1.0.22 VSIX/33项通过；Mac执行V-01～V-05、布局视觉与R-A/H，见验证2.5/2.6 |
+| 2 | 用户在 Mac 验证 B1 | 全部通过后才进入 D4；失败按 `./tmp/` 日志修复复测，不提前宣称通过 |
+| 3 | D4：Vite 多入口构建与三宿主接入 | 独立 HTTP / VS Code / Obsidian 都能加载；`templates/` 静态资源纳入 Vite 产物并验证 |
+| 4 | D5：全量回归 | 旧 Builder、保存/暂存/备份、Library、HistoryLog、消息链与三种宿主回归 |
+| 5 | Deck Studio P0 及以后 | 阶段 B 才引入受众/意图/叙事/阅读密度/页数；阶段 C 才编译 PPT/网页等；不在本轮范围 |
+
+**下一阶段你要做什么：** 按 [B1 验证清单](./VCSOP-Deck内容框架验证.md) 在 Mac 运行语法/测试/资产检查，重新构建并用当前包验证 Obsidian、VS Code、独立服务；逐项核对框架新建/只读管理/Deck 范围/规则/结构/成对保存/历史刷新/内置库升级，把结果与 `./tmp/` 日志提交。失败项按编号修复复测，不宣称通过。全部通过后才进入 D4/D5；当前不 commit、不发布。
+
+## 18. 已确认：框架新建界面
+
+| 项 | 决定 |
+|---|---|
+| 入口 | 界面C：工具栏“打开”文件面板中的“从框架新建” |
+| 节点类型 | 类型C：根 R，其余继承框架 R/F/P |
+| 正文提示 | 正文A：hint/example 写为引用块；根节点附质量检查；保留 {{占位}}；不写 vcsop-deck 围栏 |
+| 命名/冲突 | 命名A：默认“框架名-变体名.md”，可编辑；不覆盖、不自动 +1、不自动加时间戳；冲突提示改名 |
+
+## 19. 已确认：框架集中管理（M2 只读）
+
+### 19.1 为什么现在不建议完整编辑管理
+
+当前框架资产位于 `templates/frameworks/<id>/framework.json`、`index.json`、`outline.md`、`README.md`。它们随插件分发，不是用户数据；B1 的目标是“能建图、能生成中性 Deck”，不是“在应用内编辑框架编辑器”。新增/删除/导入/编辑骨架需要额外的写入接口、备份、schema 校验、权限与三宿主路径处理，容易扩大本轮风险。
+
+### 19.2 三种方案
+
+| 方案 | 现在提供什么 | 优点 | 限制/代价 |
+|---|---|---|---|
+| **管理M2（推荐）** | 文件面板增加“框架管理”：左列框架列表，右侧只读预览（名称/说明/标签/节点数/章节+hint/变体/质量检查）；可打开源文件、复制路径、刷新 | 有集中查看入口，不新增写盘 API；B1 范围可控 | 新增、编辑、删除、导入仍用外部编辑器改文件；改完刷新 |
+| 管理M3 | M2 + 新建/复制/编辑（名称/说明/标签/骨架/变体/质量检查）+ 导入 JSON/MD + 保存/备份/校验 | 全部在应用内管理，用户不必手改 JSON | 需新增 server 写入接口、custom/local 框架路径、权限/打包/迁移策略；B1 变大，建议单独作为后续阶段 |
+| 管理M1 | 不加页面；只在文件面板提供“从框架新建”，用户看 README/outline.md | 改动最少 | 没有集中入口，不易发现/维护 |
+
+**M2 预览不需要改写框架资产**；只读接口直接从静态 `/templates/frameworks/` 读取，不调用 LLM，不触碰 todo v2。用户已确认 M2；M3 的“内置框架可编辑吗？自定义框架放哪？改名/删除 id 后已有 todo 如何保持来源？”留待以后单独设计，不顺手加。
+
+### 19.3 推荐落点
+
+B1 用 **M2 只读管理 + 外部编辑源文件**：文件面板入口、左列框架列表、右侧骨架/hint/变体/质量检查只读预览，底部“打开 framework.json / 打开 outline.md / 复制路径 / 刷新 / 关闭”；不提供新增、删除、编辑、导入。未来 P0/P5 再评估 M3。Library 和 frameworks 都必须进入 VS Code/Obsidian 包，验收见 Task 8。
+
+## 20. 2026-12-19 12:11：修复记录（历史轮，最新证据见21）
+
+已修复用户提供的 V-05 报错与浏览器“从框架新建”一直加载。V-05 包含三层根因：报告绝对路径类型错误；真实 VSIX 根 `[Content_Types].xml/extension.vsixmanifest/extension.vsixsignature/_rels/.rels` 被误判非法导致解析提前结束；vsce 先 glob 全部 tmp 导致 EPERM。现已使用项目内相对报告路径、合法根元数据+全部 CRC/NFC/重复检查、运行时 `files` 白名单及 `tmp/vscode-package-staging` 隔离；删除根 `.vscodeignore`，避免与 `files` 混用。构建调用本地 vsce bin，不调用仅导出函数的 `out/main.js`。
+
+框架弹窗根因：名称 input 只在 `selectFramework` 后动态创建，`showFrameworkCreate` 一开始就访问 `.value/.disabled`，抛错后停在“加载框架”。现已去除过早访问，重置框架状态，安全操作可选按钮；新增真实模块体 DOM 回归2项。
+
+**Windows 非Mac证据：** 八文件124/124、fail0、Node退出0、159304.2061ms，`tmp/vcsop-b1-fix-v124-test.log`；81源码JS真实CJS/ESM语法81/81、退出0，`tmp/vcsop-b1-fix-v123-node-check.log`；实际 `release/vibecodingsop-1.0.21.vsix` 806136字节、187条目、33资产，独立检查退出0，`tmp/vcsop-b1-fix-v05-build-vscode.log`、`tmp/vcsop-b1-fix-v05-assets-vscode.log`、`tmp/package-assets-vscode.json`。外层 Python GBK Unicode 打印退出1不代表 Node 测试失败，不能据此声称全部命令退出0。NAS复制/打包约318.62秒，不新增项目依赖。
+
+**Mac下一步（仍未通过；测试数量为历史12:11轮，当前以验证2.0/2.8、第21节为准）：** 同步当前源码（尤其本轮 package.json/test/vcsop-data.test.js）后，按验证2.1重跑目标测试与九文件 `npm test`（当前129项），V-03资产33项；V-04重新构建Obsidian并检查33项；V-05重跑 `npm run build:vscode` 与真实VSIX资产检查。每个命令块按验证2.0查看显式 `exit=` 和最后检查退出码，不能依赖tee或提示符%。再以独立服务强刷和实际VSIX/Obsidian安装验证2.4框架新建/管理，逐项完成R-A01～R-A18、H-01～H-07。R-A03按已确认C整子树验收；重跑V01～V05并验证布局A视觉/宿主。Vite和阶段B/C均不在本轮实施；不commit、不发布，B1全部Mac验证通过后才进入D4/D5。
+
+## 21. 2026-12-19 12:45：布局确认与复测文档
+
+**已确认并实施布局A+C整子树（2026-12-19）：** 正常流滚动、四区域默认展开可折叠、Deck双列/窄屏单列，折叠只保留会话状态。C及后代清空body/journal，保留结构定位；不进入汇总/行动项/逾期诊断。底栏正常流 sticky 占位后九文件129/129、源码83/83、重点22/22通过；实际1.0.22 VSIX本轮重建，188条目/33资产/源码一致性检查退出0（验证2.6）。Mac视觉/宿主待验证，不commit/发布/D4。[布局方案](./VCSOP-Optimization布局优化方案.md)。
+
+[B1验证清单](./VCSOP-Deck内容框架验证.md)已补自动测试的运行/退出码/日志/失败输出解释、Deck预览机器快照及已保存JSON `structure.nodes` 查看方法，R-A01～A18/H01～H07均写准备、点击/输入、预期与证据。自动测试使用夹具，不是手工画布验收的替代；Mac仍须本轮重跑V-01～V-05及实际宿主。C整子树已确认并实现，R-A03按B验收；不commit、不发布、未进入D4/D5。
+
+**实现落点（底栏修复后）：** 新增 `src/pages/prompt-optimization/layout.js` 和 `test/optimization-layout.test.js`；`prompt-optimization.html` 四标题可点击折叠、Deck主指令/Module/范围在左，规则/已选在右；底栏是 `.opt-container` 最后一个子元素、紧跟 Deck，正常流 `position:sticky;bottom:0;flex:0 0 auto;margin-top:3px` 占位，长页面滚动可见且不覆盖末项；容器移除 `min-height:100vh`，短内容不再被强制撑满视口产生大空白。CSS正常流滚动、宽屏（>860px）双列/`≤860px`单列，缓存 `v=2026121903`。`deck-framework.js` 保留C子树结构记录，后代 `cancelledBy` 指向C根，`excludedFromContent=true`；验证JSON写入正文或Journal会阻止。当前证据：`tmp/vcsop-footer-full-test.log`（九文件129/129、fail0、退出0、146714.5995ms）、`tmp/vcsop-footer-targeted-test.log`（22/22）、`tmp/vcsop-layout-a-node-check.log`（83/83）、`tmp/vcsop-layout-a-build-vscode.log`。Mac重构建/强制刷新/实际iframe待验证；所有日志在tmp。
+
+**本轮实际VSIX（2026-12-19）：** `release/vibecodingsop-1.0.22.vsix`，**811128字节、188条目（186个extension文件+2个根元数据）、33项必需资产、退出码0**；SHA-256 `b6fc796ff15539ddcfe06543a311f75f4d594832869340d5d1adb31fb6650c0f`。独立ZIP CRC/无重复/NFC/无用户数据检查通过，包内 `layout.js`、优化HTML/CSS、Deck及规则模块逐字节等于当前源码。日志 `tmp/vcsop-exitcode-release-build-vscode.log`、`tmp/vcsop-exitcode-release-assets-vscode.log`；报告 `tmp/package-assets-vscode.json`、`tmp/package-exitcode-vsix-verify.json`。旧1.0.21记录仅作历史，不得复用为Mac安装包。
+
+Windows NAS/UNC下`npm.cmd`/发布脚本的CMD子进程不支持当前目录，曾无法找到node/相对脚本；本轮最终直接运行绝对便携Node的`scripts/build-vscode.js`完成打包，版本已一致1.0.22。该工具环境问题不代表Mac npm构建失败；Mac仍按V-05运行原命令。
+
+**底栏修复新增1项结构回归（2026-12-19）：** 无头 Edge/Chrome 均被本机策略禁止访问127.0.0.1（浏览器自身403），未生成截图，不声称Windows视觉通过。Mac需强刷 `v2026121903`，验证所有区域折叠后 Deck 底边与底栏顶边约3px，展开滚动到底时同样约3px、底栏下边等于视口底边，Deck末段正文/规则列表不被底栏覆盖；700宽底栏换行仍有占位。
+
+## 22. 2026-12-19 13:56：测试入口遗漏与退出码可见性修复
+
+Mac 第二轮附件 `npm test` 为125/125、fail0，但实际 `package.json.scripts.test` 仅8文件，遗漏 `optimization-layout.test.js` 的4项；唯一 `错误：ENOENT ... x-not-exist.zip` 是CLI故意测试缺失包的预期负例，不是失败。Windows此前直接指定9文件，因此未暴露真实npm入口遗漏。现已修正为9文件；`test/vcsop-data.test.js` 捕获负例stdout/stderr，断言ENOENT、usage和退出码1/2后恢复console，不增加测试数、不改正式CLI诊断；发布包不包含测试源码。
+
+退出码为什么不显示：Node测试摘要不打印进程退出码；终端末尾 `%` 是提示符；`npm test 2>&1 | tee ...` 后没有立即取实际状态时，`$?` 可能是tee的0。验证文档2.0已给出Bash/zsh兼容写法：tmp重定向→立刻 `rc=$?`→`printf 'exit=%s'`→tail日志→`test "$rc" -eq 0 || exit 1`。V-01～V-05与重点测试命令已全部更新，最后显式显示退出码。Mac仍需同步修改后的文件并重跑，125/125不能当作129项B1通过。
+
+**Windows非Mac证据（2026-12-19）：** 按真实package.json scripts.test参数执行九文件 **129/129、fail0、退出0、142841.9572ms**，`tmp/vcsop-exitcode-fix-full-test.log`；重点迁移/布局/Deck/框架弹窗 **38/38、退出0**，`tmp/vcsop-exitcode-fix-targeted.log`；全量日志无预期ENOENT污染。最新 `release/vibecodingsop-1.0.22.vsix` **811128字节、188条目、33项必需资产、构建/资产/独立核验退出0、272.1秒**，SHA-256 `b6fc796ff15539ddcfe06543a311f75f4d594832869340d5d1adb31fb6650c0f`。独立ZIP CRC/无重复/NFC/无用户数据通过，7个关键文件与当前源码逐字节一致，包内 `package.json.scripts.test` 已确认9文件且不包含test源码。构建日志 `tmp/vcsop-exitcode-release-build-vscode.log`、资产 `tmp/vcsop-exitcode-release-assets-vscode.log`、独立证据 `tmp/vcsop-exitcode-release-verify-vsix.log`、报告 `tmp/package-exitcode-vsix-verify.json`。此前包仅作历史，Mac本轮安装必须使用本节重构建包。Vite、Obsidian实际构建/Mac宿主、R-A/H仍未验收，不commit、不发布、不进入D4/D5。

@@ -29,7 +29,11 @@
 
 - 命名规则（2026-12-18）：单节点 `<当前文件基名>-<节点标题>-<YYYYMMDDHHMMSS>-Builder.md` / `.json`；多选或未选节点 `<当前文件基名>-<YYYYMMDDHHMMSS>-MultiBuilder.md` / `.json`（不带节点标题）。文件基名取当前打开的 todo 文件名（去掉 `.md`），未保存的新文件为“未命名”；节点标题为空时为“未命名节点”；非法字符替换为 `-`。
 - Builder-json 内容为 `{schema:2,kind:"vcsop-builder",version:1,nodes,templates,workspace}`；Builder-md 顶部附同结构 vcsop 围栏，后面保留模板、元数据与工作目录的可读内容。该数据包不是 `todo/*.md` 单根树文档，不能直接作为 `parseDocument` 输入。
-- **Deck 内容框架（设计中，未实现）**：旧 Builder 保持为 Prompt 包；将新增独立的 `Deck（内容框架）` 按钮，生成 `-Deck.md` 与 `-Deck.json` 成对文件。它先把导图结构（Level/LevelOrder/父子关系）、节点事实、元数据、用户选择的 Library 规则、框架规则和工作区文件清单整理成中性内容框架，供任意大模型生成完整文档/脚本/报告。之后才由 Deck Studio 为具体汇报场景生成中间脚本，并编译成 PPT/网页等产物。详见 [Deck 三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md)；未确认完计划中的设计契约前不实现。
+- **Deck 内容框架 B1（2026-12-19 实施完成；首轮 Mac 14 项失败已修复；布局A/C整子树已实施；Windows 九文件129/129、实际VSIX/33项通过，Mac 待复测）**：旧 Builder 保持为 Prompt 包；新增“从框架新建导图”和独立 `Deck（内容框架）` 按钮，保存 `-Deck.md` / `-Deck.json`（多选 `-MultiDeck.md/.json`）一对文件。框架是新建 todo 的任务骨架，不作为 Deck 规则；入口在“打开”文件面板，根 R/其余继承，hint/example 为正文提示，文件名可编辑且不覆盖。Deck 整理 children 原始顺序、Level/LevelOrder、父子关系、正文/Journal、元数据、1 个明确选择的 Library 主指令、0..N 个 Library 规则与工作区文件清单；未选节点禁止生成，规则默认不选。框架管理为 M2 只读弹窗。主 LLM 指令是 Library 顶层 `promptTemplateDeckRole=llmInstruction` 的模板，旧模板缺省 general；宿主启动只补缺失的内置主指令，不覆盖用户库，写库前备份到 `todo/.bak/`。md/json 走 `/api/prompt/historylog/pair`，冲突整体 409，预检/staging/回滚保证不留下正常可见半对文件；Windows SMB不支持硬链接时以wx独占创建回退，不覆盖已有文件。VS Code 与 Obsidian 包必须包含 Library 配置、库、全部引用模板、框架资产及宿主补齐模块。Mac首轮120项中106通过、14失败，修复根因/复测命令见 [B1 验证清单](./VCSOP-Deck内容框架验证.md) 2.1，设计与边界见 [三阶段开发计划](./VCSOP-Deck三阶段内容框架开发计划.md)。**Windows 本轮证据：便携 Node v24.21.0 九文件129/129、fail 0、退出码0；83个源码JS真实 CJS/ESM语法检查83/83；实际 `release/vibecodingsop-1.0.22.vsix` 为188条目，33项资产完整，CRC/无重复/NFC/无用户数据通过，包内关键布局/C整子树文件、README及package.json等于当前源码（实际字节数和SHA-256以构建日志及验证清单2.8为准）。** 本轮再按真实 npm 入口复测129/129（日志 `tmp/vcsop-exitcode-fix-full-test.log`），包内 package.json 已确认9文件；详见验证2.2～2.8（2.7为底栏占位与折叠贴紧修复）；框架弹窗过早访问动态input已修复，真实构建使用 tmp 暂存避免 vsce 扫描用户数据。Mac 仍须重跑 V-01～V-05（包括重新构建VSCode/Obsidian）、视觉与三宿主 R-A/H。日志与工具只在 `./tmp/`，不加入项目依赖。尚未宣称 Mac 通过；通过后才进入 D4/D5。
+**Optimization 布局A与 C 整子树（2026-12-19 已实施，Mac 视觉待验证）：** 页面正常滚动，四个区域默认展开可折叠；Deck 宽屏双列、窄屏单列，折叠状态仅本次会话。C 整子树不进入正文/Journal/汇总/行动项，保留结构用于定位。Deck 底栏改为正常流中的 sticky 占位，长页面按钮保持可见、不覆盖文本；四区折叠后底栏始终紧跟 Deck，无 `min-height:100vh` 大段空白。九文件129/129、83源码JS语法通过，日志 `tmp/vcsop-footer-full-test.log`、`tmp/vcsop-layout-a-node-check.log`；结构与静态检查、最新 VSIX 见验证2.7。选择依据与验收见 [布局方案](./VCSOP-Optimization布局优化方案.md)，详细操作见 [B1 验证清单](./VCSOP-Deck内容框架验证.md) 1.1/1.2、3/4节。
+
+**第二轮测试入口修复（2026-12-19）：** Mac 附件 `npm test` 为125/125、fail0，实际脚本仍只有8文件，遗漏 `optimization-layout.test.js`；唯一 `ENOENT x-not-exist.zip` 是CLI预期失败负例，不是测试失败。已把 `package.json.scripts.test` 改为9文件，负例输出捕获后断言ENOENT/usage和退出码，再恢复console，不新增测试项、不改正式CLI行为。Windows按真实npm入口执行参数复测 **129/129、fail0、退出0、142841.9572ms**，日志 `tmp/vcsop-exitcode-fix-full-test.log`。退出码查看方法与Mac重跑命令见验证2.0/2.8；V-01～V-05已改为tmp重定向+立刻`rc=$?`+`printf`+最后`test ... || exit 1`，终端提示符`%`和测试项数都不是进程退出码。Mac仍需同步两个修改文件并重跑本轮9文件测试及R-A/H。
+
 - 文件存放在 `WORK_DIR/prompt/.historylog/`，服务端会保留 `.md` 与 `.json` 扩展名（只对文件名基名做净化），不会出现 `.json.md`。
 - 同一秒内同名文件已存在时**不覆盖、不自动加序号**：服务端返回 409，页面 Toast 提示“文件冲突：prompt/.historylog/<文件名> 已存在（同一秒内已生成同名文件），本次未保存，原文件未被覆盖。请等待 1 秒后重试（单节点可修改节点标题）”。此时不追加节点 journal。
 - 节点 journal 中记录的链接使用服务端返回的实际文件名，点击可直接打开。
@@ -67,7 +71,7 @@
 
 **数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 5501 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
 
-**更新已安装插件**：先停止服务并备份 Vault 数据，在项目根运行 `npm run build:obsidian`，再在 Obsidian 中重新加载插件。Obsidian 插件目录必须包含 `server.js`、`index.html`、`main.js`、`styles.css`、`manifest.json`，以及 `assets/`、`styles/`、`js/`、`src/`、`prompt/` 等构建资源（`src/` 为 D1/D2 起的主页面 ES modules，缺失会白屏）；**不能只复制 main.js 和 styles.css**。新安装或旧目录不完整时，复制完整构建内容（不要复制到已存在的插件目录里面再套一层）：
+**更新已安装插件**：先停止服务并备份 Vault 数据，在项目根运行 `npm run build:obsidian`，再在 Obsidian 中重新加载插件。Obsidian 插件目录必须包含 `server.js`、`index.html`、`main.js`、`styles.css`、`manifest.json`，以及 `assets/`、`styles/`、`js/`、`src/`、`prompt/`、`templates/frameworks/` 等构建资源（`src/` 为 D1/D2 起的主页面 ES modules，缺失会白屏；`templates/frameworks/` 为“从框架新建导图”资产，B1 起加入 Obsidian 构建复制）；**不能只复制 main.js 和 styles.css**。新安装或旧目录不完整时，复制完整构建内容（不要复制到已存在的插件目录里面再套一层）：
 
 ```bash
 # 替换为真实 Vault 路径，先停止插件并备份数据
@@ -119,19 +123,29 @@ node server.js    # 启动本地服务，端口 5501
 | `npm run build:vscode` | **插件打包**：生成 `.vsix`（不运行 Vite） | `release/vibecodingsop-{version}.vsix` |
 | `npm run build:obsidian` | 插件打包：生成 Obsidian 插件目录（不运行 Vite） | `release/vibecodingsop/` |
 | `npm run build:release` | 两个插件一起打包（不运行 Vite） | 同上 |
-| `npm test` | `node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js`，运行格式、接口与迁移工具测试（Node 24 不支持只写目录名 `node --test test`） | 无 |
+| `npm test` | Node test，共 parser/server/vcsop-data/deck-framework/framework-instantiate/package-assets/library-defaults/framework-modal/optimization-layout 九个文件，最新129项；格式、接口、迁移、Deck、框架、宿主补齐、弹窗、折叠和底栏贴紧/占位结构测试。**2026-12-19 已修正实际脚本遗漏 optimization-layout 的问题（此前 Mac 125/125只跑8文件）**；不要只写目录名 `node --test test` | 无 |
+| `npm run check:package-assets` | 逐项检查 Library 配置/库/引用模板、框架资产、宿主补齐模块 | 无；可指定 `--report=tmp/...json` |
+| `npm run check:obsidian-assets` | 检查已构建 `release/vibecodingsop/` 的必需文件，不只看目录是否存在 | 报告 `tmp/package-assets-obsidian.json` |
 
 注意：
 
 - `build:vscode` 与 `build` 不是一回事：前者是插件打包，后者是前端构建。首次验证 Vite 用 `npm run build`。
-- 当前 `.vsix` 与 Obsidian 产物仍直接使用**源码目录**；Vite 产物（`dist/`）已可构建，但尚未接入插件打包（计划 D4）。在此之前插件打包不依赖 `npm run build`。
-- **D1/D2（2026-12-18 起）**：主页面已改为 ES modules（`src/`），`index.html` 只剩 HTML 与模块入口 `<script type="module" src="./src/pages/main/index.js">`，`js/parser.js` 仍是模块之前的经典脚本。插件打包直接复制源码目录，因此 Obsidian 构建已同步复制 `src/`（`scripts/build-obsidian.js`），VS Code 打包默认包含 `src/`。D1/D2 不要求运行 `npm run build`；Vite 多入口构建与三宿主接入在 D4 完成。验证步骤见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。
-- **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 HTML 与 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；**D3 已 Mac 验证通过（2026-12-18 22:31，用户确认）**，D4 可以开始。
+- 当前 `.vsix` 与 Obsidian 产物仍使用**源码运行时文件**；Vite 产物（`dist/`）已可构建，但尚未接入插件打包（计划 D4）。在此之前插件打包不依赖 `npm run build`。VS Code 在 `package.json.files` 声明运行时白名单，并先复制到 `tmp/vscode-package-staging` 打包，最后清理，避免 vsce 先扫描 tmp/用户数据；不使用 `.vscodeignore`（vsce 2.x 不允许混用）。B1 的框架资产复制与三阶段 Deck 功能先经 Mac 验证，再进入 D4；Vite 的 `templates/` 静态复制在 D4 接入。**打包必须包含** `prompt/promptTemplateConfig.json`、`prompt/promptTemplateLibrary.json`、全部被引用的 `prompt/template/*.md`、`js/library-defaults.js`，以及 `templates/frameworks/` 的索引、schema、四套 `framework.json/outline.md/README.md`；缺少这些文件时 Library、框架新建、M2 管理和 Deck 主指令读取都不可用。源码预检、Obsidian 产物检查与 VS Code 实际 VSIX ZIP 检查使用 `scripts/check-package-assets.js`，当前应有 **33 个必需文件**，报告在 `./tmp/`。VS Code 可额外用已安装的 `vsce ls` 输出包内清单；不得把用户 todo、`.historylog`、`.bak`、日志打进包。修复与 Windows 真实包证据见验证清单2.3。
+- **D1/D2（2026-12-18 起）**：主页面已改为 ES modules（`src/`），`index.html` 只剩 HTML 与模块入口 `<script type="module" src="./src/pages/main/index.js">`，`js/parser.js` 仍是模块之前的经典脚本。Obsidian 构建已同步复制 `src/`（`scripts/build-obsidian.js`），VS Code `files` 白名单包含 `src/**`。D1/D2 不要求运行 `npm run build`；Vite 多入口构建与三宿主接入在 D4 完成。验证步骤见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。
+- **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；**D3 已 Mac 验证通过（2026-12-18 22:31，用户确认）**，D4 可以开始。
 - Vite 版本固定为 `8.4.4`（`package.json` 精确版本，`package-lock.json` 锁定）；Node 要求 ≥ 22，已在 Node 24.21、npm 11.19 验证。
 - Mac 测试服务地址：`http://192.168.0.212:5501`（Mac 端 `node server.js`；局域网 IP 会随网段变化，以实际为准）。
 - 预览或开发模式连接的是项目根目录的 `server.js`，**保存会真实写盘**；测试请先复制一份 `todo/`，或测试后用 `git checkout -- todo prompt` 还原。
 - **离线运行（2026-12-18 起）**：单机离线使用不依赖外网。页面不再 `@import` Google Fonts（`styles/main.css`，离线时会阻塞渲染约 10 秒），改用系统字体回退（`Noto Serif SC → Source Han Serif SC → Songti SC/STSong → serif`）；5 个 HTML 均引用本地 `/assets/icon-logo.png` 作 favicon，`server.js` 也把 `/favicon.ico` 映射到该图标；Tabulator 本地优先（`assets/vendor/`，已含 5.5.2 的 js/css），缺失时才回退 CDN；`js/parser.js`、`marked.min.js` 均为本地文件。注意：浏览器扩展（如 `content.js`、`zotero.js`）自身的外网请求与本项目无关。
-- 验证日志与临时产物（测试日志、构建日志、测试前的 `todo/` 与 `prompt/` 备份）统一写到**项目根目录下的 `tmp/`**，例如 `mkdir -p ./tmp && npm test 2>&1 | tee ./tmp/vcsop-test.log`。不要写系统 `/tmp`。`tmp/` 已在 `.gitignore` 中忽略，可随时整体删除。`npm test` 的临时工作目录同样放在 `tmp/` 下，测试结束自动删除。
+- 验证日志与临时产物（测试日志、构建日志、测试前的 `todo/` 与 `prompt/` 备份）统一写到**项目根目录下的 `tmp/`**。不要写系统 `/tmp`。`tmp/` 已在 `.gitignore` 中忽略，可随时整体删除。`npm test` 的临时工作目录同样放在 `tmp/` 下，测试结束自动删除。退出码必须显式打印，不能只依赖 `tee` 或终端提示符 `%`：
+  ```bash
+  npm test > ./tmp/vcsop-test.log 2>&1
+  rc=$?
+  printf 'npm test exit=%s\n' "$rc"
+  tail -n 25 ./tmp/vcsop-test.log
+  test "$rc" -eq 0
+  ```
+  Bash/zsh 均可使用，失败时最后 `test` 退出1。Mac 详细验证命令与第二轮 Error 分析见 [B1 验证清单](./VCSOP-Deck内容框架验证.md) 2.0/2.8。CLI 中故意测试不存在的迁移包会打印 `ENOENT`，只要断言和最终退出码通过，就不是测试失败；测试文件现已捕获该负例输出并断言，正式 CLI 仍保留诊断。
 
 一键构建插件：
 
@@ -175,9 +189,8 @@ release/
 ├── prompt-historylog.html      # Prompt History Log
 ├── server.js                   # HTTP 服务（三平台复用）
 ├── extension.js                # VS Code 插件入口
-├── package.json                # VS Code 扩展配置 + 版本号唯一来源
+├── package.json                # VS Code扩展配置/版本号唯一来源；files为运行时白名单
 ├── config.json                 # 运行时配置
-├── .vscodeignore               # VS Code 打包排除配置
 ├── styles/                     # 样式文件
 ├── assets/                     # 图标资源；assets/vendor/ 为可选第三方本地文件（Tabulator）
 ├── src/                        # 前端 ES modules（D1/D2）
@@ -277,16 +290,9 @@ release/
 
 ## 打包配置
 
-`.vscodeignore` 已配置排除以下文件（不会打包进 `.vsix`）：
-- 版本控制文件（`.git/`, `.gitignore`）
-- 开发文档（`AGENTS.md`, `DESIGN.md`, `docs/`）
-- 包管理缓存（`node_modules/`, `pnpm-lock.yaml`）
-- 运行时数据（`todo/`, `data/`, `prompt/.historylog/`）
-- Obsidian 构建源码（`obsidian/`）
-- 构建脚本（`scripts/`）
-- 构建产物（`release/`、`dist/`、`.coze/`、`*.vsix`）
-- 工具与文档（`vite.config.mjs`、`VCSOP-*.md`、`pnpm-workspace.yaml`、`package-lock.json`、`.vite/`）
-- 备份、临时文件与日志（`**/.historylog/**`、`**/.bak/**`、`**/.migrate-backup-*/**`、`**/.DS_Store`、`**/*.tmp`、`**/__pycache__/**`、`**/*.pyc`、`tmp/`、`coverage/`、`test/`、`logs/`）
+VS Code 使用 `package.json.files` **白名单**，不再使用 `.vscodeignore`。仅包括5个页面HTML、`server.js`、`extension.js`、`config.json`、`README.md`、`assets/**`、`js/**`、`src/**`、`styles/**`、两个 Library JSON、`prompt/template/*.md`、`templates/frameworks/**`；`package.json` 自动包含。开发文档/脚本/测试、todo/data/logs、.coze/.manus/.mcp-results/tmp、historylog、备份、node_modules、release/dist 等不进入包。
+
+`scripts/build-vscode.js` 先核对33项源资产，再复制上述运行时文件到 `tmp/vscode-package-staging` 调用本地 vsce bin，输出 `release/vibecodingsop-<version>.vsix`；最后验证实际ZIP并清理暂存。`files` 单独并不能阻止 vsce 2.x 先 glob 整个根目录，所以暂存隔离是必要步骤。无 shell/npx 调用，Mac/Windows 使用同一 Node 实现。**文件缺失、用户数据、重复条目、CRC 错误均使构建失败，旧包会被替换为本次新包；验证失败不能引用旧包。**
 
 Obsidian 构建（`scripts/build-obsidian.js`）与 Vite 静态目录复制（`vite.config.mjs`）使用同一类排除规则：目录名 `.DS_Store`、`.historylog`、`.bak`、`__pycache__`、`node_modules`、`dist`、`release`、`obsidian-dist`、`tmp`、`coverage`、`.git`，以及后缀 `.tmp`、`.pyc`、`.log`、`.swp` 均不进入发布包。发布后可在 Mac 上自查：`find release -name '.historylog' -o -name '.bak' -o -name '.DS_Store' -o -name '*.tmp' -o -name '__pycache__'` 应无输出。
 
@@ -380,7 +386,11 @@ node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时
 node --check js/parser.js && node --check server.js && node --check scripts/vcsop-data.js && node --check test/parser.test.js && node --check test/vcsop-data.test.js
 mkdir -p ./tmp
 set -o pipefail
-npm test 2>&1 | tee ./tmp/vcsop-c1-test.log
+npm test > ./tmp/vcsop-c1-test.log 2>&1
+rc=$?
+printf 'npm test exit=%s\n' "$rc"
+tail -n 25 ./tmp/vcsop-c1-test.log
+test "$rc" -eq 0
 rc=$?
 echo "exit: $rc"
 set +o pipefail
@@ -423,7 +433,7 @@ set +o pipefail
 
 ## 日志（方案 A：server.log + client.log，2026-12-17 起）
 
-目的：出问题时能按文件、按功能快速定位，同时不把节点正文写进日志。日志目录是**运行时数据**，位于工作目录下：独立运行/VS Code 为项目根 `./logs/`，Obsidian 为 `Vault/<dataDir>/logs/`（默认 `EdPau3/logs/`）；`.gitignore` 已含 `logs/`，`.vscodeignore`、`build-obsidian.js`、`vite.config.mjs` 均排除 `logs/`，迁移工具只导出 `todo/` 与 `prompt/`，不含日志。
+目的：出问题时能按文件、按功能快速定位，同时不把节点正文写进日志。日志目录是**运行时数据**，位于工作目录下：独立运行/VS Code 为项目根 `./logs/`，Obsidian 为 `Vault/<dataDir>/logs/`（默认 `EdPau3/logs/`）；`.gitignore` 已含 `logs/`，VS Code `files` 白名单、`build-obsidian.js`、`vite.config.mjs` 均排除 `logs/`，迁移工具只导出 `todo/` 与 `prompt/`，不含日志。
 
 | 文件 | 写入方 | 记录内容 |
 |---|---|---|
@@ -452,11 +462,11 @@ MIT
 - **显示行号开关**（2026-12-18）：设置 → 显示 → “显示行号”（默认开，localStorage 键 `md_line_numbers`，立即生效，刷新后保留）；关闭后编辑区行号栏与预览块行号均隐藏。
 
 - **行号开关修复**（2026-12-18）：关闭“显示行号”后再打开，编辑区左侧重新留出 30px，行号不再压住文字（`src/core/lineNumbers.js` 每次同步都按开关状态设置 padding）。
-- **右侧信息栏高对比度**（2026-12-18）：`#infoPanel` 文字纯白（#fff），模块/输入框/正文/元数据底纹纯黑（#000），边框 #4a4a4a。
+- **右侧信息栏高对比度**（2026-12-18）：`#infoPanel` 文字纯白（`#fff`），模块/输入框/正文/元数据底纹纯黑（`#000`），边框 `#4a4a4a`。
 
-- **亮色主题下的左侧工具栏**（2026-12-18）：亮色主题时左侧工具栏仍保持深色（#252525，悬停 #505050），与深色主题一致，白色图标可见。
+- **亮色主题下的左侧工具栏**（2026-12-18）：亮色主题时左侧工具栏仍保持深色（`#252525`，悬停 `#505050`），与深色主题一致，白色图标可见。
 
-- **亮色主题下的底部图标栏**（2026-12-18）：思维导图底部缩放/布局/撤销/快捷键图标在亮色主题下为黑色底纹（#000，悬停 #505050）、白色图标，对比度更高。
+- **亮色主题下的底部图标栏**（2026-12-18）：思维导图底部缩放/布局/撤销/快捷键图标在亮色主题下为黑色底纹（`#000`，悬停 `#505050`）、白色图标，对比度更高。
 
 - **亮色主题范围重定义**（2026-12-18）：亮色（试验）只作用于画布（背景、节点、连线、网格）。左侧工具栏、底部图标栏、工具栏展开的面板（MD 预览、节点信息、TodoList、Table、Prompt、设置）、右侧信息栏、右下角“关/开信息栏”按钮、所有弹窗（节点弹窗、确认框、文件选择、日志查看器、快捷键面板）均保持深色：黑底、白/浅色文字。实现方式：`styles/light-theme.css` 对面板/弹窗容器重置深色 CSS 变量，不再维护逐条亮色覆盖（文件从 313 行精简为 99 行）。
 

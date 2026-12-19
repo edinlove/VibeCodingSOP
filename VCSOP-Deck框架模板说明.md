@@ -1,6 +1,6 @@
 # VCSOP Deck 框架模板说明（思维导图体系模板）
 
-日期：2026-12-18 17:45。状态：**框架模板内容资产已生成并校验通过（Windows 静态校验，未在 Mac 运行）**；"实例化到 todo / Deck Studio"的功能属于 Deck P0。2026-12-19 起，Deck 流程按 [VCSOP-Deck三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md) 执行：阶段 A 的 Deck 输出只把框架作为规则资产，阶段 B 才选择受众/意图/叙事/阅读密度/页数，阶段 C 才选择视觉与渲染；本文件中旧的 P0 时序和 `vcsop-deck` 节点注解提案以该计划为准。
+日期：2026-12-18 17:45；2026-12-19 更新。状态：**框架模板内容资产已生成并校验通过（Windows 静态校验，未在 Mac 运行）**。**A1 已确认：框架改为思维导图画布入口，B1 实现“从框架新建导图”，不再作为 Deck 规则**；B1 为用户已确认的 Deck 功能开发，实例化后经 Mac 验证，再进入 D4/D5。新建界面已确认：文件面板“从框架新建”、根 R/其余继承、hint/example+根质量检查、文件名可编辑且不覆盖/不自动加序号；集中管理已确认 M2 只读（列表/骨架/变体/质量检查/打开源文件/刷新），不提供应用内编辑/导入。VS Code 与 Obsidian 包都必须自带 Library 配置/库/模板和 frameworks 全部资产。三阶段计划见 [VCSOP-Deck三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md)：阶段 A 只生成中性内容框架，阶段 B 才选择受众/意图/叙事/阅读密度/页数，阶段 C 才选择视觉与渲染；本文件旧 P0 时序和 `vcsop-deck` 节点注解提案以该计划为准。
 
 ## 1. 你的决定与本轮交付
 
@@ -81,11 +81,11 @@ templates/frameworks/
 
 **现在（无需代码）**：直接阅读每个目录下的 `outline.md`（由 `framework.json` 渲染的骨架预览），挑选你要的章和提示。
 
-**P0 之后（D4/D5 通过后开发）**：
+**B1 起开发（用户确认 A1；先经 Mac 验证，再做 D4/D5）**：
 
-1. Deck Studio / 思维导图工具栏「新建自框架」→ 选择框架与变体 → 预览骨架 → **实例化为新的 todo 文件**（重名提示，不覆盖已有文件）。这是阶段 A 之前的创作入口，不等同于 Optimization 的 Deck 输出。
-2. 实例化规则：全部节点 `type` 继承模板，`status=N`（新），`mainline=false`，`priority` 默认（按现有 createNode 默认），深度≤6；`hint` 写入节点 body 作为"填写说明"，`example` 写入备注或保持为提示，用户删除即可；`{{...}}` 保留为占位，不生成假内容。
-3. **已废止**：不向节点 body 写 `vcsop-deck` 围栏块。框架的填写提示和质量要求在阶段 A 的 Deck 内容框架包中作为规则快照输出，不修改 todo v2 节点正文。
+1. B1：主页面「打开」文件面板 → 「从框架新建」→ 选择框架与变体 → 预览骨架 → **实例化为新的 todo 文件**。默认文件名为“框架名-变体名.md”，可编辑；重名提示改名，不覆盖、不自动加序号/时间戳。这是阶段 A 之前的创作入口，不等同于 Optimization 的 Deck 输出。
+2. 实例化规则（已确认类型C/正文A）：**根节点 `type=R`，其余继承模板 R/F/P**；`status=N`（新），`mainline=🟢`（v2 主线标记），`priority` 默认，深度≤6；`hint`/`example` 写为正文引用块，根节点附质量检查；`{{...}}` 保留为占位，用户可删除任务说明；不生成假内容，不写 slideRole/layout/rel 等框架字段。
+3. **已废止**：不向节点 body 写 `vcsop-deck` 围栏块。框架的填写提示只写进新建 todo 的节点正文作为任务说明，完成时可删；**框架不进入 Deck 规则，也不作为规则快照输出**。
 4. 在画布上补充、删改、调结构；Optimization 的 Deck 按钮先生成中性内容框架并由 LLM 生成完整底稿。以后在 Deck Studio 阶段 B 才选择汇报场景配置，阶段 C 再预览/编译页面。
 5. 外部框架文档导入（Markdown）走同一套 outline v1，可与框架模板混用（先导入、再套用某框架的结构整理）。
 
@@ -93,13 +93,13 @@ templates/frameworks/
 
 1. 复制 `templates/frameworks/<id>/` 为新目录，改 `id`、`name`、`skeleton`、`variants`。
 2. 校验：Windows `python -X utf8 tmp/build_frameworks.py`；Mac `python3 -X utf8 tmp/build_frameworks.py`。脚本会重新生成 outline.md、README.md、index.json，并检查上述约束。
-3. 新增框架后，把 `index.json` 纳入模板选择列表（P0 代码读它，不扫目录）。
+3. 新增框架后，把 `index.json` 纳入“从框架新建导图”的选择列表（B1 读取它，不扫目录）。
 4. 你的框架文档到位后（Q6A 的"你提供 1 份"），把它放到项目根目录或 `tmp/` 并告诉我文件名，我会用同一格式提取为框架模板（P5 的提取器也会做这件事）。
 
 ## 5. 与现有格式、打包、迁移的关系
 
 - **不改 vcsop v2**：框架模板只是数据资产；实例化生成**新** todo 文件，走现有 parser/校验（vcsop schema 2），不修改任何既有文件。
-- **打包**：`templates/frameworks/` 需要加入 Obsidian `build-obsidian.js` 的复制列表与 VS Code `.vscodeignore` 策略（D4 统一处理；P0 前不会随插件发布）。
+- **打包（B1 必须验收）**：`templates/frameworks/` 加入 Obsidian `build-obsidian.js` 的复制列表；VS Code 默认包含（`.vscodeignore` 不排除 `templates/`，B1 验证包内存在）。Library 的 `prompt/promptTemplateConfig.json`、`prompt/promptTemplateLibrary.json`、全部引用模板也必须进入两个宿主包；新增资产检查脚本扫描 Obsidian 产物与 VS Code `vsce ls` 清单，不复制用户数据/备份/日志。Vite 的 `templates/` 静态复制留到 D4。
 - **迁移**：`templates/` 是项目自带资产，不进 `deck/` 用户数据；用户复制出的自定义框架在 `templates/frameworks/local/` 或用户目录（P0 再定），迁移工具 export 的 `data/**` 规则届时同步（见方案第 4 节）。
 - **备份**：框架模板是源文件，用户修改即改；建议先复制再改，避免覆盖内置。
 
@@ -120,5 +120,5 @@ templates/frameworks/
 
 1. `hint/example` 是我按常见学术/研究实践编写的**提示与示例**，不是事实；引用、数字、结论必须由你按原文/数据填写。
 2. "论文写作结构"章是写作大纲参考，不参与演示页映射（slideRole=content），可按需删除。
-3. 框架模板的选择与实例化 UI（P0）、框架文档导入（P0）、你的框架文档提取（P5）均未实现；本文件只交付内容资产。
+3. 框架模板的选择与实例化 UI 已纳入 B1（A1），但当前尚未实现；框架文档导入与你的框架文档提取仍属于后续 P0/P5，不在 B1。
 4. 对外分发前请检查提示/示例中引用的概念与来源，避免使用未授权的第三方内容（目前无引用外部受版权保护的文本）。

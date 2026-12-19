@@ -25,6 +25,7 @@ export function loadTemplateData() {
     }).filter(function(t) { return !!t; });
     populateFilterSelects();
     renderTemplateAll();
+    return import('./deckRules.js').then(function(m) { return m.loadDeckRuleSources(); });
   }).catch(function(err) {
     console.error('Load template data failed:', err);
     document.getElementById('templateListBody').innerHTML =

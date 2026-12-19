@@ -5,6 +5,7 @@ import { S } from './state.js';
 import { escapeHtml, now, showToast, notifyLibraryUpdated } from './utils.js';
 import { renameTemplate, saveLibrary, saveTemplate } from './api.js';
 import { renderLibrary } from './render.js';
+import { normalizeDeckRole } from '../../core/deckRole.js';
 
 const importModal = document.getElementById('importModal');
 const fileInput = document.getElementById('fileInput');
@@ -29,6 +30,7 @@ const mEnabled = document.getElementById('mEnabled');
 const mFavorite = document.getElementById('mFavorite');
 const mAuthor = document.getElementById('mAuthor');
 const mUpdated = document.getElementById('mUpdated');
+const mDeckRole = document.getElementById('mDeckRole');
 
 const DEFAULT_SCOPES = [
   { id: 'Global', promptTemplateScopeName: 'Global' },
@@ -150,6 +152,7 @@ export function openImportModal(fileName) {
   mEnabled.checked = true;
   mFavorite.checked = false;
   mAuthor.value = '';
+  if (mDeckRole) mDeckRole.value = 'general';
   mUpdated.value = now();
   importModal.style.display = 'flex';
 }
@@ -192,6 +195,7 @@ export function openEditModal(template) {
   mEnabled.checked = template.promptTemplateEnabled !== false;
   mFavorite.checked = template.promptTemplateFavorite === true;
   mAuthor.value = (template.promptTemplateMetadata && template.promptTemplateMetadata.promptTemplateAuthor) || '';
+  if (mDeckRole) mDeckRole.value = normalizeDeckRole(template);
   mUpdated.value = now();
   importModal.style.display = 'flex';
 }
@@ -248,6 +252,7 @@ modalSave.addEventListener('click', function() {
     promptTemplateTitle: title,
     promptTemplateVersion: { major: major, minor: minor, patch: patch },
     promptTemplateType: type,
+    promptTemplateDeckRole: normalizeDeckRole(mDeckRole ? mDeckRole.value : 'general'),
     promptTemplateTags: getMultiSelectValues(mTags),
     promptTemplateScope: mScope.value,
     promptTemplateDescription: mDesc.value.trim(),

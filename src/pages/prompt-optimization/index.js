@@ -8,12 +8,18 @@ import './template.js';
 import './filters.js';
 import './selected.js';
 import './builder.js';
+import './deckRules.js';
+import './deckOutput.js';
+import './layout.js';
+import { initOptimizationLayout } from './layout.js';
 import { loadWorkDirConfig } from './api.js';
 import { handleSelectedNodesData, bindMetadataEvents } from './metadata.js';
 import { loadFileTree, bindWorkspaceEvents } from './workspace.js';
 import { loadTemplateData, bindFilterEvents } from './filters.js';
 import { bindTemplateEvents } from './template.js';
 import { bindBuilderEvents } from './builder.js';
+import { loadDeckRuleSources, bindDeckRuleEvents } from './deckRules.js';
+import { bindDeckOutputEvents } from './deckOutput.js';
 
 // 节点数据与模板库刷新保持独立监听，与原来的两个监听器一致。
 window.addEventListener('message', function(e) {
@@ -25,6 +31,7 @@ window.addEventListener('message', function(e) {
 window.addEventListener('message', function(e) {
   if (e.data && (e.data.type === 'RELOAD_TEMPLATES' || e.data.type === 'TEMPLATE_LIBRARY_UPDATED')) {
     loadTemplateData();
+    loadDeckRuleSources().catch(function(err) { console.error('Deck rules refresh failed:', err); });
   }
 });
 
@@ -34,6 +41,12 @@ loadWorkDirConfig();
 bindFilterEvents();
 bindTemplateEvents();
 bindBuilderEvents();
+bindDeckRuleEvents();
+bindDeckOutputEvents();
+initOptimizationLayout();
+document.addEventListener('deckSelectionChanged', function() {
+  loadDeckRuleSources().catch(function(err) { console.error('Deck sources load failed:', err); });
+});
 
 // 底部按钮
 document.getElementById('cancelBtn').addEventListener('click', function() {
@@ -43,4 +56,5 @@ document.getElementById('cancelBtn').addEventListener('click', function() {
 // 初始化：保持原请求顺序与未 await 的行为。
 loadFileTree();
 loadTemplateData();
+loadDeckRuleSources().catch(function(err) { console.error('Deck sources load failed:', err); });
 parent.postMessage({type: 'REQUEST_NODES'}, '*');

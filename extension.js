@@ -82,6 +82,24 @@ function ensurePromptDefaults(context, workDir) {
       }
     }
   }
+
+  // B1：已有用户库只补缺失的内置 LLM 指令；不覆盖库、不自动选中。
+  // 普通模板/用户修改/删除项保留；缺辅助文件或库损坏只告警，不阻断服务。
+  try {
+    const helperPath = path.join(context.extensionPath, 'js', 'library-defaults.js');
+    if (!fs.existsSync(helperPath)) throw new Error('插件缺少内置 Library 补齐模块：' + helperPath);
+    const helper = require(helperPath);
+    const merged = helper.mergeDefaultDeckInstructions(
+      path.join(srcPromptDir, 'promptTemplateLibrary.json'),
+      path.join(destPromptDir, 'promptTemplateLibrary.json'),
+      path.join(workDir, 'todo', '.bak')
+    );
+    if (!merged.ok) throw new Error(merged.error);
+    if (merged.added.length) logInfo('已补齐内置 LLM 指令模板：' + merged.added.join(', ') + '；原库备份：' + merged.backup);
+    if (merged.rollbackOk === false) logError('内置 Library 迁移回滚失败，请从备份恢复：' + merged.backup);
+  } catch (err) {
+    logError('补齐内置 Library 失败（服务仍可用，已保留原库）：', err && err.message ? err.message : String(err));
+  }
 }
 
 // ============ Server 管理 ============

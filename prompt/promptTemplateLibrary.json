@@ -385,6 +385,31 @@
         "promptTemplateAuthor": "edward3",
         "promptTemplateUpdatedTime": "2026-12-18 21:28:06"
       }
+    },
+    {
+      "promptTemplateID": "p-15",
+      "promptTemplateTitle": "内容框架→完整底稿",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "Documentation",
+      "promptTemplateDeckRole": "llmInstruction",
+      "promptTemplateTags": [],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "将 Deck 内容框架整理为完整研究底稿/报告/方案/讲稿；不包含受众、页数、视觉决策，也不编造事实。",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./prompt/template/内容框架→完整底稿-1.0.0-20261219.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "VCSOP",
+        "promptTemplateUpdatedTime": "2026-12-19 03:34:00"
+      }
     }
   ]
 }

@@ -50,8 +50,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 │   └── utils.js                # 通用工具函数
 ├── server.js                   # HTTP 服务（支持独立运行 / 被 extension.js require）
 ├── extension.js                # VS Code 插件入口（WebviewProvider + Server 管理）
-├── package.json                # VS Code Extension Manifest + npm 脚本
-├── .vscodeignore               # 打包 .vsix 时排除的文件
+├── package.json                # Extension Manifest/npm脚本；files白名单先tmp暂存再打包
 ├── config.json                 # 运行时配置（debugLog 等）
 ├── data/                       # 数据目录（运行时生成）
 │   └── todo/                   # Markdown文件存储
@@ -237,7 +236,31 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 ### D1/D2 主页面模块（src/，2026-12-18 起）
 
-> 批次 1（D1+D2）已由用户在 Mac 验证通过（2026-12-18）；验证步骤与用例见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。批次 2（D3+D4+D5）进行中：D3 已在 Mac 验证全部通过（2026-12-18 22:31 用户确认，D3-01～D3-32 + R1～R5），见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；用户要求在 D4 前先完成 Deck 内容框架 B1。依据 [VCSOP-Deck三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md)：阶段 A 生成中性内容框架，阶段 B 生成汇报中间脚本，阶段 C 编译最终产物；F1/1C/2C-3/3C-S+P1/W1/7W1/8B 已确认，规则模板与主 LLM 指令的最终契约待选；未实现。
+> 批次 1（D1+D2）已于 2026-12-18 由用户 Mac 验证通过；批次 2（D3+D4+D5）进行中，D3 已于 2026-12-18 22:31 Mac 全部通过。用户要求在 D4 前先完成 Deck 内容框架 B1。**B1 已实现（2026-12-19），待 Mac 验证，尚未宣称通过。** 验证见 [VCSOP-Deck内容框架验证](./VCSOP-Deck内容框架验证.md)，三阶段依据见 [开发计划](./VCSOP-Deck三阶段内容框架开发计划.md)：A 生成中性内容框架，B 生成汇报脚本，C 编译最终产物；不在 B1 做 LLM 调用或 PPT/网页编译。**Windows 便携 Node v24.21.0 最新九文件自动测试：129/129、fail 0、退出码 0（底栏正常流/sticky占位修复后）**，日志 `tmp/vcsop-footer-full-test.log`；83源码JS真实CJS/ESM语法83/83（`tmp/vcsop-layout-a-node-check.log`）；已真实生成 `release/vibecodingsop-1.0.22.vsix`（811128字节、188条目），33项资产/CRC/NFC/无重复/无用户数据检查退出0，包内布局/C整子树文件及package.json等于当前源码；SHA-256 `b6fc796ff15539ddcfe06543a311f75f4d594832869340d5d1adb31fb6650c0f`，真实npm入口全量复测129/129（`tmp/vcsop-exitcode-fix-full-test.log`），包内九文件入口与test源码不发布检查通过；日志 `tmp/vcsop-exitcode-release-build-vscode.log` 和 `tmp/vcsop-exitcode-release-assets-vscode.log`，证据JSON `tmp/package-exitcode-vsix-verify.json`。未执行 Vite、Obsidian实际构建或Mac宿主安装。须按验证文档在 Mac 执行 V-01～V-05 与 R-A/H。
+
+| B1 新增/修改模块 | 职责 |
+|---|---|
+| `js/deck-framework.js`（新建，经典脚本/CommonJS） | 结构快照（children 原始顺序、Level/LevelOrder/path）、1C 角色、G2 子树范围、Module 汇总/专题、进度/复盘、诊断、内容框架 md/json 与校验 |
+| `js/framework-instantiate.js`（新建，经典脚本/CommonJS） | 校验框架/变体，生成 v2 新 todo；根 R、其余继承；hint/example 提示；不写视觉字段；文件名冲突不覆盖 |
+| `js/library-defaults.js`（新建，CommonJS，仅宿主用） | 启动只补缺失内置 llmInstruction；保留用户库/角色/普通模板；原库 BOM/字节备份，staging+回滚，幂等 |
+| `src/core/frameworks.js`（新建） | `/templates/frameworks/` 静态资产读取与路径安全适配 |
+| `src/pages/main/frameworkManager.js`（新建） | 文件面板“从框架新建”/“框架管理”（M2 只读预览、变体、质量检查、打开源文件/复制路径/刷新）；不应用内编辑框架 |
+| `src/core/deckRole.js`（新建） | Library 顶层 `promptTemplateDeckRole`（general/llmInstruction/rule）归一化、编辑/显示 |
+| `src/pages/prompt-optimization/deckRules.js`（新建） | 独立主指令单选、Library 规则多选排序、Module 模式、工作区清单；与旧 Builder 选择独立 |
+| `src/pages/prompt-optimization/deckOutput.js`（新建） | 一个 Deck 按钮 → 一页式预览确认 → md/json 成对保存，成功后 Journal/HistoryLog 刷新 |
+| `server.js` / `src/pages/prompt-optimization/api.js`（修改） | `POST /api/prompt/historylog/pair`：预检、staging、no-clobber、失败整体回滚、409 不覆盖；旧 Builder 单文件接口不变 |
+| `src/pages/prompt-optimization/metadata.js`（修改） | F1：移除旧 `dfsSort` 按 UUID 前缀排序，保留 children 顺序，旧 Builder 输出格式不变 |
+| `scripts/check-package-assets.js` / `scripts/build-vscode.js` / `scripts/build-obsidian.js` / `package.json`（修改） | 33项必需资产、Obsidian复制frameworks、VS Code实际ZIP检查；vsce根元数据白名单/CRC/NFC/无重复；`files`运行时白名单+tmp暂存隔离；9个测试文件/129项；`.vscodeignore`已删除 |
+| `src/pages/main/frameworkManager.js` / `test/framework-modal.test.js`（修复/新建） | 框架新建不再在名称input动态创建前访问value；安全disableCreate，API缺失不抛异常；真实模块体+DOM桩2项回归 |
+| `extension.js` / `obsidian/main.js`（修改） | 默认模板复制后补齐缺失内置主指令；失败只告警，不覆盖库、不阻断服务 |
+
+**Optimization 布局A/C整子树已实施：** 用户确认布局A及C整子树；新增 `src/pages/prompt-optimization/layout.js`，四区域默认展开，Deck双列，正常流滚动，状态只保留iframe会话。C及后代 body/journal 清空，JSON结构保留 `cancelledBy/excludedFromContent`，不进入汇总/行动项/逾期诊断；仅选取消后代也不泄露正文。底栏为容器末尾正常流 sticky 占位，不与 Deck 夹无关节点、不覆盖末项；DOM/Deck重点22/22，全量九文件129/129、源码语法83/83。Mac视觉/宿主仍待验证，不commit/发布/D4。[布局方案](./VCSOP-Optimization布局优化方案.md)、[验证清单](./VCSOP-Deck内容框架验证.md)。
+
+配置约定：A1 框架只在新建 todo 使用，不作为 Deck 规则；B1 旧模板缺省 general、每次恰好 1 个有效 llmInstruction，规则默认无/可多选排序；G2 无选中节点禁止生成。UI 确认：文件面板“从框架新建”，根 R/其余继承，hint/example+根质量检查，可编辑名且不覆盖/不自动加序号；M2 只读管理。Stage A 的 JSON 为 `vcsop-content-framework/1` / `kind=vcsop-content-framework`；md 是同一快照投影，知识层仅文件清单。VS Code/Obsidian 包必须包含 Library 配置/库/全部引用 MD、四套 frameworks 资产及 `js/library-defaults.js`，不能将用户 todo/.bak/.historylog/日志打包。下一阶段：Mac B1 → D4 Vite 三宿主接入 → D5 全量回归 → Deck Studio。
+
+**首轮 Mac V-02 回归（2026-12-19）：** 120 项中 106 通过、14 失败，旧 parser/vcsop-data/server 功能通过。已修 `deck-framework.js` 的多选 DFS 顺序、知识字段、基名重复连字符；发布检查已有原始错误时不重复空清单计数；pair/Library/框架命名测试补齐夹具，深度角色断言按 1C 深度修正并新增三级覆盖。Windows 使用 `tmp/node-portable` 临时 Node 复测，不新增项目依赖，具体结果见验证文档 2.1。Mac 必须重跑目标测试、完整 `npm test`、V-03～V-05 和 R-A/H；本状态不代表 B1 已通过。根节点只作总览、不进入逾期/下一步行动项；历史记录：本轮初期 C 只排除自身，现已由用户确认改为整子树排除（见计划21/验证2.5）；**以下为历史修复轮证据；底栏修复后Windows最终结果为九文件129/129（验证2.7），前一轮128/128、83源码JS语法83/83、实际1.0.22包33项资产通过（见验证2.5/2.6，AGENTS开头及主页面模块段已更新）。** 外层Python日志捕获在GBK控制台打印勾选符号曾退出1，Node测试本身退出0，不能混为测试失败。补充修复：silent只静音控制台，info/warn/error始终写文件；日志不依赖SMB O_APPEND；pair同名先于坏JSON返回409；ZIP验证中央目录CRC并拒绝穿越段。并发createOnly仅幂等断言偶发ECONNRESET重试一次，不重试普通POST。**本轮V05修复：报告相对路径、真实VSIX根元数据/CRC/NFC/重复条目检查、运行时files白名单与tmp暂存（vsce先glob再ignore）、本地vsce bin非out/main.js。框架弹窗修复：名称input动态创建前访问.value导致“加载框架”卡死，增加2项DOM回归。** Vite、Obsidian实际构建安装与Mac宿主验收未执行，状态仍为B1待Mac验收，不commit、不发布。C歧义不称为已修复。
+
+**Mac 第二轮测试日志与退出码修复（2026-12-19）：** 用户附件125/125、fail0、退出码0，**不是129项**；唯一 `错误：ENOENT ... x-not-exist.zip` 是CLI故意传入不存在包的负例，测试要求verify退出1，原console诊断混入总日志。核查发现实际 `package.json.scripts.test` 仍是8文件，遗漏 `optimization-layout.test.js` 的4项；Windows此前直接显式传9文件，没有覆盖真实npm入口。已修正为9文件，`test/vcsop-data.test.js` 的CLI负例暂时捕获stdout/stderr，断言ENOENT/usage与退出码1/2后恢复console，不新增测试数，正式CLI诊断行为不变。Windows按真实package.json scripts.test以临时Node参数执行 **129/129、fail0、退出0、142841.9572ms**，日志 `tmp/vcsop-exitcode-fix-full-test.log`；重点迁移/布局/Deck/框架弹窗 **38/38、退出0**，`tmp/vcsop-exitcode-fix-targeted.log`，总日志无预期ENOENT打印。验证文档新增2.0/2.8，V-01～V-05命令均用tmp重定向→立刻rc→printf exit→tail→`test ... || exit 1`，Bash/zsh兼容，不再依赖tee或提示符%；125项只证明8文件无失败，Mac必须同步package.json/test文件后重跑129项。Windows重建VSIX证据补充见验证2.7，仍不替代Mac宿主验收。
 
 **core（`src/core/`）**
 
@@ -585,7 +608,7 @@ var V_GAP = 16;    // 垂直间距
 | 前端上报 | `clientLog(level,msg,data)`（sendBeacon/fetch keepalive）、`showLogViewer(stream)`、`copyTextToClipboard(text)` | 解析/保存/API/Builder/设置变更/未捕获异常只记摘要，不记正文 |
 | 设置面板 | `loadSettings()` 写 `#settingsLogDir`；按钮 `settingsCopyLogDirBtn`/`settingsViewServerLogBtn`/`settingsViewClientLogBtn` | 显示路径、复制、查看最近 200 行 |
 
-- 忽略名单：`.gitignore`（已有 `logs/`）、`.vscodeignore`（`logs/**`）、`scripts/build-obsidian.js` 与 `vite.config.mjs` 的 `SKIP` 含 `logs`。
+- 忽略名单：`.gitignore`（已有 `logs/`）、VS Code `package.json.files` 运行时白名单、`scripts/build-obsidian.js` 与 `vite.config.mjs` 的 `SKIP` 含 `logs`；不再使用 `.vscodeignore`。
 - 行为设置修正：`md_default_type`/`md_default_priority` 留空=跟随父节点；`createNode()` 顺序为“设置固定值 → 继承父节点 → R/2️⃣”。
 - 自动测试：`test/server.test.js` 新增 LOG 3 项、离线用例 1 项（favicon 200、main.css 无外部字体），预期基线 75 项。
 

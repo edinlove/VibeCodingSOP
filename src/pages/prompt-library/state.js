@@ -8,5 +8,5 @@ export const S = {
   editTemplateId: null, // null = import mode, string = edit mode
   isEditMode: false,
   // 2026-12-18 Q4.1：筛选条件（AND）
-  filters: { q: '', type: '', tag: '', scope: '', model: '' }
+  filters: { q: '', type: '', tag: '', scope: '', model: '', deckRole: '' }
 };

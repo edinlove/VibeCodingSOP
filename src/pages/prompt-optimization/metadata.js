@@ -129,13 +129,8 @@ export function dfsSort(root, relevantIds) {
       result.push(node);
     }
     if (node.children && node.children.length > 0) {
-      // Sort children by id numeric order to ensure elder sibling comes first
-      var sortedChildren = node.children.slice().sort(function(a, b) {
-        var aNum = parseInt((a.id || '').replace('n', ''), 10) || 0;
-        var bNum = parseInt((b.id || '').replace('n', ''), 10) || 0;
-        return aNum - bNum;
-      });
-      sortedChildren.forEach(dfs);
+      // F1：同级顺序只由 children 决定；UUID 不是序号，禁止 parseInt(id)。
+      node.children.forEach(dfs);
     }
   }
   dfs(root);
@@ -403,6 +398,7 @@ export function handleSelectedNodesData(data) {
   S.previousSelectedIds = newIds.slice();
   console.log('[Optimization] Received tree + selectedIds:', S.selectedNodeIds);
   initMetadataSection(sameSelection);
+  document.dispatchEvent(new CustomEvent('deckSelectionChanged'));
 }
 
 export function bindMetadataEvents() {

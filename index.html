@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>思维导图</title>
     <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-    <link rel="stylesheet" href="/styles/main.css?v=2026121701" />
+    <link rel="stylesheet" href="/styles/main.css?v=2026121901" />
     <link rel="stylesheet" href="/styles/table-viewer.css?v=2026053102" />
     <link rel="stylesheet" href="/styles/theme-enhanced.css?v=2026053103" id="themeEnhancedLink" />
     <link rel="stylesheet" href="/styles/light-theme.css?v=2026121701" />
@@ -85,6 +85,7 @@
         <div class="file-picker-panel" id="filePickerPanel">
           <div class="file-picker-header">
             <span>打开文件</span>
+            <div class="fp-framework-actions"><button type="button" id="frameworkNewBtn">从框架新建</button><button type="button" id="frameworkManageBtn">框架管理</button></div>
           </div>
           <div class="file-picker-tab-content active" id="tabLocalContent">
             <div class="file-picker-upload-section">
@@ -109,6 +110,22 @@
       <!-- Tooltip 元素 -->
       <div class="file-picker-tooltip" id="filePickerTooltip"></div>
 
+      <!-- B1/A1：框架新建（源资产只读） -->
+      <div class="framework-modal-overlay" id="frameworkCreateOverlay" style="display:none;">
+        <div class="framework-modal" role="dialog" aria-label="从框架新建导图">
+          <div class="framework-modal-header"><span>从框架新建思维导图</span><button type="button" id="frameworkCreateClose" aria-label="关闭">&times;</button></div>
+          <div class="framework-modal-body"><div id="frameworkCreateList" class="fm-list"></div><div id="frameworkCreateDetail" class="fm-detail"></div></div>
+          <div class="framework-modal-footer"><span class="fm-muted">只新建 todo 文件；不修改框架源资产。</span><button type="button" id="frameworkCreateCancel">取消</button><button type="button" class="primary" id="frameworkCreateConfirm" disabled>创建并打开</button></div>
+        </div>
+      </div>
+      <!-- B1/M2：框架只读管理 -->
+      <div class="framework-modal-overlay" id="frameworkManageOverlay" style="display:none;">
+        <div class="framework-modal framework-manage" role="dialog" aria-label="框架管理（只读）">
+          <div class="framework-modal-header"><span>框架管理（只读）</span><div><button type="button" id="frameworkManageRefresh">刷新</button><button type="button" id="frameworkManageClose" aria-label="关闭">&times;</button></div></div>
+          <div class="framework-modal-body"><div id="frameworkManageList" class="fm-list"></div><div id="frameworkManageDetail" class="fm-detail"></div></div>
+          <div class="framework-modal-footer"><span class="fm-muted">框架来自 templates/frameworks/；编辑请用外部编辑器后刷新。</span></div>
+        </div>
+      </div>
 
       <!-- 保存确认弹窗 -->
       <div class="confirm-dialog-overlay" id="saveConfirmOverlay" style="display:none;">
@@ -765,6 +782,7 @@
     </div>
     </div><!-- /.page-container -->
         <script src="js/parser.js"></script>
+        <script src="js/framework-instantiate.js"></script>
     <script type="module" src="./src/pages/main/index.js"></script>
 
 

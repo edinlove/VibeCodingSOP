@@ -24,6 +24,7 @@ function saveErrorMessage(err) {
 
 
 function showFilePicker() {
+	    S.pendingFrameworkCreate = false;
 	    document.getElementById('filePickerOverlay').style.display = 'flex';
 	    loadFileList();
 	  }
@@ -163,11 +164,14 @@ saveFileWithBackup(function(success) {
 	        if (S.pendingAction === 'open' && S.pendingOpenFile) {
 	          loadTodoFile(S.pendingOpenFile);
 	          hideFilePicker();
-	        } else if (S.pendingAction === 'new') {
-	          doCreateNewFile();
-	        }
-	      }
-	      S.pendingOpenFile = null;
+            } else if (S.pendingAction === 'new') {
+		          doCreateNewFile();
+		        } else if (S.pendingAction === 'framework') {
+		          S.pendingFrameworkCreate = false;
+		          import('./frameworkManager.js').then(m => m.showFrameworkCreate());
+		        }
+		      }
+		      S.pendingOpenFile = null;
 	      S.pendingAction = null;
 	    });
 	  });
@@ -767,6 +771,7 @@ document.getElementById('newBtn').addEventListener('click', function() {
     // 检测当前文件是否未保存
     if (hasUnsavedChanges()) {
       // 显示自定义确认弹窗
+      S.pendingFrameworkCreate = false;
       S.pendingAction = 'new';
       document.getElementById('saveConfirmOverlay').style.display = 'flex';
       return;
