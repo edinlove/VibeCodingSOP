@@ -65,9 +65,12 @@
    ```
 4. 重启 Obsidian
 5. 进入 `设置 → 社区插件 → 已安装插件`，启用 **VibeCodingSOP**
-6. 点击左侧 Ribbon 栏的 VibeCodingSOP 图标即可打开
+6. 进入 `设置 → 社区插件选项 → VibeCodingSOP`，手动点击“启动服务”
+7. 服务运行后，点击左侧 Ribbon 栏的 VibeCodingSOP 图标打开导图
 
-**服务状态与控制**：进入左下角 `设置 → 社区插件选项 → VibeCodingSOP`，可查看运行/停止/启动失败状态、端口和工作目录，复制服务地址，以及打开、启动、停止、重启服务。加载插件和从 Ribbon 打开视图仍会自动启动服务；**关闭思维导图视图不会停止后台服务**。停止或重启会断开当前页面，请先保存/暂存；重启会重新加载 iframe，不能保证画布中尚未保存的内存修改仍在。
+**服务状态与控制（2026-12-22 起手动启动）**：进入左下角 `设置 → 社区插件选项 → VibeCodingSOP`，可查看运行/停止/启动失败状态、端口和工作目录，复制服务地址，以及打开、启动、停止、重启服务。启动 Obsidian、加载/重载插件和点击 Ribbon 图标均**不会自动启动服务**；服务未运行时 Ribbon/打开命令只提示“服务尚未启动，请到设置页点击启动服务”，不创建导图视图、不自动重试。打开或失败状态视图内的“启动服务/重试启动”按钮是明确的手动启动入口。**关闭思维导图视图不会停止后台服务**。停止或重启会断开当前页面，请先保存/暂存；重启会重新加载 iframe，不能保证画布中尚未保存的内存修改仍在。
+
+手动启动验收与“本机开发源码 + NAS 数据备份”迁移评估见 [VCSOP-Obsidian手动启动与本地开发评估](./VCSOP-Obsidian手动启动与本地开发评估.md)；本次未迁移源码或用户数据。
 
 **数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 5501 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
 
@@ -123,7 +126,7 @@ node server.js    # 启动本地服务，端口 5501
 | `npm run build:vscode` | **插件打包**：生成 `.vsix`（不运行 Vite） | `release/vibecodingsop-{version}.vsix` |
 | `npm run build:obsidian` | 插件打包：生成 Obsidian 插件目录（不运行 Vite） | `release/vibecodingsop/` |
 | `npm run build:release` | 两个插件一起打包（不运行 Vite） | 同上 |
-| `npm test` | Node test，共 parser/server/vcsop-data/deck-framework/framework-instantiate/package-assets/library-defaults/framework-modal/optimization-layout 九个文件，最新129项；格式、接口、迁移、Deck、框架、宿主补齐、弹窗、折叠和底栏贴紧/占位结构测试。**2026-12-19 已修正实际脚本遗漏 optimization-layout 的问题（此前 Mac 125/125只跑8文件）**；不要只写目录名 `node --test test` | 无 |
+| `npm test` | Node test，共 parser/server/vcsop-data/deck-framework/framework-instantiate/package-assets/library-defaults/framework-modal/optimization-layout/obsidian-lifecycle 十个文件，最新 **133项**；在129项基线新增4项 Obsidian 生命周期测试；格式、接口、迁移、Deck、框架、宿主补齐、弹窗、折叠/底栏和手动启动测试。**2026-12-19 已修正实际脚本遗漏 optimization-layout 的问题**；**2026-12-22 已纳入手动启动回归，Windows 按真实入口参数直接 Node 测试133/133、退出0**；Windows UNC npm CLI 的 CMD 不支持当前目录，Mac 正常路径使用 npm test；不要只写目录名 `node --test test` | 无 |
 | `npm run check:package-assets` | 逐项检查 Library 配置/库/引用模板、框架资产、宿主补齐模块 | 无；可指定 `--report=tmp/...json` |
 | `npm run check:obsidian-assets` | 检查已构建 `release/vibecodingsop/` 的必需文件，不只看目录是否存在 | 报告 `tmp/package-assets-obsidian.json` |
 

@@ -653,3 +653,12 @@ Mac 第二轮附件 `npm test` 为125/125、fail0，但实际 `package.json.scri
 退出码为什么不显示：Node测试摘要不打印进程退出码；终端末尾 `%` 是提示符；`npm test 2>&1 | tee ...` 后没有立即取实际状态时，`$?` 可能是tee的0。验证文档2.0已给出Bash/zsh兼容写法：tmp重定向→立刻 `rc=$?`→`printf 'exit=%s'`→tail日志→`test "$rc" -eq 0 || exit 1`。V-01～V-05与重点测试命令已全部更新，最后显式显示退出码。Mac仍需同步修改后的文件并重跑，125/125不能当作129项B1通过。
 
 **Windows非Mac证据（2026-12-19）：** 按真实package.json scripts.test参数执行九文件 **129/129、fail0、退出0、142841.9572ms**，`tmp/vcsop-exitcode-fix-full-test.log`；重点迁移/布局/Deck/框架弹窗 **38/38、退出0**，`tmp/vcsop-exitcode-fix-targeted.log`；全量日志无预期ENOENT污染。最新 `release/vibecodingsop-1.0.22.vsix` **811128字节、188条目、33项必需资产、构建/资产/独立核验退出0、272.1秒**，SHA-256 `b6fc796ff15539ddcfe06543a311f75f4d594832869340d5d1adb31fb6650c0f`。独立ZIP CRC/无重复/NFC/无用户数据通过，7个关键文件与当前源码逐字节一致，包内 `package.json.scripts.test` 已确认9文件且不包含test源码。构建日志 `tmp/vcsop-exitcode-release-build-vscode.log`、资产 `tmp/vcsop-exitcode-release-assets-vscode.log`、独立证据 `tmp/vcsop-exitcode-release-verify-vsix.log`、报告 `tmp/package-exitcode-vsix-verify.json`。此前包仅作历史，Mac本轮安装必须使用本节重构建包。Vite、Obsidian实际构建/Mac宿主、R-A/H仍未验收，不commit、不发布、不进入D4/D5。
+
+## 23. 2026-12-22：Obsidian 手动启动维护（不影响 B1 验收顺序）
+
+Obsidian 加载/重载不再启动服务、不自动创建视图；Ribbon 与打开命令在 stopped/error 时只提示用户到设置页点击“启动服务”，不重试。设置页启动按钮及状态卡按钮仍是显式手动入口。保留关闭视图不停服务、并发启动去重、停止确认、只关闭自有实例。VS Code 独立生命周期与 todo v2/parser/数据目录不变。
+
+
+新增 `test/obsidian-lifecycle.test.js` 4项，真实 npm 入口纳入十文件；专项4/4、语法退出0。完整十文件结果、Mac验收步骤与本地开发环境/迁移方案见 [VCSOP-Obsidian手动启动与本地开发评估](./VCSOP-Obsidian手动启动与本地开发评估.md)。旧1.0.22包不包含此改动，Mac必须重构建。尚未Obsidian实机验收、未commit/发布、未迁移源码或真实数据、未进入D4/D5。
+
+Windows 按真实 scripts.test 参数直接 Node 执行十文件 **133/133、fail0、退出0、101.4秒**，日志 `tmp/vcsop-obsidian-full-test.log`，入口检查 `tmp/vcsop-obsidian-entry-check.log` 退出0。Windows UNC npm CLI 的 CMD 不支持当前目录，此限制不代表项目测试失败；Mac 正常路径仍使用 npm test 复测。本轮证据不替代 Mac 宿主、视觉和 B1 R-A/H 验收。

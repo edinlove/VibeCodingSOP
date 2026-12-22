@@ -7,6 +7,7 @@ const VIEW_TYPE = 'vibecodingsop-view';
 const VCSOP_PORT = 5501;
 const START_TIMEOUT_MS = 10000;
 const STOP_GRACE_MS = 5000;
+const SERVICE_NOT_STARTED = 'VibeCodingSOP 服务尚未启动。请先保存未保存内容，再在“设置 → 社区插件选项 → VibeCodingSOP”中点击“启动服务”。';
 
 function errorText(err) {
   return err && err.message ? err.message : String(err || '未知错误');
@@ -115,14 +116,6 @@ class VibeCodingSOPView extends ItemView {
       this.plugin.startServer().catch(() => { /* 状态订阅显示原因 */ });
     });
     this.unsubscribeStatus = this.plugin.onStatusChange(status => this.applyStatus(status));
-    const status = this.plugin.getStatus();
-    if (status.state === 'stopped' || status.state === 'error') {
-      try {
-        await this.plugin.startServer();
-      } catch (_) {
-        // 不阻断视图：错误卡片可重试，设置页仍可用。
-      }
-    }
   }
 
   createFrame(port) {
@@ -164,7 +157,9 @@ class VibeCodingSOPView extends ItemView {
     else if (status.state === 'stopping') detail = status.stopTimedOut
       ? '仍有活动请求，尚未完成关闭。请先保存并关闭打开的编辑器，再重试；也可在设置页确认强制停止。'
       : '正在等待当前请求结束，请稍候。';
-    else detail = '请先保存或暂存未保存内容。重新打开编辑器会重新加载页面；暂存由固定端口的 localStorage 保存，不保证画布中未保存的修改仍在。';
+    else detail = status.state === 'stopped'
+      ? SERVICE_NOT_STARTED
+      : '请先保存或暂存未保存内容。重新打开编辑器会重新加载页面；暂存由固定端口的 localStorage 保存，不保证画布中未保存的修改仍在。';
     this.overlayDetail.setText(detail);
     const busy = status.busy || this.plugin.unloading;
     this.retryButton.style.display = (status.state === 'stopped' || status.state === 'error') ? '' : 'none';
@@ -359,7 +354,7 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
       console.error('VibeCodingSOP 读取设置失败:', err);
     }
 
-    // 先注册入口，再启动服务：失败时仍可打开设置并重试。
+    // 启动 Obsidian 只注册入口，不创建视图、不启动服务。
     this.registerView(VIEW_TYPE, leaf => new VibeCodingSOPView(leaf, this));
     const ribbonIcon = this.addRibbonIcon('git-branch', 'VibeCodingSOP', () => {
       this.openView().catch(err => console.error('VibeCodingSOP 打开视图失败:', err));
@@ -387,13 +382,7 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
       callback: () => this.openView().catch(err => console.error('VibeCodingSOP 打开视图失败:', err))
     });
     this.addSettingTab(new VibeCodingSOPSettingTab(this.app, this));
-    try {
-      await this.startServer();
-    } catch (err) {
-      console.error('VibeCodingSOP Server 启动失败:', err);
-      new Notice('VibeCodingSOP 服务启动失败：' + errorText(err) + '\n可在设置中查看原因并重试。', 10000);
-    }
-    console.log('VibeCodingSOP 插件加载完成，服务状态:', this.serverState);
+    console.log('VibeCodingSOP 插件加载完成，服务未自动启动；请到设置页手动启动。');
   }
 
   async loadSettings() {
@@ -753,9 +742,16 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
   }
 
   async openView() {
-    // 先触发启动，立即创建视图显示“启动中/失败”，不等待最多 10 秒的启动。
-    this.startServer().catch(() => { /* 状态卡显示原因，设置页仍可用 */ });
     const { workspace } = this.app;
+    const status = this.getStatus();
+    if (status.state === 'stopped' || status.state === 'error') {
+      const errorDetail = status.state === 'error' && status.error ? '\n' + status.error : '';
+      new Notice(SERVICE_NOT_STARTED + errorDetail, 8000);
+      // 已有视图只回到可见位置，显示状态卡；不重试启动。
+      const existing = workspace.getLeavesOfType(VIEW_TYPE)[0];
+      if (existing) workspace.revealLeaf(existing);
+      return;
+    }
     let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) leaf = workspace.getLeaf(true);
     await leaf.setViewState({ type: VIEW_TYPE, active: true });
@@ -768,3 +764,9 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
     this.stopServer().catch(err => console.warn('VibeCodingSOP 卸载时关闭服务失败:', err));
   }
 };
+
+// 仅供本地自动测试读取真实视图生命周期，不影响 Obsidian 的插件默认导出。
+Object.defineProperty(module.exports, '_testing', {
+  value: { VibeCodingSOPView },
+  enumerable: false,
+});

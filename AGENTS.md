@@ -67,7 +67,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 │   ├── build-obsidian.js       # Obsidian 插件打包脚本（复制前端资源到 obsidian-dist/）
 │   ├── build-release.js / build-vscode.js  # 插件打包脚本
 │   └── vcsop-data.js           # 数据迁移工具（export/verify/import/doctor/rollback，零依赖）
-├── test/                       # 自动测试（parser.test.js、server.test.js、vcsop-data.test.js）
+├── test/                       # 自动测试（10个显式入口文件，含 obsidian-lifecycle.test.js）
 ├── tmp/                        # 验证日志与临时产物（gitignore，可整体删除；不写系统 /tmp）
 ├── docs/                       # 文档
 │   └── obsidian-plugin-assessment.md  # Obsidian 插件可行性评估报告
@@ -99,14 +99,15 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 插件主类 | `VibeCodingSOPPlugin` | 继承 Obsidian `Plugin`，管理生命周期 |
 | Server 管理 | `startServer()` / `waitForListening()` / `stopServer()` / `restartServer()` / `forceStopServer()` | 状态为 stopped/starting/running/stopping/error；并发启动复用 Promise，停止等待 close 回调；超时先展示原因，强制停止需用户确认；只关闭自有实例；模块只 require 一次，通过 `server.js` 的 `startServer(port, workDir)` 显式切换目录，不使用 Obsidian 不支持的 require.resolve/require.cache |
 | 状态同步 | `getStatus()` / `onStatusChange()` / `notifyStatus()` | 端口只在 listening 后展示；设置页/视图事件订阅，关闭时退订；Promise 清理后再次刷新按钮，无后台状态轮询 |
-| 启动失败恢复 | `onload()` / `handleRuntimeError()` / `handleUnexpectedClose()` | 先注册视图/Ribbon/命令/设置，再尝试启动；失败仍可打开设置并重试；EADDRINUSE 不终止其他实例 |
+| 手动启动生命周期（2026-12-22） | `onload()` / `openView()` / `SERVICE_NOT_STARTED` | 加载只注册视图/Ribbon/命令/设置，不启动服务、不创建视图、不复制默认文件；stopped/error 点击 Ribbon/命令只 Notice 到设置页手动启动，不自动重试；running 才打开导图；已有状态视图仅 reveal |
+| 启动失败恢复 | `handleRuntimeError()` / `handleUnexpectedClose()` | 显式启动失败显示原因并保留设置页/状态卡的手动重试；EADDRINUSE 不终止其他实例 |
 | 工作目录 | `getWorkDir()` | Vault 根目录 + `settings.dataDir`（默认 `EdPau3`） |
-| 视图容器 | `VibeCodingSOPView` | `ItemView` 子类，WorkspaceLeaf 中嵌入 iframe；启动/停止/失败显示状态覆盖层和重试按钮；关闭视图不停服务 |
+| 视图容器 | `VibeCodingSOPView` | `ItemView` 子类，WorkspaceLeaf 中嵌入 iframe；`onOpen()` 只订阅状态，不自动启动；停止/失败状态卡提示手动启动，按钮才调用 `startServer()`；关闭视图不停服务 |
 | Ribbon 图标 | `addRibbonIcon()` | 左侧功能区按钮，点击打开视图 |
 | 设置面板 | `VibeCodingSOPSettingTab` / `ConfirmServiceActionModal` | 原生设置页：状态、地址复制、打开/启动/停止/重启、失败重试、目录重启提示；停止/重启/强制停止需确认；`hide()` 退订状态 |
-| 默认模板 | `ensurePromptDefaults()` | 每次启动/重启对当前目录补齐缺失的默认 Prompt 文件，不覆盖已有文件 |
+| 默认模板 | `ensurePromptDefaults()` | 每次显式启动/重启对当前目录补齐缺失的默认 Prompt 文件，不覆盖已有文件；Obsidian 加载不再触发 |
 
-2026-12-17 服务控制为 A 方案；后续 Obsidian 实机发现宿主 require 不支持 require.resolve/cache，因此补充 server.js 启动参数、extension.js 显式目录传递及对应测试，未改 index.html/存储格式。当前尚未运行 `node --check`、`npm test` 或 Obsidian UI 验证；见 [服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md) 和 B 清单 R-PLT-03～09。
+2026-12-17 服务控制为 A 方案；后续 Obsidian 实机发现宿主 require 不支持 require.resolve/cache，因此补充 server.js 启动参数、extension.js 显式目录传递及对应测试，未改 index.html/存储格式。**2026-12-22 手动启动维护：** `obsidian/main.js` 与测试 `node --check` 退出0，4项生命周期专项4/4、退出0；按 package.json scripts.test 的10文件入口直接 Node 测试（Windows UNC npm CLI 的 CMD 不支持当前目录），全套 **133/133、fail0、退出0、101.4秒**，入口检查与完整日志见 [手动启动与本地开发评估](./VCSOP-Obsidian手动启动与本地开发评估.md)。旧VSIX不包含本轮宿主改动，Mac需从当前源码重构建；Obsidian UI/宿主验收仍未完成，不宣称通过。见 [服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md) 和 B 清单 R-PLT-03～09。
 
 ### 后端 API（server.js）
 
