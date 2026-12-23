@@ -12,7 +12,7 @@ import './builder.js';
 import './deckRules.js';
 import './deckOutput.js';
 import './layout.js';
-import { initOptimizationLayout, initLibraryTabs, onSectionExpanded } from './layout.js';
+import { initOptimizationLayout, initLibraryTabs, initDeckPreviewFold, onSectionExpanded } from './layout.js';
 import { expandTreeToLevel2 } from './workspace.js';
 import { loadWorkDirConfig } from './api.js';
 import { handleSelectedNodesData, bindMetadataEvents } from './metadata.js';
@@ -51,6 +51,7 @@ bindDeckRuleEvents();
 bindDeckOutputEvents();
 initOptimizationLayout();
 initLibraryTabs();
+initDeckPreviewFold();
 // 手风琴：展开“工作目录”时，文件树默认展开到第二层级（首次加载页面时不展开，避免影响性能）。
 onSectionExpanded(function(id) {
   if (id === 'workspaceSection') expandTreeToLevel2();

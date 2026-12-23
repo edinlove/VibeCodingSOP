@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122325">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122352">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122322">
 </head>
 <body>
@@ -205,10 +205,10 @@
               </div>
               <p class="fm-muted deck-general-hint" id="deckGeneralHint">一般模板不进入 Deck；如需作为规则使用，请在 Library 编辑模板的“Deck 用途”。</p>
             </div>
-            <!-- ③ Module 追加页（16:49 用户要求：默认全部展开，隐藏折叠按钮；片段模板在这里下拉选择） -->
-            <div class="deck-stack-section">
-              <details class="deck-module-box" id="deckModuleBox" open>
-                <summary>Module 追加页（<b id="deckModuleCount">0</b> 个 Module；片段模板来自 Library → 片段模板）</summary>
+            <!-- ③ Module 追加页（16:49 用户要求：默认全部展开；17:30 用户澄清：只去掉折叠按钮，标题行保留并与前两段同款） -->
+            <div class="deck-stack-section" id="deckModuleSection">
+              <div class="deck-stack-head"><span class="deck-subsection-heading">Module 追加页（<b id="deckModuleCount">0</b> 个 Module；片段模板来自 Library → 片段模板）</span></div>
+              <div class="deck-module-box" id="deckModuleBox">
                 <div class="deck-module-defaults">
                   <label for="deckModuleDefaultMode">默认方式</label>
                   <select id="deckModuleDefaultMode"><option value="appendix">附录汇总（默认）</option><option value="chapter">独立专题章（原树章之后）</option><option value="none">不输出</option></select>
@@ -226,7 +226,7 @@
                   <tbody id="deckModuleTableBody"></tbody>
                 </table>
                 <div id="deckModuleDetails"></div>
-              </details>
+              </div>
               <div class="deck-node-scope" id="deckNodeScope"></div>
               <p class="fm-muted deck-phase-note">阶段 A：结构/正文/Journal/元数据 + 所选 Library 模板 + 工作区文件清单。不含受众、叙事、页数或视觉模板；知识清单仅路径，请一并上传实际文件。</p>
             </div>
@@ -241,19 +241,28 @@
       </div>
     </div>
 
-    <!-- 第四块：Deck 预览（生成后显示）；标题、状态行与“生成交付包/取消/确认成对保存”保持原位置。 -->
+    <!-- 第四块：Deck 预览（生成后显示）；标题、状态行与“生成交付包/取消/确认成对保存”保持原位置。
+         17:30 用户反馈：预览出现后 Library 被挤出视口 → 预览块增加折叠/展开按钮（与 Library 平级，同占剩余高度）。 -->
     <div class="framework-modal-overlay deck-preview-block" id="deckPreviewOverlay" style="display:none;">
       <div class="framework-modal deck-preview-modal" role="dialog" aria-label="Deck 内容框架生成确认">
-        <div class="framework-modal-header"><span>生成 Deck 内容框架包</span><button type="button" id="deckPreviewClose" aria-label="关闭">&times;</button></div>
-        <div class="framework-modal-body deck-preview-body">
-          <div id="deckPreviewContent"></div>
-          <div class="deck-delivery-result" id="deckDeliveryResult" hidden></div>
+        <div class="framework-modal-header" id="deckPreviewHeader" tabindex="0">
+          <span>生成 Deck 内容框架包</span>
+          <span class="deck-preview-header-actions">
+            <button type="button" class="opt-icon-btn opt-section-toggle" id="deckPreviewToggle" aria-expanded="true" aria-controls="deckPreviewPanel" aria-label="折叠生成 Deck 内容框架包"><img src="./assets/icon-template-expand-up.png" alt=""></button>
+            <button type="button" id="deckPreviewClose" aria-label="关闭">&times;</button>
+          </span>
         </div>
-        <div class="framework-modal-footer">
-          <span class="fm-muted" id="deckPreviewStatus">确认后才写入 HistoryLog；取消不落盘。</span>
-          <button type="button" id="deckPreviewExport" disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
-          <button type="button" id="deckPreviewCancel">取消</button>
-          <button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button>
+        <div id="deckPreviewPanel" class="deck-preview-panel">
+          <div class="framework-modal-body deck-preview-body">
+            <div id="deckPreviewContent"></div>
+            <div class="deck-delivery-result" id="deckDeliveryResult" hidden></div>
+          </div>
+          <div class="framework-modal-footer">
+            <span class="fm-muted" id="deckPreviewStatus">确认后才写入 HistoryLog；取消不落盘。</span>
+            <button type="button" id="deckPreviewExport" disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
+            <button type="button" id="deckPreviewCancel">取消</button>
+            <button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button>
+          </div>
         </div>
       </div>
     </div>

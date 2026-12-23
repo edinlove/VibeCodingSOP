@@ -254,7 +254,8 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   assert.match(barOf(promptOps), /class="opt-btn opt-btn-secondary opt-cancel-btn"/, 'Prompt 包子页签内有取消');
   assert.match(barOf(deckOps), /class="opt-btn opt-btn-secondary opt-cancel-btn"/, 'Deck 子页签内有取消');
   assert.doesNotMatch(barOf(deckOps), /deckPreview(Confirm|Export|Cancel)/, '预览按钮暂不移动');
-  assert.doesNotMatch(html, /id="deckPreviewPanel"/, '上一版内嵌预览面板已移除');
+  const pv = html.indexOf('id="deckPreviewPanel"');
+  assert.ok(pv > html.indexOf('id="optTabDeckBtn"') && pv < html.indexOf('id="optFooter"'), '17:30：预览面板在第四块（预览块内），位于状态行之前');
 
   // 第五块：只有状态信息（无任何按钮）。
   const left = byId('optFooterLeft');
@@ -274,11 +275,13 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   // L7（15:50 C + D4～D7）：Deck 规则栈上下三段；主指令/规则各带筛选、已选侧栏与常用区
   assert.doesNotMatch(html, /deckAddRulesFromPrompt|deckGeneralBox|deckGeneralResults/);
   const deckBody = html.slice(html.indexOf('id="deckBody"'), html.indexOf('id="deckOpsBar"'));
-  const secAt = ['deckPrimarySection', 'deckRuleSection', 'deckModuleBox'].map(id => { const i = deckBody.indexOf('id="' + id + '"'); assert.ok(i > -1, id); return i; });
+  const secAt = ['deckPrimarySection', 'deckRuleSection', 'deckModuleSection'].map(id => { const i = deckBody.indexOf('id="' + id + '"'); assert.ok(i > -1, id); return i; });
   assert.ok(secAt[0] < secAt[1] && secAt[1] < secAt[2], '主指令 → 补充规则 → Module 追加页');
-  // 16:49 用户要求：Module 追加页默认全部展开，隐藏折叠三角
-  assert.match(deckBody, /<details class="deck-module-box" id="deckModuleBox" open>/, 'Module 追加页默认展开');
-  assert.match(read('styles/prompt-optimization.css'), /\.deck-module-box > summary \{ display:none; \}/);
+  // 17:30 用户澄清：只去掉折叠按钮，标题行保留（与前两段同款 deck-stack-head，含 Module 数量）
+  assert.match(deckBody, /id="deckModuleSection"[^>]*>[\s\n]*<div class="deck-stack-head"><span class="deck-subsection-heading">Module 追加页（<b id="deckModuleCount">/, 'Module 追加页标题行保留');
+  const moduleBox = deckBody.slice(deckBody.indexOf('id="deckModuleSection"'), deckBody.indexOf('id="deckNodeScope"'));
+  assert.doesNotMatch(moduleBox, /<details|<summary|SectionToggle|opt-section-toggle/, '无折叠按钮/折叠三角');
+  assert.match(read('styles/prompt-optimization.css'), /#deckModuleSection \.deck-stack-head \{ border-left-color:#7aa7ff; \}/);
   for (const id of ['deckPrimarySearch', 'deckPrimaryTag', 'deckPrimaryFavorite', 'deckRuleSearch', 'deckRuleTag', 'deckRuleFavorite', 'deckAddAllFiltered', 'deckAddAllRules', 'deckRuleFavList', 'deckRuleFavToggle', 'deckGeneralHint']) {
     assert.match(deckBody, new RegExp('id="' + id + '"'), id);
   }
@@ -291,20 +294,23 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
 
   const css = fs.readFileSync(path.join(__dirname, '../styles/prompt-optimization.css'), 'utf8');
   const layout = css.slice(css.lastIndexOf('/* 布局A'));
+  // 17:30：状态行回到正常流（紧贴内容，无大间隙），容器固定视口高度，展开区在框内滚动
   const rules = [...layout.matchAll(/\.opt-footer\s*\{([^}]*)\}/g)].map(m => m[1]).filter(r => /position/.test(r));
   const footerRule = rules[rules.length - 1] || '';
-  assert.match(footerRule, /position\s*:\s*fixed/, '状态行固定在页面底部');
+  assert.match(footerRule, /position\s*:\s*fixed/, '17:52：状态行始终固定在视口底部');
+  assert.match(footerRule, /top\s*:\s*auto/);
   assert.match(footerRule, /bottom\s*:\s*0/);
   assert.match(footerRule, /left\s*:\s*0/);
   assert.match(footerRule, /right\s*:\s*0/);
-  const containerRule = (layout.match(/\.opt-container\s*\{([^}]*)\}/) || [,''])[1];
-  assert.doesNotMatch(containerRule, /min-height\s*:\s*100vh/);
+  const containerRules = [...layout.matchAll(/\.opt-container\s*\{([^}]*)\}/g)].map(m => m[1]);
+  const containerRule = containerRules[containerRules.length - 1];
+  assert.match(containerRule, /height\s*:\s*100vh/, '容器固定为视口高度，页面本身不滚动');
   assert.match(containerRule, /min-height\s*:\s*0/);
-  assert.match(containerRule, /padding\s*:[^;]*calc\([^)]*\)/, '容器底部预留状态行高度，末尾内容不被遮挡');
-  assert.doesNotMatch(layout, /padding-bottom\s*:\s*52px/);
+  assert.match(containerRule, /padding\s*:\s*3px 3px 27px/, '容器为固定状态行预留底部内边距');
   const blockRule = (layout.match(/\.deck-preview-block\s*\{([^}]*)\}/) || [,''])[1];
   assert.match(blockRule, /position\s*:\s*relative/, '预览块不再覆盖页面');
   assert.match(blockRule, /display\s*:\s*block/);
+  assert.match(layout, /\.deck-preview-block\.is-expanded \{ flex:1 1 0;/, '17:30：预览块展开时与 Library 分配剩余高度');
   const rowRule = [...layout.matchAll(/\.opt-bottom-row\s*\{([^}]*)\}/g)].map(m => m[1]).filter(r => /flex-direction/.test(r)).pop() || '';
   assert.match(rowRule, /flex-direction\s*:\s*column/, '工作目录与 Library 上下排列');
   assert.doesNotMatch(rowRule, /flex-direction\s*:\s*row/);
@@ -329,7 +335,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const refreshAt = wsHeader.indexOf('id="refreshWorkspaceBtn"'), toggleAt = wsHeader.indexOf('id="workspaceSectionToggle"');
   assert.ok(refreshAt > -1 && refreshAt < toggleAt, '刷新按钮在折叠按钮左边');
   assert.match(wsHeader.slice(refreshAt, toggleAt), /icon-refresh\.png/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122325/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122352/);
   const cssMain = fs.readFileSync(path.join(__dirname, '../styles/main.css'), 'utf8');
   assert.match(cssMain, /\.settings-panel #libCfgList\s*\{\s*max-height\s*:\s*none/, 'Library 分组配置完整展示');
   const wsSrc = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8');
@@ -684,7 +690,8 @@ test('L8：Deck 三段标题醒目（底色/左侧色条/加粗），Module 追�
   assert.match(tail, /#deckPrimarySection \.deck-stack-head \{ border-left-color:#6c9/);
   assert.match(tail, /#deckRuleSection \.deck-stack-head \{ border-left-color:#e9b949/);
   assert.match(tail, /\.deck-subsection-heading \{ font-size:13px; font-weight:700; color:#fff;/);
-  assert.match(tail, /\.deck-module-box > summary \{ display:none; \}/);
+  assert.match(tail, /#deckModuleSection \.deck-stack-head \{ border-left-color:#7aa7ff; \}/);
+  assert.match(tail, /#deckModuleSection #deckModuleBox \{ margin:0; border-left:4px solid #7aa7ff; \}/);
 });
 test('L8：HistoryLog 交付使用归档 JSON 的 bundle.id（不再用文件名，中文名不再报 bundleId 错误）', () => {
   const src = read('src/pages/prompt-historylog/index.js');
@@ -695,4 +702,85 @@ test('L8：HistoryLog 交付使用归档 JSON 的 bundle.id（不再用文件名
   assert.doesNotMatch(fn, /var bundleId = fileName\.replace/, '不再用文件名当 bundleId');
   const server = read('hosts/server.js');
   assert.match(server, /function strictBundleId\(id\)/, '服务端仍只接受 ASCII 安全 ID（导出目录名/URL 安全）');
+});
+
+// ==================== 2026-12-23 17:05 方案 A 改为 17:30 CSS flex（用户反馈间隙）+ 结果逐行 + 预览可折叠 ====================
+test('L10：展开区由 CSS flex 占满；状态行固定视口底部；容器固定视口高度，展开区至少 160px', () => {
+  const css = read('styles/prompt-optimization.css');
+  const tail = css.slice(css.lastIndexOf('17:30（用户反馈）'));
+  assert.match(tail, /\.opt-container \{ height:100vh; min-height:0; max-height:100vh; overflow:auto; padding:3px; \}/);
+  assert.match(read('styles/prompt-optimization.css'), /#metadataSection\.is-expanded, #workspaceSection\.is-expanded, #librarySection\.is-expanded \{ flex:1 1 0; min-height:0; display:flex; flex-direction:column; \}/, 'ID 优先级覆盖 flex:0 0 auto，展开区占满剩余高度');
+  const src = read('src/pages/prompt-optimization/layout.js');
+  assert.match(src, /function syncRow\(\)/, '展开工作目录/Library 后按整行同步 has-expanded（折叠回调不覆盖）');
+  assert.doesNotMatch(src, /parent\.classList\.toggle\('has-expanded'/, '不再由单个区域的折叠覆盖 has-expanded');
+  const out = read('src/pages/prompt-optimization/deckOutput.js');
+  assert.match(out, /deckPreviewOverlay'\)\.style\.display = 'flex'/, '预览块内联显示用 flex，否则内容撑出容器');
+  assert.match(tail, /\.opt-collapsible\.is-expanded > \.opt-section-body \{ min-height:160px; \}/);
+  assert.match(tail, /:has\(> \.deck-preview-block\.is-expanded\) \.opt-bottom-row\.has-expanded \{ flex:2 1 0; \}/);
+  assert.match(css, /#workspaceBody, #metadataBody, #libraryBody \{ overscroll-behavior: contain; \}/);
+  assert.match(src, /MIN_BODY_HEIGHT = 160;/);
+  assert.doesNotMatch(src, /fitExpandedBody|ResizeObserver/, '不再用 JS 测量写内联高度');
+});
+test('L10：主指令/补充规则结果逐行排列；预览块带折叠/展开按钮，生成后默认展开，折叠只留标题行', () => {
+  const css = read('styles/prompt-optimization.css');
+  const tail = css.slice(css.lastIndexOf('17:30（用户反馈）'));
+  assert.match(tail, /\.deck-split > \.deck-rule-results \{ display:flex; flex-direction:column;/);
+  const html = read('prompt-optimization.html');
+  assert.match(html, /id="deckPreviewToggle" aria-expanded="true" aria-controls="deckPreviewPanel"/);
+  assert.match(html, /id="deckPreviewClose"/);
+  assert.match(html, /<div id="deckPreviewPanel" class="deck-preview-panel">[\s\n]*<div class="framework-modal-body deck-preview-body">[\s\n]*<div id="deckPreviewContent"><\/div>[\s\n]*<div class="deck-delivery-result" id="deckDeliveryResult" hidden><\/div>[\s\n]*<\/div>[\s\n]*<div class="framework-modal-footer">/, '标题行与按钮行保持原位');
+  assert.match(tail, /\.deck-preview-block\.is-collapsed \.deck-preview-panel \{ display:none !important; \}/);
+  const out = read('src/pages/prompt-optimization/deckOutput.js');
+  assert.match(out, /setDeckPreviewExpanded\(true\);/, '每次生成默认展开');
+  // vm：initDeckPreviewFold 切换类名/aria/图标
+  const { sandbox } = baseSandbox([]);
+  const els = new Map();
+  const cls = { set: new Set(), contains(c) { return this.set.has(c); }, toggle(c, on) { const v = on === undefined ? !this.set.has(c) : !!on; if (v) this.set.add(c); else this.set.delete(c); return v; } };
+  const img = { src: '' };
+  const mk = (attrs = {}) => Object.assign({ _attrs: {}, classList: Object.assign(Object.create(cls), { set: new Set() }), setAttribute(k, v) { this._attrs[k] = v; }, addEventListener(t, fn) { this['on' + t] = fn; }, querySelector: () => img }, attrs);
+  for (const id of ['deckPreviewOverlay', 'deckPreviewHeader', 'deckPreviewToggle', 'deckPreviewPanel']) els.set(id, mk());
+  const doc = { getElementById: id => els.get(id) || null };
+  vm.runInNewContext(read('src/pages/prompt-optimization/layout.js').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '').replace(/^export /gm, ''), sandbox);
+  assert.equal(sandbox.initDeckPreviewFold(doc), 1);
+  const block = els.get('deckPreviewOverlay'), toggle = els.get('deckPreviewToggle');
+  assert.ok(block.classList.contains('is-expanded'));
+  toggle.onclick({ preventDefault() {}, stopPropagation() {} });
+  assert.ok(block.classList.contains('is-collapsed'));
+  assert.equal(toggle._attrs['aria-expanded'], 'false');
+  assert.match(img.src, /icon-template-expand-down\.png/);
+  els.get('deckPreviewHeader').onclick({ target: { closest: () => null } });
+  assert.ok(block.classList.contains('is-expanded'));
+  assert.equal(toggle._attrs['aria-expanded'], 'true');
+  assert.equal(sandbox.setDeckPreviewExpanded(false, doc), 1);
+  assert.ok(block.classList.contains('is-collapsed'));
+});
+test('L9：Deck 检查清单——按 7 组归类；全部通过显示绿色“检查通过”；有问题时列出检查项与逐条问题', () => {
+  const { sandbox } = baseSandbox([]);
+  const extra = { getCheckedWorkspaceFiles: () => [], escapeHtml: t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), S: sandbox.S, document: sandbox.document, globalThis: sandbox, CustomEvent: sandbox.CustomEvent };
+  Object.assign(sandbox, extra);
+  vm.runInNewContext(read('src/pages/prompt-optimization/deckOutput.js').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '').replace(/^export /gm, ''), sandbox);
+  const scope = { selectedIds: ['a'], total: 3, contextCount: 1, cancelledCount: 0 };
+  let html = sandbox.diagnosticsHtml({ diagnostics: [], snapshot: { scope }, json: null });
+  assert.match(html, /deck-check-ok deck-check-head/);
+  assert.match(html, /✔ 检查通过：7 项检查未发现阻断或提示/);
+  assert.match(html, /已选 1 个节点；范围 3 个；祖先上下文 1 个/);
+  assert.match(html, /主指令（恰好 1 个/);
+  assert.match(html, /知识库清单/);
+  assert.doesNotMatch(html, /无诊断/);
+  const diags = [
+    { code: 'NO_PRIMARY', severity: 'blocking', blocking: true, message: '请选择恰好 1 个 LLM 指令模板' },
+    { code: 'RULES_LARGE', severity: 'warning', blocking: false, message: 'Library 规则正文超过 256 KiB，请确认' },
+    { code: 'NO_RULES_HINT', severity: 'info', blocking: false, message: '未选择 Library 补充规则' }
+  ];
+  html = sandbox.diagnosticsHtml({ diagnostics: diags, snapshot: { scope }, json: null });
+  assert.match(html, /✖ 检查发现 1 个阻断、1 个提示（共检查 7 项）/);
+  assert.match(html, /<li class="deck-error">✖ 主指令[^<]*（阻断 1）/);
+  assert.match(html, /<li class="fm-hint">⚠ Library 补充规则[^<]*（提示 1；说明 1）/);
+  assert.match(html, /发现的问题（逐条）：/);
+  assert.match(html, /\[blocking\] \[NO_PRIMARY\] 请选择恰好 1 个/);
+  assert.match(html, /\[warning\] \[RULES_LARGE\]/);
+  assert.doesNotMatch(html, /\[info\] \[NO_RULES_HINT\]/, 'info 不计入问题');
+  const groups = sandbox.groupDeckDiagnostics(diags.concat([{ code: 'X_UNKNOWN', severity: 'info' }]));
+  assert.equal(groups.length, 8, '未知码归入“其他检查”');
+  assert.equal(groups[7].label, '其他检查');
 });

@@ -938,3 +938,54 @@ body { min-height:100vh; overflow-y:auto; }
 #deckPrimarySection .deck-stack-head { border-left-color:#6c9; }
 #deckRuleSection .deck-stack-head { border-left-color:#e9b949; }
 #deckModuleBox.deck-module-box { border-left:4px solid #7aa7ff; padding:6px 8px; }
+/* 2026-12-23 17:05（方案 A + 检查清单）：① 展开区高度由 layout.js 按视口计算并内联，框内滚动；② 已选面板在框内吸顶；③ Deck 诊断区：通过/问题状态 + 检查项清单 + 逐条问题。 */
+#workspaceBody, #metadataBody, #libraryBody { overscroll-behavior: contain; }
+.opt-selected-pane { top: 0; }
+.deck-check-head { padding: 4px 8px; margin-bottom: 3px; border-radius: 3px; border-left: 4px solid currentColor; }
+.deck-check-ok { color: #6cc48f; }
+.deck-check-list { list-style: none; margin: 0 0 4px; padding: 0 0 0 4px; font-size: 11px; line-height: 1.7; }
+.deck-check-list li { white-space: normal; }
+.deck-check-problems { margin-top: 3px; font-size: 11px; line-height: 1.6; }
+/* 2026-12-23 17:30（用户反馈）：① 恢复 Module 追加页标题行（无折叠按钮）；② 主指令/补充规则结果改为逐行排列；③ 去掉 Library 与状态行之间的大间隙；④ 预览块可折叠，与 Library 平级分配高度。 */
+/* ③ 固定高度容器：页面本身不滚动，展开区在框内滚动；状态行回到正常流，紧贴内容，不再与 Library 之间留大间隙。 */
+.opt-container { height:100vh; min-height:0; max-height:100vh; overflow:auto; padding:3px; }
+.opt-footer { position:relative; top:auto; bottom:auto; left:auto; right:auto; flex:0 0 auto; margin:0; }
+/* 展开区至少保留 160px（与 layout.js MIN_BODY_HEIGHT 一致）；窗口过小时容器整体滚动，不裁掉状态行。 */
+.opt-collapsible.is-expanded > .opt-section-body { min-height:160px; }
+/* ② 主指令/补充规则结果列表：每项一行（行优先），名称靠左、标签靠右。 */
+.deck-split > .deck-rule-results { display:flex; flex-direction:column; gap:2px; max-height:200px; min-height:84px; overflow:auto; }
+.deck-split > .deck-rule-results .deck-rule-result { max-width:100%; padding:2px 4px; border-radius:3px; }
+.deck-split > .deck-rule-results .deck-rule-result:hover { background:#333; }
+.deck-rule-tags { flex:0 1 40%; margin-left:auto; text-align:right; }
+/* ① Module 追加页：标题行与前两段同款（蓝色左色条），无折叠按钮；内容框蓝色左边框。 */
+#deckModuleSection .deck-stack-head { border-left-color:#7aa7ff; }
+#deckModuleSection #deckModuleBox { margin:0; border-left:4px solid #7aa7ff; }
+#deckModuleSection #deckModuleBox > summary { display:none; }
+/* ④ Deck 预览块：与 Library 平级；展开时参与分配剩余高度，内容在框内滚动；折叠时只留标题行。 */
+.deck-preview-block { flex:0 0 auto; min-height:0; margin:0; display:flex; flex-direction:column; }
+.deck-preview-block > .framework-modal { flex:0 0 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+.deck-preview-block.is-expanded { flex:1 1 0; min-height:0; max-height:60vh; }
+.deck-preview-block.is-expanded > .framework-modal { flex:1 1 auto; min-height:0; }
+.deck-preview-block.is-expanded .deck-preview-panel { flex:1 1 auto; min-height:0; }
+.deck-preview-block.is-collapsed .deck-preview-panel { display:none !important; }
+.deck-preview-panel { display:flex; flex-direction:column; min-height:0; }
+.deck-preview-block .framework-modal-body { flex:1 1 auto; min-height:0; overflow:auto; }
+.deck-preview-header-actions { display:flex; align-items:center; gap:2px; flex:0 0 auto; }
+.deck-preview-block .framework-modal-header { cursor:default; }
+.deck-preview-block .framework-modal-header .opt-icon-btn { display:flex; }
+.deck-preview-block .framework-modal-header .opt-icon-btn img { width:14px; height:14px; }
+.deck-preview-block .framework-modal-header #deckPreviewToggle { border-radius:3px; }
+/* Library 与预览同时展开时，Library 占 2/3 高度（支持 :has 的 Chromium/Electron 生效，否则均分）。 */
+.opt-container:has(> .deck-preview-block.is-expanded) .opt-bottom-row.has-expanded { flex:2 1 0; }
+
+/* 2026-12-23 17:46（用户反馈：状态行不始终在底部、Deck 生成按钮被挤出）：ID 选择器 #metadataSection/#workspaceSection/#librarySection 的 flex:0 0 auto 优先级高于 .opt-collapsible.is-expanded，
+   展开区没有占满剩余高度，内容按自然高度撑出容器。这里用同等 ID 优先级覆盖：展开区 flex:1 1 0 填满，内容框框内滚动。 */
+#metadataSection.is-expanded, #workspaceSection.is-expanded, #librarySection.is-expanded { flex:1 1 0; min-height:0; display:flex; flex-direction:column; }
+.opt-bottom-row.has-expanded > #workspaceSection.is-expanded, .opt-bottom-row.has-expanded > #librarySection.is-expanded { flex:1 1 0; min-height:0; }
+#metadataSection.is-expanded > .opt-section-body, #workspaceSection.is-expanded > .opt-section-body, #librarySection.is-expanded > .opt-section-body { flex:1 1 0; min-height:160px; max-height:none; height:auto; overflow-y:auto; }
+.opt-container > * { min-height:0; }
+
+/* 2026-12-23 17:52（用户反馈：状态行“必须一直在底部”）：状态行重新固定在 iframe 视口底部；容器为状态行预留底部内边距，
+   内容区高度 = 100vh − 内边距，展开区在框内滚动，不会钻到状态行下面；全部折叠时状态行仍在最底部。 */
+.opt-footer { position:fixed; top:auto; bottom:0; left:0; right:0; z-index:100; }
+.opt-container { height:100vh; max-height:100vh; min-height:0; padding:3px 3px 27px; }

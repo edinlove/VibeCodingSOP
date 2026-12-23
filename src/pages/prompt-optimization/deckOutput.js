@@ -7,6 +7,7 @@ import { showToast, escapeHtml } from './utils.js';
 import { saveDeckPair } from './api.js';
 import { loadDeckRuleSources, validateDeckSelection, getCheckedWorkspaceFiles, getWorkspaceTreeStats, renderDeckScope, buildModuleSettingsForDeck } from './deckRules.js';
 import { requestDelivery, renderDeliveryResult } from '../../core/delivery.js';
+import { setDeckPreviewExpanded } from './layout.js';
 let generating = false;
 let pending = null;
 let savedBundleId = null;
@@ -71,10 +72,72 @@ function summaryHtml(preview) {
       (treeStats ? '<br><span class="fm-muted">统计范围：文件树 ' + treeStats.treeFiles + ' 个文件 / ' + treeStats.treeDirs + ' 个文件夹；排除 ' + treeStats.excludedCount + ' 项' + (treeStats.excludedRules.length ? '（' + escapeHtml(treeStats.excludedRules.join('、')) + '）' : '') + (treeStats.limited ? '；已达 2000 项/深度上限' : '') + '。</span>' : '') + '</p>' +
     moduleHtml(modulePages) +
     '<p class="fm-muted">文件成对保存，任一写入失败或同名冲突时两个文件均不保留；保存成功后为每个选中节点追加 md + json 两条 Journal（需在主页面保存）。归档不覆盖、不自动加序号。交付包 exports/ 可重建，归档永不修改。</p>' +
-    '<div class="deck-preview-diagnostics">' + (d.length ? d.map(x => '<div class="' + diagClass(x) + '">[' + escapeHtml(x.severity) + '] [' + escapeHtml(x.code) + '] ' + escapeHtml(x.message) + '</div>').join('') : '<div>无诊断。</div>') + '</div>' +
+    '<div class="deck-preview-diagnostics">' + diagnosticsHtml(preview) + '</div>' +
     '</div>' + (blocking.length ? '' : '<details class="deck-preview-json"><summary>查看机器快照（只读）</summary><pre id="deckPreviewJson">' + escapeHtml(JSON.stringify(preview.json, null, 2)) + '</pre></details>');
 }
 function diagClass(x) { return x.severity === 'blocking' ? 'deck-error' : (x.severity === 'info' ? 'fm-muted' : 'fm-hint'); }
+// 2026-12-23 17:05 用户要求：诊断区显示“检查通过”状态与逐项检查结果；有问题时列出检查了啥并逐条列出问题。
+export const DECK_CHECKS = [
+  { key: 'structure', label: '结构快照（解析、schema、标题/正文、深度、ID 唯一、文件大小）',
+    codes: ['PARSE_ERROR', 'BAD_SCHEMA', 'NO_TREE', 'EMPTY_TITLE', 'NO_BODY', 'DUPLICATE_ID', 'MISSING_FIELD', 'MISSING_NODE', 'BAD_FILE_NAME', 'DECK_LARGE', 'DECK_TOO_LARGE', 'BAD_BUNDLE', 'PHASE_B_LEAK', 'P_CHAPTER'] },
+  { key: 'scope', label: '选中范围（G2 至少 1 个节点；全树/分支声明；取消整子树排除）',
+    codes: ['NO_SELECTION', 'NO_NODES', 'CONTEXT_BODY', 'CANCELLED', 'EXCLUDED_CONTENT', 'BAD_CANCELLED_BY'] },
+  { key: 'primary', label: '主指令（恰好 1 个 LLM 指令模板，正文可读）',
+    codes: ['NO_PRIMARY', 'BAD_PRIMARY', 'BAD_PRIMARY_ROLE', 'BAD_PRIMARY_TITLE', 'MISSING_PRIMARY_FILE', 'MISSING_PRIMARY_REF', 'PRIMARY_UNREADABLE'] },
+  { key: 'rules', label: 'Library 补充规则（0..N，按顺序读取，体积上限）',
+    codes: ['RULE_UNREADABLE', 'RULE_MISSING', 'RULES_LARGE', 'RULES_TOO_LARGE', 'BAD_RULES', 'BAD_RULE_ROLE', 'MISSING_RULE_REF', 'EMPTY_RULE', 'NO_RULES_HINT'] },
+  { key: 'modules', label: 'Module 追加页片段（方式、片段存在可读、变量与大小）',
+    codes: ['FRAGMENT_MISSING', 'FRAGMENT_UNREADABLE', 'FRAGMENT_EMPTY', 'FRAGMENT_KIND_MISMATCH', 'FRAGMENT_LARGE', 'FRAGMENT_MODIFIED', 'FRAGMENT_RENDER_FAILED', 'FRAGMENT_TOO_LARGE', 'FRAGMENT_UNKNOWN_VAR', 'FRAGMENT_BUILTIN', 'MISSING_FRAGMENT_REF', 'NO_MODULES_HINT'] },
+  { key: 'workdays', label: '工期口径（0 天 = 当天明确完成；未填 = 未知；超期只按已知工期）',
+    codes: ['OVERDUE_UNKNOWN'] },
+  { key: 'knowledge', label: '知识库清单（勾选文件路径、排除规则与统计范围）',
+    codes: ['NO_KNOWLEDGE_HINT'] }
+];
+export function groupDeckDiagnostics(diagnostics) {
+  const groups = DECK_CHECKS.map(g => ({ key: g.key, label: g.label, codes: g.codes, items: [] }));
+  const other = { key: 'other', label: '其他检查', codes: [], items: [] };
+  (diagnostics || []).forEach(x => { const g = groups.find(g => g.codes.includes(x.code)) || other; g.items.push(x); });
+  if (other.items.length) groups.push(other);
+  return groups.map(g => {
+    const blocking = g.items.filter(x => x.severity === 'blocking').length;
+    const warning = g.items.filter(x => x.severity === 'warning').length;
+    const info = g.items.filter(x => x.severity === 'info').length;
+    return { ...g, blocking, warning, info, ok: !blocking && !warning };
+  });
+}
+function checkDetail(key, preview) {
+  const scope = (preview && preview.snapshot && preview.snapshot.scope) || {};
+  const json = preview && preview.json;
+  try {
+    if (key === 'scope') return '：已选 ' + ((scope.selectedIds || []).length) + ' 个节点；范围 ' + (scope.total || 0) + ' 个；祖先上下文 ' + (scope.contextCount || 0) + ' 个' + (scope.cancelledCount ? '；取消 ' + scope.cancelledCount + ' 个' : '');
+    if (key === 'primary') { const p = json && json.instructions && json.instructions.primary; return p ? '：' + roleLines(json).primary : ''; }
+    if (key === 'rules') { const r = roleLines(json || {}).rules; return '：' + r.length + ' 条'; }
+    if (key === 'modules') return '：' + (((json && json.summaries && json.summaries.modules) || []).length) + ' 页';
+    if (key === 'workdays') { const D = globalThis.VCSOPDeck; return json && json.asOf && D && D.asOfText ? '：生成时间 ' + D.asOfText(json.asOf) : ''; }
+    if (key === 'knowledge') return '：' + getCheckedWorkspaceFiles().length + ' 个已勾选文件';
+    if (key === 'structure') return '：' + (scope.total || 0) + ' 个节点';
+  } catch (_) { return ''; }
+  return '';
+}
+export function diagnosticsHtml(preview) {
+  const groups = groupDeckDiagnostics(preview && preview.diagnostics);
+  const counts = { blocking: 0, warning: 0, info: 0 };
+  (preview && preview.diagnostics || []).forEach(x => { counts[x.severity] = (counts[x.severity] || 0) + 1; });
+  const failed = groups.filter(g => !g.ok);
+  const head = failed.length
+    ? '<div class="deck-error deck-check-head">✖ 检查发现 ' + counts.blocking + ' 个阻断、' + counts.warning + ' 个提示（共检查 ' + groups.length + ' 项）</div>'
+    : '<div class="deck-check-ok deck-check-head">✔ 检查通过：' + groups.length + ' 项检查未发现阻断或提示' + (counts.info ? '（另有 ' + counts.info + ' 条说明）' : '') + '</div>';
+  const list = groups.map(g => {
+    const icon = g.blocking ? '✖' : (g.warning ? '⚠' : (g.info ? 'ℹ' : '✔'));
+    const cls = g.blocking ? 'deck-error' : (g.warning ? 'fm-hint' : (g.info ? 'fm-muted' : 'deck-check-ok'));
+    const tag = [g.blocking ? '阻断 ' + g.blocking : '', g.warning ? '提示 ' + g.warning : '', g.info ? '说明 ' + g.info : ''].filter(Boolean).join('；');
+    return '<li class="' + cls + '">' + icon + ' ' + escapeHtml(g.label) + escapeHtml(checkDetail(g.key, preview)) + (tag ? '（' + tag + '）' : '') + '</li>';
+  }).join('');
+  const problems = failed.length
+    ? '<div class="deck-check-problems"><b>发现的问题（逐条）：</b>' + failed.flatMap(g => g.items.filter(x => x.severity !== 'info')).map(x => '<div class="' + diagClass(x) + '">[' + escapeHtml(x.severity) + '] [' + escapeHtml(x.code) + '] ' + escapeHtml(x.message) + '</div>').join('') + '</div>'
+    : (counts.info ? '<div class="fm-muted deck-check-problems"><b>说明（不影响生成）：</b>' + groups.flatMap(g => g.items.filter(x => x.severity === 'info')).map(x => '<div class="fm-muted">[info] [' + escapeHtml(x.code) + '] ' + escapeHtml(x.message) + '</div>').join('') + '</div>' : '');
+  return head + '<ul class="deck-check-list">' + list + '</ul>' + problems;
+}
 // P2b：Module 追加页块——按配置顺序列出方式/片段/计算数据摘要，可展开渲染结果（与交付一致）。
 function moduleHtml(pages) {
   if (!pages.length) return '<p><b>Module 追加页：</b>无（范围内没有 Module 或全部设为不输出）。</p>';
@@ -94,12 +157,10 @@ function resetPreviewState() {
   const exp = $('deckPreviewExport'); if (exp) exp.disabled = true;
   const ok = $('deckPreviewConfirm'); if (ok) ok.disabled = false;
 }
-// 底部固定状态行（第五块）会挡住视口底部；把预览块末行滚到状态行上方。
+// 17:30：预览块改为与 Library 平级的可折叠块（flex 分配剩余高度、内容框内滚动），不再需要整页滚动到末尾。
 function revealPreviewEnd() {
-  const overlay = $('deckPreviewOverlay');
-  const footer = overlay && overlay.querySelector && overlay.querySelector('.framework-modal-footer');
-  const target = footer || overlay;
-  if (target && target.scrollIntoView) target.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  const body = $('deckPreviewPanel') && $('deckPreviewPanel').querySelector('.framework-modal-body');
+  if (body) body.scrollTop = 0;
 }
 function closePreview() {
   const el = $('deckPreviewOverlay'); if (el) el.style.display = 'none';
@@ -125,7 +186,10 @@ async function generateDeck() {
     pending = preview;
     $('deckPreviewContent').innerHTML = summaryHtml(preview);
     // 预览块是正常流中的第四块（非弹窗），显示后滚到标题处；末尾用 revealPreviewEnd 保证按钮不被固定状态行遮挡。
-    $('deckPreviewOverlay').style.display = 'block';
+    // 17:52：预览块由 flex 分配高度，内联显示必须用 flex（block 会让内容按自然高度撑出容器）
+    $('deckPreviewOverlay').style.display = 'flex';
+    // 每次生成默认展开预览；用户可折叠预览查看 Library 规则栈，再展开回来。
+    setDeckPreviewExpanded(true);
     revealPreviewEnd();
   } catch (e) { showToast('Deck 生成失败：' + e.message, 6000); }
   finally { generating = false; }
