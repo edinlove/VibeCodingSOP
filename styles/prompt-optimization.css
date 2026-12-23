@@ -989,3 +989,10 @@ body { min-height:100vh; overflow-y:auto; }
    内容区高度 = 100vh − 内边距，展开区在框内滚动，不会钻到状态行下面；全部折叠时状态行仍在最底部。 */
 .opt-footer { position:fixed; top:auto; bottom:0; left:0; right:0; z-index:100; }
 .opt-container { height:100vh; max-height:100vh; min-height:0; padding:3px 3px 27px; }
+
+/* 2026-12-23 18:02（用户反馈）：三个区域全部折叠时，“生成 Deck 内容框架包”应占满剩余高度，下边界紧贴状态行上沿。
+   去掉 60vh 上限；Library 同时展开时仍由 :has 规则按 2:1 分配。 */
+.deck-preview-block.is-expanded { flex:1 1 0; min-height:0; max-height:none; }
+
+/* 18:03：状态行实测高 23px，底部内边距由 27px 改为 24px，内容下边界与状态行上沿只留 1px。 */
+.opt-container { padding:3px 3px 24px; }

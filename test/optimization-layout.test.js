@@ -303,10 +303,13 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   assert.match(footerRule, /left\s*:\s*0/);
   assert.match(footerRule, /right\s*:\s*0/);
   const containerRules = [...layout.matchAll(/\.opt-container\s*\{([^}]*)\}/g)].map(m => m[1]);
-  const containerRule = containerRules[containerRules.length - 1];
+  // 18:02 起底部内边距单独成规则，取含 height 的规则做断言
+  const containerRule = containerRules.filter(r => /height\s*:\s*100vh/.test(r)).pop() || '';
+  const padRule = containerRules.filter(r => /padding\s*:/.test(r)).pop() || '';
   assert.match(containerRule, /height\s*:\s*100vh/, '容器固定为视口高度，页面本身不滚动');
   assert.match(containerRule, /min-height\s*:\s*0/);
-  assert.match(containerRule, /padding\s*:\s*3px 3px 27px/, '容器为固定状态行预留底部内边距');
+  assert.match(padRule, /padding\s*:\s*3px 3px 24px/, '容器为固定状态行预留底部内边距');
+  assert.match(layout, /\.deck-preview-block\.is-expanded \{ flex:1 1 0; min-height:0; max-height:none; \}/, '18:02：预览展开时占满剩余高度，紧贴状态行');
   const blockRule = (layout.match(/\.deck-preview-block\s*\{([^}]*)\}/) || [,''])[1];
   assert.match(blockRule, /position\s*:\s*relative/, '预览块不再覆盖页面');
   assert.match(blockRule, /display\s*:\s*block/);
@@ -335,7 +338,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const refreshAt = wsHeader.indexOf('id="refreshWorkspaceBtn"'), toggleAt = wsHeader.indexOf('id="workspaceSectionToggle"');
   assert.ok(refreshAt > -1 && refreshAt < toggleAt, '刷新按钮在折叠按钮左边');
   assert.match(wsHeader.slice(refreshAt, toggleAt), /icon-refresh\.png/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122352/);
+  assert.match(html, /prompt-optimization\.css\?v=2026121803/);
   const cssMain = fs.readFileSync(path.join(__dirname, '../styles/main.css'), 'utf8');
   assert.match(cssMain, /\.settings-panel #libCfgList\s*\{\s*max-height\s*:\s*none/, 'Library 分组配置完整展示');
   const wsSrc = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8');
