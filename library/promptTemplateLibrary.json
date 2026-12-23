@@ -415,6 +415,58 @@
         "promptTemplateAuthor": "VCSOP",
         "promptTemplateUpdatedTime": "2026-12-19 03:34:00"
       }
+    },
+    {
+      "promptTemplateID": "snip-1",
+      "promptTemplateTitle": "模块附录（默认）",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "Documentation",
+      "promptTemplateDeckRole": "fragment",
+      "promptTemplateFragmentKind": "moduleAppendix",
+      "promptTemplateTags": [],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "Deck Module 附录默认格式：计数 + 节点路径列表 + 结论待补。可在 Deck 区逐 Module 改用其它片段。",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./library/snippets/module-appendix-default.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "VCSOP",
+        "promptTemplateUpdatedTime": "2026-12-23 12:50:00"
+      }
+    },
+    {
+      "promptTemplateID": "snip-2",
+      "promptTemplateTitle": "模块专题章（默认）",
+      "promptTemplateVersion": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "promptTemplateType": "Documentation",
+      "promptTemplateDeckRole": "fragment",
+      "promptTemplateFragmentKind": "moduleChapter",
+      "promptTemplateTags": [],
+      "promptTemplateScope": "Global",
+      "promptTemplateDescription": "Deck Module 独立专题章默认格式：研究目标、事实与结论、风险与下一步。",
+      "promptTemplateModel": [],
+      "promptTemplateContent": {
+        "file": "./library/snippets/module-chapter-default.md"
+      },
+      "promptTemplateTypeOrder": 1,
+      "promptTemplateEnabled": true,
+      "promptTemplateFavorite": false,
+      "promptTemplateMetadata": {
+        "promptTemplateAuthor": "VCSOP",
+        "promptTemplateUpdatedTime": "2026-12-23 12:50:00"
+      }
     }
   ]
 }

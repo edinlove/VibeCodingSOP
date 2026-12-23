@@ -1,11 +1,13 @@
-/* B1：宿主共用的内置 Library 补齐。只补缺失的 LLM 指令条目，不覆盖用户库。
+/* B1/P2b：宿主共用的内置 Library 补齐。只补缺失的 LLM 指令与片段模板条目，不覆盖用户库。
  * 不自动选中；用户已改角色、删除的普通条目、顺序与正文文件均保留。
  * CommonJS，仅用 Node 内置 fs/path；零第三方依赖，不进入浏览器模块图。 */
 const fs = require('fs');
 const path = require('path');
 
-function isInstruction(t) {
-  return t && t.promptTemplateDeckRole === 'llmInstruction';
+// 内置可补齐用途：主指令 + 片段模板（P2b）。片段被用户删除时由 Deck 回退到内置默认并提示。
+const DEFAULT_ROLES = ['llmInstruction', 'fragment'];
+function isDefaultEntry(t) {
+  return !!(t && DEFAULT_ROLES.indexOf(t.promptTemplateDeckRole) >= 0);
 }
 function atomic(file, text) {
   const tmp = file + '.' + process.pid + '-' + Date.now() + '.defaults.tmp';
@@ -32,7 +34,7 @@ function backupName(backupDir) {
 
 /** sourceFile: 插件自带库；destFile: WORK_DIR 用户库；backupDir: todo/.bak。
  * 返回 {ok, created, added:[id], backup, error}；失败不覆盖原库。
- * 只新增缺失的 llmInstruction；不补缺失的 general/rule，尊重用户删除。 */
+ * 只新增缺失的 llmInstruction/fragment；不补缺失的 general/rule，尊重用户删除。 */
 function mergeDefaultDeckInstructions(sourceFile, destFile, backupDir) {
   const result = { ok: false, created: false, added: [], backup: '', error: '' };
   let original = null;
@@ -40,7 +42,7 @@ function mergeDefaultDeckInstructions(sourceFile, destFile, backupDir) {
     if (!fs.existsSync(sourceFile)) throw new Error('插件缺少默认 Library：' + sourceFile);
     const source = JSON.parse(fs.readFileSync(sourceFile, 'utf8').replace(/^\uFEFF/, ''));
     if (!source || !Array.isArray(source.template)) throw new Error('默认 Library 缺少 template 数组');
-    const defaults = source.template.filter(t => t && t.promptTemplateID && isInstruction(t));
+    const defaults = source.template.filter(t => t && t.promptTemplateID && isDefaultEntry(t));
     if (!fs.existsSync(destFile)) {
       fs.mkdirSync(path.dirname(destFile), { recursive: true });
       atomic(destFile, JSON.stringify(source, null, 2) + '\n');

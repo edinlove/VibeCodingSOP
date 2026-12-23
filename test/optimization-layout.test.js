@@ -79,7 +79,7 @@ test('布局A：三个区域默认展开，标题栏点击折叠/展开，图标
 test('布局A：导出/刷新等按钮不触发折叠；键盘和折叠按钮可用，重新初始化默认展开且不改选择', () => {
   const { doc, rows } = harness();
   const init = loadLayout({ console }).init;
-  const S = { deckSelection: { instructionTemplateId: 'llm-1', libraryRuleTemplateIds: ['r-1', 'r-2'], moduleMode: 'chapter' }, selectedTemplates: [{ promptTemplateID: 'g-1' }] };
+  const S = { deckSelection: { instructionTemplateId: 'llm-1', libraryRuleTemplateIds: ['r-1', 'r-2'], moduleSettings: { defaultMode: 'chapter', appendixFragmentId: '', chapterFragmentId: 'snip-2', order: ['M1'], overrides: { M1: { mode: 'inherit', fragmentId: '', title: '专项' } } } }, selectedTemplates: [{ promptTemplateID: 'g-1' }] };
   const before = JSON.stringify(S);
   init(doc);
   const { section, header, body, toggle } = rows[2];
@@ -113,7 +113,7 @@ test('D2-A：Library 子页签切换只改显示，默认 Prompt 包，独立状
   const promptBtn = new Element(doc, 'optTabPromptBtn'), deckBtn = new Element(doc, 'optTabDeckBtn');
   const promptPanel = new Element(doc, 'templateBody'), deckPanel = new Element(doc, 'deckBody');
   for (const el of [promptBtn, deckBtn, promptPanel, deckPanel]) doc.byId.set(el.id, el);
-  const S = { selectedTemplates: ['a'], deckSelection: { instructionTemplateId: 'p-15', libraryRuleTemplateIds: ['p-7'], moduleMode: 'appendix' } };
+  const S = { selectedTemplates: ['a'], deckSelection: { instructionTemplateId: 'p-15', libraryRuleTemplateIds: ['p-7'], moduleSettings: { defaultMode: 'appendix', appendixFragmentId: 'snip-1', chapterFragmentId: '', order: [], overrides: {} } } };
   const before = JSON.stringify(S);
   assert.equal(tabs(doc), 1);
   assert.ok(promptBtn.classList.contains('is-active'));
@@ -181,6 +181,12 @@ test('布局A：底栏紧跟 Library 区域，正常流占位且滚动时 sticky
   assert.match(html, /id="deckPreviewExport"/);
   assert.match(html, /id="deckPrimaryResults"/);
   assert.match(html, /id="deckAddRulesFromPrompt"/);
+  // P2b：Module 追加页逐模块设置（默认方式/默认片段/刷新/原文查看器）
+  for (const id of ['deckModuleDefaultMode', 'deckAppendixFragment', 'deckChapterFragment', 'deckAppendixFragView', 'deckChapterFragView', 'deckModuleRefresh', 'deckModuleTableBody', 'deckFragViewerOverlay', 'deckFragViewerSource']) {
+    assert.match(html, new RegExp('id="' + id + '"'), id);
+  }
+  assert.doesNotMatch(html, /id="deckModuleMode"/, '旧二选一下拉已被逐模块设置替换');
+  assert.ok(html.indexOf('id="deckFragViewerOverlay"') > html.indexOf('id="deckPreviewOverlay"'), '原文查看器独立于预览弹窗');
 
   const css = fs.readFileSync(path.join(__dirname, '../styles/prompt-optimization.css'), 'utf8');
   const layout = css.slice(css.lastIndexOf('/* 布局A'));
@@ -193,5 +199,5 @@ test('布局A：底栏紧跟 Library 区域，正常流占位且滚动时 sticky
   assert.doesNotMatch(containerRule, /min-height\s*:\s*100vh/);
   assert.match(containerRule, /min-height\s*:\s*0/);
   assert.doesNotMatch(layout, /padding-bottom\s*:\s*52px/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122313/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122315/);
 });

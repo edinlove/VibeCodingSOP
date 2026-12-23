@@ -23,6 +23,7 @@ function fixture() {
       { promptTemplateID: 'p-1', promptTemplateTitle: '旧模板', promptTemplateContent: { file: 'prompt/template/p1.md' } },
       { promptTemplateID: 'p-rule', promptTemplateDeckRole: 'rule', promptTemplateTitle: '补充规则' },
       { promptTemplateID: 'p-15', promptTemplateDeckRole: 'llmInstruction', promptTemplateTitle: '内容框架→完整底稿' }
+      , { promptTemplateID: 'snip-1', promptTemplateDeckRole: 'fragment', promptTemplateTitle: '模块附录（默认）' }
     ]
   };
   fs.writeFileSync(paths.source, '\uFEFF' + JSON.stringify(source, null, 2) + '\n');
@@ -35,12 +36,12 @@ function put(file, value) {
 }
 test.after(() => { fs.rmSync(TEMP, { recursive: true, force: true }); });
 
-test('新建用户库：完整默认库（含 general/rule/llmInstruction），幂等且第二次不再写备份', () => {
+test('新建用户库：完整默认库（含 general/rule/llmInstruction/fragment），幂等且第二次不再写备份', () => {
   const { paths } = fixture();
   const r = mergeDefaultDeckInstructions(paths.source, paths.dest, paths.backup);
   assert.equal(r.ok, true, r.error);
   assert.equal(r.created, true);
-  assert.deepEqual(r.added, ['p-15']);
+  assert.deepEqual(r.added, ['p-15', 'snip-1']);
   assert.deepEqual(readJson(paths.dest), readJson(paths.source));
   assert.equal(fs.existsSync(paths.backup), false);
   const again = mergeDefaultDeckInstructions(paths.source, paths.dest, paths.backup);
@@ -49,7 +50,7 @@ test('新建用户库：完整默认库（含 general/rule/llmInstruction），�
   assert.deepEqual(again.added, []);
   assert.equal(again.backup, '');
 });
-test('已有用户库：只补缺失主指令，保留顺序/自定义内容/缺失的 general/rule，原库先备份', () => {
+test('已有用户库：只补缺失主指令与片段，保留顺序/自定义内容/缺失的 general/rule，原库先备份', () => {
   const { paths } = fixture();
   const existing = {
     template: [
@@ -63,10 +64,12 @@ test('已有用户库：只补缺失主指令，保留顺序/自定义内容/缺
   const r = mergeDefaultDeckInstructions(paths.source, paths.dest, paths.backup);
   assert.equal(r.ok, true, r.error);
   assert.equal(r.created, false);
-  assert.deepEqual(r.added, ['p-15']);
+  assert.deepEqual(r.added, ['p-15', 'snip-1']);
   const merged = readJson(paths.dest);
   assert.deepEqual(merged.template.slice(0, 2), existing.template);
   assert.equal(merged.template[2].promptTemplateID, 'p-15');
+  assert.equal(merged.template[3].promptTemplateID, 'snip-1');
+  assert.equal(merged.template[3].promptTemplateDeckRole, 'fragment');
   assert.ok(!merged.template.some(t => t.promptTemplateID === 'p-1'), '不复活用户删除的普通模板');
   assert.equal(fs.readFileSync(r.backup, 'utf8'), original);
   assert.match(path.basename(r.backup), /^promptTemplateLibrary\..+\.default-merge\.bak$/);
@@ -79,12 +82,13 @@ test('用户已改 p-15 的用途/正文：不覆盖角色、不恢复另一个�
   const { paths } = fixture();
   const customized = { promptTemplateID: 'p-15', promptTemplateDeckRole: 'general', promptTemplateTitle: '用户改为一般模板' };
   put(paths.dest, { template: [customized] });
-  const original = fs.readFileSync(paths.dest, 'utf8');
   const r = mergeDefaultDeckInstructions(paths.source, paths.dest, paths.backup);
   assert.equal(r.ok, true, r.error);
-  assert.deepEqual(r.added, []);
-  assert.equal(fs.readFileSync(paths.dest, 'utf8'), original);
-  assert.equal(r.backup, '');
+  assert.deepEqual(r.added, ['snip-1'], '同 ID 的 p-15 不覆盖；缺失的内置片段仍补齐');
+  const merged = readJson(paths.dest);
+  assert.deepEqual(merged.template[0], customized);
+  assert.equal(merged.template[1].promptTemplateID, 'snip-1');
+  assert.ok(r.backup);
 });
 test('坏用户 JSON / 缺 template / 缺源库：原库保留，不写半文件，不自动创建主指令', () => {
   const { paths } = fixture();

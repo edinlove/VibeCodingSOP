@@ -3,7 +3,7 @@
 import { S } from './state.js';
 import { showToast, escapeHtml } from './utils.js';
 import { saveDeckPair } from './api.js';
-import { loadDeckRuleSources, validateDeckSelection, getCheckedWorkspaceFiles, renderDeckScope } from './deckRules.js';
+import { loadDeckRuleSources, validateDeckSelection, getCheckedWorkspaceFiles, renderDeckScope, buildModuleSettingsForDeck } from './deckRules.js';
 import { requestDelivery, renderDeliveryResult } from '../../core/delivery.js';
 let generating = false;
 let pending = null;
@@ -28,7 +28,7 @@ export function buildDeckPreview() {
     libraryRules: S.deckSources.libraryRules,
     workspace: { files: getCheckedWorkspaceFiles() },
     fileName: S.currentFileName || (S.currentTree && S.currentTree.title) || '未命名',
-    moduleMode: S.deckSelection.moduleMode
+    moduleSettings: buildModuleSettingsForDeck()
   });
   const diagnostics = mergeDiagnostics(output.diagnostics.concat(output.json ? D.validateContentFramework(output.json) : [], validateDeckSelection()));
   return { ...output, diagnostics, single, snapshot };
@@ -48,6 +48,7 @@ function summaryHtml(preview) {
   const blocking = d.filter(x => x.blocking);
   const lines = roleLines(preview.json || { instructions: { primary: null }, rules: { library: [] } });
   const tp = preview.json && preview.json.taskPositioning;
+  const modulePages = (preview.json && preview.json.summaries && preview.json.summaries.modules) || [];
   const knowledge = getCheckedWorkspaceFiles();
   const general = validateDeckSelection().filter(x => x.code === 'GENERAL_NOT_IN_DECK');
   return '<div class="deck-preview-summary">' +
@@ -57,10 +58,21 @@ function summaryHtml(preview) {
     '<p><b>主指令（任务定义，恰好 1 个）：</b>' + escapeHtml(lines.primary) + '</p>' +
     '<p><b>Library 补充规则（顺序即优先级）：</b>' + (lines.rules.length ? '<br>' + lines.rules.map(escapeHtml).join('<br>') : '无（仅按主指令执行）') + '</p>' +
     '<p><b>知识库：</b>' + knowledge.length + ' 个已勾选文件路径（md 仅清单；生成交付包时复制到 knowledge/，排除 .git/.env/node_modules）。</p>' +
+    moduleHtml(modulePages) +
     general.map(g => '<p class="fm-hint">' + escapeHtml(g.message) + '</p>').join('') +
     '<p class="fm-muted">文件成对保存，任一写入失败或同名冲突时两个文件均不保留；保存成功后为每个选中节点追加 md + json 两条 Journal（需在主页面保存）。归档不覆盖、不自动加序号。交付包 exports/ 可重建，归档永不修改。</p>' +
     '<div class="deck-preview-diagnostics">' + (d.length ? d.map(x => '<div class="' + (x.blocking ? 'deck-error' : 'fm-hint') + '">[' + escapeHtml(x.code) + '] ' + escapeHtml(x.message) + '</div>').join('') : '<div>无诊断。</div>') + '</div>' +
     '</div>' + (blocking.length ? '' : '<details class="deck-preview-json"><summary>查看机器快照（只读）</summary><pre id="deckPreviewJson">' + escapeHtml(JSON.stringify(preview.json, null, 2)) + '</pre></details>');
+}
+// P2b：Module 追加页块——按配置顺序列出方式/片段/计算数据摘要，可展开渲染结果（与交付一致）。
+function moduleHtml(pages) {
+  if (!pages.length) return '<p><b>Module 追加页：</b>无（范围内没有 Module 或全部设为不输出）。</p>';
+  return '<div class="deck-preview-modules"><b>Module 追加页（' + pages.length + '）：</b>' + pages.map(p =>
+    '<details><summary>' + escapeHtml((p.mode === 'chapter' ? '专题章：' : '附录：') + p.module + (p.title ? '（' + p.title + '）' : '')) +
+    ' · 片段 ' + escapeHtml(p.template.title + (p.template.builtin ? '（内置默认）' : '') + '（' + p.template.id + '）') +
+    ' · 节点 ' + p.nodes.length + ' · 超期 ' + p.overdueCount + ' · 未知工期 ' + p.unknownEstDays + '</summary>' +
+    '<pre class="deck-module-render">' + escapeHtml(p.md) + '</pre>' +
+    '<details><summary>计算数据（JSON，只读）</summary><pre class="deck-module-render">' + escapeHtml(JSON.stringify({ module: p.module, title: p.title, mode: p.mode, status: p.statusCounts, mainlineCount: p.mainlineCount, overdueCount: p.overdueCount, unknownEstDays: p.unknownEstDays, nodes: p.nodes }, null, 2)) + '</pre></details></details>').join('') + '</div>';
 }
 function resetPreviewState() {
   pending = null;

@@ -3,7 +3,7 @@
 import { S } from './state.js';
 import { escapeHtml, isCommonTemplate, notifyLibraryUpdated, showToast } from './utils.js';
 import { saveLibrary } from './api.js';
-import { normalizeDeckRole, deckRoleLabel } from '../../core/deckRole.js';
+import { normalizeDeckRole, deckRoleLabel, fragmentKindLabel } from '../../core/deckRole.js';
 
 const libraryContent = document.getElementById('libraryContent');
 const toolbarStats = document.getElementById('toolbarStats');
@@ -374,7 +374,8 @@ function renderTemplateCard(t, draggable) {
   html += '<div class="card-header-right">';
   html += '<span class="card-version">' + escapeHtml(version) + '</span>';
   var role = normalizeDeckRole(t);
-  html += '<span class="card-deck-role role-' + role + '" title="Deck 用途">' + escapeHtml(deckRoleLabel(role)) + '</span>';
+  var roleText = deckRoleLabel(role) + (role === 'fragment' ? ' · ' + fragmentKindLabel(t.promptTemplateFragmentKind) : '');
+  html += '<span class="card-deck-role role-' + role + '" title="Deck 用途' + (role === 'fragment' ? '：只在 Deck Module 追加页中由用户选用，不进入主指令/规则栈' : '') + '">' + escapeHtml(roleText) + '</span>';
   html += '<button class="fav-btn ' + (isFav ? 'active' : '') + '" data-id="' + escapeHtml(t.promptTemplateID || '') + '" title="收藏（也计入常用模板）">';
   html += '<img src="assets/' + (isFav ? 'icon-like-done.png' : 'icon-like.png') + '" alt="收藏">';
   html += '</button>';
@@ -392,7 +393,9 @@ function renderTemplateCard(t, draggable) {
     html += '<div class="card-desc" title="' + escapeHtml(desc) + '">' + escapeHtml(desc) + '</div>';
   }
   html += '<div class="card-footer">';
-  html += '<span class="card-scope">' + escapeHtml(scope) + (model ? ' | ' + escapeHtml(model) : '') + '</span>';
+  var cardFile = String((t.promptTemplateContent && t.promptTemplateContent.file) || '');
+  var cardDir = cardFile ? cardFile.replace(/^\.\//, '').split('/').slice(0, -1).join('/') : '';
+  html += '<span class="card-scope">' + escapeHtml(scope) + (model ? ' | ' + escapeHtml(model) : '') + (cardDir ? ' | ' + escapeHtml(cardDir + '/') : '') + '</span>';
   html += '<div class="card-actions">';
   html += '<button class="icon-btn edit-btn" data-id="' + escapeHtml(t.promptTemplateID || '') + '" title="编辑">';
   html += '<img src="assets/icon-edit-node-info.png" alt="编辑">';

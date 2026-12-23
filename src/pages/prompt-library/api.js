@@ -66,3 +66,12 @@ export function renameTemplate(oldFile, newFile, deckRole) {
     return res;
   });
 }
+
+// P2b：只读读取模板原文（用于片段模板“查看原文”）；不加缓存，服务端 ETag/304 已够用。
+export function fetchTemplateText(file) {
+  var ref = String(file || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  return fetch('/api/prompt/template/' + encodeURIComponent(ref)).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.text();
+  });
+}

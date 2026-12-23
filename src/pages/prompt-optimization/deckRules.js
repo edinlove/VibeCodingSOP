@@ -1,10 +1,20 @@
 // B1/D2-A：Deck 与旧 Builder 的 selectedTemplates 完全独立；默认不选任何模板。
 // 主指令（单选 llmInstruction）、规则（有序勾选 rule）、一般模板（折叠，不进入 Deck）。
+// P2b：片段模板（fragment）只被 Module 追加页引用；选择层逐 Module 配置方式/片段/标题/顺序。
 import { S } from './state.js';
 import { getPromptConfig, getPromptLibrary, fetchTemplateText } from './api.js';
-import { showToast, deckRoleBadge } from './utils.js';
-import { normalizeDeckRole } from '../../core/deckRole.js';
-S.deckSelection = { instructionTemplateId: '', libraryRuleTemplateIds: [], moduleMode: 'appendix' };
+import { showToast, deckRoleBadge, escapeHtml } from './utils.js';
+import { normalizeDeckRole, fragmentKindLabel, normalizeFragmentKind } from '../../core/deckRole.js';
+export const MODULE_MODES = [
+  { value: 'appendix', label: '附录汇总' },
+  { value: 'chapter', label: '独立专题章' },
+  { value: 'none', label: '不输出' }
+];
+export function emptyModuleSettings() {
+  return { defaultMode: 'appendix', appendixFragmentId: '', chapterFragmentId: '', order: [], overrides: {} };
+}
+S.deckSelection = { instructionTemplateId: '', libraryRuleTemplateIds: [], moduleSettings: emptyModuleSettings() };
+S.deckFragments = [];
 S.deckTemplateCache = {};
 S.deckSources = { primary: null, libraryRules: [], failed: [], loaded: false, loading: false };
 S.deckEnabledTemplates = [];
@@ -40,7 +50,15 @@ export async function loadDeckRuleSources(force) {
     selected.libraryRuleTemplateIds = Array.from(new Set(selected.libraryRuleTemplateIds)).filter(id => {
       const t = byId.get(id); return t && roleOf(t) === 'rule';
     });
-    if (!['appendix', 'chapter'].includes(selected.moduleMode)) selected.moduleMode = 'appendix';
+    // P2b：旧 moduleMode 迁移到 moduleSettings.defaultMode；非法/失效的片段与 Module 配置清理。
+    if (!selected.moduleSettings || typeof selected.moduleSettings !== 'object') {
+      selected.moduleSettings = Object.assign(emptyModuleSettings(), ['appendix', 'chapter'].includes(selected.moduleMode) ? { defaultMode: selected.moduleMode } : {});
+    }
+    const ms = selected.moduleSettings;
+    if (!MODULE_MODES.some(m => m.value === ms.defaultMode)) ms.defaultMode = 'appendix';
+    if (!Array.isArray(ms.order)) ms.order = [];
+    if (!ms.overrides || typeof ms.overrides !== 'object') ms.overrides = {};
+    delete selected.moduleMode;
     S.deckTemplateCache = {};
     const rules = [];
     const failed = [];
@@ -54,6 +72,29 @@ export async function loadDeckRuleSources(force) {
       try { rules.push({ role: 'rule', ref: canonicalRef(t), content: await contentFor(t) }); }
       catch (e) { failed.push({ id, message: e.message }); }
     }
+    // 片段模板：启用中的 fragment；读取失败的片段只从选项中隐藏并保留 id（显示“不可用”）。
+    const fragments = [];
+    const fragIds = new Set();
+    for (const t of S.deckEnabledTemplates.filter(x => roleOf(x) === 'fragment')) {
+      try {
+        fragments.push({ id: t.promptTemplateID, title: t.promptTemplateTitle || t.promptTemplateID, version: t.promptTemplateVersion || null,
+          file: templatePath(t) ? './' + templatePath(t) : '', kind: normalizeFragmentKind(t.promptTemplateFragmentKind),
+          content: await contentFor(t), ok: true });
+      } catch (e) {
+        fragments.push({ id: t.promptTemplateID, title: t.promptTemplateTitle || t.promptTemplateID, version: t.promptTemplateVersion || null,
+          file: templatePath(t), kind: normalizeFragmentKind(t.promptTemplateFragmentKind), content: '', ok: false, error: e.message });
+      }
+      fragIds.add(t.promptTemplateID);
+    }
+    S.deckFragments = fragments;
+    for (const key of ['appendixFragmentId', 'chapterFragmentId']) if (ms[key] && !fragIds.has(ms[key])) ms[key] = '';
+    Object.keys(ms.overrides).forEach(name => {
+      const ov = ms.overrides[name] && typeof ms.overrides[name] === 'object' ? ms.overrides[name] : {};
+      ov.mode = ['appendix', 'chapter', 'none'].includes(ov.mode) ? ov.mode : 'inherit';
+      ov.fragmentId = ov.fragmentId && fragIds.has(ov.fragmentId) ? ov.fragmentId : '';
+      ov.title = String(ov.title || '');
+      ms.overrides[name] = ov;
+    });
     S.deckSources = { primary: primary ? { ref: canonicalRef(primary), content: primaryContent } : null, libraryRules: rules, failed, loaded: true, loading: false };
     renderDeckRuleSources();
     return S.deckSources;
@@ -86,6 +127,14 @@ export function validateDeckSelection() {
   if (!rules.length) diagnostics.push({ code: 'NO_RULES_HINT', message: '未选择 Library 补充规则：仅按主指令执行（不阻断）', blocking: false });
   const general = generalNotInDeck();
   if (general.length) diagnostics.push({ code: 'GENERAL_NOT_IN_DECK', message: '模板配置（Prompt 包）已选但未进入 Deck 的 general：' + general.length + ' 个（如需使用，请在 Library 把用途改为规则模板）', blocking: false });
+  // P2b：显式选择的片段必须存在且可读；Module 级片段同样检查。
+  const ms = sel.moduleSettings || {};
+  const fragIds = [ms.appendixFragmentId, ms.chapterFragmentId].concat(Object.values(ms.overrides || {}).map(o => o && o.fragmentId));
+  fragIds.filter(Boolean).forEach(id => {
+    const f = fragmentById(id);
+    if (!f) diagnostics.push({ code: 'FRAGMENT_MISSING', message: 'Module 片段模板不存在或已停用：' + id, blocking: true });
+    else if (!f.ok) diagnostics.push({ code: 'FRAGMENT_UNREADABLE', message: 'Module 片段正文读取失败：' + f.title + ' ' + (f.error || ''), blocking: true });
+  });
   return diagnostics;
 }
 export function deckSelectionChanged() {
@@ -147,7 +196,7 @@ export function renderDeckRuleSources() {
     const name = document.createElement('span'); name.textContent = (t.promptTemplateTitle || t.promptTemplateID) + '（' + t.promptTemplateID + '）'; name.title = templatePath(t);
     label.append(radio, name); primaryBox.appendChild(label);
   });
-  $('deckModuleMode').value = S.deckSelection.moduleMode;
+  renderModuleSettings();
   const p = S.deckSources.primary;
   $('deckPrimaryInfo').textContent = p && D() ? (D().refLabel(p.ref) + ' · ' + (p.ref.file || '—') + ' · ' + D().utf8Bytes(p.content || '') + ' bytes') : '主指令未选或未成功加载；每次 Deck 必须选恰好 1 个。';
   const rules = $('deckRuleResults'); rules.innerHTML = '';
@@ -197,6 +246,132 @@ export function addRulesFromPrompt() {
   showToast(added ? ('已从 Prompt 包加入 ' + added + ' 条规则' + (skipped ? '（跳过 ' + skipped + ' 个非规则模板）' : '')) : '没有新的规则模板可加入（一般模板不进入 Deck）', 4000);
 }
 export function bindDeckRuleEvents() {
-  $('deckModuleMode').addEventListener('change', e => { S.deckSelection.moduleMode = e.target.value; deckSelectionChanged(); renderDeckRuleSources(); });
+  $('deckModuleDefaultMode').addEventListener('change', e => { S.deckSelection.moduleSettings.defaultMode = e.target.value; reload(); });
+  $('deckAppendixFragment').addEventListener('change', e => { S.deckSelection.moduleSettings.appendixFragmentId = e.target.value; reload(); });
+  $('deckChapterFragment').addEventListener('change', e => { S.deckSelection.moduleSettings.chapterFragmentId = e.target.value; reload(); });
+  $('deckAppendixFragView').addEventListener('click', () => showFragmentViewer($('deckAppendixFragment').value));
+  $('deckChapterFragView').addEventListener('click', () => showFragmentViewer($('deckChapterFragment').value));
+  $('deckModuleRefresh').addEventListener('click', () => { renderDeckScope(); renderModuleSettings(); showToast('已按当前选中范围刷新 Module 列表', 3000); });
+  $('deckFragViewerClose').addEventListener('click', () => { $('deckFragViewerOverlay').style.display = 'none'; });
+  $('deckFragViewerOverlay').addEventListener('click', e => { if (e.target.id === 'deckFragViewerOverlay') e.target.style.display = 'none'; });
+  document.addEventListener('keydown', e => { const o = $('deckFragViewerOverlay'); if (e.key === 'Escape' && o && o.style.display !== 'none') o.style.display = 'none'; });
   $('deckAddRulesFromPrompt').addEventListener('click', addRulesFromPrompt);
+}
+
+// ---------- P2b：Module 追加页（选择层） ----------
+export function getDeckFragments(kind) {
+  return (S.deckFragments || []).filter(f => !kind || f.kind === kind);
+}
+function fragmentById(id) { return (S.deckFragments || []).find(f => f.id === id) || null; }
+function builtinFragment(kind) {
+  const b = D().DEFAULT_FRAGMENTS.find(f => f.kind === kind);
+  return { id: b.id, title: b.title, version: b.version, file: b.file, kind: b.kind, content: b.content, ok: true, builtin: true };
+}
+export function showFragmentViewer(fragmentId) {
+  if (!D()) return;
+  const Dd = D();
+  const f = fragmentById(fragmentId) || (fragmentId ? null : builtinFragment('moduleAppendix'));
+  const ov = $('deckFragViewerOverlay'); if (!ov) return;
+  if (!f) { showToast('该片段模板在 Library 中不存在或已停用', 4000); return; }
+  $('deckFragViewerTitle').textContent = '片段模板：' + f.title;
+  const v = Dd.versionText(f.version);
+  $('deckFragViewerMeta').textContent = 'ID：' + f.id + (v ? '　版本：' + v : '') + '　类型：' + fragmentKindLabel(f.kind) +
+    '　文件：' + (f.file ? (f.file.startsWith('.') ? f.file : './' + f.file) : '—') + (f.ok ? '' : '　（读取失败：' + (f.error || '') + '）');
+  $('deckFragViewerSource').textContent = f.ok ? f.content : '';
+  $('deckFragViewerVars').textContent = '可用变量：' + Dd.fragmentVariableHelp().join('；') + '　在 Library → 片段模板 编辑元数据/查看原文。';
+  ov.style.display = 'flex';
+}
+function fragSelectOptions(select, kind, currentId, includeBuiltin) {
+  select.innerHTML = '';
+  if (includeBuiltin) {
+    const b = D().DEFAULT_FRAGMENTS.find(f => f.kind === kind);
+    const o = document.createElement('option'); o.value = ''; o.textContent = '内置默认：' + b.title; select.appendChild(o);
+  }
+  (S.deckFragments || []).forEach(f => {
+    const o = document.createElement('option'); o.value = f.id;
+    o.textContent = f.title + '（' + f.id + '，' + fragmentKindLabel(f.kind) + '）' + (f.ok ? '' : '［读取失败］');
+    o.disabled = !f.ok;
+    select.appendChild(o);
+  });
+  select.value = currentId && fragmentById(currentId) ? currentId : '';
+}
+// 选择层 → 计算/渲染层：解析片段对象（未选时交给 deck-framework 用内置默认）。
+export function buildModuleSettingsForDeck() {
+  const ms = S.deckSelection.moduleSettings || emptyModuleSettings();
+  const ref = id => { const f = fragmentById(id); return f && f.ok ? { id: f.id, title: f.title, version: f.version, file: f.file, kind: f.kind, content: f.content } : null; };
+  const overrides = {};
+  Object.keys(ms.overrides || {}).forEach(name => {
+    const ov = ms.overrides[name] || {};
+    overrides[name] = { mode: ov.mode || 'inherit', fragment: ref(ov.fragmentId), title: ov.title || '' };
+  });
+  return { defaultMode: ms.defaultMode, appendixFragment: ref(ms.appendixFragmentId), chapterFragment: ref(ms.chapterFragmentId),
+    order: (ms.order || []).slice(), overrides };
+}
+function moduleNamesInScope() {
+  if (!D() || !S.currentTree || !S.selectedNodeIds || !S.selectedNodeIds.length) return [];
+  const snap = D().collectTreeSnapshot(S.currentTree, S.selectedNodeIds);
+  return snap.error ? [] : D().buildModuleData(snap, Date.now());
+}
+export function renderModuleSettings() {
+  if (!D() || !$('deckModuleDefaultMode')) return;
+  const ms = S.deckSelection.moduleSettings || (S.deckSelection.moduleSettings = emptyModuleSettings());
+  $('deckModuleDefaultMode').value = ms.defaultMode;
+  fragSelectOptions($('deckAppendixFragment'), 'moduleAppendix', ms.appendixFragmentId, true);
+  fragSelectOptions($('deckChapterFragment'), 'moduleChapter', ms.chapterFragmentId, true);
+  const modules = moduleNamesInScope();
+  const names = modules.map(m => m.name);
+  ms.order = (ms.order || []).filter(n => names.includes(n));
+  names.forEach(n => { if (!ms.order.includes(n)) ms.order.push(n); });
+  Object.keys(ms.overrides).forEach(n => { if (!names.includes(n)) delete ms.overrides[n]; });
+  $('deckModuleCount').textContent = modules.length;
+  $('deckModuleScopeInfo').textContent = names.length ? ('当前范围发现 ' + names.length + ' 个 Module（按导图顺序；可用 ↑↓ 调整追加页顺序）') : '当前范围没有填写 Module（meta.module）的节点；Module 追加页为空。';
+  const table = $('deckModuleTable'), body = $('deckModuleTableBody'), details = $('deckModuleDetails');
+  body.innerHTML = ''; details.innerHTML = '';
+  table.hidden = !names.length;
+  const pages = names.length ? D().buildModulePages(D().collectTreeSnapshot(S.currentTree, S.selectedNodeIds), buildModuleSettingsForDeck(), Date.now()).pages : [];
+  const pageByName = new Map(pages.map(p => [p.module, p]));
+  const ordered = ms.order.map(n => modules.find(m => m.name === n));
+  ordered.forEach((m, i) => {
+    const ov = ms.overrides[m.name] || (ms.overrides[m.name] = { mode: 'inherit', fragmentId: '', title: '' });
+    const tr = document.createElement('tr');
+    const tdName = document.createElement('td'); tdName.className = 'deck-module-name'; tdName.textContent = m.name; tdName.title = m.name;
+    const tdCount = document.createElement('td'); tdCount.textContent = m.nodes.length;
+    const tdMode = document.createElement('td');
+    const modeSel = document.createElement('select'); modeSel.setAttribute('aria-label', m.name + ' 方式');
+    [['inherit', '继承默认'], ...MODULE_MODES.map(x => [x.value, x.label])].forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; modeSel.appendChild(o); });
+    modeSel.value = ov.mode || 'inherit';
+    modeSel.onchange = () => { ov.mode = modeSel.value; reload(); };
+    tdMode.appendChild(modeSel);
+    const tdFrag = document.createElement('td');
+    const fragSel = document.createElement('select'); fragSel.setAttribute('aria-label', m.name + ' 片段');
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '跟随方式（全局默认）'; fragSel.appendChild(o0);
+    (S.deckFragments || []).forEach(f => { const o = document.createElement('option'); o.value = f.id; o.textContent = f.title + '（' + fragmentKindLabel(f.kind) + '）' + (f.ok ? '' : '［读取失败］'); o.disabled = !f.ok; fragSel.appendChild(o); });
+    fragSel.value = ov.fragmentId || '';
+    fragSel.onchange = () => { ov.fragmentId = fragSel.value; reload(); };
+    tdFrag.appendChild(fragSel);
+    const tdTitle = document.createElement('td');
+    const titleInput = document.createElement('input'); titleInput.type = 'text'; titleInput.placeholder = '（无）'; titleInput.value = ov.title || ''; titleInput.setAttribute('aria-label', m.name + ' 自定义标题');
+    titleInput.onchange = () => { ov.title = titleInput.value.trim(); reload(); };
+    tdTitle.appendChild(titleInput);
+    const tdOrder = document.createElement('td'); tdOrder.className = 'opt-template-actions';
+    const up = document.createElement('button'); up.type = 'button'; up.textContent = '↑'; up.title = '上移'; up.disabled = i === 0;
+    up.onclick = () => { const a = ms.order; const k = a.indexOf(m.name); if (k > 0) { [a[k - 1], a[k]] = [a[k], a[k - 1]]; reload(); } };
+    const down = document.createElement('button'); down.type = 'button'; down.textContent = '↓'; down.title = '下移'; down.disabled = i === ordered.length - 1;
+    down.onclick = () => { const a = ms.order; const k = a.indexOf(m.name); if (k >= 0 && k < a.length - 1) { [a[k + 1], a[k]] = [a[k], a[k + 1]]; reload(); } };
+    tdOrder.append(up, down);
+    tr.append(tdName, tdCount, tdMode, tdFrag, tdTitle, tdOrder);
+    body.appendChild(tr);
+    const page = pageByName.get(m.name);
+    const data = document.createElement('div'); data.className = 'deck-module-data';
+    data.textContent = '数据（只读）：节点 ' + m.nodes.length + '｜N' + m.status.N + ' O' + m.status.O + ' D' + m.status.D + ' U' + m.status.U + ' C' + (m.status.C || 0) +
+      '｜主线 ' + m.mainlineCount + '｜超期 ' + m.overdueCount + '｜未知工期 ' + m.unknownEstDays + '｜' +
+      (page ? (page.mode === 'chapter' ? '专题章' : '附录') + ' · ' + page.template.title + (page.template.builtin ? '（内置默认）' : '') : '本次不输出');
+    details.appendChild(data);
+    if (page) {
+      const det = document.createElement('details'); det.className = 'deck-module-render-box';
+      const sum = document.createElement('summary'); sum.textContent = '查看渲染结果（与交付 md 一致）';
+      const pre = document.createElement('pre'); pre.className = 'deck-module-render'; pre.textContent = page.md;
+      det.append(sum, pre); details.appendChild(det);
+    }
+  });
 }

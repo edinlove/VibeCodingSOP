@@ -3,9 +3,9 @@
 // 必填：模板名称 + 模板类型；组内排序号自动生成（拖拽后按顺序重排，见 render.js）。
 import { S } from './state.js';
 import { escapeHtml, now, showToast, notifyLibraryUpdated } from './utils.js';
-import { renameTemplate, saveLibrary, saveTemplate } from './api.js';
+import { renameTemplate, saveLibrary, saveTemplate, fetchTemplateText } from './api.js';
 import { renderLibrary } from './render.js';
-import { normalizeDeckRole, templateFilePath } from '../../core/deckRole.js';
+import { normalizeDeckRole, templateFilePath, normalizeFragmentKind } from '../../core/deckRole.js';
 
 const importModal = document.getElementById('importModal');
 const fileInput = document.getElementById('fileInput');
@@ -31,6 +31,29 @@ const mFavorite = document.getElementById('mFavorite');
 const mAuthor = document.getElementById('mAuthor');
 const mUpdated = document.getElementById('mUpdated');
 const mDeckRole = document.getElementById('mDeckRole');
+const mFragmentKindRow = document.getElementById('mFragmentKindRow');
+const mFragmentKind = document.getElementById('mFragmentKind');
+const mFragmentSourceRow = document.getElementById('mFragmentSourceRow');
+const mSourcePreview = document.getElementById('mSourcePreview');
+const mFragmentVars = document.getElementById('mFragmentVars');
+
+// P2b：片段模板的“片段类型 + 只读原文 + 可用变量”。原文只读，不在 Library 内编辑正文。
+let previewToken = 0;
+function renderFragmentFields(template) {
+  const isFragment = mDeckRole && mDeckRole.value === 'fragment';
+  if (mFragmentKindRow) mFragmentKindRow.hidden = !isFragment;
+  if (mFragmentSourceRow) mFragmentSourceRow.hidden = !isFragment;
+  const token = ++previewToken;
+  if (!isFragment) { if (mSourcePreview) mSourcePreview.textContent = ''; if (mFragmentVars) mFragmentVars.textContent = ''; return; }
+  if (mFragmentKind) mFragmentKind.value = normalizeFragmentKind(template && template.promptTemplateFragmentKind);
+  const help = globalThis.VCSOPDeck && globalThis.VCSOPDeck.fragmentVariableHelp ? globalThis.VCSOPDeck.fragmentVariableHelp() : [];
+  if (mFragmentVars) mFragmentVars.innerHTML = '<b>可用变量（Mustache 子集：变量 / #if / #each / 注释 / todo）：</b>' + help.map(h => '<div>' + escapeHtml(h) + '</div>').join('');
+  if (mSourcePreview) mSourcePreview.textContent = '（读取中…）';
+  const file = template && template.promptTemplateContent && template.promptTemplateContent.file;
+  if (!file) { if (mSourcePreview) mSourcePreview.textContent = '（没有正文文件）'; return; }
+  fetchTemplateText(file).then(text => { if (token === previewToken) mSourcePreview.textContent = text; })
+    .catch(e => { if (token === previewToken) mSourcePreview.textContent = '（读取失败：' + e.message + '）'; });
+}
 
 const DEFAULT_SCOPES = [
   { id: 'Global', promptTemplateScopeName: 'Global' },
@@ -153,6 +176,7 @@ export function openImportModal(fileName) {
   mFavorite.checked = false;
   mAuthor.value = '';
   if (mDeckRole) mDeckRole.value = 'general';
+  renderFragmentFields(null);
   mUpdated.value = now();
   importModal.style.display = 'flex';
 }
@@ -196,9 +220,15 @@ export function openEditModal(template) {
   mFavorite.checked = template.promptTemplateFavorite === true;
   mAuthor.value = (template.promptTemplateMetadata && template.promptTemplateMetadata.promptTemplateAuthor) || '';
   if (mDeckRole) mDeckRole.value = normalizeDeckRole(template);
+  renderFragmentFields(template);
   mUpdated.value = now();
   importModal.style.display = 'flex';
 }
+
+mDeckRole.addEventListener('change', function() {
+  const isEdit = S.isEditMode && S.library && (S.library.template || []).find(t => t.promptTemplateID === S.editTemplateId);
+  renderFragmentFields(isEdit || null);
+});
 
 // 导入模式切换类型时，自动更新排序号
 mType.addEventListener('change', function() {
@@ -248,7 +278,6 @@ modalSave.addEventListener('click', function() {
   var dateStr = now().slice(0, 10).replace(/-/g, '');
   var fileName = sanitizeTitleForFile(title) + '-' + versionStr + '-' + dateStr + '.md';
   var deckRole = normalizeDeckRole(mDeckRole ? mDeckRole.value : 'general');
-  var deckRole = normalizeDeckRole(mDeckRole ? mDeckRole.value : 'general');
   var templateObj = {
     promptTemplateID: mId.value,
     promptTemplateTitle: title,
@@ -268,6 +297,8 @@ modalSave.addEventListener('click', function() {
       promptTemplateUpdatedTime: now()
     }
   };
+  if (deckRole === 'fragment') templateObj.promptTemplateFragmentKind = normalizeFragmentKind(mFragmentKind ? mFragmentKind.value : '');
+  else delete templateObj.promptTemplateFragmentKind;
   // A5 D-04：编辑时保留原 file；标题/版本/日期变化时先重命名模板文件，再写库。
   // 重命名失败（如目标已存在 409）时中止，库与文件都不改。
   var renamePromise = Promise.resolve(null);

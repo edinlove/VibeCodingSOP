@@ -768,7 +768,9 @@ VibeCodingSOP/
 
 合计 P0–P5 约 11–16 个开发日（不含宿主安装时间与用户验收等待）。P1 与 P2 可连续实施，但 P1 门槛通过前不改 Deck 行为，避免“目录改名 + 行为变更”混在一个不可回滚的批次。
 
-> **状态（2026-12-23）：** P0、P1 已完成（P0 数据保留在 `tmp/reset-20261223115908/`；P1 十文件测试 134/134、退出 0）。**P2 代码实施已完成（2026-12-23 12:43）：** D1 canonical 引用、D2-A 合并区域双子页签、D3-A md+json 两条 journal、D4-A 执行说明/任务定位、D5-A 阻断+非阻断提示、D9-A `exports/<bundle>/` 交付包（服务端由归档 JSON 重渲染 Deck.md，zip 可被 `readZip` 校验）。11 文件自动测试 **140/140、退出 0**（日志 `tmp/p2-full-test.log`），真实 Library 冒烟（p-15 + p-7/9/11）通过，Vite build 退出 0。**P2 门槛“用户手动生成/交付一轮”与 Mac 视觉验收仍待用户执行，未 commit、未发布。** P2b 仍为讨论稿（诊断第 10 节），待用户确认后实施。详见 `tmp/P2-实施记录.md`。
+> **状态（2026-12-23）：** P0、P1 已完成（P0 数据保留在 `tmp/reset-20261223115908/`；P1 十文件测试 134/134、退出 0）。**P2 代码实施已完成（2026-12-23 12:43）：** D1 canonical 引用、D2-A 合并区域双子页签、D3-A md+json 两条 journal、D4-A 执行说明/任务定位、D5-A 阻断+非阻断提示、D9-A `exports/<bundle>/` 交付包（服务端由归档 JSON 重渲染 Deck.md，zip 可被 `readZip` 校验）。11 文件自动测试 **140/140、退出 0**（日志 `tmp/p2-full-test.log`），真实 Library 冒烟（p-15 + p-7/9/11）通过，Vite build 退出 0。**P2 门槛“用户手动生成/交付一轮”与 Mac 视觉验收仍待用户执行，未 commit、未发布。** 详见 `tmp/P2-实施记录.md`。
+>
+> **P2b Module 片段化代码实施已完成（2026-12-23 12:58）：** M1-A/M2-A/M3-A。`fragment` Library 角色（界面“片段模板”）+ `library/snippets/`；默认片段 snip-1 模块附录、snip-2 模块专题章（诊断 10.3a Demo）；Mustache 子集渲染（未知变量仅提示、语法错误/超大/片段缺失阻断）；计算层 `buildModuleData` 与旧 `buildModuleSummaries` 计数一致；Deck 页签 `<details id="deckModuleBox">` 逐 Module 方式/片段/自定义标题/排序与渲染结果折叠块；片段原文查看器；Library 编辑器片段类型、正文文件与原文；预览与 Deck.md 的“Module 追加页”首行记录片段名称/ID/版本/文件，export 重渲染一致。12 文件自动测试 **148/148、退出 0**（日志 `tmp/p2b-full-test.log`），真实 Library 冒烟（snip-1/2 + 逐 Module 覆盖）通过，Vite build 退出 0。**10.9 第 4 项“Library 编辑后生效”需浏览器手动验收；10.7“内置新版差异提示”未做。未 commit、未发布。** 详见 `tmp/P2b-实施记录.md`。
 
 ### 25.8 验收环境调整
 

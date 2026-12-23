@@ -14,12 +14,170 @@
 
   function normalizeDeckRole(value) {
     var v = String(value == null ? '' : value).trim();
-    if (v === 'llmInstruction' || v === 'rule' || v === 'general') return v;
+    if (v === 'llmInstruction' || v === 'rule' || v === 'general' || v === 'fragment') return v;
     return 'general';
   }
   function deckRoleLabel(value) {
     var v = normalizeDeckRole(value);
-    return v === 'llmInstruction' ? 'LLM 指令模板' : (v === 'rule' ? '规则模板' : '一般模板');
+    return v === 'llmInstruction' ? 'LLM 指令模板' : (v === 'rule' ? '规则模板' : (v === 'fragment' ? '片段模板' : '一般模板'));
+  }
+  // P2b：片段模板（Deck 片段）只被 Module 追加页引用，不进入主指令/规则栈。
+  var FRAGMENT_KINDS = [
+    { value: 'moduleAppendix', label: '模块附录' },
+    { value: 'moduleChapter', label: '模块专题章' }
+  ];
+  function normalizeFragmentKind(value) {
+    var v = String(value == null ? '' : value).trim();
+    return FRAGMENT_KINDS.some(function(k) { return k.value === v; }) ? v : 'moduleAppendix';
+  }
+  function fragmentKindLabel(value) {
+    var v = normalizeFragmentKind(value);
+    return FRAGMENT_KINDS.filter(function(k) { return k.value === v; })[0].label;
+  }
+  function versionText(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'object') return [v.major, v.minor, v.patch].map(function(x) { return x == null ? 0 : x; }).join('.');
+    return String(v);
+  }
+  // 默认片段（Demo 1/2）。library/snippets/ 下同名文件与这里逐字一致（测试校验）；
+  // 用户删除/停用 Library 片段时回退到内置默认，并给出 FRAGMENT_BUILTIN 提示。
+  var DEFAULT_FRAGMENTS = [
+    { id: 'snip-1', title: '模块附录（默认）', kind: 'moduleAppendix', version: { major: 1, minor: 0, patch: 0 },
+      file: './library/snippets/module-appendix-default.md',
+      content: [
+        '## 模块：{{module.name}}{{#if module.title}}（{{module.title}}）{{/if}}', '',
+        '- 关联节点：{{module.count}}（状态 N {{module.status.N}} / O {{module.status.O}} / D {{module.status.D}} / U {{module.status.U}}）',
+        '- 主线节点：{{module.mainlineCount}}；超期：{{module.overdueCount}}', '',
+        '{{#each module.nodes}}',
+        '- {{path}}（{{type}} / {{status}} / {{priority}}）{{#if overdueText}} — {{overdueText}}{{/if}}',
+        '{{/each}}', '',
+        '- 结论：{{todo:本模块的结论、依据与下一步计划}}'
+      ].join('\n') },
+    { id: 'snip-2', title: '模块专题章（默认）', kind: 'moduleChapter', version: { major: 1, minor: 0, patch: 0 },
+      file: './library/snippets/module-chapter-default.md',
+      content: [
+        '## 专题：{{module.name}}{{#if module.title}}（{{module.title}}）{{/if}}', '',
+        '> 本专题依据导图中 Module=「{{module.name}}」的 {{module.count}} 个节点，位于原树章之后、附录之前。', '',
+        '### 研究目标',
+        '{{todo:本专题的研究目标}}', '',
+        '### 已收集的事实与结论',
+        '{{#each module.nodes}}',
+        '- **{{title}}**（{{type}} / {{status}}）{{#if journalCount}}——已有 {{journalCount}} 条 HistoryLog 引用{{/if}}',
+        '{{/each}}', '',
+        '### 风险与下一步',
+        '- 超期节点：{{module.overdueCount}} 个',
+        '- {{todo:风险、证据缺口与下一步}}'
+      ].join('\n') }
+  ];
+  // 变量契约（10.4）：module.* 来自计算层；节点字段只在 #each module.nodes 内可用。
+  var FRAGMENT_VARIABLES = [
+    { name: 'module.name', desc: 'Module 名称（meta.module）' },
+    { name: 'module.title', desc: 'Deck 区设置的自定义标题（空则不输出）' },
+    { name: 'module.mode', desc: 'appendix / chapter' },
+    { name: 'module.count', desc: '纳入节点数（排除取消整子树）' },
+    { name: 'module.status.N / O / D / U / C', desc: '状态计数（缺失为 0）' },
+    { name: 'module.mainlineCount', desc: '主线节点数' },
+    { name: 'module.overdueCount', desc: '超期节点数（只算可判定工期）' },
+    { name: 'module.unknownEstDays', desc: '工期未知的节点数' },
+    { name: 'module.nodes', desc: '#each 循环：节点列表' },
+    { name: 'id / title / path / type / status / priority / mainline / estDays / overdueText / journalCount / role / level', desc: '#each 内节点字段' },
+    { name: 'todo:说明', desc: '输出 {{待补：说明}}' }
+  ];
+  function fragmentVariableHelp() { return FRAGMENT_VARIABLES.map(function(v) { return v.name + ' — ' + v.desc; }); }
+  function lookupPath(obj, path) {
+    var parts = String(path).split('.'), cur = obj;
+    for (var i = 0; i < parts.length; i++) {
+      if (cur == null || typeof cur !== 'object' || !(parts[i] in cur)) return { found: false };
+      cur = cur[parts[i]];
+    }
+    return { found: true, value: cur };
+  }
+  function knownVariable(path) {
+    var p = String(path || '');
+    if (!/^[A-Za-z_][\w.]*$/.test(p)) return false;
+    if (p.split('.')[0] === 'module') return lookupPath({ module: { name: 1, title: 1, mode: 1, count: 1, status: { N: 1, O: 1, D: 1, U: 1, C: 1 }, mainlineCount: 1, overdueCount: 1, unknownEstDays: 1, nodes: 1 } }, p).found;
+    if (p.indexOf('.') >= 0) return false;
+    return ['id', 'title', 'path', 'type', 'status', 'priority', 'mainline', 'estDays', 'overdueText', 'journalCount', 'role', 'level'].indexOf(p) >= 0;
+  }
+  function stringifyValue(v) {
+    if (v == null) return '';
+    if (Array.isArray(v)) return v.join(' / ');
+    if (typeof v === 'object') return JSON.stringify(v);
+    if (typeof v === 'boolean') return v ? 'true' : 'false';
+    return String(v);
+  }
+  // Mustache 子集：{{var}}、{{#if x}}…{{else}}…{{/if}}、{{#each list}}…{{/each}}、{{!注释}}、{{todo:说明}}。
+  // 不执行 JS、不包含其它文件；未知变量原样保留并记录。
+  function parseFragment(src) {
+    var root = { children: [] }, stack = [root];
+    function cur() { var top = stack[stack.length - 1]; return top && top.elseChildren ? { children: top.elseChildren } : top; }
+    var re = /\{\{([\s\S]*?)\}\}/g, last = 0, m;
+    function text(t) { if (t) cur().children.push({ type: 'text', text: t }); }
+    while ((m = re.exec(src))) {
+      text(src.slice(last, m.index)); last = re.lastIndex;
+      var raw = m[1], tag = raw.trim();
+      if (!tag || tag[0] === '!') continue;
+      if (tag.indexOf('#if ') === 0 || tag.indexOf('#each ') === 0) {
+        if (stack.length > 20) throw new Error('片段嵌套超过 20 层');
+        var node = { type: tag.indexOf('#if ') === 0 ? 'if' : 'each', path: tag.replace(/^#(if|each)\s+/, '').trim(), children: [], elseChildren: null };
+        cur().children.push(node); stack.push(node); continue;
+      }
+      if (tag === 'else') {
+        var open = stack[stack.length - 1];
+        if (stack.length < 2 || open.elseChildren) throw new Error('{{else}} 没有对应的 {{#if}} 或重复');
+        open.elseChildren = []; continue;
+      }
+      if (tag[0] === '/') {
+        var want = tag.slice(1).trim(), top = stack[stack.length - 1];
+        if (stack.length < 2 || top.type !== want) throw new Error('{{/' + want + '}} 与开标签不匹配');
+        stack.pop(); continue;
+      }
+      if (tag.indexOf('todo:') === 0) { text('{{待补：' + tag.slice(5).trim() + '}}'); continue; }
+      if (tag[0] === '#') { cur().children.push({ type: 'raw', raw: '{{' + raw + '}}' }); continue; }
+      cur().children.push({ type: 'var', path: tag, raw: '{{' + raw + '}}' });
+    }
+    text(src.slice(last));
+    if (stack.length !== 1) throw new Error('片段中有未闭合的 {{#' + cur().type + '}}');
+    return root;
+  }
+  function renderFragment(template, ctx) {
+    var src = String(template || ''), out = [], unknown = [], seen = {};
+    function frameValue(path, frames) {
+      var head = path.split('.')[0];
+      if (head === 'module') return lookupPath(frames[0], path);
+      for (var i = frames.length - 1; i >= 0; i--) {
+        var r = lookupPath(frames[i], path);
+        if (r.found) return r;
+        if (i === 0) break;
+      }
+      return { found: false };
+    }
+    function renderList(list, frames) {
+      (list || []).forEach(function(n) {
+        if (n.type === 'text') { out.push(n.text); return; }
+        if (n.type === 'raw') { out.push(n.raw); if (!seen[n.raw]) { seen[n.raw] = 1; unknown.push(n.raw); } return; }
+        if (n.type === 'var') {
+          if (!knownVariable(n.path)) { out.push(n.raw); if (!seen[n.raw]) { seen[n.raw] = 1; unknown.push(n.raw); } return; }
+          var r = frameValue(n.path, frames);
+          out.push(r.found ? stringifyValue(r.value) : '');
+          return;
+        }
+        var v = frameValue(n.path, frames);
+        if (n.type === 'if') {
+          var ok = v.found && !!v.value && !(Array.isArray(v.value) && !v.value.length);
+          renderList(ok ? n.children : n.elseChildren, frames); return;
+        }
+        if (n.type === 'each') {
+          var list2 = v.found && Array.isArray(v.value) ? v.value : [];
+          list2.forEach(function(item) { renderList(n.children, frames.concat([item])); });
+        }
+      });
+    }
+    var ast;
+    try { ast = parseFragment(src); }
+    catch (e) { return { text: '', unknown: [], error: e.message }; }
+    renderList(ast.children, [ctx || {}]);
+    return { text: out.join(''), unknown: unknown, error: '' };
   }
   function utf8Bytes(text) {
     text = String(text || '');
@@ -217,17 +375,92 @@
   }
   function buildModuleSummaries(snapshot, mode, now) {
     mode = mode === 'chapter' ? 'chapter' : 'appendix';
+    return buildModuleData(snapshot, now).map(function(m) {
+      var counts = {};
+      Object.keys(m.status).forEach(function(k) { if (m.status[k]) counts[k] = m.status[k]; });
+      return { module: m.name, mode: mode, nodeIds: m.nodeIds.slice(), titles: m.nodes.map(function(n) { return n.title; }),
+        statusCounts: counts, mainlineCount: m.mainlineCount, overdueCount: m.overdueCount, conclusion: '{{待补}}' };
+    });
+  }
+  // P2b 计算层：每个 Module 的数据对象（固定、可测试）；格式由片段模板决定。
+  function moduleNodeData(n, now) {
+    var o = overdueFor(n.meta, now);
+    return { id: n.id, title: n.title, path: n.path.join(' / '), type: n.meta.type, status: n.meta.status,
+      priority: n.meta.priority, mainline: isMainline(n.meta.mainline) ? '🟢' : '—', estDays: n.meta.estDays,
+      overdueText: !o.known ? '未知工期' : (o.overdueDays > 0 ? '超期 ' + o.overdueDays + ' 天' : '未超期'),
+      journalCount: (n.journal || []).length, role: n.role, level: n.level };
+  }
+  function buildModuleData(snapshot, now) {
     var map = {}, order = [];
     activeNodes(snapshot, false).forEach(function(n) {
-      var m = String(n.meta.module || '').trim();
-      if (!m) return;
-      if (!map[m]) { map[m] = { module: m, mode: mode, nodeIds: [], titles: [], statusCounts: {}, mainlineCount: 0, overdueCount: 0, conclusion: '{{待补}}' }; order.push(m); }
-      var s = map[m]; s.nodeIds.push(n.id); s.titles.push(n.title);
-      s.statusCounts[n.meta.status] = (s.statusCounts[n.meta.status] || 0) + 1;
-      if (isMainline(n.meta.mainline)) s.mainlineCount++;
-      if (overdueFor(n.meta, now).overdueDays > 0) s.overdueCount++;
+      var name = String(n.meta.module || '').trim();
+      if (!name) return;
+      if (!map[name]) { map[name] = { name: name, nodeIds: [], status: { N: 0, O: 0, D: 0, U: 0, C: 0 }, mainlineCount: 0, overdueCount: 0, unknownEstDays: 0, nodes: [] }; order.push(name); }
+      var m = map[name], item = moduleNodeData(n, now);
+      m.nodeIds.push(n.id); m.nodes.push(item);
+      m.status[item.status] = (m.status[item.status] || 0) + 1;
+      if (isMainline(n.meta.mainline)) m.mainlineCount++;
+      var o = overdueFor(n.meta, now);
+      if (o.overdueDays > 0) m.overdueCount++;
+      if (!o.known) m.unknownEstDays++;
     });
-    return order.map(function(m) { return map[m]; });
+    return order.map(function(name) { return map[name]; });
+  }
+  function canonicalFragment(t) {
+    t = t || {};
+    var content = typeof t.content === 'string' ? t.content : '';
+    return { id: String(t.id || '').trim(), title: String(t.title || t.id || '未命名片段').trim(), version: t.version || null,
+      file: String(t.file || '').trim(), kind: t.kind ? normalizeFragmentKind(t.kind) : '', hash: fnv1a(content), content: content };
+  }
+  function fragmentLabel(t) {
+    var v = versionText(t.version);
+    return (t.title || t.id || '未命名片段') + '（' + (t.id || '无 ID') + (v ? '，' + v : '') + '）';
+  }
+  // 选择层 → 追加页。settings：{defaultMode:'appendix'|'chapter'|'none', appendixFragment, chapterFragment,
+  //   order:[模块名], overrides:{模块名:{mode:'inherit'|'appendix'|'chapter'|'none', fragment, title}}}
+  function buildModulePages(snapshot, settings, now) {
+    settings = settings || {};
+    var diags = [];
+    var defaultMode = ['appendix', 'chapter', 'none'].indexOf(settings.defaultMode) >= 0 ? settings.defaultMode : (settings.mode === 'chapter' ? 'chapter' : 'appendix');
+    var overrides = settings.overrides && typeof settings.overrides === 'object' ? settings.overrides : {};
+    var order = Array.isArray(settings.order) ? settings.order.map(String) : [];
+    var data = buildModuleData(snapshot, now), byName = {};
+    data.forEach(function(m) { byName[m.name] = m; });
+    var names = order.filter(function(n, i) { return byName[n] && order.indexOf(n) === i; })
+      .concat(data.map(function(m) { return m.name; }).filter(function(n) { return order.indexOf(n) < 0; }));
+    if (!data.length && defaultMode !== 'none') diags.push(diagnostic('NO_MODULES_HINT', '当前范围内没有节点填写 Module（meta.module）：不生成 Module 追加页', '', false));
+    var pages = [];
+    names.forEach(function(name) {
+      var m = byName[name], ov = overrides[name] && typeof overrides[name] === 'object' ? overrides[name] : {};
+      var mode = ['appendix', 'chapter', 'none'].indexOf(ov.mode) >= 0 ? ov.mode : defaultMode;
+      if (mode === 'none') return;
+      var wantKind = mode === 'chapter' ? 'moduleChapter' : 'moduleAppendix';
+      var chosen = ov.fragment && String(ov.fragment.content || '').trim() ? ov.fragment : (mode === 'chapter' ? settings.chapterFragment : settings.appendixFragment);
+      var builtin = !(chosen && String(chosen.content || '').trim());
+      if (builtin) {
+        chosen = DEFAULT_FRAGMENTS.filter(function(f) { return f.kind === wantKind; })[0];
+        diags.push(diagnostic('FRAGMENT_BUILTIN', '模块「' + name + '」未选可用片段，使用内置片段：' + chosen.title, '', false));
+      } else if (chosen.kind && normalizeFragmentKind(chosen.kind) !== wantKind) {
+        diags.push(diagnostic('FRAGMENT_KIND_MISMATCH', '模块「' + name + '」使用' + fragmentKindLabel(wantKind) + '方式，但片段类型为' + fragmentKindLabel(chosen.kind), '', false));
+      }
+      var tpl = canonicalFragment(chosen), bytes = utf8Bytes(tpl.content);
+      if (bytes > RULE_MAX) { diags.push(diagnostic('FRAGMENT_TOO_LARGE', '片段模板超过 1 MiB，已阻止生成：' + fragmentLabel(tpl), '', true)); return; }
+      if (bytes > RULE_WARN) diags.push(diagnostic('FRAGMENT_LARGE', '片段模板超过 256 KiB：' + fragmentLabel(tpl), '', false));
+      var ctx = { module: { name: m.name, title: String(ov.title || '').trim(), mode: mode, count: m.nodes.length,
+        status: { N: m.status.N || 0, O: m.status.O || 0, D: m.status.D || 0, U: m.status.U || 0, C: m.status.C || 0 },
+        mainlineCount: m.mainlineCount, overdueCount: m.overdueCount, unknownEstDays: m.unknownEstDays, nodes: m.nodes } };
+      var rendered = renderFragment(tpl.content, ctx);
+      if (rendered.error) { diags.push(diagnostic('FRAGMENT_RENDER_FAILED', '片段渲染失败（' + fragmentLabel(tpl) + '）：' + rendered.error, '', true)); return; }
+      if (rendered.unknown.length) diags.push(diagnostic('FRAGMENT_UNKNOWN_VAR', '片段' + fragmentLabel(tpl) + '包含未知变量（原样保留）：' + rendered.unknown.join('、'), '', false));
+      var body = rendered.text.replace(/\s+$/, '');
+      if (!body.trim()) { diags.push(diagnostic('FRAGMENT_EMPTY', '片段渲染结果为空：' + fragmentLabel(tpl), '', false)); return; }
+      tpl.builtin = builtin;
+      pages.push({ module: m.name, title: ctx.module.title, mode: mode, nodeIds: m.nodeIds.slice(),
+        statusCounts: { N: m.status.N || 0, O: m.status.O || 0, D: m.status.D || 0, U: m.status.U || 0 },
+        mainlineCount: m.mainlineCount, overdueCount: m.overdueCount, unknownEstDays: m.unknownEstDays, nodes: m.nodes,
+        template: tpl, md: '> 片段模板：' + fragmentLabel(tpl) + (builtin ? '（内置默认）' : '') + '；文件：' + (tpl.file || '—') + '\n\n' + body });
+    });
+    return { pages: pages, diagnostics: diags, defaultMode: defaultMode };
   }
   function buildProgressSummaries(snapshot, now) {
     var all = activeNodes(snapshot, true), content = activeNodes(snapshot, false);
@@ -360,10 +593,14 @@
     if (!rules.length) diags.push(diagnostic('NO_RULES_HINT', '未选择 Library 补充规则：仅按主指令执行', '', false));
     if (!(input.workspace && Array.isArray(input.workspace.files) && input.workspace.files.length)) diags.push(diagnostic('NO_KNOWLEDGE_HINT', '未选择工作区知识文件：md 只有空清单，大模型没有额外资料', '', false));
     var canonicalRules = rules.map(function(r) { return { role: 'rule', ref: templateRef(r && (r.ref || r)), content: (r && r.content) || '' }; });
+    var moduleSettings = input.moduleSettings && typeof input.moduleSettings === 'object' ? input.moduleSettings : { defaultMode: input.moduleMode };
+    var moduleResult = buildModulePages(snapshot, moduleSettings, at);
+    diags = diags.concat(moduleResult.diagnostics);
+    var modulePages = moduleResult.pages;
     var json = {
       schema: SCHEMA, kind: 'vcsop-content-framework', version: 1,
       bundle: { id: input.bundleId || bundleIdFor(at, input.random), createdAt: new Date(at).toISOString(), mdFile: names.mdFile, jsonFile: names.jsonFile,
-        sourceHash: fnv1a(stableStringify({ nodes: snapshot.nodes, primary: primary, rules: canonicalRules })) },
+        sourceHash: fnv1a(stableStringify({ nodes: snapshot.nodes, primary: primary, rules: canonicalRules, modules: modulePages.map(function(p) { return p.md; }) })) },
       contract: { structureImmutable: true, factsImmutable: true, treeOrder: 'children', cancelledPolicy: 'exclude-whole-subtree', priority: ['structure', 'facts', 'metadata', 'instruction', 'libraryRules', 'knowledge'] },
       taskPositioning: taskPositioning(snapshot.scope, primary, canonicalRules),
       scope: snapshot.scope, structure: { nodes: snapshot.nodes },
@@ -377,7 +614,7 @@
         return file;
       }),
         notice: '大模型无法访问本地文件；请随本包一并上传这些实际文件。清单不等于已读取正文。' },
-      summaries: { modules: buildModuleSummaries(snapshot, input.moduleMode, at), progress: buildProgressSummaries(snapshot, at) },
+      summaries: { moduleSettings: { defaultMode: moduleResult.defaultMode }, modules: modulePages, progress: buildProgressSummaries(snapshot, at) },
       diagnostics: diags, warnings: warnings, limits: { rulesWarnBytes: RULE_WARN, rulesMaxBytes: RULE_MAX, deckWarnBytes: DECK_WARN, deckMaxBytes: DECK_MAX }
     };
     var md = renderContentFrameworkMd(json);
@@ -440,8 +677,10 @@
     out.push('## 工作区文件清单（请一并上传实际文件）', '', json.knowledgeBase.notice, '');
     json.knowledgeBase.files.forEach(function(f) { out.push('- ' + f.path + (f.size != null ? '（' + f.size + ' bytes）' : '')); });
     out.push('');
-    json.summaries.modules.forEach(function(m) {
-      out.push('## ' + (m.mode === 'chapter' ? 'Module 专题章（放在原树章之后）' : 'Module 专题汇总（附录）') + '：' + m.module, '', '- 关联节点：' + m.nodeIds.length + '；状态：' + JSON.stringify(m.statusCounts) + '；主线：' + m.mainlineCount + '；超期：' + m.overdueCount, '- 结论：' + m.conclusion, '');
+    // P2b：Module 追加页由片段模板渲染（page.md）；旧归档（无 md）仍按旧一行格式渲染。
+    (json.summaries && json.summaries.modules || []).forEach(function(m) {
+      if (m && typeof m.md === 'string' && m.md.trim()) { out.push(m.md.replace(/\s+$/, ''), ''); return; }
+      out.push('## ' + (m.mode === 'chapter' ? 'Module 专题章（放在原树章之后）' : 'Module 专题汇总（附录）') + '：' + m.module, '', '- 关联节点：' + (m.nodeIds || []).length + '；状态：' + JSON.stringify(m.statusCounts) + '；主线：' + m.mainlineCount + '；超期：' + m.overdueCount, '- 结论：' + (m.conclusion || '{{待补}}'), '');
     });
     json.summaries.progress.forEach(function(s) { out = out.concat(renderSummary(s), ['']); });
     out.push('## 诊断与待补', '');
@@ -466,6 +705,11 @@
       if (!r || !r.ref || !String(r.ref.id || '').trim()) diags.push(diagnostic('MISSING_RULE_REF', '规则 ' + (i + 1) + ' 缺少模板 ID', '', true));
     });
     if (json && json.bundle && json.bundle.mdFile === json.bundle.jsonFile) diags.push(diagnostic('BAD_BUNDLE', 'md/json 文件名必须不同', '', true));
+    (json && json.summaries && Array.isArray(json.summaries.modules) ? json.summaries.modules : []).forEach(function(m, i) {
+      if (!m || m.mode === 'none') return;
+      if (!m.template || !String(m.template.id || '').trim()) diags.push(diagnostic('MISSING_FRAGMENT_REF', 'Module 追加页 ' + (i + 1) + ' 缺少片段模板引用', '', true));
+      else if (typeof m.md !== 'string' || !m.md.trim()) diags.push(diagnostic('FRAGMENT_RENDER_FAILED', 'Module 追加页 ' + (i + 1) + ' 缺少渲染结果', '', true));
+    });
     if (!json || !json.structure || !Array.isArray(json.structure.nodes) || !json.structure.nodes.length) diags.push(diagnostic('NO_NODES', '内容框架没有节点', '', true));
     (json && json.structure && json.structure.nodes || []).forEach(function(n) {
       ['id', 'title', 'level', 'levelOrder', 'parentId', 'path', 'role', 'meta', 'body', 'journal'].forEach(function(k) { if (!(k in n)) diags.push(diagnostic('MISSING_FIELD', '节点缺少 ' + k, n.id, true)); });
@@ -504,6 +748,10 @@
     collectTreeSnapshot: collectTreeSnapshot, buildModuleSummaries: buildModuleSummaries, buildProgressSummaries: buildProgressSummaries, collectDiagnostics: collectDiagnostics,
     deckFileNames: deckFileNames, buildContentFramework: buildContentFramework, renderContentFrameworkMd: renderContentFrameworkMd, validateContentFramework: validateContentFramework,
     renderDeliveryReadme: renderDeliveryReadme,
+    FRAGMENT_KINDS: FRAGMENT_KINDS, normalizeFragmentKind: normalizeFragmentKind, fragmentKindLabel: fragmentKindLabel,
+    DEFAULT_FRAGMENTS: DEFAULT_FRAGMENTS, FRAGMENT_VARIABLES: FRAGMENT_VARIABLES, fragmentVariableHelp: fragmentVariableHelp,
+    renderFragment: renderFragment, buildModuleData: buildModuleData, buildModulePages: buildModulePages,
+    fragmentLabel: fragmentLabel, versionText: versionText,
     templateRef: templateRef, refLabel: refLabel, taskPositioning: taskPositioning, TASK_STATEMENTS: TASK_STATEMENTS,
     overdueFor: overdueFor, hasBlocking: hasBlocking, limits: { rulesWarn: RULE_WARN, rulesMax: RULE_MAX, deckWarn: DECK_WARN, deckMax: DECK_MAX } };
 });

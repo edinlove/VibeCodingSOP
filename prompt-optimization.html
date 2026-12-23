@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-  <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122313">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122315">
 </head>
 <body>
   <div class="opt-container">
@@ -128,7 +128,26 @@
                 <div class="deck-subsection-heading">主指令（单选，恰好 1 个；默认不选）</div>
                 <div class="deck-rule-results deck-primary-results" id="deckPrimaryResults" role="radiogroup" aria-label="主指令"></div>
                 <div class="deck-source-info" id="deckPrimaryInfo"></div>
-                <div class="deck-rule-row"><label for="deckModuleMode">Module 专题</label><select id="deckModuleMode"><option value="appendix">附录汇总（默认）</option><option value="chapter">独立专题章（原树章之后）</option></select></div>
+                <details class="deck-module-box" id="deckModuleBox" open>
+                  <summary>Module 追加页（<b id="deckModuleCount">0</b> 个 Module；片段模板来自 Library → 片段模板）</summary>
+                  <div class="deck-module-defaults">
+                    <label for="deckModuleDefaultMode">默认方式</label>
+                    <select id="deckModuleDefaultMode"><option value="appendix">附录汇总（默认）</option><option value="chapter">独立专题章（原树章之后）</option><option value="none">不输出</option></select>
+                    <span></span>
+                    <label for="deckAppendixFragment">附录片段</label>
+                    <span class="deck-module-frag-cell"><select id="deckAppendixFragment" aria-label="默认附录片段"></select><button type="button" class="deck-frag-view-btn" id="deckAppendixFragView">原文</button></span>
+                    <span></span>
+                    <label for="deckChapterFragment">专题章片段</label>
+                    <span class="deck-module-frag-cell"><select id="deckChapterFragment" aria-label="默认专题章片段"></select><button type="button" class="deck-frag-view-btn" id="deckChapterFragView">原文</button></span>
+                    <span></span>
+                  </div>
+                  <div class="deck-module-head"><span id="deckModuleScopeInfo">当前范围发现 0 个 Module</span><button type="button" id="deckModuleRefresh" title="按当前画布选中范围重新发现 Module">刷新</button></div>
+                  <table class="deck-module-table" id="deckModuleTable" hidden>
+                    <thead><tr><th>模块</th><th>节点</th><th>方式</th><th>片段模板</th><th>自定义标题</th><th>顺序</th></tr></thead>
+                    <tbody id="deckModuleTableBody"></tbody>
+                  </table>
+                  <div id="deckModuleDetails"></div>
+                </details>
                 <div class="deck-node-scope" id="deckNodeScope"></div>
                 <p class="fm-muted deck-phase-note">阶段 A：结构/正文/Journal/元数据 + 所选 Library 模板 + 工作区文件清单。不含受众、叙事、页数或视觉模板；知识清单仅路径，请一并上传实际文件。</p>
               </div>
@@ -184,6 +203,17 @@
         <button type="button" id="deckPreviewExport" disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
         <button type="button" id="deckPreviewCancel">取消</button>
         <button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="deck-frag-viewer-overlay" id="deckFragViewerOverlay" style="display:none;">
+    <div class="deck-frag-viewer" role="dialog" aria-label="片段模板原文">
+      <div class="deck-frag-viewer-head"><span id="deckFragViewerTitle">片段模板原文</span><button type="button" id="deckFragViewerClose" aria-label="关闭">&times;</button></div>
+      <div class="deck-frag-viewer-body">
+        <div class="deck-frag-meta" id="deckFragViewerMeta"></div>
+        <pre class="deck-frag-source" id="deckFragViewerSource"></pre>
+        <div class="deck-frag-viewer-vars" id="deckFragViewerVars"></div>
       </div>
     </div>
   </div>
