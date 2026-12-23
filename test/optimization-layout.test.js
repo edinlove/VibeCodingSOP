@@ -276,7 +276,9 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const deckBody = html.slice(html.indexOf('id="deckBody"'), html.indexOf('id="deckOpsBar"'));
   const secAt = ['deckPrimarySection', 'deckRuleSection', 'deckModuleBox'].map(id => { const i = deckBody.indexOf('id="' + id + '"'); assert.ok(i > -1, id); return i; });
   assert.ok(secAt[0] < secAt[1] && secAt[1] < secAt[2], '主指令 → 补充规则 → Module 追加页');
-  assert.doesNotMatch(deckBody.slice(0, deckBody.indexOf('id="deckModuleBox"') - 200), /<details[^>]*open/, 'Module 追加页默认折叠');
+  // 16:49 用户要求：Module 追加页默认全部展开，隐藏折叠三角
+  assert.match(deckBody, /<details class="deck-module-box" id="deckModuleBox" open>/, 'Module 追加页默认展开');
+  assert.match(read('styles/prompt-optimization.css'), /\.deck-module-box > summary \{ display:none; \}/);
   for (const id of ['deckPrimarySearch', 'deckPrimaryTag', 'deckPrimaryFavorite', 'deckRuleSearch', 'deckRuleTag', 'deckRuleFavorite', 'deckAddAllFiltered', 'deckAddAllRules', 'deckRuleFavList', 'deckRuleFavToggle', 'deckGeneralHint']) {
     assert.match(deckBody, new RegExp('id="' + id + '"'), id);
   }
@@ -327,7 +329,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const refreshAt = wsHeader.indexOf('id="refreshWorkspaceBtn"'), toggleAt = wsHeader.indexOf('id="workspaceSectionToggle"');
   assert.ok(refreshAt > -1 && refreshAt < toggleAt, '刷新按钮在折叠按钮左边');
   assert.match(wsHeader.slice(refreshAt, toggleAt), /icon-refresh\.png/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122324/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122325/);
   const cssMain = fs.readFileSync(path.join(__dirname, '../styles/main.css'), 'utf8');
   assert.match(cssMain, /\.settings-panel #libCfgList\s*\{\s*max-height\s*:\s*none/, 'Library 分组配置完整展示');
   const wsSrc = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8');
@@ -469,7 +471,7 @@ function previewHarness(htmlText) {
   const byId = new Map();
   const mk = (id) => {
     const el = { id, innerHTML: '', textContent: '', title: '', hidden: false, scrollTop: 0, handlers: {}, src: '', alt: '', querySelectorAll: () => [], attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); },
-      classList: { set: new Set(), contains(c) { return this.set.has(c); }, add(c) { this.set.add(c); }, toggle(c, on) { if (on) this.set.add(c); else this.set.delete(c); } },
+      classList: { set: new Set(), contains(c) { return this.set.has(c); }, add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, on) { if (on) this.set.add(c); else this.set.delete(c); } },
       addEventListener(t, cb) { (this.handlers[t] ||= []).push(cb); },
       dispatch(t, e = {}) { for (const cb of this.handlers[t] || []) cb({ preventDefault() {}, stopPropagation() {}, target: this, ...e }); } };
     byId.set(id, el);
@@ -548,7 +550,9 @@ test('L6：只读预览——显示节点（标题+正文合并）、目录、�
   assert.match(box.innerHTML, /新正文/);
   context.S.currentTree = null;
   context.document.dispatchEvent(new context.CustomEvent('metaDataRendered', {}));
-  assert.equal(box.innerHTML, '');
+  // 16:49：清空时显示“节点已不在当前选中范围”占位文本（不留空文本框）
+  assert.match(box.innerHTML, /opt-placeholder meta-preview-empty/);
+  assert.match(box.innerHTML, /节点已不在当前选中范围/);
   assert.match(byId('metaPreviewToc').innerHTML, /节点已不在当前选中范围/);
   assert.equal(node.title, '需求 A', '预览只读，不改标题');
   assert.ok(before.indexOf('"body"') > -1);
@@ -656,4 +660,39 @@ test('L7：D3/D7——移除 GENERAL_NOT_IN_DECK 与“从 Prompt 包加入”�
   const src = read('src/pages/prompt-optimization/deckRules.js');
   assert.doesNotMatch(src, /generalNotInDeck|addRulesFromPrompt|GENERAL_NOT_IN_DECK/);
   assert.doesNotMatch(read('src/pages/prompt-optimization/deckOutput.js'), /GENERAL_NOT_IN_DECK/);
+});
+
+// ==================== 2026-12-23 16:49 用户反馈：节点预览占位 / Deck 三段标题醒目 / Module 默认展开 / HistoryLog 交付 bundleId ====================
+test('L8：节点预览未选择时显示占位文本；绑定事件后即出现；选中后清除占位类', () => {
+  const h1 = heading('H1'); h1.next = null;
+  const ph = previewHarness([h1]);
+  const box = ph.byId.get('metaPreviewContent');
+  ph.context.bindNodePreviewEvents();
+  assert.match(box.innerHTML, /meta-preview-empty/, '初始化即有占位');
+  assert.match(box.innerHTML, /祖宗节点元数据集/, '提示显示按钮位置');
+  assert.ok(box.classList.contains('is-empty'));
+  assert.equal(ph.byId.get('metaPreviewFoldAll').hidden, true);
+  ph.context.S.currentTree = { id: 'n-1', title: '需求 A', meta: {}, body: '内容', children: [] };
+  ph.context.showNodePreview('n-1');
+  assert.ok(!box.classList.contains('is-empty'), '选中后移除占位样式');
+  assert.doesNotMatch(box.innerHTML, /meta-preview-empty/);
+});
+test('L8：Deck 三段标题醒目（底色/左侧色条/加粗），Module 追加页展开且无折叠按钮', () => {
+  const css = read('styles/prompt-optimization.css');
+  const tail = css.slice(css.lastIndexOf('16:49（用户反馈）'));
+  assert.match(tail, /\.deck-stack-head \{ padding:[^}]*background:#383838;[^}]*border-left:4px solid/);
+  assert.match(tail, /#deckPrimarySection \.deck-stack-head \{ border-left-color:#6c9/);
+  assert.match(tail, /#deckRuleSection \.deck-stack-head \{ border-left-color:#e9b949/);
+  assert.match(tail, /\.deck-subsection-heading \{ font-size:13px; font-weight:700; color:#fff;/);
+  assert.match(tail, /\.deck-module-box > summary \{ display:none; \}/);
+});
+test('L8：HistoryLog 交付使用归档 JSON 的 bundle.id（不再用文件名，中文名不再报 bundleId 错误）', () => {
+  const src = read('src/pages/prompt-historylog/index.js');
+  const fn = src.slice(src.indexOf('function deliverFile'), src.indexOf('// ========== 搜索'));
+  assert.match(fn, /fetchHistoryLogFile\(jsonName\)/, '先读取同名 .json');
+  assert.match(fn, /json\.bundle\.id/, '从归档取 bundle.id');
+  assert.match(fn, /requestDelivery\(id, \[\], jsonName\)/);
+  assert.doesNotMatch(fn, /var bundleId = fileName\.replace/, '不再用文件名当 bundleId');
+  const server = read('hosts/server.js');
+  assert.match(server, /function strictBundleId\(id\)/, '服务端仍只接受 ASCII 安全 ID（导出目录名/URL 安全）');
 });

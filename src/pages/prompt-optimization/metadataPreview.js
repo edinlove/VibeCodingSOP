@@ -77,6 +77,7 @@ function setAllFold(collapse) {
 function renderMarkdown(text) {
   const box = $('metaPreviewContent');
   if (!box) return;
+  if (box.classList) box.classList.remove('is-empty');
   if (typeof globalThis.marked !== 'undefined' && globalThis.marked.parse) {
     box.innerHTML = String(globalThis.marked.parse(text, { gfm: true, breaks: false }));
     sanitize(box);
@@ -90,10 +91,17 @@ function renderMarkdown(text) {
   box.scrollTop = 0;
 }
 
+// 16:49 用户要求：未选择节点时右侧只读框显示占位文本，避免出现空文本框。
+const EMPTY_HINT = '点击左侧“祖宗节点元数据集”或“子孙节点元数据集”中节点旁的“显示”按钮，在此查看该节点的标题与正文（只读预览）';
 export function clearNodePreview(message) {
   currentId = null;
   const title = $('metaPreviewTitle'); if (title) title.textContent = '节点预览（只读）';
-  const box = $('metaPreviewContent'); if (box) box.innerHTML = '';
+  const box = $('metaPreviewContent');
+  if (box) {
+    box.innerHTML = '<div class="opt-placeholder meta-preview-empty">' + escapeHtml(message || EMPTY_HINT) + '</div>';
+    if (box.classList) box.classList.add('is-empty');
+    box.scrollTop = 0;
+  }
   const toc = $('metaPreviewToc'); if (toc) { toc.innerHTML = '<div class="opt-placeholder">' + escapeHtml(message || '点击节点旁的“显示”按钮，在此预览标题与正文') + '</div>'; toc.hidden = !tocOpen; }
   const fold = $('metaPreviewFoldAll'); if (fold) fold.hidden = true;
 }
@@ -138,6 +146,7 @@ export function bindNodePreviewEvents() {
     applyTocState();
   });
   applyTocState();
+  if (!currentId && $('metaPreviewContent')) clearNodePreview();
   const foldAll = $('metaPreviewFoldAll');
   if (foldAll) foldAll.addEventListener('click', () => setAllFold(foldAll.textContent === '全部折叠'));
 }

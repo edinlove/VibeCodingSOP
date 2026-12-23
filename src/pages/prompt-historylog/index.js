@@ -187,9 +187,21 @@ function showDeliverPanel(result) {
 }
 function deliverFile(fileName) {
   if (!/\.md$/i.test(fileName || '')) { showToast('请选择 .md 归档生成交付包（自动使用同名 .json）', 3000); return; }
-  var bundleId = fileName.replace(/\.md$/i, '');
-  showToast('正在生成交付包：' + bundleId, 2000);
-  requestDelivery(bundleId, [], bundleId + '.json')
+  // 16:49 修复：交付包的 bundleId 以归档 JSON 的 bundle.id 为准（deck-<时间>-<随机>），
+  // 不能用归档文件名——文件名含中文/空格时会被服务端 strictBundleId 拒绝。
+  var jsonName = fileName.replace(/\.md$/i, '.json');
+  showToast('正在读取归档：' + fileName, 2000);
+  fetchHistoryLogFile(jsonName)
+    .then(function(data) {
+      var json = null;
+      try { json = JSON.parse((data && data.content) || ''); } catch (_) { json = null; }
+      var id = json && json.bundle && typeof json.bundle.id === 'string' ? json.bundle.id : '';
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(id)) {
+        throw new Error('同名 .json 不存在或不是 Deck 内容框架归档（需要 historylog/' + jsonName + '）');
+      }
+      showToast('正在生成交付包：' + id, 2000);
+      return requestDelivery(id, [], jsonName);
+    })
     .then(function(result) { showDeliverPanel(result); showToast('交付包已生成：exports/' + result.bundleId + '/Deck.md', 3000); })
     .catch(function(e) { showToast('交付失败：' + e.message, 5000); });
 }
