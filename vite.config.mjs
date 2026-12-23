@@ -5,6 +5,7 @@ import { cpSync, existsSync } from 'node:fs';
 const SKIP = new Set([
   '.DS_Store', '.historylog', '.bak', '__pycache__', 'node_modules',
   'dist', 'release', 'obsidian-dist', 'tmp', 'coverage', '.git', 'logs',
+  'todos', 'historylog', 'exports', 'backups', 'hosts',
 ]);
 const SKIP_SUFFIXES = ['.tmp', '.pyc', '.log', '.swp'];
 
@@ -15,7 +16,7 @@ function copyStaticDirs() {
     name: 'vcsop-copy-static',
     apply: 'build',
     closeBundle() {
-      const dirs = ['assets', 'styles', 'js'];
+      const dirs = ['assets', 'styles', 'js', 'frameworks', 'library'];
       for (const dir of dirs) {
         const src = resolve(process.cwd(), dir);
         if (!existsSync(src)) continue;

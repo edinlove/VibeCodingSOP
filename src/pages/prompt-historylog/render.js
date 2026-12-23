@@ -14,7 +14,7 @@ function formatTime(ts) {
 }
 
 // ========== 渲染文件列表 ==========
-export function renderFileList(files, state, onSelect, onExport) {
+export function renderFileList(files, state, onSelect, onExport, onDeliver) {
   var body = document.getElementById('fileListBody');
   if (files.length === 0) {
     body.innerHTML = '<div class="hl-placeholder">暂无历史记录</div>';
@@ -24,12 +24,15 @@ export function renderFileList(files, state, onSelect, onExport) {
   files.forEach(function(f) {
     var isSelected = state.selectedFile === f.name ? ' selected' : '';
     var isNew = state.newFiles && state.newFiles.has(f.name) ? ' is-new' : '';
+    // D9-A：只有 .md 归档可交付（自动读取同名 .json 重新渲染）。
+    var deliver = /\.md$/i.test(f.name) ? '<button class="hl-deliver-btn" data-file="' + escapeAttr(f.name) + '" title="生成交付包 exports/（由归档 JSON 重新渲染 Deck.md）">交付</button>' : '';
     html += '<div class="hl-file-item' + isSelected + isNew + '" data-file="' + escapeAttr(f.name) + '">' +
             '<div class="hl-file-main">' +
             '<span class="hl-file-name" title="' + escapeAttr(f.name) + '">' + escapeHtml(f.name) +
             (isNew ? '<span class="hl-file-new">新</span>' : '') + '</span>' +
             '<span class="hl-file-time">' + formatTime(f.time) + '</span>' +
             '</div>' +
+            deliver +
             '<button class="hl-export-btn" data-file="' + escapeAttr(f.name) + '" title="导出History Log文件">' +
             '<img src="./assets/icon-table-export.png" alt="导出">' +
             '</button>' +
@@ -38,7 +41,7 @@ export function renderFileList(files, state, onSelect, onExport) {
   body.innerHTML = html;
   body.querySelectorAll('.hl-file-item').forEach(function(item) {
     item.addEventListener('click', function(e) {
-      if (e.target.closest('.hl-export-btn')) return;
+      if (e.target.closest('.hl-export-btn') || e.target.closest('.hl-deliver-btn')) return;
       var file = this.getAttribute('data-file');
       state.selectedFile = file;
       body.querySelectorAll('.hl-file-item').forEach(function(el) { el.classList.remove('selected'); });
@@ -54,6 +57,12 @@ export function renderFileList(files, state, onSelect, onExport) {
     });
     btn.addEventListener('mouseenter', function() {
       showToast(this.getAttribute('title') || '导出History Log文件', 2000);
+    });
+  });
+  body.querySelectorAll('.hl-deliver-btn').forEach(function(btn) {
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (typeof onDeliver === 'function') onDeliver(this.getAttribute('data-file'));
     });
   });
 }

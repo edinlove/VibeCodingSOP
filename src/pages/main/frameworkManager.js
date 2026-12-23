@@ -115,7 +115,7 @@ function refreshCreate() {
     createState.fileName = n.fileName.replace(/\.md$/i, ''); input.value = createState.fileName;
   } else createState.fileName = input.value.replace(/\.md$/i, '');
   const named = API().buildFrameworkFileName(f, v, createState.fileName, createState.names);
-  $('frameworkCreateNameHint').textContent = named.error || '将创建 todo/' + named.fileName + '（同名不覆盖、不自动加序号）';
+  $('frameworkCreateNameHint').textContent = named.error || '将创建 todos/' + named.fileName + '（同名不覆盖、不自动加序号）';
   $('frameworkCreateNameHint').classList.toggle('fm-error', !!named.error);
   disableCreate(createState.busy || !!named.error);
   const box = $('frameworkCreateSkeleton'); box.innerHTML = '';
@@ -175,7 +175,7 @@ async function showManageDetail(id) {
     box.innerHTML = '<h3>' + escapeHtml(f.name) + '</h3><p class="fm-muted">' + escapeHtml(f.description || '') + '</p>' +
       '<div class="fm-meta">' + c.nodes + ' 节点 / ' + ((f.skeleton && f.skeleton.children) || []).length + ' 章</div>' +
       '<div class="fm-actions"><button type="button" id="fmCopyPath">复制源路径</button><button type="button" id="fmOpenSource">打开 framework.json</button><button type="button" id="fmOpenOutline">打开 outline.md</button></div>' +
-      '<div class="fm-source">templates/frameworks/' + escapeHtml(id) + '/framework.json</div>' +
+      '<div class="fm-source">frameworks/' + escapeHtml(id) + '/framework.json</div>' +
       '<h4>变体</h4><div id="fmVariants" class="fm-variants"></div><h4>质量检查</h4><div id="fmQuality" class="fm-checks"></div><h4>任务骨架</h4><div id="fmSkeleton"></div>';
     const vs = $('fmVariants');
     if (!variantsOf(f).length) vs.textContent = '只有完整骨架';
@@ -189,9 +189,9 @@ async function showManageDetail(id) {
     if (!q.childNodes.length) q.textContent = '未定义质量检查';
     if (diagnostics.length) { const d = document.createElement('div'); d.className = 'fm-hint'; d.textContent = diagnostics.map(x => x.message).join('；'); box.appendChild(d); }
     $('fmSkeleton').appendChild(skeletonHtml(f.skeleton));
-    $('fmCopyPath').onclick = () => copy('templates/frameworks/' + id + '/framework.json');
+    $('fmCopyPath').onclick = () => copy('frameworks/' + id + '/framework.json');
     $('fmOpenSource').onclick = () => window.open(frameworkAssetUrl(entry), '_blank', 'noopener');
-    $('fmOpenOutline').onclick = () => window.open(frameworkAssetUrl({ path: 'templates/frameworks/' + id + '/outline.md' }), '_blank', 'noopener');
+    $('fmOpenOutline').onclick = () => window.open(frameworkAssetUrl({ path: 'frameworks/' + id + '/outline.md' }), '_blank', 'noopener');
   } catch (e) { box.innerHTML = '<div class="fm-empty">' + escapeHtml(e.message) + '</div>'; }
 }
 export async function showFrameworkManager() {

@@ -1,7 +1,7 @@
 // 模板加载、筛选、结果列表与常用模板
 import { S } from './state.js';
 import { getPromptConfig, getPromptLibrary } from './api.js';
-import { isCommonTemplate, getTypeName, getTagName } from './utils.js';
+import { isCommonTemplate, getTypeName, getTagName, deckRoleBadge } from './utils.js';
 import { isSelected, toggleSelected, renderTemplateList, addAllFiltered } from './selected.js';
 
 export function loadTemplateData() {
@@ -82,17 +82,22 @@ export function renderTemplateResults() {
     name.textContent = (isCommonTemplate(t) ? '★ ' : '') + (t.promptTemplateTitle || t.promptTemplateID);
     var type = document.createElement('span');
     type.className = 'opt-template-col';
-    type.style.width = '20%';
+    type.style.width = '16%';
     type.textContent = getTypeName(t.promptTemplateType);
     var tags = document.createElement('span');
     tags.className = 'opt-template-col';
-    tags.style.width = '40%';
+    tags.style.width = '22%';
     tags.title = (t.promptTemplateTags || []).map(getTagName).join(', ');
     tags.textContent = (t.promptTemplateTags || []).map(getTagName).join(', ') || '无标签';
+    var role = document.createElement('span');
+    role.className = 'opt-template-col';
+    role.style.width = '22%';
+    role.appendChild(deckRoleBadge(t));
     row.appendChild(cb);
     row.appendChild(name);
     row.appendChild(type);
     row.appendChild(tags);
+    row.appendChild(role);
     container.appendChild(row);
   });
 }

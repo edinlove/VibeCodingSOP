@@ -363,7 +363,7 @@ document.getElementById('toggleConfigBtn').addEventListener('click', function() 
     }
   });
 
-// 正文保存（标题栏保存按钮、正文框快捷键共用）：先把输入框内容同步到当前节点，再走与工具栏保存相同的流程（写文件 + .bak 备份）
+// 正文保存（标题栏保存按钮、正文框快捷键共用）：先把输入框内容同步到当前节点，再走与工具栏保存相同的流程（写文件 + backups/todos/ 备份）
 function saveBodyNow() {
   try {
     if (!getSelected()) { showToastMsg('请先在画布中选中一个节点，再保存正文'); return; }

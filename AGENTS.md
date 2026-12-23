@@ -1,4 +1,5 @@
 # AGENTS.md
+> **2026-12-23 P1 结构迁移（已实施，测试 134/134）**：宿主入口在 `hosts/`（server.js、extension.js、obsidian/）；Library 在 `library/`（promptTemplateConfig.json、promptTemplateLibrary.json，正文按 Deck 用途分 `llm-instructions/ rules/ general/ snippets/`）；待办 `todos/`；HistoryLog `historylog/`；备份 `backups/{todos,library}/`（文件名 `<原名>.<时间戳>.<原因>.bak`）；交付包 `exports/`（P2 使用）；框架 `frameworks/`（URL /frameworks/）。下文旧路径（server.js 根目录、prompt/、todo/、templates/frameworks/）仅作历史参考，以《VCSOP-Deck三阶段内容框架开发计划》第 25 节为准。
 
 ## 项目概述
 
@@ -13,6 +14,8 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 - 存储：localStorage（暂存）+ 文件系统（持久化）
 - 离线优先（2026-12-18）：无外部字体（main.css 不再 @import Google Fonts，系统字体回退 Songti SC/STSong）、无外部脚本；favicon 本地（/assets/icon-logo.png，server.js 映射 /favicon.ico）；Tabulator 本地优先（assets/vendor 已含 5.5.2）
 - 运行模式：独立 HTTP Server / VS Code 插件（Extension Host + iframe）/ Obsidian 插件（Electron + iframe，桌面端 only）
+- **Windows开发根（2026-12-22起）：`D:\github-code\vcsop\VibeCodingSOP`**（用户所选父目录下实际项目）；系统Node26.15.1/npm11.21.3/Git2.56.1，npm ci/锁文件/vsce2.32.0已就绪。真实 `npm test`133/133、退出0、3.59秒；Vite build退出0。`framework-modal.test.js`先统一CRLF/LF再剥离import/export以兼容Node26 VM，生产模块未改。Git已有两项用户todo修改，禁止顺手reset；未commit、未发布。用户已确认Obsidian手动启动实机通过，但Mac B1与R-A/H仍待验收，详见 [本机开发环境检查](./VCSOP-Obsidian手动启动与本地开发评估.md)。
+- **当前统一入口：** [VCSOP当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md)，含依赖/数据复制判断、最新133项证据、下一步3.2、文档归档时机与D4/D5顺序。文档批量归档在B1 Mac验收后执行；35个HistoryLog当前已在Git跟踪，不能因`.gitignore`存在而误删或整体覆盖。
 
 ## 目录结构
 

@@ -1,4 +1,5 @@
 // 布局A：用最小 DOM 桩执行真实 layout.js 模块体；不是浏览器视觉布局测量。
+// P2/D2-A：模板配置与 Deck 规则合并为 librarySection，内部两个子页签（各自独立状态）。
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -31,8 +32,7 @@ function harness() {
   const sections = [
     ['metadataSection', 'metadataHeader', 'metadataBody', '元数据整合'],
     ['workspaceSection', 'workspaceHeader', 'workspaceBody', '工作目录配置'],
-    ['templateSection', 'templateHeader', 'templateBody', '模板配置'],
-    ['deckSection', 'deckHeader', 'deckBody', 'Deck 规则来源']
+    ['librarySection', 'libraryHeader', 'libraryBody', 'Library 模板与 Deck 规则']
   ];
   const rows = sections.map(([id, headerId, bodyId]) => {
     const section = new Element(doc, id); section.className = 'opt-section opt-collapsible';
@@ -50,13 +50,13 @@ function loadLayout(context) {
   const source = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/layout.js'), 'utf8')
     .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
   vm.runInNewContext(source, context);
-  return context.initOptimizationLayout;
+  return { init: context.initOptimizationLayout, tabs: context.initLibraryTabs };
 }
 
-test('布局A：四个区域默认展开，标题栏点击折叠/展开，图标和 aria 同步', () => {
+test('布局A：三个区域默认展开，标题栏点击折叠/展开，图标和 aria 同步', () => {
   const { doc, rows } = harness();
-  const init = loadLayout({ console });
-  assert.equal(init(doc), 4);
+  const init = loadLayout({ console }).init;
+  assert.equal(init(doc), 3);
   for (const { section, header, body, toggle, img } of rows) {
     assert.equal(toggle.attrs['aria-expanded'], 'true');
     assert.match(toggle.attrs['aria-label'], /^折叠/);
@@ -78,11 +78,11 @@ test('布局A：四个区域默认展开，标题栏点击折叠/展开，图标
 
 test('布局A：导出/刷新等按钮不触发折叠；键盘和折叠按钮可用，重新初始化默认展开且不改选择', () => {
   const { doc, rows } = harness();
-  const init = loadLayout({ console });
-  const S = { deckSelection: { instructionTemplateId: 'llm-1', libraryRuleTemplateIds: ['r-1', 'r-2'], moduleMode: 'chapter' } };
+  const init = loadLayout({ console }).init;
+  const S = { deckSelection: { instructionTemplateId: 'llm-1', libraryRuleTemplateIds: ['r-1', 'r-2'], moduleMode: 'chapter' }, selectedTemplates: [{ promptTemplateID: 'g-1' }] };
   const before = JSON.stringify(S);
   init(doc);
-  const { section, header, body, toggle } = rows[3];
+  const { section, header, body, toggle } = rows[2];
   const exportBtn = new Element(doc); exportBtn.className = 'opt-icon-btn'; exportBtn.closest = () => exportBtn;
   header.dispatch('click', { target: exportBtn });
   assert.equal(body.hidden, false, '标题栏操作按钮不被折叠逻辑吞掉');
@@ -104,22 +104,50 @@ test('布局A：导出/刷新等按钮不触发折叠；键盘和折叠按钮可
   assert.equal(body.hidden, false);
   init(doc);
   assert.ok(rows.every(row => !row.body.hidden), '重新打开 iframe 默认展开');
-  assert.equal(JSON.stringify(S), before, '布局不修改主指令、规则顺序或 Module 模式');
+  assert.equal(JSON.stringify(S), before, '布局不修改主指令、规则顺序、Module 模式或 Prompt 包选择');
+});
+
+test('D2-A：Library 子页签切换只改显示，默认 Prompt 包，独立状态不被修改', () => {
+  const { doc } = harness();
+  const { tabs } = loadLayout({ console });
+  const promptBtn = new Element(doc, 'optTabPromptBtn'), deckBtn = new Element(doc, 'optTabDeckBtn');
+  const promptPanel = new Element(doc, 'templateBody'), deckPanel = new Element(doc, 'deckBody');
+  for (const el of [promptBtn, deckBtn, promptPanel, deckPanel]) doc.byId.set(el.id, el);
+  const S = { selectedTemplates: ['a'], deckSelection: { instructionTemplateId: 'p-15', libraryRuleTemplateIds: ['p-7'], moduleMode: 'appendix' } };
+  const before = JSON.stringify(S);
+  assert.equal(tabs(doc), 1);
+  assert.ok(promptBtn.classList.contains('is-active'));
+  assert.equal(promptPanel.hidden, false);
+  assert.equal(deckPanel.hidden, true);
+  deckBtn.click();
+  assert.ok(deckBtn.classList.contains('is-active'));
+  assert.equal(deckBtn.attrs['aria-selected'], 'true');
+  assert.equal(promptPanel.hidden, true);
+  assert.equal(deckPanel.hidden, false);
+  deckBtn.dispatch('keydown', { key: 'ArrowLeft' });
+  assert.equal(promptPanel.hidden, false);
+  deckBtn.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(deckPanel.hidden, false);
+  assert.equal(JSON.stringify(S), before, '子页签不共用或修改选择状态');
+  assert.equal(tabs({}), 0);
+  assert.equal(tabs(null), 0);
+  const source = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/layout.js'), 'utf8');
+  assert.ok(!/localStorage|\.deckSelection\s*=|\.selectedTemplates\s*=|S\./.test(source));
 });
 
 test('布局A：DOM 不完整时安全跳过，不引用业务状态或持久化接口', () => {
   const { doc, rows } = harness();
-  const init = loadLayout({ console });
+  const init = loadLayout({ console }).init;
   doc.byId.delete(rows[0].toggle.id); rows[0].toggle.id = 'missing-toggle';
   // harness 的 getElementById 按实际 ID 读取，模拟动态渲染前缺少节点。
-  assert.equal(init(doc), 3);
+  assert.equal(init(doc), 2);
   assert.equal(init(null), 0);
   assert.equal(init({}), 0);
   const source = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/layout.js'), 'utf8');
   assert.ok(!/localStorage|\.deckSelection\s*=|S\./.test(source));
 });
 
-test('布局A：底栏紧跟 Deck，正常流占位且滚动时 sticky 保持可见，预览弹窗独立完整', () => {
+test('布局A：底栏紧跟 Library 区域，正常流占位且滚动时 sticky 保持可见，预览弹窗独立完整', () => {
   const html = fs.readFileSync(path.join(__dirname, '../prompt-optimization.html'), 'utf8');
   const stack = [];
   let footer = null;
@@ -145,9 +173,14 @@ test('布局A：底栏紧跟 Deck，正常流占位且滚动时 sticky 保持可
   const containerChildren = footer.parent.children;
   const footerIndex = containerChildren.indexOf(footer);
   assert.ok(footerIndex > 0);
-  assert.equal(containerChildren[footerIndex - 1].id, 'deckSection', '底栏应始终紧跟 Deck，无视图高度空白');
+  assert.ok(containerChildren[footerIndex - 1].className.split(/\s+/).includes('opt-bottom-row'), '底栏紧跟工作目录 + Library 双列，无视图高度空白');
+  assert.equal(containerChildren[footerIndex - 1].children[1].id, 'librarySection');
   assert.equal(footerIndex, containerChildren.length - 1, '底栏是容器最后一个子元素');
   assert.equal(modal.parent, undefined, '预览弹窗不能被放进 opt-container 或底栏');
+  assert.match(html, /id="optTabPromptBtn"[\s\S]*id="optTabDeckBtn"/);
+  assert.match(html, /id="deckPreviewExport"/);
+  assert.match(html, /id="deckPrimaryResults"/);
+  assert.match(html, /id="deckAddRulesFromPrompt"/);
 
   const css = fs.readFileSync(path.join(__dirname, '../styles/prompt-optimization.css'), 'utf8');
   const layout = css.slice(css.lastIndexOf('/* 布局A'));
@@ -160,5 +193,5 @@ test('布局A：底栏紧跟 Deck，正常流占位且滚动时 sticky 保持可
   assert.doesNotMatch(containerRule, /min-height\s*:\s*100vh/);
   assert.match(containerRule, /min-height\s*:\s*0/);
   assert.doesNotMatch(layout, /padding-bottom\s*:\s*52px/);
-  assert.match(html, /prompt-optimization\.css\?v=2026121903/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122313/);
 });

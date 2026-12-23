@@ -5,6 +5,7 @@ import { closeAllPanels } from './modals.js';
 import { doDelete } from './nodeops.js';
 import { updateNodeJournal } from './panel.js';
 import { S } from './state.js';
+import { journalEntriesFor } from '../../core/journalEntries.js';
 
 function ensureIframeLoaded(id) {
     var f = document.getElementById(id);
@@ -175,13 +176,14 @@ function scheduleHistoryLogReload() {
 window.addEventListener('message', function(event) {
     if (!event.data || !event.data.type) return;
     if (event.data.type === 'UPDATE_JOURNAL') {
-      var fileName = event.data.fileName;
-      var filePath = event.data.filePath;
+      // D3-A：Deck 交付后 entries=[md,json]；兼容旧单条消息。
+      var entries = journalEntriesFor(event.data);
+      if (!entries.length) return;
       var nodeIds = event.data.selectedNodeIds || [];
       nodeIds.forEach(function(nodeId) {
-        updateNodeJournal(nodeId, fileName, filePath);
+        entries.forEach(function(entry) { updateNodeJournal(nodeId, entry.fileName, entry.filePath); });
       });
-      showToastMsg('Journal 已更新：' + fileName + '，请点击保存按钮以持久化变更');
+      showToastMsg('Journal 已更新：' + entries.map(function(e) { return e.fileName; }).join(' + ') + '，请点击保存按钮以持久化变更');
       // Q6：Builder 已生成新文件，通知 HistoryLog（若已加载）
       scheduleHistoryLogReload();
     } else if (event.data.type === 'REQUEST_NODES') {

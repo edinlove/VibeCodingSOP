@@ -1,6 +1,8 @@
 # Deck 三阶段内容框架开发计划
 
-> **状态：决策已全部确认；B1、布局A/C整子树已实现并经 Windows 便携 Node 九文件自动回归129/129、源码语法83/83、退出码0；实际1.0.22 VSIX/33项资产检查通过，框架新建弹窗初始化错误已修复。Mac V-01～V-05与R-A/H仍待验收，尚未宣称B1通过。** 验证按 [VCSOP-Deck内容框架验证](./VCSOP-Deck内容框架验证.md)，全部通过后才进入D4/D5。A1将框架改为思维导图画布入口；B1为Library新增用途字段；G2要求未选节点禁止生成Deck。D/E/G3因A1自动取消。V3中关于规则默认全选、固定全局LLM指令块、框架作为Deck规则的部分均以本计划为准。C节点整子树排除已由用户确认并实施。
+> **状态：决策已全部确认；B1、布局A/C整子树及Obsidian手动启动维护已实现。2026-12-22 Windows本机开发根为 `D:\github-code\vcsop\VibeCodingSOP`，Node26.15.1下真实十文件自动回归133/133、fail0、退出码0，Vite构建退出0；1.0.22 VSIX记录保留为历史。Mac当前源码V-01～V-05与R-A/H仍待验收，尚未宣称B1通过。** 当前路线与证据见 [当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md)，界面按 [VCSOP-Deck内容框架验证](./VCSOP-Deck内容框架验证.md)，全部通过后才进入D4/D5。A1将框架改为思维导图画布入口；B1为Library新增用途字段；G2要求未选节点禁止生成Deck。D/E/G3因A1自动取消。V3中关于规则默认全选、固定全局LLM指令块、框架作为Deck规则的部分均以本计划为准。C节点整子树排除已由用户确认并实施。
+>
+> **2026-12-23 规划变更（讨论稿，待确认）：** 项目为 1.0、无旧用户，运行数据与日志可整体重置，不再考虑历史兼容。新增本文件第 25 节“1.0 终极架构与开发顺序”，**代码结构整理（P1）前移为 Deck 修复之前**；单一 `library/` 按用途分 `llm-instructions/rules/general/snippets`（命名选项见诊断 10.3a）、宿主入口迁 `hosts/`、“归档/交付包分离”（`historylog/` → `exports/`）、`backups/` 归位，根 md、`tmp/`、`logs/` 原地不动。Module 专题片段化（P2b，含前端界面与模板 Demo）见第 25.4b 节与诊断 10.3a–10.5。依据见 [规则选择与交付产物诊断](./VCSOP-Deck规则选择与交付产物诊断.md) 第 8、9、10 节。确认前不实施、不清理数据。
 
 **目标：** 在不改变 todo v2、parser、旧 Builder-md/json 的前提下，新增“从框架新建导图”，并让 Optimization 的 Deck 按钮生成一对可交给任意大模型使用的“中性内容框架包”；后续再由 Deck Studio 将完整底稿转换为面向具体场合的汇报脚本，最后编译为 PPT 或网页等最终产物。
 
@@ -213,7 +215,7 @@ POST /api/prompt/historylog/pair
 2. 写入前验证名称、扩展名、内容大小、`bundleId`、两者均不存在。
 3. 若任一同秒文件名冲突，整体返回 409；不写入任何一个文件，不自动 `+1`。
 4. 使用 staging + 回滚写入；第二份失败时删除本请求已写入的第一份。发生不可回滚的文件系统错误时记录 server 日志并返回明确错误。
-5. 成功后才向父页面发送一次 `UPDATE_JOURNAL`；journal 只写 MD 主文件，MD 内指向 JSON 同伴。
+5. 成功后才向父页面发送一次 `UPDATE_JOURNAL`；journal 只写 MD 主文件，MD 内指向 JSON 同伴。**（2026-12-23 待确认修订：诊断 D3 推荐 A——保存成功后同时登记 md 与 json 两条相对路径，v2 journal 数组本身支持；详见诊断第 4 节③与 8.8。）**
 6. 旧 Builder 继续走原单文件接口，行为完全不变。
 
 ---
@@ -585,13 +587,13 @@ D（主指令/Library/框架规则谁优先）和 E（框架规则快照）不�
 | 顺序 | 工作 | 交付/门槛 |
 |---|---|---|
 | 0（完成） | 界面C/类型C/正文A/命名A、M2、Library+框架打包要求已确认 | 决策全部锁定 |
-| 1（当前） | B1：框架实例化/M2 → 结构修复 → 汇总 → Library用途 → Deck规则 → md/json → 成对保存 → Library/框架打包/宿主补齐 → 回归文档 → V05/框架弹窗修复 | 代码完成；Windows九文件129/129、83源码语法、实际1.0.22 VSIX/33项通过；Mac执行V-01～V-05、布局视觉与R-A/H，见验证2.5/2.6 |
+| 1（当前） | B1：框架实例化/M2 → 结构修复 → 汇总 → Library用途 → Deck规则 → md/json → 成对保存 → Library/框架打包/宿主补齐 → 回归文档 → 本机环境检查 | 代码已实现；2026-12-22 Windows本机十文件133/133、退出0，Vite构建与33项资产检查退出0。Mac当前源码执行V-01～V-05、布局视觉与R-A/H，证据见本文件23/24节与验证第3/4节 |
 | 2 | 用户在 Mac 验证 B1 | 全部通过后才进入 D4；失败按 `./tmp/` 日志修复复测，不提前宣称通过 |
 | 3 | D4：Vite 多入口构建与三宿主接入 | 独立 HTTP / VS Code / Obsidian 都能加载；`templates/` 静态资源纳入 Vite 产物并验证 |
 | 4 | D5：全量回归 | 旧 Builder、保存/暂存/备份、Library、HistoryLog、消息链与三种宿主回归 |
 | 5 | Deck Studio P0 及以后 | 阶段 B 才引入受众/意图/叙事/阅读密度/页数；阶段 C 才编译 PPT/网页等；不在本轮范围 |
 
-**下一阶段你要做什么：** 按 [B1 验证清单](./VCSOP-Deck内容框架验证.md) 在 Mac 运行语法/测试/资产检查，重新构建并用当前包验证 Obsidian、VS Code、独立服务；逐项核对框架新建/只读管理/Deck 范围/规则/结构/成对保存/历史刷新/内置库升级，把结果与 `./tmp/` 日志提交。失败项按编号修复复测，不宣称通过。全部通过后才进入 D4/D5；当前不 commit、不发布。
+**下一阶段你要做什么：** 先按 [当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md) 核对本机3.1测试树，接着执行3.2～3.4和4.1/4.2；Mac同步当前源码后按 [B1 验证清单](./VCSOP-Deck内容框架验证.md) 重跑V-01～V-05，重新构建并验证Obsidian、VS Code和独立服务，把结果与当前`./tmp/`日志提交。失败项按编号修复复测，不宣称通过。全部通过后才进入D4/D5；当前不commit、不发布，文档批量归档延后到B1通过后。
 
 ## 18. 已确认：框架新建界面
 
@@ -662,3 +664,146 @@ Obsidian 加载/重载不再启动服务、不自动创建视图；Ribbon 与打
 新增 `test/obsidian-lifecycle.test.js` 4项，真实 npm 入口纳入十文件；专项4/4、语法退出0。完整十文件结果、Mac验收步骤与本地开发环境/迁移方案见 [VCSOP-Obsidian手动启动与本地开发评估](./VCSOP-Obsidian手动启动与本地开发评估.md)。旧1.0.22包不包含此改动，Mac必须重构建。尚未Obsidian实机验收、未commit/发布、未迁移源码或真实数据、未进入D4/D5。
 
 Windows 按真实 scripts.test 参数直接 Node 执行十文件 **133/133、fail0、退出0、101.4秒**，日志 `tmp/vcsop-obsidian-full-test.log`，入口检查 `tmp/vcsop-obsidian-entry-check.log` 退出0。Windows UNC npm CLI 的 CMD 不支持当前目录，此限制不代表项目测试失败；Mac 正常路径仍使用 npm test 复测。本轮证据不替代 Mac 宿主、视觉和 B1 R-A/H 验收。
+
+## 24. 2026-12-22：Windows 本机开发环境就绪
+
+用户已将开发副本迁至 `D:\github-code\vcsop\VibeCodingSOP`（所选父目录 `D:\github-code\vcsop`），并确认 Obsidian 手动启动实机验收通过。实际工具链为 Node26.15.1、npm11.21.3、Git2.56.1；npm ci退出0、195个开发依赖、npm ls退出0、Vite8.4.4/vsce2.32.0。按lockfile安装，项目根tmp仅用于日志及npm缓存。
+
+初次全量为131/133：迁移源码CRLF与Node26 VM更严格解析共同导致framework-modal测试2项失败。只在测试加载器统一CRLF/LF后剥离import/export，生产模块未改；框架弹窗2项+生命周期4项复测6/6，完整真实 `npm test` **133/133、fail0、退出0、3.59秒**，Vite build退出0，源码33资产退出0。日志本机 `tmp/vcsop-local-env-full-test.log`、`tmp/vcsop-local-env-vite-build.log` 等，详见 [手动启动与本地开发评估](./VCSOP-Obsidian手动启动与本地开发评估.md)。
+
+服务`/api/config`、localhost及局域网 `http://192.168.0.37:5501` 只读检查HTTP200，WORK_DIR为实际本机项目根；未启动第二个服务、未重启用户服务。Git中两项用户todo修改保留，仅新增测试兼容修复，未commit/发布/生成新的插件包。下一步B1清单3.1使用本机项目根todo下的唯一测试树；Mac B1、R-A/H和D4/D5门槛不变。
+
+## 25. 2026-12-23 10:51：终极架构与开发顺序（1.0，无兼容包袱）
+
+> 本节为讨论稿，用户确认后才进入实施。依据：[规则选择与交付产物诊断](./VCSOP-Deck规则选择与交付产物诊断.md) 第 8 节（8.1 统一选择、8.2 角色可见性、8.3 Module 来源、8.4 开发顺序、8.5 交付包、8.6 备份/日志、8.7 终极目录、8.8 决策清单）。第 17 节的“B1 → Mac → D4 → D5”顺序由本节取代；R-A/H 验收内容保留，执行时机调整到 P4/P5。
+
+### 25.1 前提
+
+- 项目为 1.0，**没有旧用户**：`todo/`、`prompt/`（Library + HistoryLog）、`logs/` 可整体清理重建；不做旧路径兼容、不做双目录、不写用户数据迁移工具。
+- 清理前把当前数据整体移动到 `tmp/reset-<时间戳>/` 保留，确认新结构可用后再由用户删除（D10-B）。
+- 运行数据与日志不再进 Git；`library/` 与 `frameworks/` 进 Git 与插件包。
+- 根目录无法归位的 md、`tmp/`、`logs/`、构建产物一律原地不动，用户后期统一清理；本轮不删除任何文件。
+- 本轮仅维护计划与诊断文档，不改代码、不动数据。
+
+### 25.2 终极目录（R2，逐项映射见诊断第 9 节）
+
+```text
+VibeCodingSOP/
+├── *.md  LICENSE  .gitignore  tmp.txt  .coze          # 原地不动
+├── index.html  table-viewer.html  prompt-*.html (5)   # 入口 URL 不变
+├── src/  styles/  assets/  js/                        # 原地
+├── hosts/                                             # 原 server.js、extension.js、obsidian/
+│   ├── server.js  extension.js
+│   └── obsidian/ { main.js, manifest.json, styles.css }
+├── library/                                           # 唯一 Library（原 prompt/ 的配置、库、正文）
+│   ├── promptTemplateConfig.json  promptTemplateLibrary.json
+│   └── llm-instructions/  rules/  general/  snippets/ # 按 Deck 用途分目录，保存时自动归位
+├── frameworks/                                        # 原 templates/frameworks/，URL /frameworks/
+├── todos/                                             # 原 todo/*.md
+├── historylog/                                        # 原 prompt/.historylog/
+├── exports/                                           # 新增交付包
+├── backups/ { todos/, library/ }                      # 原 todo/.bak/，按目标分目录
+├── logs/                                              # 原地（用户后期清理）
+├── scripts/  test/  docs/                             # 原地，互为兄弟目录
+├── tmp/  dist/  release/  obsidian-dist/  node_modules/  # 原地
+└── package.json  package-lock.json  vite.config.mjs  config.json
+```
+
+与 12:00 前讨论稿的差异：取消 `resources/library` + `data/library` 双份 Library，改为单一 `library/`（开发模式即工作库，打包时作为默认库播种到宿主 WORK_DIR）；取消 `data/` 包装层，数据目录直接位于 WORK_DIR 下，与独立模式“项目根=WORK_DIR”一致；`logs/` 原地不动。每项的来源、原因、需同步代码见诊断第 9.3 节。
+
+### 25.3 路径映射与配置
+
+| 项 | 现在 | R2 |
+|---|---|---|
+| 用户数据根 WORK_DIR | 独立=项目根；VS Code=所选目录；Obsidian=Vault/EdPau3 | 不变；各子目录改名/拆分 |
+| todo / 备份 | `todo/*.md`、`todo/.bak/` | `WORK_DIR/todos/*.md`、`WORK_DIR/backups/todos/`、`WORK_DIR/backups/library/` |
+| Library | `prompt/promptTemplateConfig.json`、`promptTemplateLibrary.json`、`prompt/template/*.md` | `WORK_DIR/library/{promptTemplateConfig.json, promptTemplateLibrary.json, llm-instructions/, rules/, general/, snippets/}` |
+| 默认库 | 直接复制项目内用户库 | 单一 `library/` 随包发布，宿主首次启动补齐到 `WORK_DIR/library`；`library-defaults.js` 只补缺失，不覆盖 |
+| HistoryLog | `prompt/.historylog/` | `WORK_DIR/historylog/` |
+| 交付包 | 无 | `WORK_DIR/exports/<bundle>/`（8.5 / 25.5） |
+| 日志 | `<WORK_DIR>/logs/` | 不变（原地） |
+| 框架 | `templates/frameworks/`、`/templates/frameworks/` | `frameworks/`、`/frameworks/` |
+| 宿主入口 | 根 `server.js`、`extension.js`、`obsidian/` | `hosts/server.js`、`hosts/extension.js`、`hosts/obsidian/` |
+
+同步范围：诊断第 9.3 表与 9.8 影响清单；`server.js` 路径常量（`:62-68`）与 `configureWorkDir`、`extension.js`/`hosts/obsidian/main.js` 默认复制、`scripts/build-*.js`、`package.json.main/files`、`scripts/check-package-assets.js`、测试夹具、`.gitignore`、README/AGENTS。`/api/*` URL 不变。`scripts/vcsop-data.js` 冻结，P5 再决定重写或退休。
+
+### 25.4 统一选择（D2-A）与角色可见性（D1/D5）
+
+- “模板配置”与“Deck 规则来源”合成一个区域，两个子页签：“Prompt 包（Builder-md/json、模板整合）”与“Deck 规则栈”；状态仍分别使用 `S.selectedTemplates` 与 `S.deckSelection`，不共用。
+- 每行显示 Deck 用途徽标；Deck 页签分“主指令（单选）”“规则（有序勾选）”“一般模板（折叠，注明不进入 Deck）”。
+- `canonicalTemplateRef()` 唯一引用对象；md/预览/JSON 同源；md 增加“执行说明”与 `### 主指令：名称（ID）`、`### 规则 n/N：名称（ID）`；预览诊断提示“模板配置已选但未进入 Deck 的 general：N 个”。
+- journal：保存成功后 md+json 两条（D3-A），仍由主页面保存落盘。
+
+### 25.4b Module 专题片段化（P2b，讨论稿见诊断第 10 节）
+
+计算层留在 `js/deck-framework.js`（可测试），呈现层改为 Library 新用途 `fragment`（`library/snippets/`），选择层在 Deck 区逐 Module 配置模式/标题/顺序/片段，Library 内查看/编辑原文。变量契约、前端线框、模板 Demo、原文查看、来源记录与升级规则见诊断 10.3a–10.7。不引入阶段 B 字段，不执行脚本。
+
+**2026-12-23 11:51 用户确认：M1=A（片段模板 + 逐 Module 列表）、M2=A（Library 用途 `fragment`，存放 `library/snippets/`）。M3（开发顺序）已于 11:58 确认 A：P2 之后立即做 P2b。**
+
+### 25.5 交付包（D9-A）
+
+1. 预览弹窗“生成交付包”；HistoryLog 条目“交付”。
+2. 服务端由归档 JSON 用当前渲染器重新生成 md，写入 `WORK_DIR/exports/<bundle>/Deck.md`、`Deck.json`、`README.md`；可选 `knowledge/`（仅用户勾选文件，复制前确认数量/大小，排除 `.git/.env/node_modules`）与 `<bundle>.zip`（复用 `scripts/vcsop-data.js` store-only zip）。
+3. 打开目录：Obsidian `shell.openPath`；VS Code 扩展命令“在资源管理器中显示”+复制路径；独立浏览器显示路径+复制；另加“复制 md 到剪贴板”。
+4. `exports/` 不写 journal、不备份、可重建；归档 md 永不修改。
+
+### 25.6 备份与日志
+
+- `WORK_DIR/backups/todos|library|historylog/`：`<原名>.<YYYYMMDDHHMMSS>.<原因>.bak`，保留 `maxBackups`（默认 50）。
+- `WORK_DIR/logs/server.log|client.log`：原地；5MB 轮转 ×5；设置页增加“打开日志目录 / 清空日志”。
+- `todos/`、`historylog/`、`exports/`、`backups/` 运行数据 Git 忽略、打包排除；`library/` 与 `frameworks/` 进包。当前 `todo/`、`prompt/` 整体移到 `tmp/reset-<ts>/` 后新建空目录。
+
+### 25.7 开发顺序与门槛
+
+| 阶段 | 工作 | 主要文件 | 工作量（开发日） | 门槛 |
+|---|---|---|---|---|
+| P0 基线冻结 | 记录 Git 状态、Library 每条 ID/角色/文件、data 清单；数据移至 `tmp/reset-<ts>/` | — | 0.25 | 留档 `tmp/` |
+| P1 代码结构整理 | 25.2/25.3 路径、Library 角色目录、框架目录、宿主入口、打包白名单、测试夹具；`.gitignore`；untrack 数据目录（需用户批准） | hosts/*、js/library-defaults.js、src/core/frameworks.js、src/pages/main/frameworkManager.js、scripts/*、package.json、test/* | 3–4 | 十文件测试全过；移走 todos/historylog 后首次启动补齐 Library；三宿主包资产检查退出 0 |
+| P2 Deck 交付与选择 | D1/D2-A/D3/D4/D5/D9；真实 Library 字段夹具 | js/deck-framework.js、src/pages/prompt-optimization/{deckRules,deckOutput,layout,selected,index}.js、prompt-optimization.html、prompt.js/panel.js、server.js（export 接口） | 2–3 | 自动测试 + 用户手动生成/交付一轮 |
+| P2b Module 片段化 | fragment 用途、片段模板、变量契约、逐 Module 配置、原文查看（诊断 10） | js/deck-framework.js、deckRules.js、deckOutput.js、prompt-library/{modal,render}.js、server.js | 2–3 | 10.9 验收草案 |
+| P3 质量与范围契约 | 全树/分支范围声明、0 天/未知工期、asOf/时区、结构化诊断、带原因待补、知识清单统计范围 | js/deck-framework.js、deckOutput.js、验证文档 | 2–3 | v1 兼容增量；R-A 清单更新 |
+| P4 D4 Vite 三宿主 | 5 入口 + 静态资源（frameworks/resources）纳入 Vite；VS Code/Obsidian 加载构建产物 | vite.config.mjs、build-*.js、extension.js、obsidian/main.js | 1–2 | 三宿主实机加载 |
+| P5 D5 全量回归 | 旧 Builder、保存/暂存/备份、Library、HistoryLog、消息链、三宿主；R-A01～A18、H-01～H-07 | test/*、验证文档 | 1 | 全部通过 |
+| P6 Deck Studio P0 | 阶段 B 受众/叙事/页数；阶段 C 编译 | 另行立项 | — | 另行计划 |
+
+合计 P0–P5 约 11–16 个开发日（不含宿主安装时间与用户验收等待）。P1 与 P2 可连续实施，但 P1 门槛通过前不改 Deck 行为，避免“目录改名 + 行为变更”混在一个不可回滚的批次。
+
+> **状态（2026-12-23）：** P0、P1 已完成（P0 数据保留在 `tmp/reset-20261223115908/`；P1 十文件测试 134/134、退出 0）。**P2 代码实施已完成（2026-12-23 12:43）：** D1 canonical 引用、D2-A 合并区域双子页签、D3-A md+json 两条 journal、D4-A 执行说明/任务定位、D5-A 阻断+非阻断提示、D9-A `exports/<bundle>/` 交付包（服务端由归档 JSON 重渲染 Deck.md，zip 可被 `readZip` 校验）。11 文件自动测试 **140/140、退出 0**（日志 `tmp/p2-full-test.log`），真实 Library 冒烟（p-15 + p-7/9/11）通过，Vite build 退出 0。**P2 门槛“用户手动生成/交付一轮”与 Mac 视觉验收仍待用户执行，未 commit、未发布。** P2b 仍为讨论稿（诊断第 10 节），待用户确认后实施。详见 `tmp/P2-实施记录.md`。
+
+### 25.8 验收环境调整
+
+开发副本已在 `D:\github-code\vcsop\VibeCodingSOP`，Obsidian 手动启动已在本机实机通过。建议 P4/P5 以当前 Windows 三宿主验收（独立 HTTP、VS Code、Obsidian）为主；Mac 宿主验收改为可选（D12-A）。第 10 节 R-A01～A18、H-01～H-07 内容不变，执行时机改到 P4/P5；其中 R-A16/A17 的资产清单按 `frameworks/`、`library/` 新路径重写，必需文件数量随默认库重建重新确定（不再沿用“33 项”）。
+
+### 25.9 待确认与实施时同步的文档
+
+- 已确认（2026-12-23 11:58）：25.10 的 K1–K16 全部采用推荐值，即 D2-A、D3-A、D4-A、D5-A、D6-A、D7-A、D9-A、D10-B、D11-A、D12-A、H1-A、H2-A、H3-A、H4-A、H5-A、M1-A、M2-A、M3-A。D1（canonical 引用修复）与 D8（v1 兼容增量）沿用 8.8 推荐 A/B。无待确认项。
+- 实施时同步：README、AGENTS.md、验证文档、第 10 节路径、诊断第 7 节的路径清单；根目录开发文档批量归档到 `docs/`（P5 后）。
+- 本轮不做：commit、发布；提交由用户决定。
+
+### 25.10 下一阶段（P0 基线 → P1 代码结构整理）决策清单
+
+> 2026-12-23 11:52 整理；11:58 用户确认 K1–K16 全部采用推荐值，开始 P0 → P1 实施。
+
+| 编号 | 问题（通俗问法） | 选项 | 推荐 | 影响阶段 |
+|---|---|---|---|---|
+| K1 | 要不要按 R2 终极目录整体整理（server.js/extension.js/obsidian 进 `hosts/`，prompt/ 拆成 library/、todos/、historylog/、backups/，frameworks/ 到根）？ | A 按 R2 / B 只迁框架与 Library、宿主入口不动 / C 保持现状 | A（=D11-A + H1-A） | P1 |
+| K2 | 框架目录放哪里？ | A 根目录 `frameworks/` / B `assets/frameworks/` | A（=H2-A） | P1 |
+| K3 | 数据目录命名 | A `todos/ historylog/ exports/ backups/ logs/` / B 统一包一层 `data/` | A（=H4-A） | P1 |
+| K4 | 后端接口地址要不要改？ | A `/api/*` 不变、只换内部路径 / B 改为 `/api/library/*`、`/api/todos/*` | A，B 留到 P4（=H5） | P1 |
+| K5 | 当前 todo/Library/HistoryLog/logs 怎么重置？ | A 直接删除 / B 先移到 `tmp/reset-<时间戳>/` 保留，新结构可用后由你删 | B（=D10-B） | P0 |
+| K6 | 运行数据是否退出 Git？现 Git 跟踪 todo/ 30 个、prompt/.historylog/ 35 个、prompt/template/ 等 53 个文件；`git rm --cached` 只取消跟踪，磁盘文件不动 | A 退出跟踪，数据不随代码提交 / B 继续跟踪 | A（11:58 已批准该 Git 操作） | P1 |
+| K7 | `library/` 与 `frameworks/` 是否进 Git 和插件包？ | A 进（作为默认库随包发布） / B 不进 | A（25.6） | P1 |
+| K8 | P0 基线要留哪些记录？ | A Git 状态 + Library 每条 ID/用途/文件 + 数据清单写到 `tmp/reset-<ts>/BASELINE.md` / B 不记录 | A | P0 |
+| K9 | 备份文件命名与保留数 | A `<原名>.<时间戳>.<原因>.bak`、保留 50 / B 现状 | A（25.6，可改数） | P1 |
+| K10 | 三宿主验收在哪台机器做？ | A 当前 Windows（独立 HTTP/VS Code/Obsidian） / B 仍要 Mac | A（=D12） | P4/P5 |
+| K11 | “模板配置”和“Deck 规则来源”是否合并为一个区域、内部两个子页签，状态分开？ | A 合并、状态独立 / B 角色感知单一列表 / C 共用状态 | A（=D2） | P2 |
+| K12 | Deck 交付后写几条 journal？ | A md+json 两条 / B 成对对象 / C 只 md | A（=D3） | P2 |
+| K13 | 主指令任务定位 | A 输入框架→按主指令生成后续底稿，声明范围 / B 框架类主指令 / C 阶段 A 直接出成品 / D 自动全树 | A（=D4） | P2/P3 |
+| K14 | 诊断强度 / 工期口径 / 知识清单 | D5-A 强校验+非阻断质量提示；D6-A 0 天明确、未知另状态、记 asOf/时区；D7-A md 全清单 | A/A/A | P2/P3 |
+| K15 | 交付包形态 | A `exports/<bundle>/` 含 Deck.md/json、README、可选 knowledge/ 与 zip，可打开目录、复制 md / B 仅另存为 / C 现状 | A（=D9） | P2 |
+| K16 | Module 片段化排在什么时候 | A 紧跟 P2 之后（P2b） / B 先做 P3 再回头做 | A（=M3，只定顺序） | P2b |
+
+
+> **2026-12-23 12:10 实施状态：P0 基线冻结与 P1 代码结构整理已完成**（数据整体移到 tmp/reset-20261223115908/ 保留；十文件测试 134/134、退出 0；源码资产检查 32 文件通过；vite build 退出 0）。实施细节与证据见 tmp/P1-实施记录.md（gitignore，不发布）。三宿主安装验收仍留到 P4/P5。下一步 P2（D1/D2-A/D3/D4/D5/D9）。
+
+实施时默认同步（不需单独决策）：README/AGENTS/验证文档按新路径更新；根目录 md、`tmp/`、`logs/` 原地不动、不删除；`scripts/vcsop-data.js` 冻结，P5 再决定重写或退休；不 commit、不发布，提交由你决定。

@@ -23,12 +23,12 @@ const DIST_DIR = path.join(RELEASE_DIR, 'vibecodingsop');
 // 需要复制到插件目录的文件列表
 const filesToCopy = [
   // Obsidian 插件入口文件
-  { src: 'obsidian/manifest.json', dst: 'manifest.json' },
-  { src: 'obsidian/main.js', dst: 'main.js' },
-  { src: 'obsidian/styles.css', dst: 'styles.css' },
+  { src: 'hosts/obsidian/manifest.json', dst: 'manifest.json' },
+  { src: 'hosts/obsidian/main.js', dst: 'main.js' },
+  { src: 'hosts/obsidian/styles.css', dst: 'styles.css' },
 
   // HTTP Server（核心后端）
-  { src: 'server.js', dst: 'server.js' },
+  { src: 'hosts/server.js', dst: 'server.js' },
 
   // 前端页面
   { src: 'index.html', dst: 'index.html' },
@@ -47,8 +47,8 @@ const dirsToCopy = [
   { src: 'assets', dst: 'assets' },
   { src: 'js', dst: 'js' },
   { src: 'src', dst: 'src' },
-  { src: 'prompt', dst: 'prompt' },
-  { src: 'templates/frameworks', dst: 'templates/frameworks' }
+  { src: 'library', dst: 'library' },
+  { src: 'frameworks', dst: 'frameworks' }
 ];
 
 // C4：不进入发布包的目录名与文件名后缀（系统垃圾、日志、缓存、构建产物）
@@ -70,7 +70,7 @@ function ensureDir(dir) {
 
 function syncVersion() {
   const pkgPath = path.join(PROJECT_ROOT, 'package.json');
-  const manifestPath = path.join(PROJECT_ROOT, 'obsidian', 'manifest.json');
+  const manifestPath = path.join(PROJECT_ROOT, 'hosts', 'obsidian', 'manifest.json');
 
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -79,7 +79,7 @@ function syncVersion() {
   if (manifest.version !== version) {
     manifest.version = version;
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-    console.log(`[SYNC] 版本号已同步: ${version} (package.json -> obsidian/manifest.json)`);
+    console.log(`[SYNC] 版本号已同步: ${version} (package.json -> hosts/obsidian/manifest.json)`);
   } else {
     console.log(`[SYNC] 版本号已一致: ${version}`);
   }

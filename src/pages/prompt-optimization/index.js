@@ -11,7 +11,7 @@ import './builder.js';
 import './deckRules.js';
 import './deckOutput.js';
 import './layout.js';
-import { initOptimizationLayout } from './layout.js';
+import { initOptimizationLayout, initLibraryTabs } from './layout.js';
 import { loadWorkDirConfig } from './api.js';
 import { handleSelectedNodesData, bindMetadataEvents } from './metadata.js';
 import { loadFileTree, bindWorkspaceEvents } from './workspace.js';
@@ -44,6 +44,7 @@ bindBuilderEvents();
 bindDeckRuleEvents();
 bindDeckOutputEvents();
 initOptimizationLayout();
+initLibraryTabs();
 document.addEventListener('deckSelectionChanged', function() {
   loadDeckRuleSources().catch(function(err) { console.error('Deck sources load failed:', err); });
 });

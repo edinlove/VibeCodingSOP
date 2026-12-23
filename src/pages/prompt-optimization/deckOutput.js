@@ -1,15 +1,24 @@
 // B1/8B：一个 Deck 按钮 → md/json 成对；不调用 LLM，不读知识文件全文。
+// P2：D1 canonical 引用、D3-A md+json 两条 journal、D4 执行说明、D5 强校验+提示、D9-A 交付包。
 import { S } from './state.js';
 import { showToast, escapeHtml } from './utils.js';
 import { saveDeckPair } from './api.js';
 import { loadDeckRuleSources, validateDeckSelection, getCheckedWorkspaceFiles, renderDeckScope } from './deckRules.js';
-
+import { requestDelivery, renderDeliveryResult } from '../../core/delivery.js';
 let generating = false;
 let pending = null;
-
+let savedBundleId = null;
+let savedJsonFile = null;
+let delivering = false;
+const $ = id => document.getElementById(id);
+function mergeDiagnostics(list) {
+  const seen = new Set(), out = [];
+  list.forEach(d => { if (!d || seen.has(d.code + '|' + d.message)) return; seen.add(d.code + '|' + d.message); out.push(d); });
+  return out;
+}
 export function buildDeckPreview() {
   const D = globalThis.VCSOPDeck;
-  if (!D) throw new Error('Deck 模块未加载，请强制刷新页面（Mac：Cmd+Shift+R）');
+  if (!D) throw new Error('Deck 模块未加载，请强制刷新页面');
   const snapshot = D.collectTreeSnapshot(S.currentTree, S.selectedNodeIds);
   const single = snapshot.scope.rootIds && snapshot.scope.rootIds.length === 1;
   const primary = S.deckSources.primary;
@@ -21,24 +30,48 @@ export function buildDeckPreview() {
     fileName: S.currentFileName || (S.currentTree && S.currentTree.title) || '未命名',
     moduleMode: S.deckSelection.moduleMode
   });
-  const diagnostics = output.diagnostics.concat(output.json ? D.validateContentFramework(output.json) : []);
+  const diagnostics = mergeDiagnostics(output.diagnostics.concat(output.json ? D.validateContentFramework(output.json) : [], validateDeckSelection()));
   return { ...output, diagnostics, single, snapshot };
 }
+function roleLines(json) {
+  const D = globalThis.VCSOPDeck;
+  const p = json.instructions && json.instructions.primary;
+  const rules = (json.rules && json.rules.library) || [];
+  return {
+    primary: p ? D.refLabel(p.ref) : '未选择',
+    rules: rules.map((r, i) => (i + 1) + '/' + rules.length + '. ' + D.refLabel(r.ref))
+  };
+}
 function summaryHtml(preview) {
+  const D = globalThis.VCSOPDeck;
   const d = preview.diagnostics;
   const blocking = d.filter(x => x.blocking);
-  const rules = S.deckSources.libraryRules.map(r => r.ref.promptTemplateTitle || r.ref.promptTemplateID);
+  const lines = roleLines(preview.json || { instructions: { primary: null }, rules: { library: [] } });
+  const tp = preview.json && preview.json.taskPositioning;
+  const knowledge = getCheckedWorkspaceFiles();
+  const general = validateDeckSelection().filter(x => x.code === 'GENERAL_NOT_IN_DECK');
   return '<div class="deck-preview-summary">' +
     '<p><b>将生成：</b>' + escapeHtml(preview.bundle ? preview.bundle.mdFile : '（未生成文件名）') + '<br>' + escapeHtml(preview.bundle ? preview.bundle.jsonFile : '') + '</p>' +
-    '<p><b>范围：</b>已选 ' + (preview.snapshot.scope.selectedIds || []).length + ' 节点，输出 ' + (preview.snapshot.scope.total || 0) + ' 节点；祖先上下文 ' + (preview.snapshot.scope.contextCount || 0) + '；取消仅统计 ' + (preview.snapshot.scope.cancelledCount || 0) + '。</p>' +
-    '<p><b>主指令：</b>' + escapeHtml(preview.json && preview.json.instructions.primary ? preview.json.instructions.primary.ref.title : '未选择') + '</p>' +
-    '<p><b>补充规则：</b>' + escapeHtml(rules.length ? rules.join(' → ') : '无（默认）') + '</p>' +
-    '<p><b>知识库：</b>' + ((preview.json && preview.json.knowledgeBase.files.length) || 0) + ' 个文件路径；仅清单，请一并上传实际文件。</p>' +
-    '<p class="fm-muted">文件成对保存；任一同名冲突或写入失败，两个文件均不保留，journal 不更新。不会覆盖、不自动加序号。</p>' +
+    (tp ? '<div class="deck-preview-exec"><b>执行说明（' + escapeHtml(tp.title) + '）：</b><ol>' + tp.statements.map(s => '<li>' + escapeHtml(s) + '</li>').join('') + '</ol></div>' : '') +
+    '<p><b>范围声明：</b>已选 ' + (preview.snapshot.scope.selectedIds || []).length + ' 节点，输出 ' + (preview.snapshot.scope.total || 0) + ' 节点；祖先上下文 ' + (preview.snapshot.scope.contextCount || 0) + '；C（取消）' + (preview.snapshot.scope.cancelledCount || 0) + '（整棵子树不进入正文）。</p>' +
+    '<p><b>主指令（任务定义，恰好 1 个）：</b>' + escapeHtml(lines.primary) + '</p>' +
+    '<p><b>Library 补充规则（顺序即优先级）：</b>' + (lines.rules.length ? '<br>' + lines.rules.map(escapeHtml).join('<br>') : '无（仅按主指令执行）') + '</p>' +
+    '<p><b>知识库：</b>' + knowledge.length + ' 个已勾选文件路径（md 仅清单；生成交付包时复制到 knowledge/，排除 .git/.env/node_modules）。</p>' +
+    general.map(g => '<p class="fm-hint">' + escapeHtml(g.message) + '</p>').join('') +
+    '<p class="fm-muted">文件成对保存，任一写入失败或同名冲突时两个文件均不保留；保存成功后为每个选中节点追加 md + json 两条 Journal（需在主页面保存）。归档不覆盖、不自动加序号。交付包 exports/ 可重建，归档永不修改。</p>' +
     '<div class="deck-preview-diagnostics">' + (d.length ? d.map(x => '<div class="' + (x.blocking ? 'deck-error' : 'fm-hint') + '">[' + escapeHtml(x.code) + '] ' + escapeHtml(x.message) + '</div>').join('') : '<div>无诊断。</div>') + '</div>' +
     '</div>' + (blocking.length ? '' : '<details class="deck-preview-json"><summary>查看机器快照（只读）</summary><pre id="deckPreviewJson">' + escapeHtml(JSON.stringify(preview.json, null, 2)) + '</pre></details>');
 }
-function closePreview() { pending = null; const el = document.getElementById('deckPreviewOverlay'); if (el) el.style.display = 'none'; }
+function resetPreviewState() {
+  pending = null;
+  savedBundleId = null;
+  savedJsonFile = null;
+  const res = $('deckDeliveryResult'); if (res) { res.hidden = true; res.innerHTML = ''; }
+  const status = $('deckPreviewStatus'); if (status) status.textContent = '确认后才写入 HistoryLog；取消不落盘。';
+  const exp = $('deckPreviewExport'); if (exp) exp.disabled = true;
+  const ok = $('deckPreviewConfirm'); if (ok) ok.disabled = false;
+}
+function closePreview() { const el = $('deckPreviewOverlay'); if (el) el.style.display = 'none'; resetPreviewState(); }
 async function generateDeck() {
   if (generating) return;
   if (!S.currentTree || !S.selectedNodeIds.length) { showToast('请先在画布选中至少一个节点（G2）', 6000); return; }
@@ -47,42 +80,63 @@ async function generateDeck() {
     await loadDeckRuleSources(true);
     renderDeckScope();
     const selectionDiagnostics = validateDeckSelection();
-    if (selectionDiagnostics.some(d => d.blocking)) { showToast(selectionDiagnostics.find(d => d.blocking).message, 6000); return; }
+    const hard = selectionDiagnostics.find(d => d.blocking);
+    if (hard) { showToast(hard.message, 6000); return; }
     const preview = buildDeckPreview();
     if (!preview.json || preview.diagnostics.some(d => d.blocking)) {
       const d = preview.diagnostics.find(x => x.blocking);
       showToast('Deck 未生成：' + (d ? d.message : '校验失败'), 6000); return;
     }
+    resetPreviewState();
     pending = preview;
-    const overlay = document.getElementById('deckPreviewOverlay');
-    document.getElementById('deckPreviewContent').innerHTML = summaryHtml(preview);
-    overlay.style.display = 'flex';
-    document.getElementById('deckPreviewConfirm').disabled = false;
+    $('deckPreviewContent').innerHTML = summaryHtml(preview);
+    $('deckPreviewOverlay').style.display = 'flex';
   } catch (e) { showToast('Deck 生成失败：' + e.message, 6000); }
   finally { generating = false; }
 }
 async function confirmDeck() {
-  if (!pending) return;
+  if (!pending || savedBundleId) return;
   const preview = pending;
-  document.getElementById('deckPreviewConfirm').disabled = true;
+  $('deckPreviewConfirm').disabled = true;
   try {
     const b = preview.bundle;
     await saveDeckPair({ mdFileName: b.mdFile, mdContent: preview.md, jsonFileName: b.jsonFile, jsonContent: JSON.stringify(preview.json, null, 2) + '\n', bundleId: b.id });
-    closePreview();
+    savedBundleId = b.id;
+    savedJsonFile = b.jsonFile;
+    const status = $('deckPreviewStatus');
+    if (status) status.textContent = '已保存 ' + b.mdFile + ' + ' + b.jsonFile + '；Journal 已追加 md+json（请在主页面保存）。';
+    $('deckPreviewExport').disabled = false;
     showToast('Deck 已保存：' + b.mdFile + ' + ' + b.jsonFile, 6000);
-    parent.postMessage({ type: 'UPDATE_JOURNAL', fileName: b.mdFile, filePath: 'prompt/.historylog/' + b.mdFile, selectedNodeIds: S.selectedNodeIds }, '*');
-    // 父页面在 UPDATE_JOURNAL 后通知 HistoryLog 刷新；本页不重复伪造成功。
+    // D3-A：md + json 两条 journal，由主页面按选中节点逐条写入。
+    parent.postMessage({ type: 'UPDATE_JOURNAL',
+      entries: [{ fileName: b.mdFile, filePath: 'historylog/' + b.mdFile }, { fileName: b.jsonFile, filePath: 'historylog/' + b.jsonFile }],
+      selectedNodeIds: S.selectedNodeIds }, '*');
   } catch (e) {
     if (e.code === 'FILE_EXISTS') showToast('文件已存在，本次 md/json 均未保存、journal 未更新。请等待至少 1 秒后重试（不覆盖、不自动加序号）。', 7000);
     else showToast('Deck 保存失败：' + e.message + (e.rollbackOk === false ? '；恢复失败，请检查服务日志' : ''), 7000);
-    if (document.getElementById('deckPreviewConfirm')) document.getElementById('deckPreviewConfirm').disabled = false;
+    $('deckPreviewConfirm').disabled = false;
   }
 }
+async function generateDelivery() {
+  if (!savedBundleId || delivering) return;
+  delivering = true;
+  const btn = $('deckPreviewExport');
+  btn.disabled = true; btn.textContent = '生成中…';
+  try {
+    const knowledge = getCheckedWorkspaceFiles().map(f => ({ path: f.path }));
+    const result = await requestDelivery(savedBundleId, knowledge, savedJsonFile);
+    renderDeliveryResult($('deckDeliveryResult'), result, showToast);
+    showToast('交付包已生成：exports/' + result.bundleId + '/Deck.md（知识文件 ' + result.knowledge.count + ' 个）', 6000);
+  } catch (e) {
+    showToast('生成交付包失败：' + e.message, 7000);
+  } finally { delivering = false; btn.textContent = '生成交付包'; btn.disabled = !savedBundleId; }
+}
 export function bindDeckOutputEvents() {
-  document.getElementById('deckBtn').addEventListener('click', generateDeck);
-  document.getElementById('deckPreviewConfirm').addEventListener('click', confirmDeck);
-  document.getElementById('deckPreviewCancel').addEventListener('click', closePreview);
-  document.getElementById('deckPreviewClose').addEventListener('click', closePreview);
-  document.getElementById('deckPreviewOverlay').addEventListener('click', e => { if (e.target.id === 'deckPreviewOverlay') closePreview(); });
+  $('deckBtn').addEventListener('click', generateDeck);
+  $('deckPreviewConfirm').addEventListener('click', confirmDeck);
+  $('deckPreviewExport').addEventListener('click', generateDelivery);
+  $('deckPreviewCancel').addEventListener('click', closePreview);
+  $('deckPreviewClose').addEventListener('click', closePreview);
+  $('deckPreviewOverlay').addEventListener('click', e => { if (e.target.id === 'deckPreviewOverlay') closePreview(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && pending) closePreview(); });
 }

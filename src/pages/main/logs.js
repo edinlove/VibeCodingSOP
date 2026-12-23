@@ -40,7 +40,7 @@ if (S.maxBackupsSelect) S.maxBackupsSelect.value = String(S.maxBackups);
 
   function updateLogPanel() {
     // 更新文件路径显示
-    var pathText = S.currentFileName ? ('todo/' + S.currentFileName) : '未选择文件';
+    var pathText = S.currentFileName ? ('todos/' + S.currentFileName) : '未选择文件';
     S.logPathValue.textContent = pathText;
     S.logPathValue.title = pathText;
     // 更新自动保存状态
@@ -96,7 +96,7 @@ function refreshBackupList() {
       var sel = document.getElementById('backupListSelect');
       var name = sel && sel.value;
       if (!S.currentFileName || !name) { showToastMsg('请先选择要恢复的备份'); return; }
-      if (!window.confirm('恢复 todo/' + S.currentFileName + ' 到备份：\n' + name + '\n\n当前内容会先自动备份，再被覆盖。继续吗？')) return;
+      if (!window.confirm('恢复 todos/' + S.currentFileName + ' 到备份：\n' + name + '\n\n当前内容会先自动备份，再被覆盖。继续吗？')) return;
       fetch('/api/todo/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -1,6 +1,8 @@
 # VCSOP-Obsidian 手动启动与本地开发评估
 
-日期：2026-12-22。当前工作区为 Windows 的 `\\EDBOOK\VibeCodingSOP`。
+日期：2026-12-22。当前工作区为 Windows 的 `D:\github-code\vcsop\VibeCodingSOP`。
+
+> **后续状态更新（2026-12-22 21:06）：** 用户已确认 Obsidian 手动启动实机验收通过，并将开发副本迁至 `D:\github-code\vcsop\VibeCodingSOP`。第1节“尚未实机验收”、第5节“尚未迁移”为本轮前期历史状态；最新环境与实际路径见第6节。
 
 ## 1. 本次需求与结论
 
@@ -117,3 +119,33 @@ Mac 测试 Vault（本机）               # 完整 release/vibecodingsop 与独
 5. 出现异常时停止新服务，保留原生产副本与数据备份，回退宿主源码；不自动执行覆盖式迁移或删除。
 
 以上只是评估与操作清单，**尚未创建本机副本、切换工作区或修改任何生产数据**。
+
+## 6. 本机开发环境实际检查结果（2026-12-22）
+
+**结论：可以开始后续开发与调试。** 用户选择的根目录下实际项目在 `D:\github-code\vcsop\VibeCodingSOP`，以后以这个实际项目根为准；所选 `D:\github-code\vcsop` 是它的父目录。
+
+| 检查 | 实际结果 |
+|---|---|
+| 工具链 | 系统 Node **26.15.1**、npm **11.21.3**、Git **2.56.1.windows.2**，版本命令退出0 |
+| 项目版本 | `1.0.23`；`package.json.scripts.test` 确认为10个显式测试文件 |
+| 依赖 | `npm ci --no-audit --no-fund --cache tmp/npm-cache` 退出0，新增195个开发依赖；`npm ls --depth=0` 退出0，Vite 8.4.4、vsce 2.32.0 |
+| 锁文件/依赖要求 | lockfile v3；Vite要求 `^20.19.0 || >=22.12.0`，Node26满足 |
+| 完整测试 | **133/133、fail0、实际 `npm test` 退出0，整条命令3.59秒**；测试执行2.60秒 |
+| Vite | `npm run build` 退出0，五页产物 `dist/` 已生成 |
+| vsce | 本地 vsce CLI `--version` 输出2.32.0，退出0；本轮未生成/验收新的插件包 |
+| 源码资产 | 33个必需资产检查退出0，Library15条、引用模板15、框架4 |
+| 运行服务 | `/api/config` HTTP200，工作目录为实际本机项目根；localhost和 `http://192.168.0.37:5501/` 主页面、主页面ESM入口均HTTP200 |
+
+### Node26 / CRLF兼容修复
+
+迁移后的源码使用CRLF，`framework-modal.test.js` 原有移除import的正则只处理LF，Node26的VM又比旧Node更严格，因此初次全量为131/133，失败2项均来自同一测试加载器：`Cannot use import statement outside a module`。已在测试内先统一 `\r\n?` 为LF，再剥离单行import/export；生产 `frameworkManager.js` 未改。框架弹窗2项加Obsidian生命周期4项复测6/6，随后完整133/133通过。当前开发使用Node26；Mac仍按既有Node24进行宿主验收，版本差异已有本轮Windows回归证据，不替代Mac验收。
+
+### 注意事项
+
+- 依赖已按原锁文件安装，不升级Vite/vsce；npm的弃用和安装脚本警告是警告，安装退出0。`@vscode/vsce-sign`/`keytar` 的签名、认证安装脚本本轮未批准，本轮未验证签名；需要时再明确处理，不影响本机开发、测试、Vite构建或已通过的vsce CLI版本检查。
+- Vite有两条 `INEFFECTIVE_DYNAMIC_IMPORT` 提示，构建退出0；模块被动态+静态同时导入属于D4构建优化事项，不能称为B1功能失败。
+- Git工作区原先有两个 `todo/*.md` 用户数据修改，已保留；本轮另有唯一一项 `test/framework-modal.test.js` 兼容修复。未commit、未发布、未改动用户真实todo/HistoryLog/备份/Library数据。
+- `tmp/`、`node_modules/`、`dist/` 均在本机项目根，依赖缓存仅放 `tmp/npm-cache`。以后日志和临时产物仍统一放本机项目根 `tmp/`。
+- 下一步 B1 清单3.1使用 `D:\github-code\vcsop\VibeCodingSOP\todo\b1-accept-<日期>.md`；现有 `b1-accept-20261219.md` 随迁移进入本机，按清单核对内容后可复用，必要时另建唯一日期文件，不覆盖用户文件。环境检查本身没有自动创建测试树。Mac验收、B1 R-A/H和D4/D5门槛均未改变；当前统一入口见 [VCSOP当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md)。
+
+证据日志均在本机 `tmp/`：`vcsop-local-env-full-test.log`、`vcsop-local-env-vite-build.log`、`vcsop-local-env-npm-ci.log`、`vcsop-local-env-npm-ls.log`、`vcsop-local-env-targeted.log`、`vcsop-local-env-assets.log`、`vcsop-local-env-vsce-version.log`。

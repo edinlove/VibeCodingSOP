@@ -57,7 +57,7 @@ function buildFileName(ext) {
 function showBuilderSaveError(label, fileName, err) {
   if (err && err.code === 'FILE_EXISTS') {
     var single = S.selectedNodeIds && S.selectedNodeIds.length === 1;
-    showToast(label + ' 文件冲突：prompt/.historylog/' + (err.file || fileName) +
+    showToast(label + ' 文件冲突：historylog/' + (err.file || fileName) +
       ' 已存在（同一秒内已生成同名文件），本次未保存，原文件未被覆盖。请等待 1 秒后重试' + (single ? '，或修改节点标题。' : '。'), 6000);
     return;
   }
@@ -108,7 +108,7 @@ export function buildBuilderV2Content() {
 }
 
 export function sendUpdateJournal(fileName) {
-  var relativePath = 'prompt/.historylog/' + fileName.split('/').pop();
+  var relativePath = 'historylog/' + fileName.split('/').pop();
   parent.postMessage({
     type: 'UPDATE_JOURNAL',
     fileName: fileName,

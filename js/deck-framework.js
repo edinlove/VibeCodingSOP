@@ -293,16 +293,44 @@
     var d = new Date(at || Date.now());
     return 'deck-' + d.getTime() + '-' + String(random || Math.random().toString(36).slice(2, 10)).replace(/[^a-z0-9]/gi, '');
   }
-  function primarySnapshot(primary) {
-    if (!primary || Array.isArray(primary)) return null;
-    return { role: 'llmInstruction', ref: primary.ref || templateRef(primary), content: primary.content || '' };
-  }
+  // D1：唯一引用对象。md/预览/JSON 都只读 canonical 字段，不再直接读原始 Library 对象的
+  // promptTemplateTitle 等字段（旧版 primary.ref 保存原对象，md 读 ref.title → undefined）。
+  // 兼容已归档的 canonical ref（只有 id/title/file 等字段，没有 promptTemplateID）。
   function templateRef(t) {
     t = t || {};
-    return { id: t.promptTemplateID || '', title: t.promptTemplateTitle || t.promptTemplateID || '', version: t.promptTemplateVersion || null,
-      type: t.promptTemplateType || '', tags: Array.isArray(t.promptTemplateTags) ? t.promptTemplateTags.slice() : [],
-      scope: t.promptTemplateScope || '', model: Array.isArray(t.promptTemplateModel) ? t.promptTemplateModel.slice() : [],
-      file: (t.promptTemplateContent && t.promptTemplateContent.file) || '' };
+    var id = String(t.promptTemplateID || t.id || '').trim();
+    var role = normalizeDeckRole(t.promptTemplateDeckRole != null ? t.promptTemplateDeckRole : (t.deckRole || 'general'));
+    return { id: id, title: String(t.promptTemplateTitle || t.title || id || '未命名模板').trim() || id || '未命名模板',
+      deckRole: role, roleLabel: deckRoleLabel(role),
+      version: t.promptTemplateVersion || t.version || null,
+      type: t.promptTemplateType || t.type || '', tags: Array.isArray(t.promptTemplateTags) ? t.promptTemplateTags.slice() : (Array.isArray(t.tags) ? t.tags.slice() : []),
+      scope: t.promptTemplateScope || t.scope || '', model: Array.isArray(t.promptTemplateModel) ? t.promptTemplateModel.slice() : (Array.isArray(t.model) ? t.model.slice() : []),
+      file: (t.promptTemplateContent && t.promptTemplateContent.file) || t.file || '' };
+  }
+  function primarySnapshot(primary) {
+    if (!primary || Array.isArray(primary)) return null;
+    return { role: 'llmInstruction', ref: templateRef(primary.ref || primary), content: primary.content || '' };
+  }
+  // “名称（ID）”统一写法，md/预览共用。
+  function refLabel(ref) {
+    ref = ref || {};
+    var title = String(ref.title || '').trim(), id = String(ref.id || '').trim();
+    if (title && id && title !== id) return title + '（' + id + '）';
+    return title || id || '未命名模板';
+  }
+  // D4-A：输入框架 → 按主指令生成后续底稿；范围声明写进 JSON 与 md。
+  var TASK_STATEMENTS = [
+    '本包是“内容框架 + 写作要求”，不是成品；请先阅读本文件，再按“主指令”生成后续完整底稿。',
+    '按“规则 1..N”的顺序遵守 Library 补充规则（1 为最高优先级）。',
+    '导图结构（Level/LevelOrder/children 原始顺序）、节点正文/Journal 事实、选中范围与 C（取消）策略始终优先；规则不得重排结构、改写事实或扩大范围。',
+    '缺失事实标注 {{待补}}，不得编造；知识文件请与本包一并上传，清单不等于已读取正文。'
+  ];
+  function taskPositioning(scope, primary, rules) {
+    scope = scope || {};
+    return { mode: 'draft-from-framework', title: '输入框架 → 按主指令生成后续底稿',
+      statements: TASK_STATEMENTS.slice(),
+      scope: { selected: (scope.selectedIds || []).length, total: scope.total || 0, context: scope.contextCount || 0, cancelled: scope.cancelledCount || 0 },
+      primary: primary ? refLabel(primary.ref) : '', rules: (rules || []).map(function(r) { return refLabel(r.ref); }) };
   }
   function buildContentFramework(input) {
     input = input || {};
@@ -312,6 +340,8 @@
     var primary = primarySnapshot(input.primary);
     if (!primary || !String(primary.content).trim()) diags.push(diagnostic('NO_PRIMARY', '必须从 Library 选择一个有正文的 LLM 指令模板（恰好 1 个）', '', true));
     if (primary && input.primary.ref && input.primary.ref.promptTemplateDeckRole != null && normalizeDeckRole(input.primary.ref.promptTemplateDeckRole) !== 'llmInstruction') diags.push(diagnostic('BAD_PRIMARY_ROLE', '主指令模板在 Library 中的 Deck 用途必须为 LLM 指令模板', '', true));
+    if (primary && !primary.ref.id) diags.push(diagnostic('MISSING_PRIMARY_REF', '主指令缺少模板 ID（canonical 引用）', '', true));
+    if (primary && !primary.ref.file) diags.push(diagnostic('MISSING_PRIMARY_FILE', '主指令缺少来源文件（请在 Library 修复正文文件）', '', true));
     var rules = Array.isArray(input.libraryRules) ? input.libraryRules : [];
     var ruleBytes = 0;
     rules.forEach(function(r) { ruleBytes += utf8Bytes(r.content || ''); });
@@ -324,15 +354,21 @@
       if (!r || !String(r.content || '').trim()) diags.push(diagnostic('EMPTY_RULE', '第 ' + (i + 1) + ' 个 Library 规则正文为空，禁止生成', '', true));
       if (r && r.role && r.role !== 'rule') diags.push(diagnostic('BAD_RULE_ROLE', 'Library 补充规则用途必须为 rule：' + (r.ref && r.ref.id || ''), '', true));
       if (r && r.ref && r.ref.promptTemplateDeckRole != null && normalizeDeckRole(r.ref.promptTemplateDeckRole) !== 'rule') diags.push(diagnostic('BAD_RULE_ROLE', 'Library 补充规则的 Deck 用途必须为规则模板', '', true));
+      if (r && !templateRef(r.ref || r).id) diags.push(diagnostic('MISSING_RULE_REF', '第 ' + (i + 1) + ' 个规则缺少模板 ID（canonical 引用）', '', true));
     });
+    // D5-A：质量提示不阻断生成，只提醒用户确认。
+    if (!rules.length) diags.push(diagnostic('NO_RULES_HINT', '未选择 Library 补充规则：仅按主指令执行', '', false));
+    if (!(input.workspace && Array.isArray(input.workspace.files) && input.workspace.files.length)) diags.push(diagnostic('NO_KNOWLEDGE_HINT', '未选择工作区知识文件：md 只有空清单，大模型没有额外资料', '', false));
+    var canonicalRules = rules.map(function(r) { return { role: 'rule', ref: templateRef(r && (r.ref || r)), content: (r && r.content) || '' }; });
     var json = {
       schema: SCHEMA, kind: 'vcsop-content-framework', version: 1,
       bundle: { id: input.bundleId || bundleIdFor(at, input.random), createdAt: new Date(at).toISOString(), mdFile: names.mdFile, jsonFile: names.jsonFile,
-        sourceHash: fnv1a(stableStringify({ nodes: snapshot.nodes, primary: primary, rules: rules.map(function(r) { return { role: 'rule', ref: r.ref || templateRef(r), content: r.content || '' }; }) })) },
+        sourceHash: fnv1a(stableStringify({ nodes: snapshot.nodes, primary: primary, rules: canonicalRules })) },
       contract: { structureImmutable: true, factsImmutable: true, treeOrder: 'children', cancelledPolicy: 'exclude-whole-subtree', priority: ['structure', 'facts', 'metadata', 'instruction', 'libraryRules', 'knowledge'] },
+      taskPositioning: taskPositioning(snapshot.scope, primary, canonicalRules),
       scope: snapshot.scope, structure: { nodes: snapshot.nodes },
       instructions: { primary: primary },
-      rules: { library: rules.map(function(r) { return { role: 'rule', ref: r.ref || templateRef(r), content: r.content || '' }; }) },
+      rules: { library: canonicalRules },
       knowledgeBase: { mode: 'file-list', files: (input.workspace && input.workspace.files || []).map(function(f) {
         if (typeof f === 'string') return { path: f };
         var file = { path: f.path };
@@ -365,14 +401,20 @@
   }
   function renderContentFrameworkMd(json) {
     if (!json) return '';
-    var out = ['# Deck 内容框架包', '', '> 本文件只整理内容框架与写作要求，不生成完整底稿，不是 PPT/演示稿。', '', '## 来源与结构契约', '',
+    // 交付时由归档 JSON 重新渲染（D9-A）：所有内容只来自 json，不读归档 md。
+    var tp = json.taskPositioning || taskPositioning(json.scope || {}, json.instructions && json.instructions.primary, json.rules && json.rules.library || []);
+    var out = ['# Deck 内容框架包', '', '## 执行说明（任务定位）', '', '> ' + tp.title + '。本文件只整理内容框架与写作要求，不生成完整底稿，不是 PPT/演示稿。', ''];
+    tp.statements.forEach(function(s, i) { out.push((i + 1) + '. ' + s); });
+    out.push('');
+    if (tp.scope) out.push('声明范围：选中 ' + tp.scope.selected + ' 个节点，输出 ' + tp.scope.total + ' 个节点，祖先上下文 ' + tp.scope.context + ' 个，C（取消）' + tp.scope.cancelled + ' 个（整棵子树不进入正文）。', '');
+    out = out.concat(['## 来源与结构契约', '',
       '- bundleId：' + json.bundle.id, '- 创建时间：' + json.bundle.createdAt, '- 结构顺序：children 原始顺序；Level/LevelOrder 不可重排',
-      '- 事实只来自节点正文/Journal 与用户上传的知识文件；缺失内容用 {{待补}}，不得编造', '- 选中的节点范围：' + json.scope.selectedIds.length + ' 个；含祖先定位 ' + json.scope.contextCount + ' 个', '- C（取消）排除整棵子树；结构记录保留用于定位，正文/Journal 清空，不计入汇总或行动项', ''];
-    out.push('## 主 LLM 指令模板', '');
+      '- 事实只来自节点正文/Journal 与用户上传的知识文件；缺失内容用 {{待补}}，不得编造', '- 选中的节点范围：' + json.scope.selectedIds.length + ' 个；含祖先定位 ' + json.scope.contextCount + ' 个', '- C（取消）排除整棵子树；结构记录保留用于定位，正文/Journal 清空，不计入汇总或行动项', '']);
+    out.push('## 主 LLM 指令模板（任务定义，恰好 1 个）', '');
     if (json.instructions.primary) {
       var p = json.instructions.primary;
-      out.push('### ' + (p.ref.title || p.ref.id), '', '- ID：' + p.ref.id + '；文件：' + (p.ref.file || '—'), '', p.content || '', '');
-    }
+      out.push('### 主指令：' + refLabel(p.ref), '', '- 来源：Library ' + (p.ref.roleLabel || 'LLM 指令模板') + '；ID：' + p.ref.id + '；文件：' + (p.ref.file || '—'), '', p.content || '', '');
+    } else out.push('（缺少主指令，禁止使用本包）', '');
     out.push('## 导图结构（按 Level / LevelOrder 原顺序）', '');
     json.structure.nodes.forEach(function(n) {
       var h = '##' + '#'.repeat(Math.max(0, Math.min(4, n.level)));
@@ -388,9 +430,13 @@
       }
       out.push('');
     });
-    out.push('## Library 补充规则（按用户选择顺序）', '');
-    if (!json.rules.library.length) out.push('（未选择补充规则）');
-    json.rules.library.forEach(function(r) { out.push('### ' + (r.ref.title || r.ref.id), '', r.content || '', ''); });
+    var libRules = json.rules.library || [], ruleTotal = libRules.length;
+    out.push('## Library 补充规则（按用户选择顺序，1 最优先）', '');
+    if (!ruleTotal) out.push('（未选择补充规则：仅按主指令执行）');
+    libRules.forEach(function(r, i) {
+      out.push('### 规则 ' + (i + 1) + '/' + ruleTotal + '：' + refLabel(r.ref), '',
+        '- 来源：Library ' + (r.ref && r.ref.roleLabel || '规则模板') + '；ID：' + ((r.ref && r.ref.id) || '—') + '；文件：' + ((r.ref && r.ref.file) || '—'), '', r.content || '', '');
+    });
     out.push('## 工作区文件清单（请一并上传实际文件）', '', json.knowledgeBase.notice, '');
     json.knowledgeBase.files.forEach(function(f) { out.push('- ' + f.path + (f.size != null ? '（' + f.size + ' bytes）' : '')); });
     out.push('');
@@ -409,7 +455,16 @@
     if (!json || !json.instructions || !json.instructions.primary || !String(json.instructions.primary.content || '').trim()) diags.push(diagnostic('NO_PRIMARY', '缺少唯一主 LLM 指令模板', '', true));
     if (json && json.instructions && Array.isArray(json.instructions)) diags.push(diagnostic('BAD_PRIMARY', '主指令只能是一个对象', '', true));
     if (json && json.instructions && json.instructions.primary && json.instructions.primary.role !== 'llmInstruction') diags.push(diagnostic('BAD_PRIMARY_ROLE', '主指令用途必须为 llmInstruction', '', true));
+    // D1 回归：canonical 引用必须有 ID 与名称，防止再次输出 undefined。
+    if (json && json.instructions && json.instructions.primary) {
+      var pr = json.instructions.primary.ref || {};
+      if (!String(pr.id || '').trim()) diags.push(diagnostic('MISSING_PRIMARY_REF', '主指令缺少模板 ID', '', true));
+      if (!String(pr.title || '').trim() || String(pr.title).indexOf('undefined') >= 0) diags.push(diagnostic('BAD_PRIMARY_TITLE', '主指令缺少模板名称', '', true));
+    }
     if (json && json.rules && !Array.isArray(json.rules.library)) diags.push(diagnostic('BAD_RULES', 'Library 规则必须是数组', '', true));
+    (json && json.rules && json.rules.library || []).forEach(function(r, i) {
+      if (!r || !r.ref || !String(r.ref.id || '').trim()) diags.push(diagnostic('MISSING_RULE_REF', '规则 ' + (i + 1) + ' 缺少模板 ID', '', true));
+    });
     if (json && json.bundle && json.bundle.mdFile === json.bundle.jsonFile) diags.push(diagnostic('BAD_BUNDLE', 'md/json 文件名必须不同', '', true));
     if (!json || !json.structure || !Array.isArray(json.structure.nodes) || !json.structure.nodes.length) diags.push(diagnostic('NO_NODES', '内容框架没有节点', '', true));
     (json && json.structure && json.structure.nodes || []).forEach(function(n) {
@@ -421,8 +476,34 @@
     ['frameworks', 'frameworkRules', 'brief', 'narrative', 'readingMode', 'slideBudget', 'slideRole', 'layout', 'rel'].forEach(function(k) { if (json && k in json) diags.push(diagnostic('PHASE_B_LEAK', '阶段 A 不允许字段：' + k, '', true)); });
     return diags;
   }
+  // D9-A 交付包 README：归档 JSON + 当前渲染器生成的 md + 可选 knowledge/ 副本。
+  function renderDeliveryReadme(json, info) {
+    info = info || {};
+    var files = info.files || (json.knowledgeBase && json.knowledgeBase.files) || [];
+    var out = ['# 交付包说明：' + ((json.bundle && json.bundle.id) || ''),
+      '', '> 由 VibeCodingSOP 从归档 JSON 重新生成；exports/ 可删除或重建，归档文件不会被修改。', '',
+      '## 文件', '',
+      '- Deck.md：给大模型的主输入（内容框架 + 执行说明 + 主指令 + 规则）。',
+      '- Deck.json：同一份机器可读内容框架（归档 JSON 的副本）。',
+      '- README.md：本说明。',
+      '- knowledge/：用户勾选复制的工作区文件' + (info.copied ? '（本包 ' + (info.knowledgeCount || 0) + ' 个，' + (info.knowledgeBytes || 0) + ' bytes）' : '（本包未复制）') + '。',
+      info.zipFile ? '- ' + info.zipFile + '：上述文件打包（store-only zip，UTF-8 文件名）。' : '',
+      '', '## 上传步骤', '',
+      '1. 先上传 Deck.md；若有 knowledge/，一并上传其中实际文件。',
+      '2. 按 Deck.md 的“执行说明”生成后续底稿：结构、事实、范围与 C（取消）策略优先。',
+      '3. 缺失事实用 {{待补}}，不得编造。', '',
+      '## 知识文件清单（md 中仅路径）', ''];
+    if (!files.length) out.push('（无）');
+    files.forEach(function(f) { out.push('- ' + f.path + (f.size != null ? '（' + f.size + ' bytes）' : '')); });
+    out.push('', '## 来源', '', '- 主指令：' + refLabel((json.instructions && json.instructions.primary && json.instructions.primary.ref) || {}),
+      '- 规则：' + ((json.rules && json.rules.library || []).map(function(r, i) { return (i + 1) + '. ' + refLabel(r.ref); }).join('；') || '无'),
+      '- 归档：historylog/' + ((json.bundle && json.bundle.mdFile) || '') + ' + ' + ((json.bundle && json.bundle.jsonFile) || ''), '');
+    return out.filter(function(l, i, a) { return !(l === '' && a[i - 1] === ''); }).join('\n').replace(/\n+$/, '') + '\n';
+  }
   return { SCHEMA: SCHEMA, normalizeDeckRole: normalizeDeckRole, deckRoleLabel: deckRoleLabel, utf8Bytes: utf8Bytes, stableStringify: stableStringify,
     collectTreeSnapshot: collectTreeSnapshot, buildModuleSummaries: buildModuleSummaries, buildProgressSummaries: buildProgressSummaries, collectDiagnostics: collectDiagnostics,
     deckFileNames: deckFileNames, buildContentFramework: buildContentFramework, renderContentFrameworkMd: renderContentFrameworkMd, validateContentFramework: validateContentFramework,
-    templateRef: templateRef, overdueFor: overdueFor, hasBlocking: hasBlocking, limits: { rulesWarn: RULE_WARN, rulesMax: RULE_MAX, deckWarn: DECK_WARN, deckMax: DECK_MAX } };
+    renderDeliveryReadme: renderDeliveryReadme,
+    templateRef: templateRef, refLabel: refLabel, taskPositioning: taskPositioning, TASK_STATEMENTS: TASK_STATEMENTS,
+    overdueFor: overdueFor, hasBlocking: hasBlocking, limits: { rulesWarn: RULE_WARN, rulesMax: RULE_MAX, deckWarn: DECK_WARN, deckMax: DECK_MAX } };
 });

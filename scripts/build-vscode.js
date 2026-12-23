@@ -21,10 +21,12 @@ const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
 const STAGING_DIR = path.join(PROJECT_ROOT, 'tmp', 'vscode-package-staging');
 const RUNTIME_FILES = [
   'package.json', 'index.html', 'table-viewer.html', 'prompt-library.html',
-  'prompt-optimization.html', 'prompt-historylog.html', 'server.js', 'extension.js',
+  'prompt-optimization.html', 'prompt-historylog.html',
   'config.json', 'README.md'
 ];
-const RUNTIME_DIRS = ['assets', 'js', 'src', 'styles', 'templates'];
+const RUNTIME_DIRS = ['assets', 'js', 'src', 'styles', 'library', 'frameworks'];
+// 入口源码在 hosts/，包内放到扩展根（extension.js 以 __dirname/.. 为资源根）
+const HOST_ENTRIES = ['server.js', 'extension.js'];
 
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) {
@@ -38,7 +40,10 @@ function prepareStaging() {
   for (const name of RUNTIME_FILES) {
     fs.copyFileSync(path.join(PROJECT_ROOT, name), path.join(STAGING_DIR, name));
   }
-  // 只复制 prompt 的配置与模板；不复制用户历史、备份或工作区数据。
+  for (const name of HOST_ENTRIES) {
+    fs.copyFileSync(path.join(PROJECT_ROOT, 'hosts', name), path.join(STAGING_DIR, name));
+  }
+  // library/ 是默认库（配置、库、按角色目录的正文）；frameworks/ 是内置框架；均不含用户数据。
   for (const name of RUNTIME_DIRS) {
     fs.cpSync(path.join(PROJECT_ROOT, name), path.join(STAGING_DIR, name), {
       recursive: true,
@@ -46,19 +51,6 @@ function prepareStaging() {
       dereference: false,
       errorOnExist: false
     });
-  }
-  // prompt 运行时只读取两个 JSON 与 template/*.md，不暂存 .historylog/.bak。
-  const promptDir = path.join(STAGING_DIR, 'prompt');
-  const templateDir = path.join(promptDir, 'template');
-  ensureDir(templateDir);
-  for (const name of ['promptTemplateConfig.json', 'promptTemplateLibrary.json']) {
-    fs.copyFileSync(path.join(PROJECT_ROOT, 'prompt', name), path.join(promptDir, name));
-  }
-  const sourceTemplateDir = path.join(PROJECT_ROOT, 'prompt', 'template');
-  for (const entry of fs.readdirSync(sourceTemplateDir, { withFileTypes: true })) {
-    if (entry.isFile() && entry.name.endsWith('.md')) {
-      fs.copyFileSync(path.join(sourceTemplateDir, entry.name), path.join(templateDir, entry.name));
-    }
   }
   console.log('[STAGING] 已复制运行时文件到 ' + path.relative(PROJECT_ROOT, STAGING_DIR));
 }

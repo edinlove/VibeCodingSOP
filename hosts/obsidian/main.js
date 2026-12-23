@@ -694,51 +694,46 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
   }
 
   ensurePromptDefaults() {
-    const workDir = this.getWorkDir();
     const pluginDir = this.getPluginDir();
-    const promptDir = path.join(workDir, 'prompt');
-    const templateDir = path.join(promptDir, 'template');
-    const bakDir = path.join(workDir, 'todo', '.bak');
-    fs.mkdirSync(templateDir, { recursive: true });
-    fs.mkdirSync(bakDir, { recursive: true });
-    const defaults = [
-      ['promptTemplateConfig.json', path.join(promptDir, 'promptTemplateConfig.json')],
-      ['promptTemplateLibrary.json', path.join(promptDir, 'promptTemplateLibrary.json')]
-    ];
-    defaults.forEach(([name, dst]) => {
-      const src = path.join(pluginDir, 'prompt', name);
-      if (fs.existsSync(src) && !fs.existsSync(dst)) {
-        try { fs.copyFileSync(src, dst); }
-        catch (err) { console.warn('复制默认文件失败:', src, '->', dst, errorText(err)); }
-      }
-    });
-    const srcTemplateDir = path.join(pluginDir, 'prompt', 'template');
-    if (fs.existsSync(srcTemplateDir)) {
-      for (const file of fs.readdirSync(srcTemplateDir)) {
-        const src = path.join(srcTemplateDir, file);
-        const dst = path.join(templateDir, file);
-        if (fs.statSync(src).isFile() && !fs.existsSync(dst)) {
-          try { fs.copyFileSync(src, dst); }
-          catch (err) { console.warn('复制默认模板失败:', file, errorText(err)); }
-        }
+    const workDir = this.getWorkDir();
+    const srcLibraryDir = path.join(pluginDir, 'library');
+    const destLibraryDir = path.join(workDir, 'library');
+    if (!fs.existsSync(srcLibraryDir)) {
+      console.warn('[VibeCodingSOP] 插件缺少 library/ 默认库，跳过复制');
+      return;
+    }
+    fs.mkdirSync(destLibraryDir, { recursive: true });
+    const files = ['promptTemplateConfig.json', 'promptTemplateLibrary.json'];
+    for (const name of files) {
+      const src = path.join(srcLibraryDir, name);
+      const dest = path.join(destLibraryDir, name);
+      if (fs.existsSync(src) && !fs.existsSync(dest)) fs.copyFileSync(src, dest);
+    }
+    for (const dir of ['llm-instructions', 'rules', 'general', 'snippets']) {
+      const srcDir = path.join(srcLibraryDir, dir);
+      if (!fs.existsSync(srcDir)) continue;
+      const destDir = path.join(destLibraryDir, dir);
+      fs.mkdirSync(destDir, { recursive: true });
+      for (const file of fs.readdirSync(srcDir)) {
+        if (!file.endsWith('.md')) continue;
+        const dest = path.join(destDir, file);
+        if (!fs.existsSync(dest)) fs.copyFileSync(path.join(srcDir, file), dest);
       }
     }
-
-    // B1：只补缺失的内置 LLM 指令，不覆盖用户库/角色/删除项，不自动选中。
     try {
       const helperPath = path.join(pluginDir, 'js', 'library-defaults.js');
-      if (!fs.existsSync(helperPath)) throw new Error('插件缺少内置 Library 补齐模块：' + helperPath);
+      if (!fs.existsSync(helperPath)) throw new Error('插件缺少 js/library-defaults.js');
       const helper = require(helperPath);
       const merged = helper.mergeDefaultDeckInstructions(
-        path.join(pluginDir, 'prompt', 'promptTemplateLibrary.json'),
-        path.join(promptDir, 'promptTemplateLibrary.json'), bakDir
+        path.join(srcLibraryDir, 'promptTemplateLibrary.json'),
+        path.join(destLibraryDir, 'promptTemplateLibrary.json'),
+        path.join(workDir, 'backups', 'library')
       );
       if (!merged.ok) throw new Error(merged.error);
-      if (merged.added.length) console.log('已补齐内置 LLM 指令模板:', merged.added.join(', '), '；原库备份:', merged.backup);
-      if (merged.rollbackOk === false) console.error('内置 Library 迁移回滚失败，请从备份恢复:', merged.backup);
     } catch (err) {
-      console.warn('补齐内置 Library 失败（服务仍可用，已保留原库）:', errorText(err));
+      console.warn('[VibeCodingSOP] 补齐内置 Library 失败（服务仍可用）：', errorText(err));
     }
+
   }
 
   async openView() {

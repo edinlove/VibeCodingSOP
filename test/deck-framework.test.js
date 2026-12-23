@@ -233,9 +233,11 @@ test('主指令缺失/空正文/数组阻止；文件名和规则角色也校验
   assert.ok(wrongLibraryRule.diagnostics.some(d => d.code === 'BAD_RULE_ROLE' && d.blocking));
 });
 test('安全阈值：规则 256 KiB 警告 / 1 MiB 阻止', () => {
-  const warn = D.buildContentFramework(frameworkInput({ libraryRules: [{ content: 'x'.repeat(256 * 1024 + 1) }] }));
+  // D1：规则必须带 canonical 引用（ref.id）；本用例只验证大小阈值。
+  const ruleRef = (n) => ({ role: 'rule', ref: { id: 'p-big-' + n, title: '大规则' + n, file: './library/rules/big.md' } });
+  const warn = D.buildContentFramework(frameworkInput({ libraryRules: [Object.assign(ruleRef(1), { content: 'x'.repeat(256 * 1024 + 1) })] }));
   assert.ok(warn.json && warn.diagnostics.some(d => d.code === 'RULES_LARGE' && !d.blocking));
-  const blocked = D.buildContentFramework(frameworkInput({ libraryRules: [{ content: 'x'.repeat(1024 * 1024 + 1) }] }));
+  const blocked = D.buildContentFramework(frameworkInput({ libraryRules: [Object.assign(ruleRef(2), { content: 'x'.repeat(1024 * 1024 + 1) })] }));
   assert.equal(blocked.json, null);
   assert.ok(blocked.diagnostics.some(d => d.code === 'RULES_TOO_LARGE' && d.blocking));
 });

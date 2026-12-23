@@ -3,6 +3,7 @@
 // Q7.1 搜索项：文件名 / 节点标题 / 最近5个 / 最近1天 / 最近1周 + md/json 复选；
 // Q7.2 每页条数按列表区可见高度自动计算，翻页条常驻。
 import { listHistoryLog, fetchHistoryLogFile } from './api.js';
+import { requestDelivery, renderDeliveryResult } from '../../core/delivery.js';
 import {
   renderFileList,
   renderPagination,
@@ -83,7 +84,7 @@ function loadHistoryLog(page) {
       if (state.currentPage > totalPages) { loadHistoryLog(totalPages); return; }
       if (state.knownNames === null) state.knownNames = new Set();
       (data.files || []).forEach(function(f) { state.knownNames.add(f.name); });
-      renderFileList(data.files || [], state, loadFileContent, exportFile);
+      renderFileList(data.files || [], state, loadFileContent, exportFile, deliverFile);
       renderPagination(state.currentPage, totalPages, onPageClick);
       document.getElementById('listCount').textContent = '共 ' + (data.total || 0) + ' 条';
       scheduleNewBadgeClear();
@@ -161,6 +162,36 @@ function exportFile(fileName) {
     .catch(function() {
       showToast('导出失败', 2000);
     });
+}
+
+// D9-A：由归档 JSON 重新生成 exports/<bundle>/Deck.md（知识文件不复制，在 Optimization 预览里选择）。
+var deliverPanel = null;
+function showDeliverPanel(result) {
+  if (!deliverPanel) {
+    deliverPanel = document.createElement('div');
+    deliverPanel.className = 'hl-deliver-panel';
+    var head = document.createElement('div');
+    head.className = 'hl-deliver-head';
+    head.textContent = '交付';
+    var close = document.createElement('button');
+    close.type = 'button'; close.textContent = '×'; close.title = '关闭';
+    close.addEventListener('click', function() { deliverPanel.style.display = 'none'; });
+    head.appendChild(close);
+    var body = document.createElement('div');
+    body.className = 'hl-deliver-body';
+    deliverPanel.appendChild(head); deliverPanel.appendChild(body);
+    document.body.appendChild(deliverPanel);
+  }
+  deliverPanel.style.display = '';
+  renderDeliveryResult(deliverPanel.querySelector('.hl-deliver-body'), result, showToast);
+}
+function deliverFile(fileName) {
+  if (!/\.md$/i.test(fileName || '')) { showToast('请选择 .md 归档生成交付包（自动使用同名 .json）', 3000); return; }
+  var bundleId = fileName.replace(/\.md$/i, '');
+  showToast('正在生成交付包：' + bundleId, 2000);
+  requestDelivery(bundleId, [], bundleId + '.json')
+    .then(function(result) { showDeliverPanel(result); showToast('交付包已生成：exports/' + result.bundleId + '/Deck.md', 3000); })
+    .catch(function(e) { showToast('交付失败：' + e.message, 5000); });
 }
 
 // ========== 搜索 ==========

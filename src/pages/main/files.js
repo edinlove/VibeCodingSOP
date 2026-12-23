@@ -42,7 +42,7 @@ function loadFileList() {
 	          return;
 	        }
 	        if (!result.files || result.files.length === 0) {
-	          listEl.innerHTML = '<div class="file-picker-empty">todo/ 目录下没有 .md 文件</div>';
+	          listEl.innerHTML = '<div class="file-picker-empty">todos/ 目录下没有 .md 文件</div>';
 	          return;
 	        }
 	        // 按修改时间排序，最新的在前
@@ -388,7 +388,7 @@ function saveFileWithBackup(callback) {
             S.currentFileName = result.newFile;
           }
 var backupName = result.backup && result.backup.backupFile ? result.backup.backupFile : '';
-showToastMsg('已保存' + (backupName ? '，已备份到 .bak/' + backupName : ''));
+showToastMsg('已保存' + (backupName ? '，已备份到 backups/todos/' + backupName : ''));
 document.getElementById('mdPanelTitle').textContent = 'Markdown预览 — ' + S.currentFileName;
 saveDataSnapshot();
 clearTempAfterSave(oldFileName || S.currentFileName);
@@ -650,7 +650,7 @@ function saveFile() {
               backupMsg = '原文件已备份成功。';
             }
             
-            var msg = backupMsg + '文件已重命名并保存为 todo/' + newFileName;
+            var msg = backupMsg + '文件已重命名并保存为 todos/' + newFileName;
             if (tempSaveCount > 0) {
               msg += '（已清理' + tempSaveCount + '个暂存）';
             }
@@ -685,7 +685,7 @@ function saveFile() {
               backupMsg = '原文件已备份成功。';
             }
             
-            var msg = backupMsg + '已保存到 todo/' + S.currentFileName;
+            var msg = backupMsg + '已保存到 todos/' + S.currentFileName;
             if (tempSaveCount > 0) {
               msg += '（已清理' + tempSaveCount + '个暂存）';
             }

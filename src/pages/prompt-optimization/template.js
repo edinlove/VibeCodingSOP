@@ -33,7 +33,7 @@ export function loadTemplateContents() {
       return Promise.resolve();
     }
     var filePath = t.promptTemplateContent.file;
-    // 库中 file 为 ./prompt/template/<名>.md，接口按 S.WORK_DIR/prompt/template/<名>.md 读取，只发送文件名
+    // 库中 file 为 ./library/<角色目录>/<名>.md（P1），接口按 S.WORK_DIR/library/<角色目录>/ 读取，只发送文件名
     var apiPath = String(filePath).replace(/\\/g, '/').replace(/^\.\//, '').replace(/^prompt\/template\//i, '');
     return fetchTemplateText(apiPath)
       .catch(function(err) {

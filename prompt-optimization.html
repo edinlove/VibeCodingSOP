@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-  <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026121903">
+  <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122313">
 </head>
 <body>
   <div class="opt-container">
@@ -28,7 +28,7 @@
       </div>
     </div>
 
-    <!-- 下半部分：工作目录 + 模板配置 -->
+    <!-- 下半部分：工作目录 + Library 模板与 Deck 规则 -->
     <div class="opt-bottom-row">
       <!-- 工作目录配置区 -->
       <div class="opt-section opt-half opt-collapsible" id="workspaceSection">
@@ -37,7 +37,7 @@
           <div class="opt-header-actions">
             <button type="button" class="opt-icon-btn opt-section-toggle" id="workspaceSectionToggle" aria-expanded="true" aria-controls="workspaceBody" aria-label="折叠工作目录配置"><img src="./assets/icon-template-expand-up.png" alt=""></button>
             <button class="opt-icon-btn" id="exportWorkspaceBtn" title="导出工作目录整合内容">
-              <img src="./assets/icon-table-export.png" alt="导出">
+              <img src="assets/icon-table-export.png" alt="导出">
             </button>
             <button class="opt-icon-btn" id="configWorkspaceBtn" title="配置工作目录整合内容">
               <img src="./assets/icon_setting-config.png" alt="配置">
@@ -57,81 +57,94 @@
         </div>
       </div>
 
-      <!-- 模板配置区 -->
-      <div class="opt-section opt-half opt-collapsible" id="templateSection">
-        <div class="opt-section-header" id="templateHeader" tabindex="0">
-          <span class="opt-section-title">模板配置</span>
+      <!-- D2-A：Library 模板与 Deck 规则合并区域；两个子页签，各自独立选择 -->
+      <div class="opt-section opt-half opt-collapsible" id="librarySection">
+        <div class="opt-section-header" id="libraryHeader" tabindex="0">
+          <span class="opt-section-title">Library 模板与 Deck 规则</span>
+          <span class="opt-sources-status" id="deckSourcesStatus" title="结构与事实优先；规则不重排导图，知识层仅文件清单。"></span>
           <div class="opt-header-actions">
-            <button type="button" class="opt-icon-btn opt-section-toggle" id="templateSectionToggle" aria-expanded="true" aria-controls="templateBody" aria-label="折叠模板配置"><img src="./assets/icon-template-expand-up.png" alt=""></button>
-            <button type="button" class="opt-icon-btn" id="exportTemplateBtn" title="导出模板配置整合内容">
+            <button type="button" class="opt-icon-btn opt-section-toggle" id="librarySectionToggle" aria-expanded="true" aria-controls="libraryBody" aria-label="折叠Library模板与Deck规则"><img src="./assets/icon-template-expand-up.png" alt=""></button>
+            <button type="button" class="opt-icon-btn" id="exportTemplateBtn" title="导出 Prompt 包模板整合内容">
               <img src="assets/icon-table-export.png" alt="导出">
             </button>
           </div>
         </div>
-        <div class="opt-section-body opt-template-body" id="templateBody">
-          <!-- 筛选栏（1A）：选类型/标签/搜索后，下方列表立即显示匹配模板 -->
-          <div class="opt-template-filter">
-            <select class="opt-filter-select" id="tmplFilterType"><option value="">全部类型</option></select>
-            <select class="opt-filter-select" id="tmplFilterTag"><option value="">全部标签</option></select>
-            <input type="text" class="opt-filter-search" id="tmplFilterSearch" placeholder="搜索模板名称" />
-            <label class="opt-filter-check"><input type="checkbox" id="tmplFilterFavorite" /> 仅常用</label>
-            <button class="opt-filter-btn" id="tmplAddAllBtn" title="把当前筛选结果全部加入已选模板">全部加入</button>
-            <span class="opt-filter-count" id="tmplFilterCount"></span>
+        <div class="opt-section-body opt-template-body" id="libraryBody">
+          <div class="opt-subtabs" role="tablist" aria-label="Library 模板与 Deck 规则">
+            <button type="button" class="opt-subtab is-active" id="optTabPromptBtn" role="tab" aria-selected="true" aria-controls="templateBody">Prompt 包（Builder-md/json、模板整合）</button>
+            <button type="button" class="opt-subtab" id="optTabDeckBtn" role="tab" aria-selected="false" aria-controls="deckBody">Deck 规则栈</button>
           </div>
-          <!-- 筛选结果：点击行或复选框即加入/移除已选模板 -->
-          <div class="opt-template-list-section" id="tmplResultSection">
-            <div class="opt-template-list-header">
-              <span class="opt-template-col" style="width:6%"></span>
-              <span class="opt-template-col" style="width:34%">模板名称（筛选结果）</span>
-              <span class="opt-template-col" style="width:20%">类型</span>
-              <span class="opt-template-col" style="width:40%">标签</span>
+          <p class="opt-subtab-note" id="optTabNote">两个子页签独立选择，互不影响：Prompt 包按列表顺序整合已选模板；Deck 只用“主指令”1 个 + “规则”0..N 个（顺序即优先级）。</p>
+
+          <!-- 子页签 1：Prompt 包（原模板配置） -->
+          <div class="opt-subpanel" id="templateBody" role="tabpanel" aria-labelledby="optTabPromptBtn">
+            <!-- 筛选栏（1A）：选类型/标签/搜索后，下方列表立即显示匹配模板 -->
+            <div class="opt-template-filter">
+              <select class="opt-filter-select" id="tmplFilterType"><option value="">全部类型</option></select>
+              <select class="opt-filter-select" id="tmplFilterTag"><option value="">全部标签</option></select>
+              <input type="text" class="opt-filter-search" id="tmplFilterSearch" placeholder="搜索模板名称" />
+              <label class="opt-filter-check"><input type="checkbox" id="tmplFilterFavorite" /> 仅常用</label>
+              <button class="opt-filter-btn" id="tmplAddAllBtn" title="把当前筛选结果全部加入已选模板">全部加入</button>
+              <span class="opt-filter-count" id="tmplFilterCount"></span>
             </div>
-            <div class="opt-template-list-body" id="tmplResultList"></div>
-          </div>
-          <!-- 已选模板：顺序即导出顺序，可上移/下移/删除 -->
-          <div class="opt-template-list-section opt-selected-section">
-            <div class="opt-template-list-header">
-              <span class="opt-template-col" style="width:30%">已选模板（<b id="selectedCount">0</b>）</span>
-              <span class="opt-template-col" style="width:16%">类型</span>
-              <span class="opt-template-col" style="width:20%">标签</span>
-              <span class="opt-template-col" style="width:12%">ID</span>
-              <span class="opt-template-col" style="width:12%">版本</span>
-              <span class="opt-template-col" style="width:10%"></span>
+            <!-- 筛选结果：点击行或复选框即加入/移除已选模板；每行显示 Deck 用途徽标 -->
+            <div class="opt-template-list-section" id="tmplResultSection">
+              <div class="opt-template-list-header">
+                <span class="opt-template-col" style="width:6%"></span>
+                <span class="opt-template-col" style="width:34%">模板名称（筛选结果）</span>
+                <span class="opt-template-col" style="width:16%">类型</span>
+                <span class="opt-template-col" style="width:22%">标签</span>
+                <span class="opt-template-col" style="width:22%">Deck 用途</span>
+              </div>
+              <div class="opt-template-list-body" id="tmplResultList"></div>
             </div>
-            <div class="opt-template-list-body" id="templateListBody"></div>
-          </div>
-          <!-- 常用模板（2A）：换行网格，默认最多 2 行，超出显示“展开（N）/收起” -->
-          <div class="opt-favorite-section" id="favoriteSection">
-            <div class="opt-favorite-label">
-              <span>常用模板</span><span class="opt-favorite-count" id="favCount"></span>
-              <button class="opt-favorite-toggle" id="favToggleBtn" style="display:none;">展开</button>
+            <!-- 已选模板：顺序即导出顺序，可上移/下移/删除 -->
+            <div class="opt-template-list-section opt-selected-section">
+              <div class="opt-template-list-header">
+                <span class="opt-template-col" style="width:28%">已选模板（<b id="selectedCount">0</b>）</span>
+                <span class="opt-template-col" style="width:14%">类型</span>
+                <span class="opt-template-col" style="width:18%">标签</span>
+                <span class="opt-template-col" style="width:10%">ID</span>
+                <span class="opt-template-col" style="width:10%">版本</span>
+                <span class="opt-template-col" style="width:10%">用途</span>
+                <span class="opt-template-col" style="width:10%"></span>
+              </div>
+              <div class="opt-template-list-body" id="templateListBody"></div>
             </div>
-            <div class="opt-favorite-list" id="favoriteList"></div>
+            <!-- 常用模板（2A）：换行网格，默认最多 2 行，超出显示“展开（N）/收起” -->
+            <div class="opt-favorite-section" id="favoriteSection">
+              <div class="opt-favorite-label">
+                <span>常用模板</span><span class="opt-favorite-count" id="favCount"></span>
+                <button class="opt-favorite-toggle" id="favToggleBtn" style="display:none;">展开</button>
+              </div>
+              <div class="opt-favorite-list" id="favoriteList"></div>
+            </div>
           </div>
-        </div>
-      </div>
-    </div>
-    <!-- B1：独立 Deck 规则来源；Library 与旧 Builder 选择互不影响，默认均不选 -->
-    <div class="opt-section opt-deck-section opt-collapsible" id="deckSection">
-      <div class="opt-section-header" id="deckHeader" tabindex="0">
-        <span class="opt-section-title">Deck 规则来源（内容框架）</span>
-        <span class="opt-sources-status" id="deckSourcesStatus" title="结构与事实优先；规则不重排导图，知识层仅文件清单。"></span>
-        <button type="button" class="opt-icon-btn opt-section-toggle" id="deckSectionToggle" aria-expanded="true" aria-controls="deckBody" aria-label="折叠Deck规则来源"><img src="./assets/icon-template-expand-up.png" alt=""></button>
-      </div>
-      <div class="opt-section-body" id="deckBody">
-        <div class="deck-rule-grid">
-          <div class="deck-primary-column">
-            <div class="deck-rule-row"><label for="deckInstructionSelect">主 LLM 指令（恰好 1 个，默认不选）</label><select id="deckInstructionSelect"><option value="">请选择 LLM 指令模板</option></select></div>
-            <div class="deck-source-info" id="deckPrimaryInfo"></div>
-            <div class="deck-rule-row"><label for="deckModuleMode">Module 专题</label><select id="deckModuleMode"><option value="appendix">附录汇总（默认）</option><option value="chapter">独立专题章（原树章之后）</option></select></div>
-            <div class="deck-node-scope" id="deckNodeScope"></div>
-            <p class="fm-muted deck-phase-note">阶段 A：结构/正文/Journal/元数据 + 所选 Library 模板 + 工作区文件清单。不含受众、叙事、页数或视觉模板；知识清单仅路径，请一并上传实际文件。</p>
-          </div>
-          <div class="deck-rules-column">
-            <div class="deck-subsection-heading">Library 补充规则（默认无，顺序即优先顺序；已选 <b id="deckRuleCount">0</b>）</div>
-            <div class="deck-rule-results" id="deckRuleResults"></div>
-            <div class="deck-subsection-heading">已选规则（可上移/下移/移除）</div>
-            <div class="deck-rule-selected" id="deckRuleSelected"></div>
+
+          <!-- 子页签 2：Deck 规则栈（独立 deckSelection，默认不选） -->
+          <div class="opt-subpanel" id="deckBody" role="tabpanel" aria-labelledby="optTabDeckBtn" hidden>
+            <div class="deck-rule-grid">
+              <div class="deck-primary-column">
+                <div class="deck-subsection-heading">主指令（单选，恰好 1 个；默认不选）</div>
+                <div class="deck-rule-results deck-primary-results" id="deckPrimaryResults" role="radiogroup" aria-label="主指令"></div>
+                <div class="deck-source-info" id="deckPrimaryInfo"></div>
+                <div class="deck-rule-row"><label for="deckModuleMode">Module 专题</label><select id="deckModuleMode"><option value="appendix">附录汇总（默认）</option><option value="chapter">独立专题章（原树章之后）</option></select></div>
+                <div class="deck-node-scope" id="deckNodeScope"></div>
+                <p class="fm-muted deck-phase-note">阶段 A：结构/正文/Journal/元数据 + 所选 Library 模板 + 工作区文件清单。不含受众、叙事、页数或视觉模板；知识清单仅路径，请一并上传实际文件。</p>
+              </div>
+              <div class="deck-rules-column">
+                <div class="deck-subsection-heading">规则（有序勾选，默认无，1 最优先；已选 <b id="deckRuleCount">0</b>）
+                  <button type="button" class="deck-mini-btn" id="deckAddRulesFromPrompt" title="只把 Prompt 包已选的“规则模板”加入 Deck；一般模板不加入">从 Prompt 包加入规则</button>
+                </div>
+                <div class="deck-rule-results" id="deckRuleResults"></div>
+                <div class="deck-subsection-heading">已选规则（可上移/下移/移除）</div>
+                <div class="deck-rule-selected" id="deckRuleSelected"></div>
+                <details class="deck-general-box" id="deckGeneralBox">
+                  <summary>一般模板（<b id="deckGeneralCount">0</b>）：不进入 Deck，如需使用请在 Library 改用途</summary>
+                  <div class="deck-rule-results deck-general-results" id="deckGeneralResults"></div>
+                </details>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -144,7 +157,7 @@
         <span class="opt-stat">相关节点数：<b id="statRelatedNodes">0</b></span>
         <span class="opt-stat">选中文件夹数：<b id="statFolders">0</b></span>
         <span class="opt-stat">选中文件数：<b id="statFiles">0</b></span>
-        <span class="opt-stat">Builder 模板数：<b id="statTemplates">0</b></span>
+        <span class="opt-stat">Prompt 包模板数：<b id="statTemplates">0</b></span>
         <span class="opt-stat">Deck 规则：<b id="statDeckRules">0</b></span>
       </div>
       <div class="opt-footer-right">
@@ -162,8 +175,16 @@
   <div class="framework-modal-overlay" id="deckPreviewOverlay" style="display:none;">
     <div class="framework-modal deck-preview-modal" role="dialog" aria-label="Deck 内容框架生成确认">
       <div class="framework-modal-header"><span>生成 Deck 内容框架包</span><button type="button" id="deckPreviewClose" aria-label="关闭">&times;</button></div>
-      <div class="framework-modal-body deck-preview-body"><div id="deckPreviewContent"></div></div>
-      <div class="framework-modal-footer"><span class="fm-muted">确认后才写入 HistoryLog；取消不落盘。</span><button type="button" id="deckPreviewCancel">取消</button><button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button></div>
+      <div class="framework-modal-body deck-preview-body">
+        <div id="deckPreviewContent"></div>
+        <div class="deck-delivery-result" id="deckDeliveryResult" hidden></div>
+      </div>
+      <div class="framework-modal-footer">
+        <span class="fm-muted" id="deckPreviewStatus">确认后才写入 HistoryLog；取消不落盘。</span>
+        <button type="button" id="deckPreviewExport" disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
+        <button type="button" id="deckPreviewCancel">取消</button>
+        <button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button>
+      </div>
     </div>
   </div>
 

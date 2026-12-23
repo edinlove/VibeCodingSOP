@@ -3,7 +3,7 @@
  * VibeCodingSOP 统一发布构建脚本
  *
  * 功能：
- * 1. 同步版本号：以 package.json 为唯一来源，自动同步到 obsidian/manifest.json
+ * 1. 同步版本号：以 package.json 为唯一来源，自动同步到 hosts/obsidian/manifest.json
  * 2. 构建 VS Code 插件：生成 release/vibecodingsop-{version}.vsix
  * 3. 构建 Obsidian 插件：生成 release/vibecodingsop/ 目录（直接可用，无需重命名）
  *
@@ -32,7 +32,7 @@ function ensureDir(dir) {
 
 function syncVersion() {
   const pkgPath = path.join(PROJECT_ROOT, 'package.json');
-  const manifestPath = path.join(PROJECT_ROOT, 'obsidian', 'manifest.json');
+  const manifestPath = path.join(PROJECT_ROOT, 'hosts', 'obsidian', 'manifest.json');
 
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -43,7 +43,7 @@ function syncVersion() {
   if (manifest.version !== version) {
     manifest.version = version;
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-    console.log(`[SYNC] obsidian/manifest.json <- ${version}`);
+    console.log(`[SYNC] hosts/obsidian/manifest.json <- ${version}`);
     changed = true;
   }
 

@@ -1,5 +1,8 @@
-todo/.bak/*
-prompt/.history/*
+# 1.0 运行数据（K6/K7）：不进 Git；library/ 与 frameworks/ 进 Git
+todos/
+historylog/
+exports/
+backups/
 release/*
 release/vibecodingsop/*
 node_modules

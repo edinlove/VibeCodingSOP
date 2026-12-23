@@ -1,9 +1,9 @@
 // B1：静态框架资产读取；只读，不写盘，不访问 WORK_DIR。
-const ROOT = '/templates/frameworks/';
+const ROOT = '/frameworks/';
 function safePath(relative) {
   const p = String(relative || '').normalize('NFC');
-  if (!p.startsWith('templates/frameworks/') || /(^|\/)\.\.(\/|$)/.test(p) || /[\\\x00-\x1f]/.test(p)) throw new Error('非法框架资产路径');
-  const rel = p.slice('templates/frameworks/'.length);
+  if (!p.startsWith('frameworks/') || /(^|\/)\.\.(\/|$)/.test(p) || /[\\\x00-\x1f]/.test(p)) throw new Error('非法框架资产路径');
+  const rel = p.slice('frameworks/'.length);
   if (!rel || rel.split('/').some(s => !s || s === '.' || s === '..')) throw new Error('非法框架资产路径');
   return ROOT + rel.split('/').map(encodeURIComponent).join('/');
 }
@@ -14,7 +14,7 @@ async function readJson(relative) {
   return data;
 }
 export async function loadFrameworkIndex() {
-  const index = await readJson('templates/frameworks/index.json');
+  const index = await readJson('frameworks/index.json');
   if (!index || index.schema !== 'vcsop-framework-index/1' || !Array.isArray(index.frameworks)) throw new Error('框架索引格式错误');
   const seen = new Set();
   const frameworks = index.frameworks.filter(f => {

@@ -1,5 +1,16 @@
 // 保留本页原有的 DOM 转义与提示条，以及模板类型/标签/常用判定
 import { S } from './state.js';
+import { normalizeDeckRole, deckRoleLabel } from '../../core/deckRole.js';
+
+// D1/D5：每行显示 Deck 用途徽标（与 Library 卡片同一语义）。
+export function deckRoleBadge(template) {
+  const role = normalizeDeckRole(template);
+  const span = document.createElement('span');
+  span.className = 'deck-role-badge role-' + role;
+  span.textContent = deckRoleLabel(role);
+  span.title = role === 'general' ? '一般模板：只用于 Prompt 包，不进入 Deck' : (role === 'llmInstruction' ? 'LLM 指令模板：Deck 主指令（单选 1 个）' : '规则模板：Deck 补充规则（有序勾选）');
+  return span;
+}
 
 export function showToast(msg, duration = 2000) {
   var el = document.getElementById('metadataToast');

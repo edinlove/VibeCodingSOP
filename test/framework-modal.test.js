@@ -51,7 +51,7 @@ function harness() {
     buildFrameworkFileName(f, variant, name) { return { fileName: (name || f.name + '-完整骨架') + '.md' }; },
   };
   const moduleApi = { loadFrameworkIndex, loadFrameworkAsset, frameworkAssetUrl() { return '/test'; } };
-  async function loadFrameworkIndex() { return { frameworks: [{ id: 'research', name: '学术研究', path: 'templates/frameworks/research/framework.json' }] }; }
+  async function loadFrameworkIndex() { return { frameworks: [{ id: 'research', name: '学术研究', path: 'frameworks/research/framework.json' }] }; }
   async function loadFrameworkAsset() { return { id: 'research', name: '学术研究', description: '测试', skeleton: { title: '研究', type: 'R', children: [{ title: '第一章', type: 'R' }] }, variants: [] }; }
   const context = {
     document, S, console, setTimeout, clearTimeout,
@@ -67,9 +67,15 @@ function harness() {
   return { context, document, toast };
 }
 
+function moduleBody() {
+  // Windows Git/迁移副本常为 CRLF；Node 26 的 vm 不沿用旧版隐式 ESM 解析。
+  // 先规范化行尾，再剥离单行 import/export，执行真实模块函数体。
+  return fs.readFileSync(path.join(__dirname, '../src/pages/main/frameworkManager.js'), 'utf8')
+    .replace(/\r\n?/g, '\n').replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+}
+
 test('框架新建：初始名称字段尚未创建也能加载索引与第一份框架', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/pages/main/frameworkManager.js'), 'utf8')
-    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const source = moduleBody();
   const { context, document, toast } = harness();
   await vm.runInNewContext(source + '\nshowFrameworkCreate();', context);
   await new Promise(r => setTimeout(r, 20));
@@ -83,8 +89,7 @@ test('框架新建：初始名称字段尚未创建也能加载索引与第一�
 });
 
 test('框架新建：框架模块缺失时不打开弹窗、不抛异常', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/pages/main/frameworkManager.js'), 'utf8')
-    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const source = moduleBody();
   const { context, document, toast } = harness();
   context.globalThis = {};
   await vm.runInNewContext(source + '\nshowFrameworkCreate();', context);

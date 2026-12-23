@@ -29,7 +29,7 @@ try {
     }
     return originalLoad.call(this, request, parent, isMain);
   };
-  Main = require(path.join(ROOT, 'obsidian', 'main.js'));
+  Main = require(path.join(ROOT, 'hosts', 'obsidian', 'main.js'));
 } finally {
   Module._load = originalLoad;
 }

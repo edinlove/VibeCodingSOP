@@ -1,6 +1,6 @@
 // 已选模板操作；顺序即 Builder/导出顺序
 import { S } from './state.js';
-import { escapeHtml, showToast, getTypeName, getTagName } from './utils.js';
+import { escapeHtml, showToast, getTypeName, getTagName, deckRoleBadge } from './utils.js';
 import { updateStatTemplates } from './template.js';
 import { renderTemplateAll, getFilteredTemplates } from './filters.js';
 
@@ -41,16 +41,18 @@ export function renderTemplateList() {
     var tagName = (t.promptTemplateTags || []).map(getTagName).join(', ');
 
     row.innerHTML =
-      '<span class="opt-template-col" style="width:30%" title="' + escapeHtml(t.promptTemplateTitle || '') + '">' + escapeHtml(t.promptTemplateTitle || '') + '</span>' +
-      '<span class="opt-template-col" style="width:16%">' + escapeHtml(typeName) + '</span>' +
-      '<span class="opt-template-col" style="width:20%" title="' + escapeHtml(tagName) + '">' + escapeHtml(tagName) + '</span>' +
-      '<span class="opt-template-col" style="width:12%">' + escapeHtml(t.promptTemplateID || '') + '</span>' +
-      '<span class="opt-template-col" style="width:12%">' + escapeHtml(versionStr) + '</span>' +
+      '<span class="opt-template-col" style="width:28%" title="' + escapeHtml(t.promptTemplateTitle || '') + '">' + escapeHtml(t.promptTemplateTitle || '') + '</span>' +
+      '<span class="opt-template-col" style="width:14%">' + escapeHtml(typeName) + '</span>' +
+      '<span class="opt-template-col" style="width:18%" title="' + escapeHtml(tagName) + '">' + escapeHtml(tagName) + '</span>' +
+      '<span class="opt-template-col" style="width:10%">' + escapeHtml(t.promptTemplateID || '') + '</span>' +
+      '<span class="opt-template-col" style="width:10%">' + escapeHtml(versionStr) + '</span>' +
+      '<span class="opt-template-col opt-role-col" style="width:10%"></span>' +
       '<span class="opt-template-col" style="width:10%"><div class="opt-template-actions">' +
         '<button title="上移" data-action="up" data-index="' + index + '">▲</button>' +
         '<button title="下移" data-action="down" data-index="' + index + '">▼</button>' +
         '<button title="删除" data-action="del" data-index="' + index + '">×</button>' +
       '</div></span>';
+    row.querySelector('.opt-role-col').appendChild(deckRoleBadge(t));
     container.appendChild(row);
   });
 

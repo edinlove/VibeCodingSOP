@@ -741,3 +741,41 @@ body { min-height:100vh; overflow-y:auto; }
   .opt-footer { flex-wrap:wrap; gap:4px 10px; }
   .opt-footer-right { flex-wrap:wrap; }
 }
+
+/* P2（2026-12-23）：D2-A 合并区域子页签 + 用途徽标 + D9-A 交付包 */
+.opt-subtabs { display:flex; gap:2px; border-bottom:1px solid #555; margin:0 0 6px; flex:0 0 auto; }
+.opt-subtab { background:#1d1d1d; color:#bbb; border:1px solid #555; border-bottom:none; border-radius:4px 4px 0 0; padding:5px 10px; font-size:12px; cursor:pointer; }
+.opt-subtab.is-active { background:#2c3a4a; color:#fff; border-color:#6c9; }
+.opt-subtab:focus-visible { outline:2px solid #6c9; outline-offset:-2px; }
+.opt-subtab-note { margin:0 0 6px; font-size:11px; color:#aaa; line-height:1.5; flex:0 0 auto; }
+.opt-subpanel { min-width:0; }
+.opt-subpanel[hidden] { display:none !important; }
+#libraryBody { display:flex; flex-direction:column; }
+#templateBody, #deckBody { flex:1 1 auto; min-height:0; overflow:auto; }
+.deck-role-badge { display:inline-block; flex:0 0 auto; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px; line-height:1.5; padding:0 5px; border-radius:8px; border:1px solid #777; color:#ddd; background:#222; vertical-align:middle; }
+.deck-role-badge.role-llmInstruction { border-color:#6c9; color:#cfe; background:#1e3a2f; }
+.deck-role-badge.role-rule { border-color:#e2b45c; color:#ffe7b0; background:#3a2f14; }
+.deck-role-badge.role-general { border-color:#777; color:#bbb; }
+.opt-role-col { overflow:hidden; white-space:nowrap; }
+.deck-primary-results { max-height:96px; min-height:44px; }
+.deck-mini-btn { float:right; background:#222; border:1px solid #6c9; color:#cfe; border-radius:3px; font-size:10px; padding:0 6px; cursor:pointer; font-weight:400; }
+.deck-mini-btn:hover { background:#2c3a4a; }
+.deck-general-box { margin-top:8px; font-size:11px; color:#bbb; border:1px solid #444; border-radius:4px; padding:3px 6px; }
+.deck-general-box summary { cursor:pointer; line-height:1.6; }
+.deck-general-results { margin-top:4px; max-height:96px; border:none; padding:0; }
+.deck-general-row { color:#aaa; }
+.deck-preview-exec { border-left:3px solid #6c9; background:#1e2a2a; padding:4px 8px; margin:6px 0; }
+.deck-preview-exec ol { margin:4px 0 4px 18px; padding:0; }
+.fm-hint { color:#e2c27a; }
+.deck-delivery-result { margin-top:10px; border:1px solid #6c9; background:#1e2a2a; border-radius:4px; padding:8px; font-size:12px; }
+.deck-delivery-result[hidden] { display:none !important; }
+.deck-delivery-title { font-weight:600; color:#cfe; margin-bottom:3px; }
+.deck-delivery-path { font-family:Consolas, monospace; font-size:11px; color:#9ecbff; word-break:break-all; margin-bottom:3px; }
+.deck-delivery-meta { color:#bbb; margin-bottom:5px; }
+.deck-delivery-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.deck-delivery-actions button, #deckPreviewExport { background:#222; border:1px solid #6c9; color:#cfe; border-radius:3px; padding:3px 8px; font-size:12px; cursor:pointer; }
+.deck-delivery-actions button:hover, #deckPreviewExport:hover:not(:disabled) { background:#2c3a4a; }
+#deckPreviewExport:disabled { opacity:.45; cursor:not-allowed; }
+@media (max-width: 1100px) {
+  .opt-subtab { padding:4px 6px; font-size:11px; }
+}

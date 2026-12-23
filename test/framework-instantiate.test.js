@@ -6,7 +6,7 @@ const path = require('node:path');
 const parser = require('../js/parser.js');
 const F = require('../js/framework-instantiate.js');
 const ROOT = path.resolve(__dirname, '..');
-const INDEX = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates/frameworks/index.json'), 'utf8'));
+const INDEX = JSON.parse(fs.readFileSync(path.join(ROOT, 'frameworks/index.json'), 'utf8'));
 const ASSETS = INDEX.frameworks.map(entry => ({ entry, framework: JSON.parse(fs.readFileSync(path.join(ROOT, entry.path), 'utf8')) }));
 function uuid(i) { return 'aaaaaaaa-aaaa-4aaa-8aaa-' + String(i + 1).padStart(12, '0'); }
 function copy(v) { return JSON.parse(JSON.stringify(v)); }

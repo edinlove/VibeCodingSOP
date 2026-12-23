@@ -5,7 +5,7 @@ import { S } from './state.js';
 import { escapeHtml, now, showToast, notifyLibraryUpdated } from './utils.js';
 import { renameTemplate, saveLibrary, saveTemplate } from './api.js';
 import { renderLibrary } from './render.js';
-import { normalizeDeckRole } from '../../core/deckRole.js';
+import { normalizeDeckRole, templateFilePath } from '../../core/deckRole.js';
 
 const importModal = document.getElementById('importModal');
 const fileInput = document.getElementById('fileInput');
@@ -247,17 +247,19 @@ modalSave.addEventListener('click', function() {
   var versionStr = major + '.' + minor + '.' + patch;
   var dateStr = now().slice(0, 10).replace(/-/g, '');
   var fileName = sanitizeTitleForFile(title) + '-' + versionStr + '-' + dateStr + '.md';
+  var deckRole = normalizeDeckRole(mDeckRole ? mDeckRole.value : 'general');
+  var deckRole = normalizeDeckRole(mDeckRole ? mDeckRole.value : 'general');
   var templateObj = {
     promptTemplateID: mId.value,
     promptTemplateTitle: title,
     promptTemplateVersion: { major: major, minor: minor, patch: patch },
     promptTemplateType: type,
-    promptTemplateDeckRole: normalizeDeckRole(mDeckRole ? mDeckRole.value : 'general'),
+    promptTemplateDeckRole: deckRole,
     promptTemplateTags: getMultiSelectValues(mTags),
     promptTemplateScope: mScope.value,
     promptTemplateDescription: mDesc.value.trim(),
     promptTemplateModel: getMultiSelectValues(mModel),
-    promptTemplateContent: { file: './prompt/template/' + fileName },
+    promptTemplateContent: { file: templateFilePath(deckRole, fileName) },
     promptTemplateTypeOrder: parseInt(mOrder.value, 10) || nextOrderForType(type),
     promptTemplateEnabled: mEnabled.checked,
     promptTemplateFavorite: mFavorite.checked,
@@ -272,9 +274,10 @@ modalSave.addEventListener('click', function() {
   if (S.isEditMode) {
     var idx = S.library.template.findIndex(function(t) { return t.promptTemplateID === S.editTemplateId; });
     if (idx !== -1) {
-      var oldFile = String((S.library.template[idx].promptTemplateContent || {}).file || '').split('/').pop();
-      if (oldFile && oldFile !== fileName) {
-        renamePromise = renameTemplate(oldFile, fileName);
+      var oldFile = String((S.library.template[idx].promptTemplateContent || {}).file || '');
+      var oldBase = oldFile.split('/').pop();
+      if (oldBase && (oldBase !== fileName || oldFile !== templateFilePath(deckRole, fileName))) {
+        renamePromise = renameTemplate(oldFile, fileName, deckRole);
       }
       renamePromise = renamePromise.then(function() { S.library.template[idx] = templateObj; });
     }
@@ -285,7 +288,7 @@ modalSave.addEventListener('click', function() {
     return saveLibrary(S.library);
   }).then(function(libRes) {
     if (!S.isEditMode && S.currentMdContent) {
-      return saveTemplate(fileName, S.currentMdContent).then(function(tplRes) {
+      return saveTemplate(fileName, S.currentMdContent, deckRole).then(function(tplRes) {
         if (!libRes || !libRes.success || !tplRes || !tplRes.success) {
           throw new Error((libRes && libRes.error) || (tplRes && tplRes.error) || '未知错误');
         }

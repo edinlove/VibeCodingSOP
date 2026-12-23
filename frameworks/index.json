@@ -20,7 +20,7 @@
         "项目",
         "方案"
       ],
-      "path": "templates/frameworks/generic/framework.json"
+      "path": "frameworks/generic/framework.json"
     },
     {
       "id": "academic-research",
@@ -42,7 +42,7 @@
         "论文",
         "研究方法"
       ],
-      "path": "templates/frameworks/academic-research/framework.json"
+      "path": "frameworks/academic-research/framework.json"
     },
     {
       "id": "paper-reading",
@@ -64,7 +64,7 @@
         "研究方法",
         "批判性阅读"
       ],
-      "path": "templates/frameworks/paper-reading/framework.json"
+      "path": "frameworks/paper-reading/framework.json"
     },
     {
       "id": "book-reading",
@@ -86,7 +86,7 @@
         "理论框架",
         "读书报告"
       ],
-      "path": "templates/frameworks/book-reading/framework.json"
+      "path": "frameworks/book-reading/framework.json"
     }
   ]
 }

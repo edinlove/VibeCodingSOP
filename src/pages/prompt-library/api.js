@@ -46,19 +46,19 @@ export function saveLibrary(library) {
   });
 }
 
-export function saveTemplate(fileName, content) {
+export function saveTemplate(fileName, content, deckRole) {
   return requestJson('/api/prompt/template', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fileName: fileName, content: content })
+    body: JSON.stringify({ fileName: fileName, content: content, deckRole: deckRole || 'general' })
   });
 }
 
-export function renameTemplate(oldFile, newFile) {
+export function renameTemplate(oldFile, newFile, deckRole) {
   return fetch('/api/prompt/template/rename', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ oldFile: oldFile, newFile: newFile })
+    body: JSON.stringify({ oldFile: oldFile, newFile: newFile, deckRole: deckRole || 'general' })
   }).then(function(r) {
     return r.json().then(function(j) { if (!r.ok && !j.error) throw new Error('HTTP ' + r.status); return j; });
   }).then(function(res) {

@@ -14,12 +14,16 @@ const TEMP_DIRS = [];
 process.env.MD2MIND_WORK_DIR = WORK;
 process.env.MD2MIND_LOG_LEVEL = 'silent';
 
-const serverMod = require('../server.js');
+const serverMod = require('../hosts/server.js');
 const { _internal: I } = serverMod;
 
-const TODO = path.join(WORK, 'todo');
-const BAK = path.join(TODO, '.bak');
-const TPL = path.join(WORK, 'prompt', 'template');
+const TODO = path.join(WORK, 'todos');
+const BAK = path.join(WORK, 'backups', 'todos');
+const LIBBAK = path.join(WORK, 'backups', 'library');
+const LIB = path.join(WORK, 'library');
+const TPL = path.join(LIB, 'general');
+const HIST = path.join(WORK, 'historylog');
+fs.mkdirSync(TPL, { recursive: true });
 
 function tmpDir(name) {
   const d = path.join(TMPROOT, 'vcsop-' + name + '-' + Date.now() + '-' + Math.random().toString(16).slice(2));
@@ -100,7 +104,14 @@ test('createBackup：毫秒级命名；内容未变时跳过；按文件分组',
   const f = path.join(todo, 'A.md');
   fs.writeFileSync(f, 'v1');
   const b1 = I.createBackup(f, d);
-  assert.ok(/^A\.\d{8}-\d{6}-\d{3}\.bak$/.test(b1.backupFile), b1.backupFile);
+  assert.ok(/^A\.\d{8}-\d{6}-\d{3}\.save\.bak$/.test(b1.backupFile), b1.backupFile);
+  assert.strictEqual(I.parseBackupName(b1.backupFile).reason, 'save');
+  const fr = path.join(todo, 'R.md');
+  fs.writeFileSync(fr, 'r1');
+  const br = I.createBackup(fr, d, 'template');
+  assert.ok(/\.template\.bak$/.test(br.backupFile), br.backupFile);
+  assert.strictEqual(I.parseBackupName(br.backupFile).reason, 'template');
+  assert.strictEqual(I.parseBackupName('A.20261216-101112-123.bak').reason, '', '无原因后缀仍可解析');
   const b2 = I.createBackup(f, d);
   assert.strictEqual(b2.skipped, true);
   fs.writeFileSync(f, 'v2');
@@ -134,8 +145,10 @@ test('configureWorkDir：无需重载模块即可切换工作目录，空路径�
   try {
     I.configureWorkDir(first);
     assert.strictEqual(I.getRuntimePaths().workDir, path.resolve(first));
-    assert.strictEqual(I.getRuntimePaths().todoDir, path.join(path.resolve(first), 'todo'));
-    assert.strictEqual(I.getRuntimePaths().promptDir, path.join(path.resolve(first), 'prompt'));
+    assert.strictEqual(I.getRuntimePaths().todoDir, path.join(path.resolve(first), 'todos'));
+    assert.strictEqual(I.getRuntimePaths().libraryDir, path.join(path.resolve(first), 'library'));
+    assert.strictEqual(I.getRuntimePaths().bakDir, path.join(path.resolve(first), 'backups', 'todos'));
+    assert.strictEqual(I.getRuntimePaths().historyDir, path.join(path.resolve(first), 'historylog'));
     I.configureWorkDir(second);
     assert.strictEqual(I.getRuntimePaths().workDir, path.resolve(second));
     assert.throws(() => I.configureWorkDir(''), /工作目录无效/);
@@ -217,6 +230,7 @@ test('A1：模板 POST 后 GET 能读到同一内容；路径穿越被拒绝', a
   const g = await fetch(base + '/api/prompt/template/T.md');
   assert.strictEqual(g.status, 200);
   assert.strictEqual(await g.text(), '# hi');
+  assert.strictEqual(fs.readFileSync(path.join(TPL, 'T.md'), 'utf8'), '# hi', '缺省 deckRole 存入 library/general/');
 
   const bad = await fetch(base + '/api/prompt/template/' + encodeURIComponent('../server.js'));
   assert.ok(bad.status >= 400 && bad.status < 500, 'status ' + bad.status);
@@ -224,14 +238,29 @@ test('A1：模板 POST 后 GET 能读到同一内容；路径穿越被拒绝', a
 
 test('A1 回归：模板 GET 接受库中 file 字段的完整相对路径（Builder 不再写入 {"error":"Invalid file name"}）', async () => {
   await post('/api/prompt/template', { fileName: 'P.md', content: 'p-content' });
-  for (const p of ['prompt/template/P.md', './prompt/template/P.md', 'P.md']) {
+  for (const p of ['library/general/P.md', './library/general/P.md', 'P.md']) {
     const g = await fetch(base + '/api/prompt/template/' + encodeURIComponent(p));
     assert.strictEqual(g.status, 200, p);
     assert.strictEqual(await g.text(), 'p-content', p);
   }
   // 带前缀的路径穿越仍被拒绝
-  const bad = await fetch(base + '/api/prompt/template/' + encodeURIComponent('prompt/template/../server.js'));
+  const bad = await fetch(base + '/api/prompt/template/' + encodeURIComponent('library/general/../server.js'));
   assert.ok(bad.status >= 400 && bad.status < 500, 'status ' + bad.status);
+});
+
+test('P1：模板按 Deck 用途归位到 library/<角色目录>/，改名可跨目录', async () => {
+  let r = await post('/api/prompt/template', { fileName: 'R-rule.md', content: 'rule', deckRole: 'rule' });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.json.relPath, 'library/rules/R-rule.md');
+  assert.ok(fs.existsSync(path.join(LIB, 'rules', 'R-rule.md')));
+  r = await post('/api/prompt/template/rename', { oldFile: './library/rules/R-rule.md', newFile: 'R-main.md', deckRole: 'llmInstruction' });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  assert.strictEqual(r.json.relPath, 'library/llm-instructions/R-main.md');
+  assert.ok(!fs.existsSync(path.join(LIB, 'rules', 'R-rule.md')));
+  assert.strictEqual(fs.readFileSync(path.join(LIB, 'llm-instructions', 'R-main.md'), 'utf8'), 'rule');
+  const g = await fetch(base + '/api/prompt/template/' + encodeURIComponent('./library/llm-instructions/R-main.md'));
+  assert.strictEqual(await g.text(), 'rule');
+  assert.ok(fs.readdirSync(LIBBAK).some(n => /^R-rule\..+\.rename\.bak$/.test(n)), '改名前备份到 backups/library/');
 });
 
 test('A1：模板重命名成功，目标已存在返回 409', async () => {
@@ -255,11 +284,11 @@ test('save/read 拒绝非法文件名；files/tree 越界被拒绝', async () =>
 test('historylog POST 净化文件名，不逃出 .historylog', async () => {
   const r = await post('/api/prompt/historylog', { fileName: '../evil.md', content: 'x' });
   assert.strictEqual(r.status, 200);
-  assert.strictEqual(fs.readdirSync(path.join(WORK, 'prompt', '.historylog')).length, 1);
+  assert.strictEqual(fs.readdirSync(HIST).length, 1);
 });
 
 test('historylog POST 保留 .json 扩展名（Builder-json），不再生成 .json.md', async () => {
-  const dir = path.join(WORK, 'prompt', '.historylog');
+  const dir = HIST;
   const r = await post('/api/prompt/historylog', { fileName: 'prompt-20261216-101010-abc.json', content: '{"a":1}' });
   assert.strictEqual(r.status, 200, JSON.stringify(r.json));
   assert.strictEqual(r.json.file, 'prompt-20261216-101010-abc.json');
@@ -273,7 +302,7 @@ test('historylog POST 保留 .json 扩展名（Builder-json），不再生成 .j
 });
 
 test('2026-12-18：Builder 同秒同名不覆盖、不 +1，返回 409；overwrite 仅供测试', async () => {
-  const dir = path.join(WORK, 'prompt', '.historylog');
+  const dir = HIST;
   const name = '测试A-节点1-20261218120000-Builder.md';
   const r1 = await post('/api/prompt/historylog', { fileName: name, content: 'v1' });
   assert.strictEqual(r1.status, 200, JSON.stringify(r1.json));
@@ -310,7 +339,7 @@ test('2026-12-18：HistoryLog 文件名/节点标题/最近5个/最近1天/类�
 });
 
 test('2026-12-18：POST /api/prompt/config 保存配置并保留其他键', async () => {
-  const cfgPath = path.join(WORK, 'prompt', 'promptTemplateConfig.json');
+  const cfgPath = path.join(LIB, 'promptTemplateConfig.json');
   fs.writeFileSync(cfgPath, JSON.stringify({ promptTemplateType: [{ id: 'Development', order: 1, promptTemplateTypeName: '开发实施' }], promptTemplateTags: [] }, null, 2));
   const before = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
   const next = Object.assign({}, before, { promptTemplateScope: [{ id: 'Global', order: 1, promptTemplateScopeName: 'Global' }] });
@@ -530,7 +559,7 @@ test('B1 pair：md/json 成功成对保存，HistoryLog 立即列出；同名 40
   let r = await post('/api/prompt/historylog/pair', f);
   assert.strictEqual(r.status, 200, JSON.stringify(r.json));
   assert.strictEqual(r.json.bundleId, f.bundleId);
-  const dir = path.join(WORK, 'prompt', '.historylog');
+  const dir = HIST;
   assert.strictEqual(fs.readFileSync(path.join(dir, f.mdFile), 'utf8'), f.mdContent);
   assert.strictEqual(fs.readFileSync(path.join(dir, f.jsonFile), 'utf8'), f.jsonContent);
   const list = await (await fetch(base + '/api/prompt/historylog?limit=500')).json();
@@ -551,7 +580,7 @@ test('B1 pair：任一同名冲突，另一个文件也不新建；既有文件�
     await post('/api/prompt/historylog', { fileName: name, content: 'keep' });
     const r = await post('/api/prompt/historylog/pair', f);
     assert.strictEqual(r.status, 409);
-    const dir = path.join(WORK, 'prompt', '.historylog');
+    const dir = HIST;
     const other = existing === 'md' ? f.jsonFile : f.mdFile;
     assert.strictEqual(fs.existsSync(path.join(dir, other)), false, '冲突时不能留半对文件');
     assert.strictEqual(fs.readFileSync(path.join(dir, name), 'utf8'), 'keep');
@@ -562,7 +591,7 @@ test('B1 pair：并发同名只允许一对成功，失败请求不删除另一�
   const f = pairFixture('concurrent');
   const rs = await Promise.all([post('/api/prompt/historylog/pair', f), post('/api/prompt/historylog/pair', f)]);
   assert.deepStrictEqual(rs.map(r => r.status).sort(), [200, 409]);
-  const dir = path.join(WORK, 'prompt', '.historylog');
+  const dir = HIST;
   assert.strictEqual(fs.readFileSync(path.join(dir, f.mdFile), 'utf8'), f.mdContent);
   assert.strictEqual(fs.readFileSync(path.join(dir, f.jsonFile), 'utf8'), f.jsonContent);
   assert.strictEqual(fs.readdirSync(dir).filter(n => n.includes(f.bundleId)).length, 0);
@@ -579,7 +608,7 @@ test('B1 pair：非法路径、扩展名/基名不一致、bundleId 不一致、
     { ...f, jsonContent: 'not-json' },
     { ...f, mdContent: 'no bundle id here' }
   ];
-  const dir = path.join(WORK, 'prompt', '.historylog');
+  const dir = HIST;
   for (const payload of bad) {
     const r = await post('/api/prompt/historylog/pair', payload);
     assert.ok(r.status >= 400 && r.status < 500, JSON.stringify(r.json));

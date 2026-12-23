@@ -1,10 +1,40 @@
-// 布局A：正常内容流滚动 + 默认展开的四个面板；不持久化、不修改业务数据。
+// 布局A：正常内容流滚动 + 默认展开的面板；不持久化、不修改业务数据。
 export const OPT_LAYOUT_SECTIONS = [
   { id: 'metadataSection', headerId: 'metadataHeader', bodyId: 'metadataBody', name: '元数据整合' },
   { id: 'workspaceSection', headerId: 'workspaceHeader', bodyId: 'workspaceBody', name: '工作目录配置' },
-  { id: 'templateSection', headerId: 'templateHeader', bodyId: 'templateBody', name: '模板配置' },
-  { id: 'deckSection', headerId: 'deckHeader', bodyId: 'deckBody', name: 'Deck 规则来源' }
+  // D2-A：模板配置与 Deck 规则来源合并为一个区域，内部两个子页签（各自独立状态）。
+  { id: 'librarySection', headerId: 'libraryHeader', bodyId: 'libraryBody', name: 'Library 模板与 Deck 规则' }
 ];
+// 子页签只切换显示，不修改 selectedTemplates / deckSelection；打开 iframe 默认 Prompt 包页签。
+export function initLibraryTabs(doc = globalThis.document) {
+  if (!doc || typeof doc.getElementById !== 'function') return 0;
+  const promptBtn = doc.getElementById('optTabPromptBtn');
+  const deckBtn = doc.getElementById('optTabDeckBtn');
+  const promptPanel = doc.getElementById('templateBody');
+  const deckPanel = doc.getElementById('deckBody');
+  if (!promptBtn || !deckBtn || !promptPanel || !deckPanel) return 0;
+  function show(which) {
+    const isDeck = which === 'deck';
+    for (const [btn, panel, active] of [[promptBtn, promptPanel, !isDeck], [deckBtn, deckPanel, isDeck]]) {
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+      panel.hidden = !active;
+    }
+  }
+  promptBtn.addEventListener('click', function(e) { e.preventDefault(); e.stopPropagation(); show('prompt'); });
+  deckBtn.addEventListener('click', function(e) { e.preventDefault(); e.stopPropagation(); show('deck'); });
+  for (const btn of [promptBtn, deckBtn]) {
+    btn.addEventListener('keydown', function(e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const next = e.key === 'ArrowRight' ? deckBtn : promptBtn;
+      show(next === deckBtn ? 'deck' : 'prompt');
+      next.focus && next.focus();
+    });
+  }
+  show('prompt');
+  return 1;
+}
 
 export function initOptimizationLayout(doc = globalThis.document) {
   if (!doc || typeof doc.getElementById !== 'function') return 0;

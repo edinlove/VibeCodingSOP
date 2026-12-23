@@ -1,6 +1,8 @@
 # VibeCodingSOP — Markdown 思维导图编辑器
+> **2026-12-23 P1 结构迁移（已实施，测试 134/134）**：宿主入口在 `hosts/`（server.js、extension.js、obsidian/）；Library 在 `library/`（promptTemplateConfig.json、promptTemplateLibrary.json，正文按 Deck 用途分 `llm-instructions/ rules/ general/ snippets/`）；待办 `todos/`；HistoryLog `historylog/`；备份 `backups/{todos,library}/`（文件名 `<原名>.<时间戳>.<原因>.bak`）；交付包 `exports/`（P2 使用）；框架 `frameworks/`（URL /frameworks/）。下文旧路径（server.js 根目录、prompt/、todo/、templates/frameworks/）仅作历史参考，以《VCSOP-Deck三阶段内容框架开发计划》第 25 节为准。
 
 > 本文是构建、打包、部署与数据存储的**唯一维护入口**。以后凡改动构建命令、端口、数据目录、备份策略，都请同步更新本文。英文版 [README-EN.md](./README-EN.md) 可能滞后，以本文为准。
+当前开发进度、数据复制判断和后续路线见 [VCSOP当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md)。2026-12-22 本机 Node26 十文件真实测试为133/133、退出码0；Mac B1尚未全部通过，文档归档延后到该验收通过后。
 
 一个面向Vibe Coding工作流的思维导图编辑器，支持 Markdown 导入导出、节点元数据管理、Prompt 模板库。同时支持三种运行模式：独立服务端、VS Code 插件、Obsidian 插件。
 
@@ -126,7 +128,7 @@ node server.js    # 启动本地服务，端口 5501
 | `npm run build:vscode` | **插件打包**：生成 `.vsix`（不运行 Vite） | `release/vibecodingsop-{version}.vsix` |
 | `npm run build:obsidian` | 插件打包：生成 Obsidian 插件目录（不运行 Vite） | `release/vibecodingsop/` |
 | `npm run build:release` | 两个插件一起打包（不运行 Vite） | 同上 |
-| `npm test` | Node test，共 parser/server/vcsop-data/deck-framework/framework-instantiate/package-assets/library-defaults/framework-modal/optimization-layout/obsidian-lifecycle 十个文件，最新 **133项**；在129项基线新增4项 Obsidian 生命周期测试；格式、接口、迁移、Deck、框架、宿主补齐、弹窗、折叠/底栏和手动启动测试。**2026-12-19 已修正实际脚本遗漏 optimization-layout 的问题**；**2026-12-22 已纳入手动启动回归，Windows 按真实入口参数直接 Node 测试133/133、退出0**；Windows UNC npm CLI 的 CMD 不支持当前目录，Mac 正常路径使用 npm test；不要只写目录名 `node --test test` | 无 |
+| `npm test` | Node test，共 parser/server/vcsop-data/deck-framework/framework-instantiate/package-assets/library-defaults/framework-modal/optimization-layout/obsidian-lifecycle 十个文件，最新 **133项**；在129项基线新增4项 Obsidian 生命周期测试；格式、接口、迁移、Deck、框架、宿主补齐、弹窗、折叠/底栏和手动启动测试。**2026-12-19 已修正实际脚本遗漏 optimization-layout 的问题**；**2026-12-22 已纳入手动启动回归，本机真实 npm test 133/133、退出0、3.59秒**；Node26/CRLF兼容测试修复见本机开发评估；不要只写目录名 `node --test test` | 无 |
 | `npm run check:package-assets` | 逐项检查 Library 配置/库/引用模板、框架资产、宿主补齐模块 | 无；可指定 `--report=tmp/...json` |
 | `npm run check:obsidian-assets` | 检查已构建 `release/vibecodingsop/` 的必需文件，不只看目录是否存在 | 报告 `tmp/package-assets-obsidian.json` |
 
@@ -135,9 +137,9 @@ node server.js    # 启动本地服务，端口 5501
 - `build:vscode` 与 `build` 不是一回事：前者是插件打包，后者是前端构建。首次验证 Vite 用 `npm run build`。
 - 当前 `.vsix` 与 Obsidian 产物仍使用**源码运行时文件**；Vite 产物（`dist/`）已可构建，但尚未接入插件打包（计划 D4）。在此之前插件打包不依赖 `npm run build`。VS Code 在 `package.json.files` 声明运行时白名单，并先复制到 `tmp/vscode-package-staging` 打包，最后清理，避免 vsce 先扫描 tmp/用户数据；不使用 `.vscodeignore`（vsce 2.x 不允许混用）。B1 的框架资产复制与三阶段 Deck 功能先经 Mac 验证，再进入 D4；Vite 的 `templates/` 静态复制在 D4 接入。**打包必须包含** `prompt/promptTemplateConfig.json`、`prompt/promptTemplateLibrary.json`、全部被引用的 `prompt/template/*.md`、`js/library-defaults.js`，以及 `templates/frameworks/` 的索引、schema、四套 `framework.json/outline.md/README.md`；缺少这些文件时 Library、框架新建、M2 管理和 Deck 主指令读取都不可用。源码预检、Obsidian 产物检查与 VS Code 实际 VSIX ZIP 检查使用 `scripts/check-package-assets.js`，当前应有 **33 个必需文件**，报告在 `./tmp/`。VS Code 可额外用已安装的 `vsce ls` 输出包内清单；不得把用户 todo、`.historylog`、`.bak`、日志打进包。修复与 Windows 真实包证据见验证清单2.3。
 - **D1/D2（2026-12-18 起）**：主页面已改为 ES modules（`src/`），`index.html` 只剩 HTML 与模块入口 `<script type="module" src="./src/pages/main/index.js">`，`js/parser.js` 仍是模块之前的经典脚本。Obsidian 构建已同步复制 `src/`（`scripts/build-obsidian.js`），VS Code `files` 白名单包含 `src/**`。D1/D2 不要求运行 `npm run build`；Vite 多入口构建与三宿主接入在 D4 完成。验证步骤见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。
-- **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；**D3 已 Mac 验证通过（2026-12-18 22:31，用户确认）**，D4 可以开始。
-- Vite 版本固定为 `8.4.4`（`package.json` 精确版本，`package-lock.json` 锁定）；Node 要求 ≥ 22，已在 Node 24.21、npm 11.19 验证。
-- Mac 测试服务地址：`http://192.168.0.212:5501`（Mac 端 `node server.js`；局域网 IP 会随网段变化，以实际为准）。
+- **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；**D3 已 Mac 验证通过（2026-12-18 22:31，用户确认）**，仍需先完成B1验收才进入D4。
+- Vite 版本固定为 `8.4.4`（`package.json` 精确版本，`package-lock.json` 锁定）；Node 要求 ≥ 22，已在 Node 24.21、npm 11.19 验证。**Windows本机开发环境（2026-12-22起）：`D:\github-code\vcsop\VibeCodingSOP`，系统 Node26.15.1/npm11.21.3，npm ci、133项测试、Vite构建退出0**；已修测试加载器CRLF/Node26兼容，详见 [本机开发环境检查](./VCSOP-Obsidian手动启动与本地开发评估.md)。
+- Mac 测试服务地址：`http://192.168.0.212:5501`（Mac 端 `node server.js`；局域网 IP 会随网段变化，以实际为准）。Windows本机局域网服务：`http://192.168.0.37:5501`（WLAN，地址可能随网络变化）。
 - 预览或开发模式连接的是项目根目录的 `server.js`，**保存会真实写盘**；测试请先复制一份 `todo/`，或测试后用 `git checkout -- todo prompt` 还原。
 - **离线运行（2026-12-18 起）**：单机离线使用不依赖外网。页面不再 `@import` Google Fonts（`styles/main.css`，离线时会阻塞渲染约 10 秒），改用系统字体回退（`Noto Serif SC → Source Han Serif SC → Songti SC/STSong → serif`）；5 个 HTML 均引用本地 `/assets/icon-logo.png` 作 favicon，`server.js` 也把 `/favicon.ico` 映射到该图标；Tabulator 本地优先（`assets/vendor/`，已含 5.5.2 的 js/css），缺失时才回退 CDN；`js/parser.js`、`marked.min.js` 均为本地文件。注意：浏览器扩展（如 `content.js`、`zotero.js`）自身的外网请求与本项目无关。
 - 验证日志与临时产物（测试日志、构建日志、测试前的 `todo/` 与 `prompt/` 备份）统一写到**项目根目录下的 `tmp/`**。不要写系统 `/tmp`。`tmp/` 已在 `.gitignore` 中忽略，可随时整体删除。`npm test` 的临时工作目录同样放在 `tmp/` 下，测试结束自动删除。退出码必须显式打印，不能只依赖 `tee` 或终端提示符 `%`：

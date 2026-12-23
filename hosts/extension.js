@@ -39,60 +39,45 @@ async function setWorkDir(context, newDir) {
 // ============ Prompt 模板默认文件复制 ============
 
 function ensurePromptDefaults(context, workDir) {
-  const srcPromptDir = path.join(context.extensionPath, 'prompt');
-  const destPromptDir = path.join(workDir, 'prompt');
-
-  if (!fs.existsSync(srcPromptDir)) {
-    logInfo('插件目录下没有 prompt/ 默认模板，跳过复制');
+  const srcLibraryDir = path.join(context.extensionPath, 'library');
+  const destLibraryDir = path.join(workDir, 'library');
+  if (!fs.existsSync(srcLibraryDir)) {
+    logInfo('插件目录下没有 library/ 默认库，跳过复制');
     return;
   }
-
-  // 确保目标 prompt/ 目录存在
-  if (!fs.existsSync(destPromptDir)) {
-    fs.mkdirSync(destPromptDir, { recursive: true });
-  }
-
-  // 需要复制的顶层文件
-  const filesToCopy = ['promptTemplateConfig.json', 'promptTemplateLibrary.json'];
-  for (const file of filesToCopy) {
-    const src = path.join(srcPromptDir, file);
-    const dest = path.join(destPromptDir, file);
+  fs.mkdirSync(destLibraryDir, { recursive: true });
+  for (const name of ['promptTemplateConfig.json', 'promptTemplateLibrary.json']) {
+    const src = path.join(srcLibraryDir, name);
+    const dest = path.join(destLibraryDir, name);
     if (fs.existsSync(src) && !fs.existsSync(dest)) {
       fs.copyFileSync(src, dest);
-      logInfo(`已复制默认模板文件：${file}`);
+      logInfo('已复制默认库文件：' + name);
     }
   }
-
-  // 复制 template/ 目录下的 .md 文件
-  const srcTemplateDir = path.join(srcPromptDir, 'template');
-  const destTemplateDir = path.join(destPromptDir, 'template');
-  if (fs.existsSync(srcTemplateDir)) {
-    if (!fs.existsSync(destTemplateDir)) {
-      fs.mkdirSync(destTemplateDir, { recursive: true });
-    }
-    const templateFiles = fs.readdirSync(srcTemplateDir);
-    for (const file of templateFiles) {
-      if (file.endsWith('.md')) {
-        const src = path.join(srcTemplateDir, file);
-        const dest = path.join(destTemplateDir, file);
-        if (!fs.existsSync(dest)) {
-          fs.copyFileSync(src, dest);
-          logInfo(`已复制默认模板：template/${file}`);
-        }
+  for (const dir of LIBRARY_ROLE_DIRS) {
+    const srcDir = path.join(srcLibraryDir, dir);
+    if (!fs.existsSync(srcDir)) continue;
+    const destDir = path.join(destLibraryDir, dir);
+    fs.mkdirSync(destDir, { recursive: true });
+    for (const file of fs.readdirSync(srcDir)) {
+      if (!file.endsWith('.md')) continue;
+      const dest = path.join(destDir, file);
+      if (!fs.existsSync(dest)) {
+        fs.copyFileSync(path.join(srcDir, file), dest);
+        logInfo('已复制默认模板：library/' + dir + '/' + file);
       }
     }
   }
-
   // B1：已有用户库只补缺失的内置 LLM 指令；不覆盖库、不自动选中。
-  // 普通模板/用户修改/删除项保留；缺辅助文件或库损坏只告警，不阻断服务。
+  // 普通模板、用户修改/删除项保留；缺辅助文件或库损坏只告警，不阻断服务。
   try {
     const helperPath = path.join(context.extensionPath, 'js', 'library-defaults.js');
     if (!fs.existsSync(helperPath)) throw new Error('插件缺少内置 Library 补齐模块：' + helperPath);
     const helper = require(helperPath);
     const merged = helper.mergeDefaultDeckInstructions(
-      path.join(srcPromptDir, 'promptTemplateLibrary.json'),
-      path.join(destPromptDir, 'promptTemplateLibrary.json'),
-      path.join(workDir, 'todo', '.bak')
+      path.join(srcLibraryDir, 'promptTemplateLibrary.json'),
+      path.join(destLibraryDir, 'promptTemplateLibrary.json'),
+      path.join(workDir, 'backups', 'library')
     );
     if (!merged.ok) throw new Error(merged.error);
     if (merged.added.length) logInfo('已补齐内置 LLM 指令模板：' + merged.added.join(', ') + '；原库备份：' + merged.backup);
@@ -102,6 +87,7 @@ function ensurePromptDefaults(context, workDir) {
   }
 }
 
+const LIBRARY_ROLE_DIRS = ['llm-instructions', 'rules', 'general', 'snippets'];
 // ============ Server 管理 ============
 
 async function ensureServer(context) {

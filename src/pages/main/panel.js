@@ -430,7 +430,7 @@ function updateNodeJournal(nodeId, fileName, filePath) {
     var formatErrors = collectFormatErrors(S.data);
     if (formatErrors.length) { clientLog('warn', 'Builder journal 被拒绝（格式错误）', { node: nodeId, file: fileName }); showToastMsg('文件格式有误，禁止追加 journal：' + formatErrors.join('；')); return; }
     try {
-      var relativePath = filePath || ('prompt/.historylog/' + fileName);
+      var relativePath = filePath || ('historylog/' + fileName);
       VCSOPParser.addJournal(node, relativePath);
     } catch (e) { clientLog('error', 'Builder journal 写入失败：' + e.message, { node: nodeId }); showToastMsg('Journal 更新失败：' + e.message); return; }
     clientLog('info', 'Builder journal 追加', { node: nodeId, file: fileName });

@@ -5,7 +5,10 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 
 const PORT = parseInt(process.env.DEPLOY_RUN_PORT || '5501', 10);
-const BASE_DIR = __dirname;
+// 资源根：开发副本 hosts/server.js → 项目根；插件包内 server.js 位于扩展根（含 index.html）→ __dirname
+const BASE_DIR = fs.existsSync(path.join(__dirname, 'index.html')) ? __dirname : path.join(__dirname, '..');
+// D9-A：交付包 md 由归档 JSON 用当前渲染器重新生成（与浏览器共用 js/deck-framework.js）。
+const DeckFramework = require(path.join(BASE_DIR, 'js', 'deck-framework.js'));
 // WORK_DIR：数据存储根目录。插件调用 startServer(port, workDir) 显式指定，
 // 不依赖 require.cache / require.resolve（Obsidian 的 require 不支持这些 Node 专有接口）。
 // 独立部署仍可用 MD2MIND_WORK_DIR 或默认 BASE_DIR（插件代码目录）。
@@ -59,12 +62,15 @@ const gzipCache = new Map();
 // C2：只有单机本地数据目录（WORK_DIR），不再有 /tmp 生产环境
 let DATA_ROOT = WORK_DIR;
 
-let TODO_DIR = path.join(DATA_ROOT, 'todo');
-let BAK_DIR = path.join(TODO_DIR, '.bak');
-let PROMPT_DIR = path.join(DATA_ROOT, 'prompt');
-let PROMPT_TEMPLATE_DIR = path.join(PROMPT_DIR, 'template');
+let TODO_DIR = path.join(DATA_ROOT, 'todos');
+let BACKUP_ROOT = path.join(DATA_ROOT, 'backups');
+let BAK_DIR = path.join(BACKUP_ROOT, 'todos');
+let LIBRARY_BAK_DIR = path.join(BACKUP_ROOT, 'library');
+let PROMPT_DIR = path.join(DATA_ROOT, 'library'); // Library（K1 R2）
 let PROMPT_CONFIG_PATH = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
 let PROMPT_LIBRARY_PATH = path.join(PROMPT_DIR, 'promptTemplateLibrary.json');
+let HISTORY_DIR = path.join(DATA_ROOT, 'historylog');
+let EXPORTS_DIR = path.join(DATA_ROOT, 'exports');
 let LOG_DIR = path.join(DATA_ROOT, 'logs');
 const LOG_MAX_BYTES = 5 * 1024 * 1024;
 const LOG_KEEP = 5;
@@ -129,7 +135,8 @@ function backupStamp(d) {
   return ymd(d) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()) + '-' + String(d.getMilliseconds()).padStart(3, '0');
 }
 
-const NEW_BACKUP_RE = /^(.+)\.(\d{8}-\d{6}-\d{3})\.bak$/;
+// K9：<原名>.<时间戳>[.<原因>].bak；原因缺省仍可解析
+const NEW_BACKUP_RE = /^(.+)\.(\d{8}-\d{6}-\d{3})(\.[a-z0-9-]+)?\.bak$/;
 const LEGACY_BACKUP_RE = /^(.+)_(\d{4}-\d{2}-\d{2}-\d{2}-\d{2})\.(md|json)$/;
 
 // 解析备份文件名：返回 { base, time } 或 null
@@ -139,6 +146,7 @@ function parseBackupName(name) {
     const t = m[2];
     return {
       base: m[1],
+      reason: m[3] ? m[3].slice(1) : '',
       time: new Date(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8), +t.slice(9, 11), +t.slice(11, 13), +t.slice(13, 15), +t.slice(16, 19)).getTime(),
     };
   }
@@ -147,6 +155,7 @@ function parseBackupName(name) {
     const t = m[2];
     return {
       base: m[1],
+      reason: m[3] || '',
       time: new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13), +t.slice(14, 16)).getTime(),
     };
   }
@@ -207,6 +216,149 @@ function createOnlyFile(file, content) {
 }
 
 let pairTestHook = null; // 仅供 Node 测试模拟第二份写入失败
+// ---------- D9-A 交付包：exports/<bundle>/，可重建；不写 journal、不备份、不修改归档 ----------
+const EXPORT_EXCLUDED_SEGMENTS = new Set(['.git', '.env', 'node_modules']);
+const EXPORT_MAX_FILES = 2000, EXPORT_MAX_BYTES = 200 * 1024 * 1024, EXPORT_MAX_FILE_BYTES = 64 * 1024 * 1024;
+let crcTable = null;
+function crc32Buffer(buf) {
+  if (typeof zlib.crc32 === 'function') return zlib.crc32(buf) >>> 0;
+  if (!crcTable) {
+    crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcTable[n] = c >>> 0; }
+  }
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) crc = (crc >>> 8) ^ crcTable[(crc ^ buf[i]) & 0xFF];
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+// store-only zip（UTF-8 文件名 0x0800），与 scripts/vcsop-data.js 同格式，避免宿主 require scripts。
+function buildStoreZip(entries, at) {
+  if (!Array.isArray(entries) || entries.length > 65535) throw new Error('too many zip entries');
+  const d = at instanceof Date ? at : new Date();
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2);
+  const date = ((Math.max(d.getFullYear(), 1980) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const chunks = [], central = [];
+  let offset = 0;
+  for (const e of entries) {
+    if (!e || typeof e.path !== 'string' || !Buffer.isBuffer(e.data)) throw new Error('bad zip entry');
+    const name = Buffer.from(e.path, 'utf8'), data = e.data, crc = crc32Buffer(data);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(0, 8);
+    lh.writeUInt16LE(time, 10); lh.writeUInt16LE(date, 12); lh.writeUInt32LE(crc, 14);
+    lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(0, 28);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(20, 4); cd.writeUInt16LE(20, 6); cd.writeUInt16LE(0x0800, 8); cd.writeUInt16LE(0, 10);
+    cd.writeUInt16LE(time, 12); cd.writeUInt16LE(date, 14); cd.writeUInt32LE(crc, 16);
+    cd.writeUInt32LE(data.length, 20); cd.writeUInt32LE(data.length, 24); cd.writeUInt16LE(name.length, 28);
+    cd.writeUInt16LE(0, 30); cd.writeUInt16LE(0, 32); cd.writeUInt16LE(0, 34); cd.writeUInt16LE(0, 36); cd.writeUInt32LE(0, 38); cd.writeUInt32LE(offset, 42);
+    chunks.push(lh, name, data); central.push(cd, name);
+    offset += lh.length + name.length + data.length;
+  }
+  const cdSize = central.reduce((n, b) => n + b.length, 0), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(0, 4); end.writeUInt16LE(0, 6);
+  end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cdSize, 12); end.writeUInt32LE(offset, 16); end.writeUInt16LE(0, 20);
+  return Buffer.concat(chunks.concat(central, [end]));
+}
+function strictBundleId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(id) ? id : null; }
+function exportFail(code, message, status) { const e = new Error(message || code); e.code = code; e.status = status || 400; throw e; }
+// 隐私：只复制用户勾选、位于 WORK_DIR 内的普通文件；排除 .git/.env/node_modules 及本 exports/。
+function collectExportKnowledge(files) {
+  const list = [], seen = new Set();
+  let bytes = 0;
+  (Array.isArray(files) ? files : []).forEach(f => {
+    const rel = String((f && f.path) || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!rel || rel.split('/').some(s => EXPORT_EXCLUDED_SEGMENTS.has(s.toLowerCase()))) return;
+    if (seen.has(rel)) return;
+    const abs = resolveInside(WORK_DIR, rel);
+    if (!abs) exportFail('INVALID_KNOWLEDGE_PATH', '知识文件路径越界：' + rel);
+    if (abs === EXPORTS_DIR || abs.startsWith(EXPORTS_DIR + path.sep)) return;
+    let st;
+    try { st = fs.lstatSync(abs); } catch (_) { exportFail('KNOWLEDGE_MISSING', '知识文件不存在：' + rel); }
+    if (!st.isFile()) exportFail('KNOWLEDGE_NOT_FILE', '知识路径不是普通文件（不支持符号链接/目录）：' + rel);
+    if (st.size > EXPORT_MAX_FILE_BYTES) exportFail('KNOWLEDGE_TOO_LARGE', '单个知识文件超过 64 MiB：' + rel);
+    bytes += st.size;
+    if (list.length + 1 > EXPORT_MAX_FILES || bytes > EXPORT_MAX_BYTES) exportFail('KNOWLEDGE_TOO_LARGE', '知识文件超过 ' + EXPORT_MAX_FILES + ' 个或 200 MiB，请减少后重试');
+    seen.add(rel); list.push({ path: rel, size: st.size, abs });
+  });
+  return { list, bytes };
+}
+function exportBundle(bundleId, knowledge, options) {
+  options = options || {};
+  const id = strictBundleId(bundleId);
+  if (!id) exportFail('INVALID_BUNDLE', 'bundleId 只能包含字母、数字、点、下划线、短横线');
+  // 归档文件名与 bundleId 不同名：优先用客户端给的 jsonFile，其次 <id>.json，最后扫描匹配 bundle.id。
+  let jsonPath = null;
+  if (options.jsonFile !== undefined && options.jsonFile !== null && options.jsonFile !== '') {
+    const name = strictHistoryName(options.jsonFile, 'json');
+    jsonPath = name ? resolveInside(HISTORY_DIR, name) : null;
+    if (!jsonPath) exportFail('INVALID_BUNDLE', '归档文件名无效');
+    if (!fs.existsSync(jsonPath)) exportFail('ARCHIVE_NOT_FOUND', '归档 JSON 不存在：historylog/' + name, 404);
+  } else {
+    const direct = resolveInside(HISTORY_DIR, id + '.json');
+    if (direct && fs.existsSync(direct)) jsonPath = direct;
+    else if (fs.existsSync(HISTORY_DIR)) {
+      const names = fs.readdirSync(HISTORY_DIR).filter(n => /\.json$/i.test(n)).sort().reverse().slice(0, 5000);
+      for (const n of names) {
+        const p = resolveInside(HISTORY_DIR, n);
+        if (!p) continue;
+        try { const j = JSON.parse(fs.readFileSync(p, 'utf-8')); if (j && j.bundle && j.bundle.id === id) { jsonPath = p; break; } } catch (_) {}
+      }
+    }
+    if (!jsonPath) exportFail('ARCHIVE_NOT_FOUND', '找不到 bundleId 对应的归档 JSON：' + id, 404);
+  }
+  let json;
+  try { json = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')); } catch (_) { exportFail('BAD_ARCHIVE', '归档 JSON 无法解析'); }
+  if (!json || json.schema !== DeckFramework.SCHEMA || !json.bundle || json.bundle.id !== id) exportFail('BAD_ARCHIVE', '不是本工具的 vcsop-content-framework/1 归档，或 bundleId 不一致');
+  const kb = collectExportKnowledge(knowledge);
+  const render = typeof options.render === 'function' ? options.render : DeckFramework.renderContentFrameworkMd;
+  const md = render(json);
+  if (!md || typeof md !== 'string') exportFail('RENDER_FAILED', '无法从归档 JSON 重新生成 md', 500);
+  const finalDir = resolveInside(EXPORTS_DIR, id);
+  if (!finalDir) exportFail('INVALID_BUNDLE', '导出目录越界');
+  fs.mkdirSync(EXPORTS_DIR, { recursive: true });
+  const staging = path.join(EXPORTS_DIR, '.staging-' + process.pid + '-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'));
+  try {
+    fs.mkdirSync(staging, { recursive: true });
+    writeAtomic(path.join(staging, 'Deck.md'), md);
+    const archiveBytes = fs.readFileSync(jsonPath); // 原样复制，不改归档
+    writeAtomic(path.join(staging, 'Deck.json'), archiveBytes);
+    kb.list.forEach(f => {
+      const dst = path.join(staging, 'knowledge', ...f.path.split('/'));
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(f.abs, dst);
+    });
+    const readme = DeckFramework.renderDeliveryReadme(json, { copied: kb.list.length > 0, knowledgeCount: kb.list.length, knowledgeBytes: kb.bytes, files: json.knowledgeBase && json.knowledgeBase.files || [], zipFile: id + '.zip' });
+    writeAtomic(path.join(staging, 'README.md'), readme);
+    const zipEntries = ['Deck.md', 'Deck.json', 'README.md'].map(n => ({ path: n, data: fs.readFileSync(path.join(staging, n)) }))
+      .concat(kb.list.map(f => ({ path: 'knowledge/' + f.path, data: fs.readFileSync(path.join(staging, 'knowledge', ...f.path.split('/'))) })));
+    writeAtomic(path.join(staging, id + '.zip'), buildStoreZip(zipEntries));
+    fs.rmSync(finalDir, { recursive: true, force: true }); // exports/ 可重建，允许替换旧交付包
+    fs.renameSync(staging, finalDir);
+    return { bundleId: id, dir: finalDir, mdPath: path.join(finalDir, 'Deck.md'), jsonPath: path.join(finalDir, 'Deck.json'),
+      readmePath: path.join(finalDir, 'README.md'), zipPath: path.join(finalDir, id + '.zip'), mdText: md,
+      knowledge: { count: kb.list.length, bytes: kb.bytes, files: kb.list.map(f => ({ path: f.path, size: f.size })) } };
+  } catch (e) {
+    try { fs.rmSync(staging, { recursive: true, force: true }); } catch (_) {}
+    throw e;
+  }
+}
+function resolveExportDir(bundleId) {
+  const id = strictBundleId(bundleId);
+  const dir = id ? resolveInside(EXPORTS_DIR, id) : null;
+  if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) exportFail('EXPORT_NOT_FOUND', '交付包尚未生成', 404);
+  return dir;
+}
+// 打开导出目录：Obsidian/VS Code webview 内由服务端调用系统文件管理器（D9-A 第 3 条）。
+function revealExportDir(bundleId) {
+  const dir = resolveExportDir(bundleId);
+  const cp = require('child_process');
+  const cmd = process.platform === 'win32' ? 'explorer' : (process.platform === 'darwin' ? 'open' : 'xdg-open');
+  const args = process.platform === 'win32' ? [dir] : [dir];
+  const child = cp.spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false });
+  if (child && child.unref) child.unref();
+  return dir;
+}
+
 function strictHistoryName(name, ext) {
   if (typeof name !== 'string' || name.length > 200 || !name.toLowerCase().endsWith('.' + ext)) return null;
   if (/[\/\\:*?"<>|\x00-\x1f\x7f]/.test(name) || /^[.\s]/.test(name) || /[.\s]$/.test(name)) return null;
@@ -273,6 +425,27 @@ let historyTextCache = new Map();
 const HISTORY_CACHE_MAX = 5000;
 const HISTORY_INLINE_MAX_BYTES = 2 * 1024 * 1024;
 
+// Deck 用途 → Library 正文目录（H3-A）。角色值/界面标签不变，目录只是投影；改名只改这里。
+const LIBRARY_ROLE_DIRS = { llmInstruction: 'llm-instructions', rule: 'rules', general: 'general', fragment: 'snippets' };
+const LIBRARY_DIR_ORDER = ['llm-instructions', 'rules', 'general', 'snippets'];
+function libraryDirForRole(role) { return LIBRARY_ROLE_DIRS[role] || 'general'; }
+// 解析模板引用：./library/<dir>/<名>.md、library/<dir>/<名>.md、旧 ./prompt/template/<名>.md 或裸文件名
+function splitTemplateRef(ref) {
+  let name = String(ref || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  let m = name.match(/^library\/([a-z-]+)\/(.+)$/);
+  if (m && LIBRARY_DIR_ORDER.includes(m[1])) return { dir: m[1], file: m[2] };
+  m = name.match(/^prompt\/template\/(.+)$/);
+  if (m) return { dir: null, file: m[1] };
+  return { dir: null, file: name };
+}
+function findTemplateFile(file) {
+  for (const d of LIBRARY_DIR_ORDER) {
+    const p = resolveInside(path.join(PROMPT_DIR, d), file);
+    if (p && fs.existsSync(p)) return { dir: d, path: p };
+  }
+  return null;
+}
+
 // 仅在服务启动前调用；同一端口只允许一个实例，不用于并发修改活动请求的目录。
 function configureWorkDir(workDir) {
   const nextWorkDir = workDir === undefined
@@ -283,12 +456,15 @@ function configureWorkDir(workDir) {
   }
   WORK_DIR = path.resolve(nextWorkDir);
   DATA_ROOT = WORK_DIR;
-  TODO_DIR = path.join(DATA_ROOT, 'todo');
-  BAK_DIR = path.join(TODO_DIR, '.bak');
-  PROMPT_DIR = path.join(DATA_ROOT, 'prompt');
-  PROMPT_TEMPLATE_DIR = path.join(PROMPT_DIR, 'template');
+  TODO_DIR = path.join(DATA_ROOT, 'todos');
+  BACKUP_ROOT = path.join(DATA_ROOT, 'backups');
+  BAK_DIR = path.join(BACKUP_ROOT, 'todos');
+  LIBRARY_BAK_DIR = path.join(BACKUP_ROOT, 'library');
+  PROMPT_DIR = path.join(DATA_ROOT, 'library');
   PROMPT_CONFIG_PATH = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
   PROMPT_LIBRARY_PATH = path.join(PROMPT_DIR, 'promptTemplateLibrary.json');
+  HISTORY_DIR = path.join(DATA_ROOT, 'historylog');
+  EXPORTS_DIR = path.join(DATA_ROOT, 'exports');
   LOG_DIR = path.join(DATA_ROOT, 'logs');
   todoFilesIndex = { dirMtimeMs: -1, files: [], at: 0 };
   todoFilesIndexDirty = true;
@@ -296,7 +472,7 @@ function configureWorkDir(workDir) {
 }
 
 function getRuntimePaths() {
-  return { workDir: WORK_DIR, todoDir: TODO_DIR, bakDir: BAK_DIR, promptDir: PROMPT_DIR };
+  return { workDir: WORK_DIR, todoDir: TODO_DIR, bakDir: BAK_DIR, libraryDir: PROMPT_DIR, libraryBakDir: LIBRARY_BAK_DIR, historyDir: HISTORY_DIR, exportsDir: EXPORTS_DIR };
 }
 
 configureWorkDir();
@@ -431,7 +607,7 @@ function listBackups(base, bakDir) {
 }
 
 // 备份已有文件；与最新备份内容相同则跳过（自动保存不膨胀）
-function createBackup(srcPath, bakDir) {
+function createBackup(srcPath, bakDir, reason) {
   if (!fs.existsSync(srcPath)) return null;
   const dir = bakDir || BAK_DIR;
   fs.mkdirSync(dir, { recursive: true });
@@ -441,14 +617,14 @@ function createBackup(srcPath, bakDir) {
   if (latest && sha256(fs.readFileSync(path.join(dir, latest.name))) === sha256(content)) {
     return { backupFile: latest.name, skipped: true };
   }
-  const name = base + '.' + backupStamp(new Date()) + '.bak';
+  const name = base + '.' + backupStamp(new Date()) + '.' + (reason || 'save') + '.bak';
   writeAtomic(path.join(dir, name), content);
   scheduleCleanup();
   return { backupFile: name, backupPath: path.join(dir, name) };
 }
 
 // 备份一段内容（来自暂存），base 为原文件名（不含扩展名）
-function createBackupContent(base, content, bakDir) {
+function createBackupContent(base, content, bakDir, reason) {
   const dir = bakDir || BAK_DIR;
   fs.mkdirSync(dir, { recursive: true });
   const buf = Buffer.from(content || '');
@@ -456,7 +632,7 @@ function createBackupContent(base, content, bakDir) {
   if (latest && sha256(fs.readFileSync(path.join(dir, latest.name))) === sha256(buf)) {
     return { backupFile: latest.name, skipped: true };
   }
-  const name = base + '.' + backupStamp(new Date()) + '.bak';
+  const name = base + '.' + backupStamp(new Date()) + '.' + (reason || 'save') + '.bak';
   writeAtomic(path.join(dir, name), buf);
   scheduleCleanup();
   return { backupFile: name, backupPath: path.join(dir, name) };
@@ -497,7 +673,7 @@ function cleanupOldBackups(limit, bakDir) {
   }
 }
 
-logInfo('Server config:', { WORK_DIR, TODO_DIR, BAK_DIR, PROMPT_DIR, LOG_DIR });
+logInfo('Server config:', { WORK_DIR, TODO_DIR, BAK_DIR, PROMPT_DIR, HISTORY_DIR, LOG_DIR });
 
 const server = http.createServer((req, res) => {
   let urlPath = req.url.split('?')[0];
@@ -1090,18 +1266,20 @@ const server = http.createServer((req, res) => {
           res.end(JSON.stringify({ error: 'Invalid file name' }));
           return;
         }
-        // 读写都使用 WORK_DIR 下的 prompt/template（A1）
-        const filePath = resolveInside(PROMPT_TEMPLATE_DIR, safeFile);
+        // 读写 WORK_DIR/library/<角色目录>/（P1）；角色由前端随保存传入
+        const dirName = libraryDirForRole(parsed.deckRole);
+        const dirPath = path.join(PROMPT_DIR, dirName);
+        const filePath = resolveInside(dirPath, safeFile);
         if (!filePath) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Forbidden' }));
           return;
         }
-        fs.mkdirSync(PROMPT_TEMPLATE_DIR, { recursive: true });
-        createBackup(filePath);
+        fs.mkdirSync(dirPath, { recursive: true });
+        createBackup(filePath, LIBRARY_BAK_DIR, 'template');
         writeAtomic(filePath, parsed.content || '');
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, file: safeFile }));
+        res.end(JSON.stringify({ success: true, file: safeFile, relPath: 'library/' + dirName + '/' + safeFile }));
       } catch (err) {
         console.error('Prompt template save error:', err.message);
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1118,10 +1296,13 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       try {
         const parsed = JSON.parse(body);
-        const oldFile = sanitizeFileName(parsed.oldFile);
+        const oldFile = sanitizeFileName(splitTemplateRef(parsed.oldFile).file);
         const newFile = toMdName(parsed.newFile, parsed.oldFile);
-        const oldPath = resolveInside(PROMPT_TEMPLATE_DIR, oldFile || '');
-        const newPath = resolveInside(PROMPT_TEMPLATE_DIR, newFile || '');
+        const targetDir = libraryDirForRole(parsed.deckRole);
+        const oldRef = splitTemplateRef(parsed.oldFile);
+        const found = oldRef.dir ? resolveInside(path.join(PROMPT_DIR, oldRef.dir), oldFile || '') && { path: resolveInside(path.join(PROMPT_DIR, oldRef.dir), oldFile || '') } : (oldFile ? findTemplateFile(oldFile) : null);
+        const oldPath = found ? found.path : resolveInside(path.join(PROMPT_DIR, oldRef.dir || 'general'), oldFile || '');
+        const newPath = resolveInside(path.join(PROMPT_DIR, targetDir), newFile || '');
         if (!oldPath || !newPath) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Invalid file names' }));
@@ -1132,9 +1313,10 @@ const server = http.createServer((req, res) => {
           res.end(JSON.stringify({ error: 'Template not found' }));
           return;
         }
-        if (oldFile === newFile) {
+        const relPath = 'library/' + targetDir + '/' + newFile;
+        if (oldPath === newPath) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: true, oldFile: oldFile, newFile: newFile }));
+          res.end(JSON.stringify({ success: true, oldFile: oldFile, newFile: newFile, relPath: relPath }));
           return;
         }
         if (fs.existsSync(newPath)) {
@@ -1142,10 +1324,11 @@ const server = http.createServer((req, res) => {
           res.end(JSON.stringify({ error: 'Target file already exists: ' + newFile, newFile: newFile }));
           return;
         }
-        const backup = createBackup(oldPath);
+        const backup = createBackup(oldPath, LIBRARY_BAK_DIR, 'rename');
+        fs.mkdirSync(path.dirname(newPath), { recursive: true });
         fs.renameSync(oldPath, newPath);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, oldFile: oldFile, newFile: newFile, backup: backup }));
+        res.end(JSON.stringify({ success: true, oldFile: oldFile, newFile: newFile, relPath: relPath, backup: backup }));
       } catch (err) {
         console.error('Prompt template rename error:', err.message);
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1159,26 +1342,23 @@ const server = http.createServer((req, res) => {
   if (urlPath.startsWith('/api/prompt/template/') && req.method === 'GET') {
     try {
       let name = decodeURIComponent(urlPath.slice('/api/prompt/template/'.length));
-      // 兼容模板库中 promptTemplateContent.file 的写法（./prompt/template/<名>.md、prompt/template/<名>.md），
-      // 统一取文件名，读取 WORK_DIR/prompt/template/<名>.md。此前只接受单层文件名，导致前端带前缀时返回 400
-      // "Invalid file name"，Builder 把错误 JSON 当成模板内容写进了生成文件。
-      name = name.replace(/\\/g, '/').replace(/^\.\//, '');
-      const tplPrefix = 'prompt/template/';
-      if (name.toLowerCase().indexOf(tplPrefix) === 0) name = name.slice(tplPrefix.length);
-      const safeFile = sanitizeFileName(name);
+      // 模板库中 promptTemplateContent.file 为 ./library/<角色目录>/<名>.md；裸文件名按角色目录顺序查找（P1）。
+      const ref = splitTemplateRef(name);
+      const safeFile = sanitizeFileName(ref.file);
       if (!safeFile) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Invalid file name' }));
         return;
       }
-      // 读取与写入同一目录（WORK_DIR/prompt/template），A1
-      const fullPath = resolveInside(PROMPT_TEMPLATE_DIR, safeFile);
+      // library/<目录>/<名>：按目录读取；裸文件名：按角色目录顺序查找
+      const hit = ref.dir ? { path: resolveInside(path.join(PROMPT_DIR, ref.dir), safeFile) } : findTemplateFile(safeFile);
+      const fullPath = hit && hit.path;
       if (!fullPath) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Forbidden' }));
         return;
       }
-      if (!fs.existsSync(fullPath)) {
+      if (!fullPath || !fs.existsSync(fullPath)) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'File not found' }));
         return;
@@ -1216,14 +1396,15 @@ const server = http.createServer((req, res) => {
           res.end(JSON.stringify({ error: 'Invalid file name' }));
           return;
         }
-        const srcDir = parsed.sourceDir === 'template' ? PROMPT_TEMPLATE_DIR : PROMPT_DIR;
-        const filePath = resolveInside(srcDir, safeFile);
+        const ref = parsed.sourceDir === 'template' ? splitTemplateRef(parsed.file) : { dir: null, file: safeFile };
+        const hit = parsed.sourceDir === 'template' && !ref.dir ? findTemplateFile(safeFile) : null;
+        const filePath = hit ? hit.path : resolveInside(path.join(PROMPT_DIR, ref.dir || 'general'), safeFile);
         if (!filePath) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Forbidden' }));
           return;
         }
-        const info = createBackup(filePath);
+        const info = createBackup(filePath, parsed.sourceDir === 'template' ? LIBRARY_BAK_DIR : BAK_DIR, parsed.sourceDir === 'template' ? 'template' : 'save');
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ success: true, backup: info ? info.backupFile : null }));
       } catch (err) {
@@ -1293,7 +1474,7 @@ const server = http.createServer((req, res) => {
         ...config,
         debugLog: config.debugLog === true,
         workDir: WORK_DIR,
-        localTodoDir: path.join(WORK_DIR, 'todo'),
+        localTodoDir: TODO_DIR,
         maxBackups: maxBackups,
         logLevel: logLevel,
         logDir: LOG_DIR,
@@ -1367,7 +1548,7 @@ const server = http.createServer((req, res) => {
   // /api/files/tree - Get directory tree with exclusion support
   if (urlPath === '/api/files/tree' && req.method === 'GET') {
     try {
-      const configPath = path.join(PROMPT_DIR, 'promptTemplateConfig.json');
+      const configPath = PROMPT_CONFIG_PATH;
       let excludedPatterns = [];
       if (fs.existsSync(configPath)) {
         const configContent = fs.readFileSync(configPath, 'utf-8');
@@ -1424,6 +1605,71 @@ const server = http.createServer((req, res) => {
   }
 
 
+  // D9-A 交付包：由归档 JSON 重新渲染 md → exports/<bundle>/（不修改归档、不写 journal、不备份）
+  if (urlPath === '/api/prompt/export' && req.method === 'POST') {
+    let body = '', bodySize = 0, tooLarge = false;
+    req.on('data', chunk => {
+      bodySize += chunk.length;
+      if (bodySize > MAX_BODY_SIZE) {
+        tooLarge = true;
+        res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'BODY_TOO_LARGE' }));
+      } else if (!tooLarge) body += chunk;
+    });
+    req.on('end', () => {
+      if (tooLarge) return;
+      try {
+        const data = JSON.parse(body || '{}');
+        const result = exportBundle(data.bundleId, data.knowledge, { jsonFile: data.jsonFile });
+        logInfo('[export] bundle', result.bundleId, 'knowledge', result.knowledge.count, 'bytes', result.knowledge.bytes);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(result));
+      } catch (e) {
+        logWarn('[export]', e.code || e.message);
+        res.writeHead(e.status || 500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e.code || 'EXPORT_FAILED', message: e.message }));
+      }
+    });
+    return;
+  }
+  if (urlPath === '/api/prompt/export/reveal' && req.method === 'POST') {
+    let body = '', bodySize = 0, tooLarge = false;
+    req.on('data', chunk => {
+      bodySize += chunk.length;
+      if (bodySize > 64 * 1024) {
+        tooLarge = true;
+        res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'BODY_TOO_LARGE' }));
+      } else if (!tooLarge) body += chunk;
+    });
+    req.on('end', () => {
+      if (tooLarge) return;
+      try {
+        const data = JSON.parse(body || '{}');
+        const dir = revealExportDir(data.bundleId);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ dir }));
+      } catch (e) {
+        res.writeHead(e.status || 500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e.code || 'REVEAL_FAILED', message: e.message }));
+      }
+    });
+    return;
+  }
+  const exportDeckMatch = urlPath.match(/^\/api\/prompt\/export\/([^/]+)\/Deck\.md$/);
+  if (exportDeckMatch && req.method === 'GET') {
+    try {
+      const dir = resolveExportDir(decodeURIComponent(exportDeckMatch[1]));
+      const md = fs.readFileSync(path.join(dir, 'Deck.md'), 'utf-8');
+      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(md);
+    } catch (e) {
+      res.writeHead(e.status || 500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: e.code || 'EXPORT_READ_FAILED', message: e.message }));
+    }
+    return;
+  }
+
   // B1/F1：成对保存，放在 historylog/:file 通用 GET 路由之前。
   if (urlPath === '/api/prompt/historylog/pair' && req.method === 'POST') {
     let body = '', bodySize = 0, tooLarge = false;
@@ -1439,7 +1685,7 @@ const server = http.createServer((req, res) => {
       if (tooLarge) return;
       try {
         const data = JSON.parse(body);
-        const result = savePair(path.join(PROMPT_DIR, '.historylog'), data.mdFileName, data.mdContent, data.jsonFileName, data.jsonContent, data.bundleId);
+        const result = savePair(HISTORY_DIR, data.mdFileName, data.mdContent, data.jsonFileName, data.jsonContent, data.bundleId);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify(result));
       } catch (e) {
@@ -1455,7 +1701,6 @@ const server = http.createServer((req, res) => {
   // /api/prompt/historylog - Create or list history log files
   const historyLogMatch = urlPath.match(/^\/api\/prompt\/historylog\/?$/);
   if (historyLogMatch) {
-    const HISTORY_DIR = path.join(PROMPT_DIR, '.historylog');
     if (!fs.existsSync(HISTORY_DIR)) fs.mkdirSync(HISTORY_DIR, { recursive: true });
 
     if (req.method === 'GET') {
@@ -1559,7 +1804,6 @@ const server = http.createServer((req, res) => {
   const historyLogFileMatch = urlPath.match(/^\/api\/prompt\/historylog\/(.+)$/);
   if (historyLogFileMatch && req.method === 'GET') {
     try {
-      const HISTORY_DIR = path.join(PROMPT_DIR, '.historylog');
       const fileName = decodeURIComponent(historyLogFileMatch[1]);
       const safeName = sanitizeFileName(fileName) || (/\.json$/i.test(fileName) && /^[^\/\\:*?"<>|]+$/.test(fileName) ? fileName : null);
       const filePath = resolveInside(HISTORY_DIR, safeName || '');
@@ -1733,5 +1977,10 @@ module.exports = {
     savePair,
     createOnlyFile,
     setPairTestHook: hook => { pairTestHook = hook || null; },
+    exportBundle,
+    buildStoreZip,
+    crc32Buffer,
+    collectExportKnowledge,
+    resolveExportDir,
   },
 };
