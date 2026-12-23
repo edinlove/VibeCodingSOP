@@ -157,7 +157,7 @@ test('D9-A：交付包（重渲染/知识复制/拒绝/HTTP）', async () => {
   const out = build();
   I.configureWorkDir(work);
   I.savePair(path.join(work, 'historylog'), out.bundle.mdFile, out.md, out.bundle.jsonFile, JSON.stringify(out.json), out.bundle.id);
-  const srv = serverMod.startServer(0, work);
+  const srv = serverMod.startServer(0, work, { seed: false });
   await new Promise(r => srv.once('listening', r));
   const port = srv.address().port;
   try {

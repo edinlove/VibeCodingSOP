@@ -1,5 +1,6 @@
-// B1：静态框架资产读取；只读，不写盘，不访问 WORK_DIR。
-const ROOT = '/frameworks/';
+// B1：框架资产读取（只读，不写盘）。2026-12-24：框架随用户数据存放在 <数据目录>/vcsop/frameworks，
+// 由 server.js GET /api/frameworks/<rel> 读取（三端统一），不再作为前端静态资产打包。
+const ROOT = '/api/frameworks/';
 function safePath(relative) {
   const p = String(relative || '').normalize('NFC');
   if (!p.startsWith('frameworks/') || /(^|\/)\.\.(\/|$)/.test(p) || /[\\\x00-\x1f]/.test(p)) throw new Error('非法框架资产路径');

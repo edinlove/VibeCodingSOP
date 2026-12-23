@@ -7,6 +7,8 @@ import { S } from './state.js';
 
 let index = null;
 let loaded = new Map();
+let metaMap = new Map(); // 2026-12-24：停用/收藏状态（/api/frameworks/meta）
+let pendingCreateId = '';
 let createState = { framework: null, variantId: '', fileName: '', userNamed: false, names: new Set(), busy: false };
 
 function $(id) { return document.getElementById(id); }
@@ -25,9 +27,18 @@ function fallback(text) {
   ta.remove();
 }
 async function getIndex(force) {
-  if (force || !index) index = await loadFrameworkIndex();
+  if (force || !index) {
+    index = await loadFrameworkIndex();
+    metaMap = new Map();
+    try {
+      const res = await fetch('/api/frameworks/meta', { cache: 'no-store' });
+      if (res.ok) metaMap = new Map(((await res.json()).frameworks || []).map(m => [m.id, m]));
+    } catch (_) { /* 旧服务无此接口时按未停用处理 */ }
+  }
   return index;
 }
+// 停用的内置框架不出现在“从框架新建 / 旧框架管理”列表中（框架页可恢复）。
+function visibleFrameworks() { return index ? index.frameworks.filter(f => !(metaMap.get(f.id) || {}).disabled) : []; }
 async function getAsset(entry) {
   if (!loaded.has(entry.id)) loaded.set(entry.id, await loadFrameworkAsset(entry));
   return loaded.get(entry.id);
@@ -40,6 +51,12 @@ async function currentNames() {
 }
 function variantsOf(f) { return Array.isArray(f.variants) ? f.variants : []; }
 function variantById(f, id) { return variantsOf(f).find(v => v.id === id) || null; }
+
+// 2026-12-24：框架页“从框架新建” → 预选指定框架后走原有实例化流程。
+export async function requestFrameworkCreate(id) {
+  pendingCreateId = String(id || '');
+  await beginFrameworkCreate();
+}
 
 export async function beginFrameworkCreate() {
   if (!API()) { showToastMsg('框架模块未加载，请强刷页面'); return; }
@@ -62,15 +79,20 @@ export async function showFrameworkCreate() {
   createState.framework = null;
   disableCreate(true);
   try {
-    const data = await getIndex(true);
-    if (!data.frameworks.length) throw new Error('没有可用的 mindmap 框架');
+    await getIndex(true);
+    const list = visibleFrameworks();
+    if (!list.length) throw new Error('没有可用的 mindmap 框架（可能全部已停用，可在“框架”页恢复）');
     $('frameworkCreateList').innerHTML = '';
-    data.frameworks.forEach((f, i) => {
+    let chosen = null;
+    list.forEach(f => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'fm-list-item'; b.textContent = f.name;
       b.addEventListener('click', () => selectFramework(f, b));
       $('frameworkCreateList').appendChild(b);
-      if (i === 0) b.click();
+      if (!chosen && (!pendingCreateId || f.id === pendingCreateId)) chosen = b;
     });
+    if (pendingCreateId && !chosen) showToastMsg('框架已停用或不存在，请选择其他框架');
+    pendingCreateId = '';
+    if (chosen) chosen.click(); else if ($('frameworkCreateList').firstChild) $('frameworkCreateList').firstChild.click();
     createState.names = await currentNames();
   } catch (e) { $('frameworkCreateList').innerHTML = '<div class="fm-empty">' + escapeHtml(e.message) + '</div>'; }
 }
@@ -175,7 +197,7 @@ async function showManageDetail(id) {
     box.innerHTML = '<h3>' + escapeHtml(f.name) + '</h3><p class="fm-muted">' + escapeHtml(f.description || '') + '</p>' +
       '<div class="fm-meta">' + c.nodes + ' 节点 / ' + ((f.skeleton && f.skeleton.children) || []).length + ' 章</div>' +
       '<div class="fm-actions"><button type="button" id="fmCopyPath">复制源路径</button><button type="button" id="fmOpenSource">打开 framework.json</button><button type="button" id="fmOpenOutline">打开 outline.md</button></div>' +
-      '<div class="fm-source">frameworks/' + escapeHtml(id) + '/framework.json</div>' +
+      '<div class="fm-source">vcsop/frameworks/' + escapeHtml(id) + '/framework.json</div>' +
       '<h4>变体</h4><div id="fmVariants" class="fm-variants"></div><h4>质量检查</h4><div id="fmQuality" class="fm-checks"></div><h4>任务骨架</h4><div id="fmSkeleton"></div>';
     const vs = $('fmVariants');
     if (!variantsOf(f).length) vs.textContent = '只有完整骨架';
@@ -189,7 +211,7 @@ async function showManageDetail(id) {
     if (!q.childNodes.length) q.textContent = '未定义质量检查';
     if (diagnostics.length) { const d = document.createElement('div'); d.className = 'fm-hint'; d.textContent = diagnostics.map(x => x.message).join('；'); box.appendChild(d); }
     $('fmSkeleton').appendChild(skeletonHtml(f.skeleton));
-    $('fmCopyPath').onclick = () => copy('frameworks/' + id + '/framework.json');
+    $('fmCopyPath').onclick = () => copy('vcsop/frameworks/' + id + '/framework.json');
     $('fmOpenSource').onclick = () => window.open(frameworkAssetUrl(entry), '_blank', 'noopener');
     $('fmOpenOutline').onclick = () => window.open(frameworkAssetUrl({ path: 'frameworks/' + id + '/outline.md' }), '_blank', 'noopener');
   } catch (e) { box.innerHTML = '<div class="fm-empty">' + escapeHtml(e.message) + '</div>'; }
@@ -200,9 +222,9 @@ export async function showFrameworkManager() {
   $('frameworkManageList').innerHTML = '<div class="fm-empty">加载中…</div>';
   $('frameworkManageDetail').innerHTML = '<div class="fm-empty">请选择左侧框架。只读预览，源文件可用外部编辑器修改。</div>';
   try {
-    const data = await getIndex(true); loaded.clear();
+    await getIndex(true); loaded.clear();
     $('frameworkManageList').innerHTML = '';
-    data.frameworks.forEach((f, i) => {
+    visibleFrameworks().forEach((f, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'fm-list-item'; b.textContent = f.name;
       b.addEventListener('click', () => { document.querySelectorAll('#frameworkManageList .fm-list-item').forEach(x => x.classList.toggle('active', x === b)); showManageDetail(f.id); });
       $('frameworkManageList').appendChild(b); if (i === 0) b.click();

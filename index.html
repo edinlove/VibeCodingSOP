@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>思维导图</title>
     <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-    <link rel="stylesheet" href="/styles/main.css?v=2026122400" />
+<link rel="stylesheet" href="/styles/main.css?v=2026122401" />
     <link rel="stylesheet" href="/styles/table-viewer.css?v=2026053102" />
     <link rel="stylesheet" href="/styles/theme-enhanced.css?v=2026053103" id="themeEnhancedLink" />
     <link rel="stylesheet" href="/styles/light-theme.css?v=2026121701" />
@@ -25,6 +25,11 @@
         <div class="toolbar-btn" id="openBtn" data-tooltip="打开">
           <img src="assets/icon-open.png" alt="打开" />
           <span class="toast">打开</span>
+        </div>
+        <!-- 2026-12-24：框架管理页（全屏，参考 Library 页布局；旧“框架管理”弹窗在用户确认前保留） -->
+        <div class="toolbar-btn" id="frameworksBtn" data-tooltip="框架">
+          <img src="assets/icon-frameworks.png" alt="框架" />
+          <span class="toast">框架</span>
         </div>
 
         <div class="toolbar-btn" id="mdPreviewBtn" data-tooltip="Markdown预览">
@@ -802,6 +807,10 @@
         </div>
     </div>
     </div><!-- /.page-container -->
+    <!-- 2026-12-24：框架管理页（工具栏“框架”打开；整宽整高，布局参考 Library 页） -->
+    <div class="frameworks-page-overlay" id="frameworksOverlay" style="display:none;">
+      <iframe id="frameworksIframe" data-src="frameworks.html" frameborder="0"></iframe>
+    </div>
         <script src="js/parser.js"></script>
         <script src="js/framework-instantiate.js"></script>
     <script type="module" src="./src/pages/main/index.js"></script>

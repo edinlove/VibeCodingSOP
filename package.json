@@ -2,7 +2,7 @@
   "name": "vibecodingsop",
   "displayName": "VibeCodingSOP",
   "description": "思维导图编辑器，支持Markdown导入导出、节点信息管理",
-  "version": "1.0.26",
+  "version": "1.0.27",
   "publisher": "EdPau",
   "license": "MIT",
   "repository": {
@@ -33,6 +33,7 @@
     "prompt-library.html",
     "prompt-optimization.html",
     "prompt-historylog.html",
+    "frameworks.html",
     "server.js",
     "extension.js",
     "config.json",
@@ -40,8 +41,7 @@
     "assets/**",
     "js/**",
     "styles/**",
-    "library/**",
-    "frameworks/**"
+    "seeds/**"
   ],
   "contributes": {
     "commands": [
@@ -53,7 +53,7 @@
       },
       {
         "command": "md2mind.selectWorkDir",
-        "title": "选择工作目录",
+        "title": "选择数据目录",
         "category": "VibeCodingSOP"
       },
       {
@@ -115,6 +115,12 @@
     "configuration": {
       "title": "VibeCodingSOP",
       "properties": {
+        "md2mind.dataDir": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "description": "数据目录：VCSOP 的全部数据（todos、historylog、library、frameworks、exports、backups、logs）保存在此目录下的 vcsop 子目录。留空时使用当前工作区根目录；相对路径按工作区解析；也可在侧边栏“数据目录 → 选择…”设置。修改后需重启服务。"
+        },
         "md2mind.debugLog": {
           "type": "boolean",
           "default": false,
@@ -131,7 +137,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js test/deck-delivery.test.js test/fragment-modules.test.js test/p3-contracts.test.js test/obsidian-lifecycle.test.js test/frontend-build.test.js",
+    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js test/deck-delivery.test.js test/fragment-modules.test.js test/p3-contracts.test.js test/obsidian-lifecycle.test.js test/frontend-build.test.js test/data-dir.test.js test/frameworks-page.test.js",
     "check:package-assets": "node scripts/check-package-assets.js",
     "check:obsidian-assets": "node scripts/check-package-assets.js --assets=release/vibecodingsop --report=tmp/package-assets-obsidian.json",
     "migrate": "node scripts/vcsop-data.js"

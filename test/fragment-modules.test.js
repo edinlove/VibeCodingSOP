@@ -130,14 +130,14 @@ test('Library：片段用途归一化；默认片段文件与代码内置逐字�
   assert.equal(D.deckRoleLabel('fragment'), '片段模板');
   assert.equal(D.normalizeFragmentKind('bad'), 'moduleAppendix');
   assert.equal(D.fragmentKindLabel('moduleChapter'), '模块专题章');
-  const lib = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/promptTemplateLibrary.json'), 'utf8'));
+  const lib = JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds/library/promptTemplateLibrary.json'), 'utf8'));
   for (const f of D.DEFAULT_FRAGMENTS) {
     const entry = lib.template.find(t => t.promptTemplateID === f.id);
     assert.ok(entry, f.id);
     assert.equal(entry.promptTemplateDeckRole, 'fragment');
     assert.equal(entry.promptTemplateFragmentKind, f.kind);
     assert.equal(entry.promptTemplateContent.file, f.file);
-    const text = fs.readFileSync(path.join(ROOT, f.file.replace(/^\.\//, '')), 'utf8');
+    const text = fs.readFileSync(path.join(ROOT, 'seeds', f.file.replace(/^\.\//, '')), 'utf8');
     assert.equal(text.replace(/\r\n/g, '\n'), f.content + '\n', f.id + ' 文件与 DEFAULT_FRAGMENTS 一致');
   }
   const core = fs.readFileSync(path.join(ROOT, 'src/core/deckRole.js'), 'utf8');
@@ -193,8 +193,8 @@ test('HTTP：snippets 原文可读；Module 追加页随 md 交付（归档重�
   const S = require(path.join(ROOT, 'hosts/server.js'));
   const WORK = path.join(TMP, 'work');
   fs.mkdirSync(WORK, { recursive: true });
-  fs.cpSync(path.join(ROOT, 'library'), path.join(WORK, 'library'), { recursive: true });
-  const srv = S.startServer(0, WORK);
+  fs.cpSync(path.join(ROOT, 'seeds/library'), path.join(WORK, 'library'), { recursive: true });
+  const srv = S.startServer(0, WORK, { seed: false });
   function req(method, p, body) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port: srv.address().port, path: p, method, headers: { 'Content-Type': 'application/json' } }, res => {

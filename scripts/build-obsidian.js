@@ -21,7 +21,8 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
 const DIST_DIR = path.join(RELEASE_DIR, 'vibecodingsop');
 
-// P4（2026-12-23）：5 个页面与 styles/assets/js/frameworks/library 一律来自 Vite 构建产物 dist/（见 copyDist）。
+// P4（2026-12-23）：5 个页面与 styles/assets/js 来自 Vite 构建产物 dist/（见 copyDist）。
+// 2026-12-24：library/frameworks 改为内置种子 seeds/（从项目根复制，安装后只补缺失到 <Vault>/<数据目录>/vcsop/）。
 // 需要复制到插件目录的文件列表
 const filesToCopy = [
   // Obsidian 插件入口文件
@@ -161,6 +162,8 @@ function build() {
 
   // 前端构建产物（页面 + 静态资源）
   copyDist();
+  // 内置种子（Library 与框架），启动时只补缺失到用户数据目录
+  copyDir('seeds', 'seeds');
 
   const installed = assetCheck.checkRequired(DIST_DIR, assets.required);
   assetCheck.writeReport(PROJECT_ROOT, 'tmp/package-assets-obsidian.json', { ...assets, ...installed });

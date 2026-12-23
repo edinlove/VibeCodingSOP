@@ -6,8 +6,8 @@ const path = require('node:path');
 const parser = require('../js/parser.js');
 const F = require('../js/framework-instantiate.js');
 const ROOT = path.resolve(__dirname, '..');
-const INDEX = JSON.parse(fs.readFileSync(path.join(ROOT, 'frameworks/index.json'), 'utf8'));
-const ASSETS = INDEX.frameworks.map(entry => ({ entry, framework: JSON.parse(fs.readFileSync(path.join(ROOT, entry.path), 'utf8')) }));
+const INDEX = JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds/frameworks/index.json'), 'utf8'));
+const ASSETS = INDEX.frameworks.map(entry => ({ entry, framework: JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds', entry.path), 'utf8')) }));
 function uuid(i) { return 'aaaaaaaa-aaaa-4aaa-8aaa-' + String(i + 1).padStart(12, '0'); }
 function copy(v) { return JSON.parse(JSON.stringify(v)); }
 function count(n) { return 1 + (n.children || []).reduce((s, c) => s + count(c), 0); }
@@ -20,8 +20,8 @@ test('四套资产全部通过框架校验，节点数与索引一致，只有�
     assert.ok(F.chapterKeys(framework.skeleton).length > 0);
     const rootKeys = F.chapterKeys(framework.skeleton);
     for (const v of framework.variants) assert.ok(v.include.every(k => rootKeys.includes(k)), entry.id + ' / ' + v.id);
-    assert.ok(fs.existsSync(path.join(ROOT, path.dirname(entry.path), 'outline.md')));
-    assert.ok(fs.existsSync(path.join(ROOT, path.dirname(entry.path), 'README.md')));
+    assert.ok(fs.existsSync(path.join(ROOT, 'seeds', path.dirname(entry.path), 'outline.md')));
+    assert.ok(fs.existsSync(path.join(ROOT, 'seeds', path.dirname(entry.path), 'README.md')));
   }
 });
 test('全部框架及变体实例化：新 UUID、v2 parser 往返、结构顺序与源资产不变', () => {

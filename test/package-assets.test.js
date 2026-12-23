@@ -16,22 +16,22 @@ function json(root, rel) { return JSON.parse(fs.readFileSync(path.join(root, ...
 function fixture() {
   const root = path.join(TEMP, 'fixture-' + Math.random().toString(16).slice(2));
   put(root, 'js/library-defaults.js', 'module.exports = {};\n');
-  put(root, 'library/promptTemplateConfig.json', { promptTemplateType: [{ id: 'Development' }], promptTemplateTags: [], promptTemplateScope: [], promptTemplateModel: [] });
-  put(root, 'library/promptTemplateLibrary.json', { template: [
+  put(root, 'seeds/library/promptTemplateConfig.json', { promptTemplateType: [{ id: 'Development' }], promptTemplateTags: [], promptTemplateScope: [], promptTemplateModel: [] });
+  put(root, 'seeds/library/promptTemplateLibrary.json', { template: [
     { promptTemplateID: 'p-1', promptTemplateEnabled: true, promptTemplateContent: { file: './library/general/general.md' } },
     { promptTemplateID: 'p-15', promptTemplateEnabled: true, promptTemplateDeckRole: 'llmInstruction', promptTemplateContent: { file: 'library/general/main.md' } },
     { promptTemplateID: 'rule', promptTemplateEnabled: true, promptTemplateDeckRole: 'rule', promptTemplateContent: { file: 'bare.md' } }
   ] });
-  for (const name of ['general.md', 'main.md', 'bare.md']) put(root, 'library/general/' + name, '# ' + name + '\n');
-  put(root, 'frameworks/framework.schema.json', {});
-  put(root, 'frameworks/index.json', { schema: 'vcsop-framework-index/1', frameworks: [
+  for (const name of ['general.md', 'main.md', 'bare.md']) put(root, 'seeds/library/general/' + name, '# ' + name + '\n');
+  put(root, 'seeds/frameworks/framework.schema.json', {});
+  put(root, 'seeds/frameworks/index.json', { schema: 'vcsop-framework-index/1', frameworks: [
     { id: 'research', kind: 'mindmap', path: 'frameworks/research/framework.json', nodeCount: 3 }
   ] });
-  put(root, 'frameworks/research/framework.json', { schema: 'vcsop-framework/1', id: 'research', skeleton: {
+  put(root, 'seeds/frameworks/research/framework.json', { schema: 'vcsop-framework/1', id: 'research', skeleton: {
     title: '研究', type: 'R', hint: '说明', children: [{ title: '第一章', type: 'R', hint: '说明', key: 'c1', children: [{ title: '子任务', type: 'F', hint: '说明', key: 'c1' }] }]
   }, variants: [{ id: 'proposal', include: ['c1'] }] });
-  put(root, 'frameworks/research/outline.md', '# 研究\n');
-  put(root, 'frameworks/research/README.md', '# 使用说明\n');
+  put(root, 'seeds/frameworks/research/outline.md', '# 研究\n');
+  put(root, 'seeds/frameworks/research/README.md', '# 使用说明\n');
   return root;
 }
 function makeZip(entries, method) {
@@ -66,8 +66,8 @@ test('源码预检：配置/库/全部被引用模板/框架 index/schema/README
   assert.equal(report.libraries, 3);
   assert.equal(report.templates, 3);
   assert.equal(report.instructionTemplates, 1);
-  assert.deepEqual(report.frameworks, [{ id: 'research', path: 'frameworks/research/framework.json', nodes: 3, chapters: 1, variants: 1 }]);
-  assert.ok(report.required.includes('library/general/bare.md'), '裸文件名按 library/general/ 解析');
+  assert.deepEqual(report.frameworks, [{ id: 'research', path: 'seeds/frameworks/research/framework.json', nodes: 3, chapters: 1, variants: 1 }]);
+  assert.ok(report.required.includes('seeds/library/general/bare.md'), '裸文件名按 library/general/ 解析');
   assert.deepEqual(report.missing, []);
 });
 test('真实项目源码资产可发布（含 Library p-15 与四套框架）', () => {
@@ -78,16 +78,16 @@ test('真实项目源码资产可发布（含 Library p-15 与四套框架）', 
 });
 test('缺模板/库/README 任一被检出，不能只凭“复制目录”判定通过', () => {
   const root = fixture();
-  fs.unlinkSync(path.join(root, 'library/general/main.md'));
-  fs.unlinkSync(path.join(root, 'frameworks/research/README.md'));
+  fs.unlinkSync(path.join(root, 'seeds/library/general/main.md'));
+  fs.unlinkSync(path.join(root, 'seeds/frameworks/research/README.md'));
   const report = A.scanSource(root);
   assert.equal(report.ok, false);
-  assert.ok(report.missing.includes('library/general/main.md'));
-  assert.ok(report.missing.includes('frameworks/research/README.md'));
+  assert.ok(report.missing.includes('seeds/library/general/main.md'));
+  assert.ok(report.missing.includes('seeds/frameworks/research/README.md'));
   assert.ok(!A.checkRequired(root, report.required).ok);
 });
 test('模板路径穿越/绝对路径与框架越界拒绝；缺失角色模板不允许作为主指令', () => {
-  const root = fixture(), libRel = 'library/promptTemplateLibrary.json';
+  const root = fixture(), libRel = 'seeds/library/promptTemplateLibrary.json';
   const lib = json(root, libRel); lib.template[0].promptTemplateContent.file = './library/general/../../server.js';
   put(root, libRel, lib);
   assert.equal(A.scanSource(root).ok, false);
@@ -95,7 +95,7 @@ test('模板路径穿越/绝对路径与框架越界拒绝；缺失角色模板�
   assert.equal(A.scanSource(root).ok, false);
   lib.template[0].promptTemplateContent.file = 'general.md'; lib.template[1].promptTemplateDeckRole = 'general'; put(root, libRel, lib);
   const r = A.scanSource(root); assert.equal(r.ok, false); assert.ok(r.errors.some(x => x.includes('llmInstruction')));
-  const indexRel = 'frameworks/index.json'; const index = json(root, indexRel); index.frameworks[0].path = '../outside/framework.json';
+  const indexRel = 'seeds/frameworks/index.json'; const index = json(root, indexRel); index.frameworks[0].path = '../outside/framework.json';
   put(root, indexRel, index); assert.ok(A.scanSource(root).errors.some(x => x.includes('路径')));
 });
 test('Obsidian 产物检查：按清单逐个文件核对，缺一个就失败', () => {
@@ -104,8 +104,8 @@ test('Obsidian 产物检查：按清单逐个文件核对，缺一个就失败',
   const installed = path.join(TEMP, 'obsidian-install');
   for (const rel of report.required) put(installed, rel, fs.readFileSync(path.join(root, ...rel.split('/'))));
   assert.equal(A.checkRequired(installed, report.required).ok, true);
-  fs.unlinkSync(path.join(installed, 'frameworks/research/framework.json'));
-  assert.deepEqual(A.checkRequired(installed, report.required).missing, ['frameworks/research/framework.json']);
+  fs.unlinkSync(path.join(installed, 'seeds/frameworks/research/framework.json'));
+  assert.deepEqual(A.checkRequired(installed, report.required).missing, ['seeds/frameworks/research/framework.json']);
 });
 test('vsce ls 清单：extension/ 路径存在且不包含 todo/logs/.historylog/.bak', () => {
   const root = fixture(), report = A.scanSource(root);
@@ -118,8 +118,8 @@ test('vsce ls 清单：extension/ 路径存在且不包含 todo/logs/.historylog
   assert.ok(r.forbidden.includes('prompt/.historylog/a.md'));
   const good = A.checkListing(root, report.required, report.required.map(x => 'extension/' + x).join('\n'));
   assert.equal(good.ok, true, JSON.stringify(good));
-  const missing = A.checkListing(root, report.required, ['extension/library/promptTemplateConfig.json']);
-  assert.ok(missing.missing.includes('library/promptTemplateLibrary.json'));
+  const missing = A.checkListing(root, report.required, ['extension/seeds/library/promptTemplateConfig.json']);
+  assert.ok(missing.missing.includes('seeds/library/promptTemplateLibrary.json'));
   assert.equal(A.parseListing('npm error something').errors.length, 1);
   assert.equal(A.parseListing('').errors.length, 1);
 });
@@ -133,14 +133,14 @@ for (const method of [0, 8]) {
     assert.equal(parsed.ok, true, parsed.errors.join('\n'));
     assert.equal(parsed.files.size, report.required.length);
     assert.equal(A.checkListing(root, report.required, parsed).ok, true);
-    const missing = A.checkListing(root, report.required, A.readZipListing(makeZip(vsixEntries.filter(e => e.name !== 'extension/frameworks/research/framework.json'), method)));
-    assert.ok(missing.missing.includes('frameworks/research/framework.json'));
-    assert.ok(!missing.missing.includes('frameworks/framework.schema.json'), '只缺骨架时 schema 仍存在');
-    const noSchema = A.checkListing(root, report.required, A.readZipListing(makeZip(vsixEntries.filter(e => e.name !== 'extension/frameworks/framework.schema.json'), method)));
-    assert.ok(noSchema.missing.includes('frameworks/framework.schema.json'));
+    const missing = A.checkListing(root, report.required, A.readZipListing(makeZip(vsixEntries.filter(e => e.name !== 'extension/seeds/frameworks/research/framework.json'), method)));
+    assert.ok(missing.missing.includes('seeds/frameworks/research/framework.json'));
+    assert.ok(!missing.missing.includes('seeds/frameworks/framework.schema.json'), '只缺骨架时 schema 仍存在');
+    const noSchema = A.checkListing(root, report.required, A.readZipListing(makeZip(vsixEntries.filter(e => e.name !== 'extension/seeds/frameworks/framework.schema.json'), method)));
+    assert.ok(noSchema.missing.includes('seeds/frameworks/framework.schema.json'));
     const extra = A.checkListing(root, report.required, A.readZipListing(makeZip(vsixEntries.concat([{ name: 'extension/todo/private.md', data: 'private' }]), method)));
     assert.ok(extra.forbidden.includes('todo/private.md'));
-    assert.equal(A.checkListing(root, report.required, A.readZipListing(makeZip(vsixEntries.concat([{ name: 'extension/frameworks/research/.bak/x.md', data: 'old' }]), method))).ok, false);
+    assert.equal(A.checkListing(root, report.required, A.readZipListing(makeZip(vsixEntries.concat([{ name: 'extension/seeds/frameworks/research/.bak/x.md', data: 'old' }]), method))).ok, false);
     for (const name of ['.coze', '.manus/x.json', '.mcp-results/x.json', 'tmp.txt', 'AGENTS.md']) {
       const dev = A.readZipListing(makeZip(vsixEntries.concat([{ name, data: 'development' }]), method));
       assert.equal(dev.ok, false, name);
@@ -169,7 +169,7 @@ test('VS Code 运行时白名单完整，且不与 .vscodeignore 混用', () => 
   const manifest = json(ROOT, 'package.json');
   // P4（2026-12-23）：前端改为加载 Vite 构建产物，包内不再发布源码 src/
   for (const pattern of ['server.js', 'extension.js', 'js/**', 'styles/**',
-    'library/**', 'frameworks/**']) {
+    'seeds/**']) {
     assert.ok(manifest.files.includes(pattern), pattern);
   }
   assert.ok(!manifest.files.includes('src/**'), '不发布源码目录 src/**');
@@ -180,7 +180,7 @@ test('真实 VSIX 构建在 tmp 暂存，报告路径为相对路径', () => {
   const source = fs.readFileSync(path.join(ROOT, 'scripts/build-vscode.js'), 'utf8');
   assert.ok(source.includes("tmp', 'vscode-package-staging'"));
   assert.ok(source.includes('cwd: STAGING_DIR'));
-  assert.ok(source.includes("'library', 'frameworks'") && source.includes("'hosts', name"), '暂存 library/frameworks 与 hosts 入口');
+  assert.ok(source.includes("const DIST_DIRS = ['assets', 'js', 'styles']") && source.includes("fs.cpSync(path.join(PROJECT_ROOT, SEED_DIR)") && source.includes("'hosts', name"), '暂存 library/frameworks 与 hosts 入口');
   assert.ok(source.includes('path.relative(PROJECT_ROOT, reportPath)'));
   assert.ok(!source.includes("require.resolve('@vscode/vsce/out/main.js')"));
 });

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * P4（2026-12-23）：Vite 前端构建 + 产物自检。
- * - 5 个页面入口由 vite.config.mjs 声明；assets/styles/js/frameworks/library 由插件复制进 dist/。
+ * - 5 个页面入口由 vite.config.mjs 声明；assets/styles/js 由插件复制进 dist/。
+ * - 2026-12-24：library/frameworks 不再进 dist（属于用户数据 <数据目录>/vcsop/，内置部分在项目根 seeds/）。
  * - 产物检查：页面存在、引用带哈希的 /assets/*.js、不再引用 /src/、运行时静态文件齐全。
  * - VS Code / Obsidian 打包脚本都先调用本脚本，再把 dist/ 内容平铺到包根（宿主包布局不变）。
  * 用法：node scripts/build-frontend.js [--skip-check]
@@ -12,15 +13,12 @@ const fs = require('fs');
 const path = require('path');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(PROJECT_ROOT, 'dist');
-const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html'];
+const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html', 'frameworks.html'];
 // 运行时静态文件（不进 Vite 模块图，由复制插件带入；宿主在包根相对路径读取）
 const REQUIRED_STATIC = [
   'js/parser.js', 'js/deck-framework.js', 'js/library-defaults.js', 'js/framework-instantiate.js',
   'assets/marked.min.js', 'assets/icon-logo.png',
-  'styles/scrollbars.css', 'styles/prompt-optimization.css',
-  'library/promptTemplateConfig.json', 'library/promptTemplateLibrary.json',
-  'library/llm-instructions',
-  'frameworks/index.json'
+  'styles/scrollbars.css', 'styles/prompt-optimization.css'
 ];
 function runVite() {
   const viteCli = path.join(PROJECT_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -63,7 +61,10 @@ function build() {
     process.exitCode = 1;
     return;
   }
-  console.log('[CHECK] 5 个页面与 ' + REQUIRED_STATIC.length + ' 个运行时静态文件检查通过；报告：tmp/frontend-build.json');
+  console.log('[CHECK] ' + PAGES.length + ' 个页面与 ' + REQUIRED_STATIC.length + ' 个运行时静态文件检查通过；报告：tmp/frontend-build.json');
 }
-try { build(); } catch (err) { console.error('[ERROR] 前端构建失败：' + err.message); process.exitCode = 1; }
+// 被测试 require 时只导出清单，不触发构建（避免并行测试争用 Vite 锁）
+if (require.main === module) {
+  try { build(); } catch (err) { console.error('[ERROR] 前端构建失败：' + err.message); process.exitCode = 1; }
+}
 module.exports = { checkDist, PAGES, REQUIRED_STATIC, DIST };

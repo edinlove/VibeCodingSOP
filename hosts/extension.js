@@ -1,6 +1,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 function logInfo(...args) { console.log('[VibeCodingSOP]', ...args); }
 function logError(...args) { console.error('[VibeCodingSOP]', ...args); }
@@ -14,35 +15,54 @@ let currentPanel = null;
 // 两个实例同时运行时，第二个会因 EADDRINUSE 失败，并给出明确提示。
 const VCSOP_PORT = 5501;
 
-// ============ 工作目录管理 ============
-
-function getWorkDir(context) {
-  // 1. 优先读取 globalState 中保存的
-  const saved = context.globalState.get('md2mind.workDir');
-  if (saved && fs.existsSync(saved)) return saved;
-
-  // 2.  fallback 到当前 VS Code workspace 根目录
-  const folders = vscode.workspace.workspaceFolders;
-  if (folders && folders.length > 0) {
-    return folders[0].uri.fsPath;
-  }
-
-  // 3. 最后 fallback 到 extension 路径下的 lib/
-  return path.join(context.extensionPath, 'lib');
+// ============ 数据目录管理（2026-12-24 文件系统/服务分离） ============
+// 三端统一：实际数据根 = <数据目录>/vcsop。VS Code 端数据目录来源优先级：
+//   1. 设置 md2mind.dataDir（settings.json；相对路径按第一个工作区解析）
+//   2. 侧边栏“选择…”保存的 globalState 'md2mind.dataDir'（绝对路径）
+//   3. 当前 VS Code 工作区根目录（多根工作区取第一个）
+//   4. 无工作区时：用户主目录/VibeCodingSOP（不落在插件安装目录内，避免升级丢数据）
+function firstWorkspacePath() {
+  const folders = vscode.workspace && vscode.workspace.workspaceFolders;
+  return folders && folders.length > 0 ? folders[0].uri.fsPath : '';
 }
-
-async function setWorkDir(context, newDir) {
-  await context.globalState.update('md2mind.workDir', newDir);
-  vscode.window.showInformationMessage(`[VibeCodingSOP] 工作目录已更新：${newDir}`);
+function getDataBase(context) {
+  const cfg = vscode.workspace.getConfiguration('md2mind');
+  const fromSetting = String(cfg.get('dataDir', '') || '').trim();
+  if (fromSetting) {
+    const ws = firstWorkspacePath();
+    const abs = path.isAbsolute(fromSetting) ? fromSetting : path.resolve(ws || context.extensionPath, fromSetting);
+    return { dir: abs, source: '设置 md2mind.dataDir' };
+  }
+  const saved = context.globalState.get('md2mind.dataDir');
+  if (saved && typeof saved === 'string' && path.isAbsolute(saved)) return { dir: saved, source: '侧边栏选择' };
+  const ws = firstWorkspacePath();
+  if (ws) return { dir: ws, source: '默认（当前工作区）' };
+  return { dir: path.join(os.homedir(), 'VibeCodingSOP'), source: '默认（无工作区：用户主目录）' };
+}
+function getWorkDir(context) {
+  return path.join(getDataBase(context).dir, 'vcsop');
+}
+// R6（1.0 无旧用户）：旧版直接存“工作目录”的键只提示、不搬动、不删除。
+let legacyWorkDirNotified = false;
+function warnLegacyWorkDir(context) {
+  if (legacyWorkDirNotified) return;
+  const legacy = context.globalState.get('md2mind.workDir');
+  if (!legacy) return;
+  legacyWorkDirNotified = true;
+  vscode.window.showWarningMessage(`[VibeCodingSOP] 发现旧版“工作目录”设置（${legacy}）。新版数据统一存放在“数据目录/vcsop”下，旧目录中的文件不会自动搬动，请手动处理。`, '知道了');
+}
+async function setDataBase(context, dir) {
+  await context.globalState.update('md2mind.dataDir', dir);
 }
 
 // ============ Prompt 模板默认文件复制 ============
 
 function ensurePromptDefaults(context, workDir) {
-  const srcLibraryDir = path.join(context.extensionPath, 'library');
+  // 2026-12-24：默认内容来自插件包内 seeds/library（server.js 启动时也会只补缺失地补齐 seeds/）。
+  const srcLibraryDir = path.join(context.extensionPath, 'seeds', 'library');
   const destLibraryDir = path.join(workDir, 'library');
   if (!fs.existsSync(srcLibraryDir)) {
-    logInfo('插件目录下没有 library/ 默认库，跳过复制');
+    logInfo('插件目录下没有 seeds/library/ 默认库，跳过复制');
     return;
   }
   fs.mkdirSync(destLibraryDir, { recursive: true });
@@ -95,9 +115,10 @@ async function ensureServer(context) {
 
   const vsConfig = vscode.workspace.getConfiguration('md2mind');
   const debugLog = vsConfig.get('debugLog', false);
+  warnLegacyWorkDir(context);
   const workDir = getWorkDir(context);
 
-  // 将插件自带的默认 Prompt 模板复制到工作目录（仅首次）
+  // 将插件自带的默认 Prompt 模板复制到 <数据目录>/vcsop/library（仅补缺失）
   ensurePromptDefaults(context, workDir);
 
   // 设置环境变量
@@ -118,7 +139,15 @@ async function ensureServer(context) {
   // 复用已加载代码，startServer 显式指定数据目录，重启无需清理模块缓存。
   if (!serverModule) serverModule = require(actualServerPath);
 
-  serverInstance = serverModule.startServer(VCSOP_PORT, workDir);
+  // 数据根准备（安全检测、可写探测、.gitignore 自我忽略、内置内容补齐）在 startServer 内完成，失败同步抛错。
+  try {
+    serverInstance = serverModule.startServer(VCSOP_PORT, workDir);
+  } catch (err) {
+    serverInstance = null;
+    const e = new Error(err && err.message ? err.message : String(err));
+    e.code = err && err.code;
+    throw e;
+  }
 
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Server start timeout')), 10000);
@@ -188,7 +217,12 @@ class VibeCodingSOPSidebarProvider {
           this.refresh();
           break;
         case 'selectWorkDir':
-          await handleSelectWorkDir(this.context);
+        case 'selectDataDir':
+          await handleSelectDataDir(this.context);
+          this.refresh();
+          break;
+        case 'resetDataDir':
+          await resetDataDir(this.context);
           this.refresh();
           break;
         case 'stopServer':
@@ -216,10 +250,13 @@ class VibeCodingSOPSidebarProvider {
   refresh() {
     if (!this.view) return;
     const workDir = getWorkDir(this.context);
+    const base = getDataBase(this.context);
     const running = !!serverInstance;
     this.view.webview.postMessage({
       command: 'updateStatus',
       workDir,
+      dataDir: base.dir,
+      dataSource: base.source,
       running,
       port: serverPort
     });
@@ -272,6 +309,9 @@ class VibeCodingSOPSidebarProvider {
       flex: 1; word-break: break-all;
       color: var(--vscode-foreground);
     }
+    .dir-actions { display: flex; gap: 6px; margin-top: 6px; }
+    .dir-actions .btn { margin-bottom: 0; }
+    .hint { margin-top: 6px; font-size: 11px; line-height: 1.4; color: var(--vscode-descriptionForeground); }
     .status-dot {
       width: 8px; height: 8px; border-radius: 50%;
       display: inline-block; margin-right: 4px;
@@ -298,14 +338,27 @@ class VibeCodingSOPSidebarProvider {
 
   <div class="section">
     <button class="btn" id="btnOpen">打开思维导图</button>
-    <button class="btn secondary" id="btnSelectDir">选择工作目录</button>
   </div>
 
   <div class="section">
-    <div class="section-title">工作目录</div>
+    <div class="section-title">数据目录</div>
     <div class="info-row">
+      <span class="info-label">目录</span>
+      <span class="info-value" id="dataDir">加载中...</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">数据根</span>
       <span class="info-value" id="workDir">加载中...</span>
     </div>
+    <div class="info-row">
+      <span class="info-label">来源</span>
+      <span class="info-value" id="dataSource">-</span>
+    </div>
+    <div class="dir-actions">
+      <button class="btn secondary" id="btnSelectDir">选择…</button>
+      <button class="btn secondary" id="btnResetDir">恢复默认</button>
+    </div>
+    <div class="hint">全部数据（todos、historylog、library、frameworks、exports、backups、logs）保存在“数据目录/vcsop”下，升级插件不影响。</div>
   </div>
 
   <div class="section">
@@ -328,7 +381,10 @@ class VibeCodingSOPSidebarProvider {
       vscode.postMessage({ command: 'openEditor' });
     });
     document.getElementById('btnSelectDir').addEventListener('click', () => {
-      vscode.postMessage({ command: 'selectWorkDir' });
+      vscode.postMessage({ command: 'selectDataDir' });
+    });
+    document.getElementById('btnResetDir').addEventListener('click', () => {
+      vscode.postMessage({ command: 'resetDataDir' });
     });
     document.getElementById('btnStop').addEventListener('click', () => {
       vscode.postMessage({ command: 'stopServer' });
@@ -340,6 +396,8 @@ class VibeCodingSOPSidebarProvider {
     window.addEventListener('message', (event) => {
       const msg = event.data;
       if (msg.command === 'updateStatus') {
+        document.getElementById('dataDir').textContent = msg.dataDir || '-';
+        document.getElementById('dataSource').textContent = msg.dataSource || '-';
         document.getElementById('workDir').textContent = msg.workDir || '-';
         const dot = document.getElementById('statusDot');
         const txt = document.getElementById('statusText');
@@ -374,7 +432,9 @@ async function openEditorPanel(context) {
   try {
     await ensureServer(context);
   } catch (err) {
-    vscode.window.showErrorMessage(`[VibeCodingSOP] 启动服务失败: ${err.message}`);
+    vscode.window.showErrorMessage(`[VibeCodingSOP] 启动服务失败: ${err.message}`, '选择数据目录').then(choice => {
+      if (choice === '选择数据目录') handleSelectDataDir(context);
+    });
     return;
   }
 
@@ -434,32 +494,46 @@ function getEditorHtml(serverUrl) {
 </html>`;
 }
 
-// ============ 工作目录选择 ============
+// ============ 数据目录选择 ============
 
-async function handleSelectWorkDir(context) {
+async function handleSelectDataDir(context) {
+  const current = getDataBase(context);
   const result = await vscode.window.showOpenDialog({
     canSelectFiles: false,
     canSelectFolders: true,
     canSelectMany: false,
-    openLabel: '选择工作目录',
-    defaultUri: vscode.Uri.file(getWorkDir(context))
+    openLabel: '选择数据目录',
+    defaultUri: vscode.Uri.file(current.dir)
   });
 
   if (!result || result.length === 0) return;
 
   const newDir = result[0].fsPath;
-  await setWorkDir(context, newDir);
+  await setDataBase(context, newDir);
+  vscode.window.showInformationMessage(`[VibeCodingSOP] 数据目录已更新，数据保存在：${path.join(newDir, 'vcsop')}（不会自动迁移旧目录中的数据）`);
+  await offerRestartIfRunning();
+}
 
-  // 如果 server 正在运行，提示需要重启
-  if (serverInstance) {
-    const choice = await vscode.window.showInformationMessage(
-      '工作目录已更改，需要重启服务才能生效。是否立即重启？',
-      '立即重启', '稍后手动重启'
-    );
-    if (choice === '立即重启') {
-      await stopServer();
-      vscode.window.showInformationMessage('[VibeCodingSOP] 服务已重启');
-    }
+async function resetDataDir(context) {
+  await context.globalState.update('md2mind.dataDir', undefined);
+  const base = getDataBase(context);
+  if (String(vscode.workspace.getConfiguration('md2mind').get('dataDir', '') || '').trim()) {
+    vscode.window.showInformationMessage('[VibeCodingSOP] 已清除侧边栏选择；设置 md2mind.dataDir 仍生效，当前数据保存在：' + path.join(base.dir, 'vcsop'));
+  } else {
+    vscode.window.showInformationMessage('[VibeCodingSOP] 已恢复默认数据目录，数据保存在：' + path.join(base.dir, 'vcsop'));
+  }
+  await offerRestartIfRunning();
+}
+
+async function offerRestartIfRunning() {
+  if (!serverInstance) return;
+  const choice = await vscode.window.showInformationMessage(
+    '数据目录已更改，需要重启服务才能生效。是否立即停止服务？（点击“打开思维导图”重新启动）',
+    '立即停止', '稍后'
+  );
+  if (choice === '立即停止') {
+    await stopServer();
+    vscode.window.showInformationMessage('[VibeCodingSOP] 服务已停止，点击“打开思维导图”将使用新数据目录启动');
   }
 }
 
@@ -480,9 +554,9 @@ function activate(context) {
     vscode.commands.registerCommand('md2mind.open', () => openEditorPanel(context))
   );
 
-  // 命令：选择工作目录
+  // 命令：选择数据目录（保留旧命令 ID，避免用户快捷键失效）
   context.subscriptions.push(
-    vscode.commands.registerCommand('md2mind.selectWorkDir', () => handleSelectWorkDir(context))
+    vscode.commands.registerCommand('md2mind.selectWorkDir', () => handleSelectDataDir(context))
   );
 
   // 命令：停止服务

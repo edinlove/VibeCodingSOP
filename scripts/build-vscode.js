@@ -23,7 +23,9 @@ const STAGING_DIR = path.join(PROJECT_ROOT, 'tmp', 'vscode-package-staging');
 const RUNTIME_FILES = [
   'package.json', 'config.json', 'README.md'
 ];
-const DIST_DIRS = ['assets', 'js', 'styles', 'library', 'frameworks'];
+// 2026-12-24：library/frameworks 改为内置种子 seeds/（随服务发布，安装后只补缺失到 <数据目录>/vcsop/）。
+const DIST_DIRS = ['assets', 'js', 'styles'];
+const SEED_DIR = 'seeds';
 // 入口源码在 hosts/，包内放到扩展根（extension.js 以 __dirname/.. 为资源根）
 const HOST_ENTRIES = ['server.js', 'extension.js'];
 
@@ -56,6 +58,7 @@ function prepareStaging() {
   for (const name of DIST_DIRS) {
     fs.cpSync(path.join(dist, name), path.join(STAGING_DIR, name), { recursive: true, force: true, dereference: false, errorOnExist: false });
   }
+  fs.cpSync(path.join(PROJECT_ROOT, SEED_DIR), path.join(STAGING_DIR, SEED_DIR), { recursive: true, force: true, errorOnExist: false, filter: s => !/[\\/](\.DS_Store|\.bak|\.historylog)$/.test(s) && !/\.(tmp|log)$/i.test(s) });
   for (const name of fs.readdirSync(dist).filter(f => f.endsWith('.html'))) {
     fs.copyFileSync(path.join(dist, name), path.join(STAGING_DIR, name));
   }

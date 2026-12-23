@@ -383,6 +383,11 @@ function collectExportFiles(workDir, withBackups) {
     if (withBackups && exists(path.join(todoDir, '.bak'))) walkFiles(workDir, 'todo/.bak', out, { withBackups: true });
   }
   if (exists(path.join(workDir, 'prompt'))) walkFiles(workDir, 'prompt', out, { withBackups: withBackups });
+  // 2026-12-24：新目录结构（<数据目录>/vcsop 下）；旧的 todo/prompt 兼容保留在 P5 重写迁移工具时移除。
+  for (const d of ['todos', 'historylog', 'library', 'frameworks', 'exports', 'logs']) {
+    if (exists(path.join(workDir, d))) walkFiles(workDir, d, out, { withBackups: withBackups });
+  }
+  if (exists(path.join(workDir, 'seed.json'))) out.push('seed.json');
   return out.filter(p => !/(^|\/)\.migrate-(backup|staging|failed)-/.test(p));
 }
 

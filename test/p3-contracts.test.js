@@ -160,7 +160,7 @@ test('HTTP：files/tree 返回排除统计；交付包记录导出排除并写�
   const S = require(path.join(ROOT, 'hosts/server.js'));
   const WORK = path.join(TMP, 'work');
   fs.mkdirSync(WORK, { recursive: true });
-  fs.cpSync(path.join(ROOT, 'library'), path.join(WORK, 'library'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'seeds/library'), path.join(WORK, 'library'), { recursive: true });
   const cfgPath = path.join(WORK, 'library', 'promptTemplateConfig.json');
   const cfg = fs.existsSync(cfgPath) ? JSON.parse(fs.readFileSync(cfgPath, 'utf8')) : {};
   cfg.excluded_patterns = ['.git', 'node_modules'];
@@ -172,7 +172,7 @@ test('HTTP：files/tree 返回排除统计；交付包记录导出排除并写�
   fs.writeFileSync(path.join(WORK, 'docs', 'sub', 'b.md'), '# b');
   fs.writeFileSync(path.join(WORK, '.git', 'HEAD'), 'ref');
   fs.writeFileSync(path.join(WORK, 'node_modules', 'x.js'), 'x');
-  const srv = S.startServer(0, WORK);
+  const srv = S.startServer(0, WORK, { seed: false });
   function req(method, p, body) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port: srv.address().port, path: p, method, headers: { 'Content-Type': 'application/json' } }, res => {

@@ -574,7 +574,7 @@ test('L6：全局滚动条——styles/scrollbars.css 最细 4px、深灰滑块�
   assert.match(css, /::-webkit-scrollbar-track\s*\{\s*background:\s*transparent/);
   assert.match(css, /scrollbar-color:\s*#555 transparent/, 'Firefox/新版 Chromium 同样深色细条');
   assert.doesNotMatch(css, /#fff|#ffffff|white/i);
-  for (const page of ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html']) {
+  for (const page of ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html', 'frameworks.html']) {
     const html = read(page);
     assert.match(html, /<link rel="stylesheet" href="\/?styles\/scrollbars\.css\?v=2026122322">/, page + ' 引用全局滚动条样式');
     assert.ok(html.indexOf('scrollbars.css') < html.indexOf('</head>'), page + ' 在 head 中');

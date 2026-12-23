@@ -16,7 +16,15 @@ const DeckFramework = require(path.join(BASE_DIR, 'js', 'deck-framework.js'));
 // WORK_DIR：数据存储根目录。插件调用 startServer(port, workDir) 显式指定，
 // 不依赖 require.cache / require.resolve（Obsidian 的 require 不支持这些 Node 专有接口）。
 // 独立部署仍可用 MD2MIND_WORK_DIR 或默认 BASE_DIR（插件代码目录）。
-let WORK_DIR = process.env.MD2MIND_WORK_DIR || BASE_DIR;
+// 2026-12-24 文件系统/服务分离：用户配置的是“数据目录”（父目录），全部数据放在其下 vcsop/ 子目录。
+// 网页端默认数据目录 = 项目根（VCSOP_STATIC_DIR 预览时为 dist 的上一级）；config.json 的 dataDir 可改。
+const DATA_BASE_DIR = process.env.VCSOP_STATIC_DIR ? path.dirname(BASE_DIR) : BASE_DIR;
+// 内置种子（系统服务自带，只读）：插件包/项目根下的 seeds/；MD2MIND_SEEDS_DIR 仅供测试覆盖。
+function seedsDir() {
+  if (process.env.MD2MIND_SEEDS_DIR) return path.resolve(process.env.MD2MIND_SEEDS_DIR);
+  return path.join(process.env.VCSOP_STATIC_DIR ? DATA_BASE_DIR : BASE_DIR, 'seeds');
+}
+let WORK_DIR = process.env.MD2MIND_WORK_DIR || path.join(DATA_BASE_DIR, 'vcsop');
 
 // 日志级别控制：debug | info | silent。环境变量 MD2MIND_LOG_LEVEL 优先，其次读取 config.json 的 debugLog（6C：设置面板可切换）
 let logLevel = process.env.MD2MIND_LOG_LEVEL || 'info';
@@ -470,11 +478,231 @@ function findTemplateFile(file) {
   return null;
 }
 
+// ===== 2026-12-24：数据目录（文件系统）与系统服务分离 =====
+function isInsidePath(child, parent) {
+  const r = path.relative(parent, child);
+  return r === '' || (!r.startsWith('..' + path.sep) && r !== '..' && !path.isAbsolute(r));
+}
+// config.json 的 dataDir：空 = 默认（网页端为项目根）；相对路径按 DATA_BASE_DIR 解析，绝对路径原样。
+function dataDirSetting() {
+  const v = readProjectConfig().dataDir;
+  return typeof v === 'string' ? v.trim() : '';
+}
+// 实际数据根 = <数据目录>/vcsop
+function computeWorkDirFrom(dataBase, dataDir) {
+  const base = path.resolve(dataBase, dataDir || '.');
+  return path.join(base, 'vcsop');
+}
+function computeDefaultWorkDir() {
+  if (process.env.MD2MIND_WORK_DIR) return path.resolve(process.env.MD2MIND_WORK_DIR);
+  return computeWorkDirFrom(DATA_BASE_DIR, dataDirSetting());
+}
+// 写探测：目录不存在则创建；创建或写入失败（EACCES/EPERM/EROFS）给出可操作的错误文案。
+function probeWritable(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, '.vcsop-write-test-' + process.pid + '-' + Date.now());
+    fs.writeFileSync(probe, '');
+    fs.unlinkSync(probe);
+  } catch (err) {
+    const e = new Error('数据目录不可写：' + dir + '。请在设置中修改“数据目录”（Obsidian 设置页 / VS Code 侧边栏“选择…” / 网页“设置 → 配置”），或把项目放到可写位置。VCSOP 不会修改或删除已有文件夹。原因：' + (err && err.code ? err.code : String(err && err.message || err)));
+    e.code = 'DATA_DIR_NOT_WRITABLE';
+    throw e;
+  }
+}
+// 解析 Git index（v2/v3）中的路径；v4 前缀压缩不解析（返回空数组，只少一层保护，不影响启动）。
+function parseGitIndexPaths(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12 || buf.toString('ascii', 0, 4) !== 'DIRC') return [];
+  const ver = buf.readUInt32BE(4);
+  if (ver < 2 || ver > 3) return [];
+  const n = buf.readUInt32BE(8);
+  const out = [];
+  let off = 12;
+  for (let i = 0; i < n && off + 62 <= buf.length; i++) {
+    const flags = buf.readUInt16BE(off + 60);
+    const nameLen = flags & 0xfff;
+    const start = off + 62;
+    const end = nameLen < 0xfff ? start + nameLen : buf.indexOf(0, start);
+    if (end < 0 || end > buf.length) break;
+    out.push(buf.toString('utf8', start, end));
+    const len = (nameLen < 0xfff ? nameLen : end - start) + 1;
+    off += Math.ceil((62 + len) / 8) * 8;
+  }
+  return out;
+}
+// Git 防护（K3 重大 Bug 级）：数据目录内必须自我忽略；位于插件包内或已被 Git 跟踪时拒绝启动。
+function checkDataDirSafety(workDir, baseDir) {
+  const base = baseDir ? path.resolve(baseDir) : BASE_DIR;
+  const errors = [];
+  const isPackageRoot = fs.existsSync(path.join(base, 'manifest.json')) || fs.existsSync(path.join(base, 'extension.js'));
+  if (isPackageRoot && isInsidePath(workDir, base)) {
+    errors.push('数据目录位于插件安装目录内：' + workDir + '（升级插件会删除旧包目录）。请在设置中把“数据目录”改到 Vault / 工作区下的其他位置。');
+  }
+  let repo = path.resolve(workDir);
+  if (!fs.existsSync(repo)) repo = path.dirname(repo);
+  let gitRoot = null;
+  for (;;) {
+    if (fs.existsSync(path.join(repo, '.git'))) { gitRoot = repo; break; }
+    const up = path.dirname(repo);
+    if (up === repo) break;
+    repo = up;
+  }
+  if (gitRoot) {
+    const rel = path.relative(gitRoot, path.resolve(workDir)).split(path.sep).join('/');
+    const indexFile = path.join(gitRoot, '.git', 'index');
+    if (rel && !rel.startsWith('..') && fs.existsSync(indexFile)) {
+      try {
+        const tracked = parseGitIndexPaths(fs.readFileSync(indexFile)).filter(p => p === rel || p.startsWith(rel + '/'));
+        if (tracked.length) {
+          errors.push('数据文件已被 Git 跟踪（' + tracked.slice(0, 5).join('、') + (tracked.length > 5 ? ' 等 ' + tracked.length + ' 个' : '') + '）：升级/提交可能覆盖你的数据。请把这些文件移出仓库，或在仓库中执行 git rm --cached 取消跟踪后再启动。');
+        }
+      } catch (_) { /* 读不到 index 时跳过该检查 */ }
+    }
+  }
+  return errors;
+}
+function ensureDataProtection(workDir) {
+  const gi = path.join(workDir, '.gitignore');
+  let ok = false;
+  try {
+    if (fs.existsSync(gi)) ok = fs.readFileSync(gi, 'utf8').split(/\r?\n/).some(l => l.trim() === '*');
+  } catch (_) { ok = false; }
+  if (!ok) fs.writeFileSync(gi, '*\n');
+  return gi;
+}
+function sha256File(p) { return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'); }
+// ===== 框架管理（2026-12-24）：来源徽标（内置 / 内置·已修改 / 自定义）+ 收藏/停用（<框架目录>/meta.json） =====
+function readJsonSafe(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (_) { return null; }
+}
+function frameworkEntryDir(entry) {
+  const root = path.join(WORK_DIR, 'frameworks');
+  const rel = String((entry && entry.path) || '').replace(/^\.\//, '');
+  if (!rel.startsWith('frameworks/') || rel.includes('..') || rel.includes('\\')) return null;
+  const dirRel = path.posix.dirname(rel);
+  if (dirRel === 'frameworks') return null;
+  const dir = path.resolve(WORK_DIR, ...dirRel.split('/'));
+  return isInsidePath(dir, root) && dir !== root ? { root, rel, dir } : null;
+}
+function listFrameworkMeta() {
+  const root = path.join(WORK_DIR, 'frameworks');
+  const index = readJsonSafe(path.join(root, 'index.json'));
+  const seed = readJsonSafe(path.join(WORK_DIR, 'seed.json')) || {};
+  const seeded = seed.files && typeof seed.files === 'object' ? seed.files : {};
+  const out = [];
+  for (const entry of (index && Array.isArray(index.frameworks)) ? index.frameworks : []) {
+    const where = frameworkEntryDir(entry);
+    if (!entry || !entry.id || !where) continue;
+    const meta = readJsonSafe(path.join(where.dir, 'meta.json')) || {};
+    const fwFile = path.join(WORK_DIR, ...where.rel.split('/'));
+    let source = 'custom';
+    if (!fs.existsSync(fwFile)) source = 'missing';
+    else if (seeded[where.rel]) source = sha256File(fwFile) === seeded[where.rel] ? 'builtin' : 'builtin-modified';
+    out.push({
+      id: entry.id, name: entry.name || entry.id, kind: entry.kind || '', path: where.rel, source,
+      disabled: meta.disabled === true, favorite: meta.favorite === true,
+      seedVersion: seeded[where.rel] ? (seed.version || '') : ''
+    });
+  }
+  return { version: seed.version || '', frameworks: out };
+}
+function updateFrameworkMeta(id, patch) {
+  const root = path.join(WORK_DIR, 'frameworks');
+  const index = readJsonSafe(path.join(root, 'index.json'));
+  const entry = ((index && Array.isArray(index.frameworks)) ? index.frameworks : []).find(e => e && e.id === id);
+  if (!entry) { const e = new Error('框架不存在：' + id); e.status = 404; throw e; }
+  const where = frameworkEntryDir(entry);
+  if (!where) { const e = new Error('框架路径非法'); e.status = 403; throw e; }
+  const metaPath = path.join(where.dir, 'meta.json');
+  const meta = readJsonSafe(metaPath) || {};
+  if (typeof patch.favorite === 'boolean') meta.favorite = patch.favorite;
+  if (typeof patch.disabled === 'boolean') meta.disabled = patch.disabled;
+  writeAtomic(metaPath, JSON.stringify(meta, null, 2) + '\n');
+  return meta;
+}
+// R6（1.0 无旧用户）：旧版把数据直接放在“数据目录”本身（todos/library/…）；发现时只提示，不搬迁、不删除。
+function legacyDataDirs() {
+  const dataDir = path.dirname(WORK_DIR);
+  const found = [];
+  for (const name of ['todos', 'historylog', 'library', 'frameworks', 'exports']) {
+    const p = path.join(dataDir, name);
+    if (p === WORK_DIR) continue;
+    try { if (fs.statSync(p).isDirectory()) found.push(p); } catch (_) { /* 不存在 */ }
+  }
+  return found;
+}
+let legacyWarned = false;
+function logWarnLegacyOnce(legacy) {
+  if (legacyWarned) return;
+  legacyWarned = true;
+  console.warn('[VCSOP] 发现旧位置数据（不会自动搬动，请手动确认）：' + legacy.join('、') + '。新版数据统一保存在 ' + WORK_DIR);
+}
+// 内置种子只补缺失：seeds/<top>/ 下所有文件复制到 workDir/<top>/；已有文件不动。
+function seedUserData(seedRoot, workDir) {
+  const res = { ok: true, copied: [], error: '' };
+  if (!seedRoot || !fs.existsSync(seedRoot)) return res;
+  const seedJsonPath = path.join(workDir, 'seed.json');
+  let info = {};
+  try { info = JSON.parse(fs.readFileSync(seedJsonPath, 'utf8')) || {}; } catch (_) { info = {}; }
+  info.files = info.files && typeof info.files === 'object' ? info.files : {};
+  const walk = (rel) => {
+    const srcDir = path.join(seedRoot, rel);
+    if (!fs.existsSync(srcDir)) return;
+    for (const ent of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      if (ent.name === '.DS_Store') continue;
+      const childRel = rel + '/' + ent.name;
+      if (ent.isDirectory()) { walk(childRel); continue; }
+      const dest = path.join(workDir, ...childRel.split('/'));
+      if (fs.existsSync(dest)) continue;
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(path.join(seedRoot, ...childRel.split('/')), dest);
+      info.files[childRel] = sha256File(dest);
+      res.copied.push(childRel);
+    }
+  };
+  try {
+    walk('library');
+    walk('frameworks');
+    // 内置 LLM 指令按模板 ID 补齐（沿用 library-defaults.js，只增不改，原库先备份）
+    const helperPath = path.join(BASE_DIR, 'js', 'library-defaults.js');
+    const seedLib = path.join(seedRoot, 'library', 'promptTemplateLibrary.json');
+    const userLib = path.join(workDir, 'library', 'promptTemplateLibrary.json');
+    if (fs.existsSync(helperPath) && fs.existsSync(seedLib) && fs.existsSync(userLib)) {
+      const helper = require(helperPath);
+      const merged = helper.mergeDefaultDeckInstructions(seedLib, userLib, path.join(workDir, 'backups', 'library'));
+      if (!merged.ok) res.warn = merged.error;
+      else if (merged.added && merged.added.length) res.copied.push('library/promptTemplateLibrary.json（补齐内置 LLM 指令 ' + merged.added.join(', ') + '）');
+    }
+    info.version = readAppVersion();
+    info.seededAt = new Date().toISOString();
+    fs.writeFileSync(seedJsonPath, JSON.stringify(info, null, 2) + '\n');
+  } catch (err) {
+    res.ok = false;
+    res.error = err && err.message ? err.message : String(err);
+  }
+  return res;
+}
+function prepareDataRoot(workDir, opts) {
+  const errors = checkDataDirSafety(workDir);
+  if (errors.length) {
+    const e = new Error(errors.join('\n'));
+    e.code = 'DATA_DIR_UNSAFE';
+    throw e;
+  }
+  probeWritable(workDir);
+  ensureDataProtection(workDir);
+  const legacy = legacyDataDirs();
+  if (legacy.length) logWarnLegacyOnce(legacy);
+  if (!opts || opts.seed !== false) {
+    const r = seedUserData(seedsDir(), workDir);
+    if (r.copied.length) logInfo('已补齐内置内容：' + r.copied.join('；'));
+    if (!r.ok) logError('内置内容补齐失败（不影响已有数据）：' + r.error);
+  }
+}
+
 // 仅在服务启动前调用；同一端口只允许一个实例，不用于并发修改活动请求的目录。
 function configureWorkDir(workDir) {
-  const nextWorkDir = workDir === undefined
-    ? (process.env.MD2MIND_WORK_DIR || BASE_DIR)
-    : workDir;
+  const nextWorkDir = workDir === undefined ? computeDefaultWorkDir() : workDir;
   if (typeof nextWorkDir !== 'string' || !nextWorkDir.trim()) {
     throw new Error('服务工作目录无效：需要非空路径');
   }
@@ -1509,6 +1737,13 @@ const server = http.createServer((req, res) => {
         debugLog: config.debugLog === true,
         version: readAppVersion(),
         workDir: WORK_DIR,
+        // 2026-12-24：数据目录 = 数据根（vcsop/）的上一级；网页端由 config.json 的 dataDir 决定
+        dataDir: path.basename(WORK_DIR) === 'vcsop' ? path.dirname(WORK_DIR) : WORK_DIR,
+        dataDirSetting: dataDirSetting(),
+        defaultWorkDir: computeWorkDirFrom(DATA_BASE_DIR, dataDirSetting()),
+        dataBaseDir: DATA_BASE_DIR,
+        seedsDir: seedsDir(),
+        legacyDataDirs: legacyDataDirs(),
         localTodoDir: TODO_DIR,
         // 2026-12-23：设置页显示真实目录（旧界面把 Prompt 目录写成 WORK_DIR/prompt/，已过期）
         todosDir: TODO_DIR,
@@ -1922,6 +2157,70 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // /api/frameworks/meta — 来源、收藏、停用状态（必须放在文件路由之前）
+  if (urlPath === '/api/frameworks/meta') {
+    if (req.method === 'GET') {
+      try {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: true, ...listFrameworkMeta() }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+      return;
+    }
+    if (req.method === 'POST') {
+      let body = '', size = 0;
+      req.on('data', chunk => { size += chunk.length; if (size <= 8 * 1024) body += chunk; });
+      req.on('end', () => {
+        try {
+          const parsed = JSON.parse(body || '{}');
+          const id = String(parsed.id || '').trim();
+          if (!id || id.length > 128) throw new Error('缺少框架 id');
+          const patch = {};
+          if (typeof parsed.favorite === 'boolean') patch.favorite = parsed.favorite;
+          if (typeof parsed.disabled === 'boolean') patch.disabled = parsed.disabled;
+          if (!Object.keys(patch).length) throw new Error('没有可保存的字段');
+          const meta = updateFrameworkMeta(id, patch);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, id, meta }));
+        } catch (err) {
+          res.writeHead(err.status || 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: err.message }));
+        }
+      });
+      return;
+    }
+  }
+
+  // /api/frameworks/<相对路径> — 2026-12-24：框架数据随用户数据（WORK_DIR/frameworks），三端统一。
+  // 只读；拒绝 ..、绝对路径与目录穿越；缺失目录（如旧包未种子化）返回 404。
+  if (urlPath.startsWith('/api/frameworks/') && req.method === 'GET') {
+    let rel;
+    try { rel = decodeURIComponent(urlPath.slice('/api/frameworks/'.length)); } catch (_) { rel = null; }
+    const root = path.join(WORK_DIR, 'frameworks');
+    const target = rel && !rel.includes('\0') ? path.resolve(root, ...rel.split('/')) : null;
+    if (!target || !isInsidePath(target, root) || target === root) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Access denied' }));
+      return;
+    }
+    let stat = null;
+    try { stat = fs.statSync(target); } catch (_) { stat = null; }
+    if (!stat || !stat.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'File not found', path: 'vcsop/frameworks/' + rel }));
+      return;
+    }
+    const type = /\.json$/i.test(target) ? 'application/json; charset=utf-8'
+      : /\.(md|txt)$/i.test(target) ? 'text/markdown; charset=utf-8'
+      : /\.css$/i.test(target) ? 'text/css; charset=utf-8'
+      : /\.js$/i.test(target) ? 'application/javascript; charset=utf-8' : 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    res.end(fs.readFileSync(target));
+    return;
+  }
+
   if (urlPath === '/') urlPath = '/index.html';
   // 单机离线：浏览器默认请求 /favicon.ico，映射到本地图标，避免 404 噪音
   if (urlPath === '/favicon.ico') urlPath = '/assets/icon-logo.png';
@@ -1992,13 +2291,17 @@ server.on('close', function() {
   if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
 });
 
-function startServer(customPort, workDir) {
+// 2026-12-24：第三参 options：{ seed:false } 供测试跳过种子复制（避免污染 tmp 夹具与项目）。
+function startServer(customPort, workDir, options) {
   const listenPort = customPort !== undefined ? customPort : PORT;
   if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
     throw new Error('服务端口无效：' + listenPort);
   }
   // 新实例启动前显式切换路径，复用模块也能读取新 WORK_DIR，不要求重载代码。
   configureWorkDir(workDir);
+  // 数据根准备：安全检测（插件包内/Git 跟踪）→ 可写探测 → 自我忽略 → 只补缺失的内置内容。
+  // 失败直接抛错，由宿主展示原因，不会修改已有文件夹。
+  prepareDataRoot(WORK_DIR, options);
   server.listen(listenPort, '0.0.0.0', () => {
     const addr = server.address();
     const actualPort = addr ? addr.port : listenPort;
@@ -2062,6 +2365,17 @@ module.exports = {
     readProjectConfig,
     readAppVersion,
     configJsonPath,
+    computeWorkDirFrom,
+    computeDefaultWorkDir,
+    checkDataDirSafety,
+    ensureDataProtection,
+    probeWritable,
+    seedUserData,
+    parseGitIndexPaths,
+    seedsDir,
+    DATA_BASE_DIR,
+    listFrameworkMeta,
+    updateFrameworkMeta,
     writeLogLine,
     readLogTail,
     rotateLogIfNeeded,

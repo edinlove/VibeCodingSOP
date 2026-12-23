@@ -5,7 +5,7 @@ import { cpSync, existsSync } from 'node:fs';
 const SKIP = new Set([
   '.DS_Store', '.historylog', '.bak', '__pycache__', 'node_modules',
   'dist', 'release', 'obsidian-dist', 'tmp', 'coverage', '.git', 'logs',
-  'todos', 'historylog', 'exports', 'backups', 'hosts',
+  'todos', 'historylog', 'exports', 'backups', 'hosts', 'vcsop', 'library', 'frameworks', 'seeds',
 ]);
 const SKIP_SUFFIXES = ['.tmp', '.pyc', '.log', '.swp'];
 
@@ -16,7 +16,8 @@ function copyStaticDirs() {
     name: 'vcsop-copy-static',
     apply: 'build',
     closeBundle() {
-      const dirs = ['assets', 'styles', 'js', 'frameworks', 'library'];
+      // 2026-12-24：frameworks/library 属于用户数据（<数据目录>/vcsop/），不再作为前端静态资产打包。
+      const dirs = ['assets', 'styles', 'js'];
       for (const dir of dirs) {
         const src = resolve(process.cwd(), dir);
         if (!existsSync(src)) continue;
@@ -51,6 +52,7 @@ export default defineConfig({
         optimization: page('prompt-optimization.html'),
         historylog: page('prompt-historylog.html'),
         tableViewer: page('table-viewer.html'),
+        frameworks: page('frameworks.html'),
       },
     },
   },

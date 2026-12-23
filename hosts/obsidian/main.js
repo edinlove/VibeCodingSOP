@@ -14,7 +14,21 @@ function errorText(err) {
 }
 
 function normalizeDataDir(value) {
-  return String(value || '').trim() || 'EdPau3';
+  // 2026-12-24：允许“.”表示 Vault 根；空值用默认 EdPau3。
+  // 只接受 Vault 内相对路径：绝对路径与 “..” 一律回退默认值（避免数据落到 Vault 外）。
+  let v = String(value || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!v) return 'EdPau3';
+  if (v === '.') return '.';
+  if (v.startsWith('/') || /^[A-Za-z]:/.test(v) || v.split('/').some(s => s === '..')) {
+    console.warn('[VibeCodingSOP] 数据目录只能是 Vault 内的相对路径，已回退为 EdPau3：' + value);
+    return 'EdPau3';
+  }
+  return v;
+}
+// 实际数据根 = <Vault>/<数据目录>/vcsop（数据目录为“.”时 = <Vault>/vcsop）
+function dataRootOf(vaultPath, dataDir) {
+  const d = normalizeDataDir(dataDir);
+  return d === '.' ? path.join(vaultPath, 'vcsop') : path.join(vaultPath, d, 'vcsop');
 }
 
 function formatServiceError(err) {
@@ -273,7 +287,7 @@ class VibeCodingSOPSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('数据目录')
-      .setDesc('相对于 Vault 根目录。修改后点“启动服务”或“重启服务”生效；不自动迁移、复制或删除旧目录。')
+      .setDesc('相对于 Vault 根目录，填“.”表示 Vault 根。全部数据（todos、historylog、library、frameworks、exports、backups、logs）保存在“数据目录/vcsop”下；修改后点“启动服务”或“重启服务”生效；不自动迁移、复制或删除旧目录。')
       .addText(text => text
         .setPlaceholder('EdPau3')
         .setValue(this.plugin.settings.dataDir)
@@ -298,7 +312,7 @@ class VibeCodingSOPSettingTab extends PluginSettingTab {
     const showUrl = status.state === 'running' && !!status.port;
     this.urlRow.style.display = showUrl ? 'flex' : 'none';
     if (showUrl) this.urlValue.setText('http://localhost:' + status.port);
-    this.workDirRow.setText('工作目录：' + (status.workDir || this.plugin.getWorkDir()));
+    this.workDirRow.setText('数据根（数据目录/vcsop）：' + (status.workDir || this.plugin.getWorkDir()));
     this.errorEl.setText(status.error || '');
     this.errorEl.style.display = status.error ? '' : 'none';
     const busy = status.busy || this.plugin.unloading;
@@ -399,12 +413,22 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
     return path.join(vaultPath, '.obsidian', 'plugins', this.manifest.id);
   }
 
-  getWorkDir() {
+  getVaultPath() {
     let vaultPath = '';
     const adapter = this.app.vault.adapter;
     if (adapter && adapter.basePath) vaultPath = adapter.basePath;
     else if (adapter && adapter.getBasePath) vaultPath = adapter.getBasePath();
-    return path.join(vaultPath, normalizeDataDir(this.settings.dataDir));
+    return vaultPath;
+  }
+
+  getDataDirPath() {
+    const vaultPath = this.getVaultPath();
+    const d = normalizeDataDir(this.settings.dataDir);
+    return d === '.' ? vaultPath : path.join(vaultPath, d);
+  }
+
+  getWorkDir() {
+    return dataRootOf(this.getVaultPath(), this.settings.dataDir);
   }
 
   getStatus() {
@@ -696,10 +720,11 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
   ensurePromptDefaults() {
     const pluginDir = this.getPluginDir();
     const workDir = this.getWorkDir();
-    const srcLibraryDir = path.join(pluginDir, 'library');
+    // 2026-12-24：默认内容来自插件包内 seeds/library（server.js 启动时也会只补缺失地补齐 seeds/）。
+    const srcLibraryDir = path.join(pluginDir, 'seeds', 'library');
     const destLibraryDir = path.join(workDir, 'library');
     if (!fs.existsSync(srcLibraryDir)) {
-      console.warn('[VibeCodingSOP] 插件缺少 library/ 默认库，跳过复制');
+      console.warn('[VibeCodingSOP] 插件缺少 seeds/library/ 默认库，跳过复制');
       return;
     }
     fs.mkdirSync(destLibraryDir, { recursive: true });

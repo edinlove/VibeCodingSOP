@@ -1,4 +1,4 @@
-# VCSOP 第三轮方案：项目文件系统重构与框架页修订（待决策）
+# VCSOP 第三轮方案：项目文件系统重构与框架页修订（已决策，第 1 节实施完成）
 
 > 2026-12-24 00:27。记录你对第二轮问题的答复，回答“是否有必要重构当前项目文件系统”，并按“框架页一期完成、只做 Markdown 预览”修订框架页方案。
 
@@ -113,3 +113,34 @@ VibeCodingSOP/
 3. **D3**：Obsidian 的“数据目录”允许填“.”（= Vault 根，实际落在 `<Vault>/vcsop`）？
 
 三项确认后，按“项目重构 → 三端数据目录 → 框架页”的顺序实施，每步跑全量测试与构建；框架页验收前不删除旧弹窗。
+
+## 5. 实施记录（2026-12-24 00:40，用户确认 D1/D2/D3 后）
+
+| 项目 | 结果 |
+|---|---|
+| 目录搬迁 | 7 个目录先复制到 `tmp/reset-202612240030/`（130 文件留底），再移动：`todos/historylog/exports/backups/logs` → `vcsop/`；`library/frameworks` → `seeds/`。`vcsop/.gitignore` 内容为 `*`；根 `.gitignore` 忽略 `vcsop/`，`seeds/` 照常进 Git。未 commit。 |
+| 三端公式 | 实际数据根 = `<数据目录>/vcsop`。网页：数据目录默认 = 项目根（`config.json` 的 `dataDir` 可改，相对路径按项目根解析）；VS Code：`md2mind.dataDir` 设置 → 侧边栏“选择…”保存值 → 当前工作区 → （无工作区时）用户主目录/VibeCodingSOP；Obsidian：`<Vault>/<数据目录>/vcsop`，数据目录填 `.` 即 `<Vault>/vcsop`，默认仍是 `EdPau3`。 |
+| server.js | `DATA_BASE_DIR`、`computeWorkDirFrom`、`computeDefaultWorkDir`；`startServer(port, workDir, options)` 启动前执行 `prepareDataRoot`：安全检测 → 可写探测（EACCES 给出可操作文案）→ 写 `vcsop/.gitignore` 为 `*` → 只补缺失的 `seeds/library`、`seeds/frameworks`（不覆盖已有文件，内置 LLM 指令按 ID 补齐，写 `vcsop/seed.json` 记录版本与 sha256）。测试传 `{ seed: false }`。新增只读接口 `GET /api/frameworks/<相对路径>`（拒绝穿越，no-store）；`/api/config` 新增 `dataDir/dataDirSetting/dataBaseDir/seedsDir/legacyDataDirs`。 |
+| Git 防护（K3 重大 Bug 级） | 数据根已被 Git 跟踪（读 `.git/index` v2/v3）或位于插件安装目录内时，启动直接失败并列出原因；绝不修改已有文件夹。 |
+| 旧数据（R6） | 数据目录下发现旧版 `todos/library/frameworks/…` 只写日志提示，不搬动、不删除；VS Code 旧键 `md2mind.workDir` 只弹一次提示。 |
+| 前端 | `src/core/frameworks.js` 改读 `/api/frameworks/`；旧“框架管理”弹窗显示的源文件路径改为 `vcsop/frameworks/<id>/framework.json`（用户确认前保留该弹窗）。 |
+| 打包 | Vite 只复制 `assets/styles/js`；VS Code 包 `files` 白名单为 `seeds/**`，打包脚本复制项目根 `seeds/`；Obsidian 包同样带 `seeds/`；资产检查扫描 `seeds/`，并禁止包内出现 `vcsop/`、根 `library/`、`frameworks/`。 |
+| 证据 | 自动测试 15 个文件 **184/184、fail 0、退出码 0**（新增 `test/data-dir.test.js` 8 项：路径公式、种子只补缺失、.gitignore 防护、Git 跟踪拒绝、插件目录拒绝、index 解析、`/api/frameworks` 与 `/api/config`）；`build-frontend` 通过；`npm run build:release` 退出 0，VSIX 与 Obsidian 包内 34 个种子必需文件完整；无头浏览器实测：临时数据目录启动后自动生成 `frameworks/library/logs/seed.json/.gitignore`，旧“框架管理”列出 4 个框架并显示 `vcsop/frameworks/…`，无页面错误（截图 `tmp/verify-datadir-*/framework-manager.png`）。 |
+| 未做 | 不 commit、不发布、不安装到 VS Code/Obsidian；Mac 实机（VS Code 数据目录选择、Obsidian 填“.”）待用户验证；迁移工具 `scripts/vcsop-data.js` 已把新目录纳入导出，完整重写在 P5；框架管理新页面为下一步。 |
+
+### 5.1 框架管理页（一期，2026-12-24 00:55）
+
+用户已确认 F2（只用 Markdown 预览，不做编辑）、F3（内置框架可停用）与“确认前保留旧‘框架管理’弹窗”。已按第 3 节实现，旧弹窗仍在（“打开”对话框内），待用户对照确认后再删除。
+
+| 部分 | 实现 |
+|---|---|
+| 入口 | 左侧工具栏“框架”按钮（`assets/icon-frameworks.png`，悬停提示“框架”）→ `#frameworksOverlay` 浮层内嵌 `frameworks.html`；浮层让出 36px 左侧工具栏，点击其他工具栏按钮、Esc 或页内“关闭”收起。 |
+| 布局 | 与 Prompt Library 一致：顶部“框架管理 + 汇总（共 N 个：内置/已修改/自定义/已停用；目录 `vcsop/frameworks/`）”+ 刷新/关闭；筛选栏（搜索 名称/ID/标签/描述/适用、标签、来源、显示已停用、清空）；左侧卡片分组（常用 → 通用与汇报 → 研究 → 自定义 → 其他，可折叠，筛选时自动展开）；右侧 Markdown 预览。 |
+| 卡片 | 名称、来源徽标（内置 / 内置·已修改 / 自定义 / 文件缺失 / 已停用）、收藏（❤）、ID 与标签、描述、统计（节点/深度/页数/变体）、适用场景、源目录 `vcsop/frameworks/<id>/`；操作：Markdown 预览、从框架新建、下载 outline.md、复制 framework.json 路径、停用/恢复（仅内置；自定义框架请移出目录）。 |
+| Markdown 预览 | 新建共享模块 `src/core/mdPreview.js`（目录跳过代码围栏、vcsop 元数据折叠块、链接加固、行号、目录折叠/展开按钮、点击目录跳转、拖动分割线调宽 20%~80%、下载）；`styles/frameworks.css` 复制 main.css 同一套预览样式，后续工具栏预览可迁到该模块。默认占位“选择左侧框架，在此预览 outline.md”，目录默认展开（与工具栏预览一致）。 |
+| 来源判定 | `GET /api/frameworks/meta`：对照 `vcsop/seed.json` 记录的内置文件 sha256，一致 = 内置，不一致 = 内置·已修改，无记录 = 自定义，文件不存在 = 文件缺失。 |
+| 收藏/停用 | `POST /api/frameworks/meta {id,favorite?,disabled?}` 写 `vcsop/frameworks/<id>/meta.json`（writeAtomic；穿越路径条目拒绝；未知 id 404；无可保存字段 400）。停用的框架不出现在“从框架新建”列表与旧“框架管理”列表中，勾选“显示已停用”可恢复。 |
+| 从框架新建 | 页内按钮发 `FRAMEWORK_CREATE` → 收起浮层 → 原有创建弹窗预选该框架（有未保存修改时先弹“保存现有文件”，与旧流程一致）；不修改框架源文件。 |
+| 工程 | Vite/`build-frontend`/VS Code `files` 白名单加入 `frameworks.html`；`scripts/build-frontend.js` 被 require 时不再触发构建（避免测试并行争用 Vite 锁）；`test/frameworks-page.test.js` 5 项静态装配检查；`test/data-dir.test.js` 新增 meta 接口测试（4 种来源、收藏/停用写盘、404/400/穿越拒绝）；`test/frontend-build.test.js` 改为 6 页面并复制 `js/` 模拟包根；`optimization-layout.test.js` 滚动条引用页面加入 `frameworks.html`。 |
+| 证据 | 全量 **190/190、fail 0、退出码 0**；`build-frontend` 6 页面 + 8 静态文件通过；`npm run build:release` 退出 0（1.0.27）；资产检查通过（34 个种子文件、框架 4）。无头浏览器 `tmp/verify-frameworks.js`：点击“框架”→ iframe 加载 → 4 张卡片（内置 4、分组“通用与汇报 / 研究”）→ 预览 outline.md（目录 49 项、折叠/展开、点击跳转滚动）→ 收藏写 `meta.json` 并置顶“常用” → 停用后隐藏、显示“已停用”、可恢复 → “从框架新建”收起浮层并在旧弹窗预选“通用演示骨架” → 重新打开保留收藏 → Esc 关闭；页面错误 0（截图 `tmp/verify-fw-*/01-03*.png`）。 |
+| 待用户确认 | 旧“框架管理”弹窗是否删除（确认前保留）；Mac 实机验收。 |

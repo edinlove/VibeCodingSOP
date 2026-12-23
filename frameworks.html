@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>框架管理</title>
+<link rel="icon" href="/assets/icon-logo.png" type="image/png" />
+<link rel="stylesheet" href="styles/prompt-library.css?v=2026122401">
+<link rel="stylesheet" href="styles/frameworks.css?v=2026122401">
+<link rel="stylesheet" href="styles/scrollbars.css?v=2026122322">
+</head>
+<body>
+<div class="library-container fw-container">
+  <div class="library-toolbar">
+    <img class="fw-logo" src="assets/icon-frameworks.png" alt="框架">
+    <span class="fw-title">框架管理</span>
+    <span class="fw-summary" id="fwSummary"></span>
+    <span class="fw-spacer"></span>
+    <!-- 2026-12-24：刷新复用 Optimization 标题行的刷新图标按钮；关闭复用 Prompt 面板的 ✕ 按钮 -->
+    <button class="opt-icon-btn" id="fwRefresh" type="button" title="刷新（重新读取 vcsop/frameworks/）"><img src="assets/icon-refresh.png" alt="刷新" /></button>
+    <button class="prompt-close-btn" id="fwClose" type="button" title="关闭（Esc）" aria-label="关闭">&#x2715;</button>
+  </div>
+  <div class="library-filters" id="fwFilters">
+    <input type="text" class="lib-filter-input" id="fwSearch" placeholder="搜索名称 / ID / 标签" />
+    <select class="lib-filter-select" id="fwFilterTag"><option value="">全部标签</option></select>
+    <select class="lib-filter-select" id="fwFilterSource">
+      <option value="">全部来源</option>
+      <option value="builtin">内置</option>
+      <option value="builtin-modified">内置·已修改</option>
+      <option value="custom">自定义</option>
+      <option value="disabled">已停用</option>
+    </select>
+    <label class="toolbar-check"><input type="checkbox" id="fwShowDisabled"> 显示已停用</label>
+    <button class="lib-filter-clear" id="fwClear" type="button">清空</button>
+    <span class="lib-filter-count" id="fwFilterCount"></span>
+  </div>
+  <div class="fw-body">
+    <div class="library-content fw-list" id="fwList">
+      <div class="empty-state">正在加载框架...</div>
+    </div>
+    <div class="fw-preview" id="fwPreviewPanel">
+      <div class="md-panel-header">
+        <span id="fwPreviewTitle">Markdown预览</span>
+        <div class="md-panel-tabs">
+          <button class="md-tab active" id="fwTabPreview" title="预览"><img src="assets/icon-preview-node-info.png" alt="预览" /></button>
+          <button class="md-tab icon-btn" id="fwDownload" title="下载 outline.md"><img src="assets/icon-download-md.png" alt="下载" /></button>
+        </div>
+      </div>
+      <div class="md-panel-body">
+        <div class="md-preview-container" id="fwPreviewContainer">
+          <div class="md-preview-content" id="fwPreviewContent"><div class="fw-empty">选择左侧框架，在此预览 outline.md</div></div>
+          <div class="md-preview-resize-handle"></div>
+          <button class="toc-toggle-btn" id="fwTocToggle" data-collapsed="false" title="折叠目录">
+            <img src="assets/icon-contentsindex-unfold.png" alt="展开" class="toc-unfold-icon" style="display:none;" />
+            <img src="assets/icon-contentsindex-fold.png" alt="折叠" class="toc-fold-icon" />
+          </button>
+          <div class="toc-wrapper" id="fwTocWrapper">
+            <div class="md-preview-toc" id="fwToc"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast-msg" id="toastMsg"></div>
+<script src="assets/marked.min.js"></script>
+<script type="module" src="./src/pages/frameworks/index.js"></script>
+</body>
+</html>

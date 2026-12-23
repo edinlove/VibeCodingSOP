@@ -71,13 +71,15 @@ function validateFramework(f, id, errors) {
 function scanSource(root) {
   root = path.resolve(root || path.resolve(__dirname, '..'));
   const report = { ok: false, root, required: [], missing: [], errors: [], libraries: 0, templates: 0, instructionTemplates: 0, frameworks: [], packageForbidden: [] };
-  for (const rel of ['library/promptTemplateConfig.json', 'library/promptTemplateLibrary.json', 'js/library-defaults.js', 'frameworks/index.json', 'frameworks/framework.schema.json']) {
+  // 2026-12-24：内置内容（种子）位于 seeds/，安装后只在用户数据目录 vcsop/ 下“只补缺失”。
+  const SEEDS = 'seeds/';
+  for (const rel of [SEEDS + 'library/promptTemplateConfig.json', SEEDS + 'library/promptTemplateLibrary.json', 'js/library-defaults.js', SEEDS + 'frameworks/index.json', SEEDS + 'frameworks/framework.schema.json']) {
     report.required.push(rel);
     if (!fileAt(root, rel)) report.missing.push(rel);
   }
-  const cfg = readJson(root, 'library/promptTemplateConfig.json', report.errors);
+  const cfg = readJson(root, SEEDS + 'library/promptTemplateConfig.json', report.errors);
   if (cfg && !Array.isArray(cfg.promptTemplateType)) report.errors.push('Library 配置缺少 promptTemplateType 数组');
-  const lib = readJson(root, 'library/promptTemplateLibrary.json', report.errors);
+  const lib = readJson(root, SEEDS + 'library/promptTemplateLibrary.json', report.errors);
   if (lib) {
     if (!Array.isArray(lib.template)) report.errors.push('Library 缺少 template 数组');
     else {
@@ -93,12 +95,12 @@ function scanSource(root) {
         refs.add(rel);
       }
       report.templates = refs.size;
-      for (const rel of Array.from(refs).sort()) { report.required.push(rel); if (!fileAt(root, rel)) report.missing.push(rel); }
+      for (const rel of Array.from(refs).sort()) { report.required.push(SEEDS + rel); if (!fileAt(root, SEEDS + rel)) report.missing.push(SEEDS + rel); }
       const builtin = lib.template.find(t => t.promptTemplateID === 'p-15');
       if (!builtin || builtin.promptTemplateDeckRole !== 'llmInstruction') report.errors.push('内置 p-15“内容框架→完整底稿”必须是 llmInstruction');
     }
   }
-  const index = readJson(root, 'frameworks/index.json', report.errors);
+  const index = readJson(root, SEEDS + 'frameworks/index.json', report.errors);
   if (index) {
     if (index.schema !== 'vcsop-framework-index/1' || !Array.isArray(index.frameworks)) report.errors.push('框架索引格式无效');
     const ids = new Set();
@@ -106,8 +108,8 @@ function scanSource(root) {
       if (!entry || !entry.id || ids.has(entry.id)) { report.errors.push('框架 id 缺失或重复'); continue; }
       ids.add(entry.id);
       if (entry.kind !== 'mindmap') continue;
-      const frel = posix(entry.path || '').replace(/^\.\//, '');
-      if (!frel.startsWith('frameworks/') || !frel.endsWith('/framework.json') || !inside(root, frel)) {
+      const frel = SEEDS + posix(entry.path || '').replace(/^\.\//, '');
+      if (!frel.startsWith(SEEDS + 'frameworks/') || !frel.endsWith('/framework.json') || !inside(root, frel)) {
         report.errors.push(entry.id + ': 框架路径必须位于 frameworks/ 且指向 framework.json'); continue;
       }
       const dir = path.posix.dirname(frel);
@@ -126,8 +128,8 @@ function scanSource(root) {
   }
   // 所有目录中的资产都应进入 Obsidian 包；忽略打包脚本同一套临时/缓存规则。
   const assets = [];
-  walkFiles(root, 'frameworks', assets);
-  walkFiles(root, 'library', assets);
+  walkFiles(root, 'seeds/frameworks', assets);
+  walkFiles(root, 'seeds/library', assets);
   for (const rel of assets) {
     if (/(^|\/)(\.DS_Store|\.bak|\.historylog|__pycache__)$/.test(rel) || /\.(tmp|log|pyc|swp)$/i.test(rel)) continue;
     if (!report.required.includes(rel)) report.required.push(rel);
@@ -223,7 +225,7 @@ function checkListing(assetRoot, required, listing) {
   const relSet = parsed.relativeFiles || new Set(Array.from(parsed.files || []).map(abs => posix(path.relative(assetRoot, abs))));
   const missing = (required || []).filter(rel => !relSet.has(posix(rel)));
   const forbidden = Array.from(relSet).filter(rel => {
-    return /^(todos|historylog|exports|backups|logs|todo|data)\//.test(rel) || /(^|\/)(\.historylog|\.bak)(\/|$)/.test(rel) || /\.(tmp|log)$/i.test(rel) ||
+    return /^(vcsop|todos|historylog|exports|backups|logs|todo|data|library|frameworks)\//.test(rel) || /(^|\/)(\.historylog|\.bak)(\/|$)/.test(rel) || /\.(tmp|log)$/i.test(rel) ||
       /^(\.coze|\.manus|\.mcp-results|tmp\.txt|AGENTS\.md|DESIGN\.md)(\/|$)/.test(rel);
   });
   return { ok: !missing.length && !forbidden.length && !parsed.errors.length, root: assetRoot, required, missing, forbidden, errors: parsed.errors || [] };

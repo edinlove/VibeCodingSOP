@@ -167,7 +167,7 @@ before(async () => {
   fs.mkdirSync(TODO, { recursive: true });
   fs.mkdirSync(BAK, { recursive: true });
   fs.mkdirSync(TPL, { recursive: true });
-  serverMod.startServer(0);
+  serverMod.startServer(0, undefined, { seed: false });
   await new Promise((resolve, reject) => {
     if (serverMod.server.listening) return resolve();
     serverMod.server.once('listening', resolve);
