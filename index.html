@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>思维导图</title>
     <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-    <link rel="stylesheet" href="/styles/main.css?v=2026122323" />
+    <link rel="stylesheet" href="/styles/main.css?v=2026122400" />
     <link rel="stylesheet" href="/styles/table-viewer.css?v=2026053102" />
     <link rel="stylesheet" href="/styles/theme-enhanced.css?v=2026053103" id="themeEnhancedLink" />
     <link rel="stylesheet" href="/styles/light-theme.css?v=2026121701" />
@@ -528,7 +528,6 @@
       <!-- 设置面板（6C：运行信息 / 保存与备份 / 备份恢复 / 显示 / 外观 / 行为 / 诊断；默认值与旧行为一致） -->
     <div class="settings-panel" id="settingsPanel">
       <div class="settings-tabs" id="settingsTabs">
-        <div class="settings-panel-title">设置<span class="settings-version" id="settingsVersion"></span></div>
         <div class="settings-tabs-buttons">
           <button class="settings-tab active" id="settingsTabBackup" data-page="backup" type="button">备份</button>
           <button class="settings-tab" id="settingsTabConfig" data-page="config" type="button">配置</button>
@@ -543,7 +542,7 @@
 <!-- 运行信息 -->
         <div class="settings-env-status" id="settingsEnvStatus">
           <span class="env-indicator"></span>
-          <span class="env-text">加载中...</span>
+          <span class="env-text">加载中...</span><span class="settings-version" id="settingsVersion"></span>
         </div>
         <div class="settings-group">
           <div class="settings-group-title">运行信息</div>

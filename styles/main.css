@@ -3749,3 +3749,23 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
   line-height: 16px;
 }
 .settings-version:empty { display: none; }
+
+/* 2026-12-24 00:00：设置面板状态行显示版本号（“单机本地模式”后），字号与“运行信息”一致 */
+.settings-env-status {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+.settings-version {
+  margin-left: 8px;
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 400;
+  font-family: Menlo, Consolas, monospace;
+  color: #8fb8e8;
+  background: #2a2a2a;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  line-height: 16px;
+}
+.settings-version:empty { display: none; }

@@ -28,7 +28,8 @@ const ACTIONS = [
   { key: 'cycleMainline', label: '快捷设置：循环 Mainline（🟢→🔴）', def: 'Alt+M', options: [['Alt+M', 'Alt+M'], ['Alt+Shift+M', 'Alt+Shift+M'], ['off', '关闭']] },
   { key: 'cyclePriority', label: '快捷设置：循环 Priority（5→4→3→2→1）', def: 'Alt+P', options: [['Alt+P', 'Alt+P'], ['Alt+Shift+P', 'Alt+Shift+P'], ['off', '关闭']] },
   { key: 'cycleStatus', label: '快捷设置：循环 Status（N→O→D→U→C）', def: 'Alt+Shift+S', options: [['Alt+Shift+S', 'Alt+Shift+S'], ['Alt+Q', 'Alt+Q'], ['off', '关闭']] },
-  { key: 'save', label: '保存文件（默认关闭，Cmd+S 可能被 VSCode / Obsidian 占用）', def: 'off', options: [['off', '关闭（默认）'], ['Mod+S', 'Cmd+S（Windows：Ctrl+S）'], ['Alt+S', 'Alt+S']] },
+  // 2026-12-24：用户确认默认开启保存（宿主冲突由用户改宿主快捷键）；保留 Alt+S 等备选
+  { key: 'save', label: '保存文件', def: 'Mod+S', options: [['Mod+S', 'Cmd+S（Windows：Ctrl+S）'], ['Alt+S', 'Alt+S'], ['Alt+Shift+S', 'Alt+Shift+S'], ['off', '关闭']] },
 ];
 
 function readKeyMap() {
