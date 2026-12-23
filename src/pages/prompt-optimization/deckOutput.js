@@ -58,7 +58,6 @@ function summaryHtml(preview) {
   const modulePages = (preview.json && preview.json.summaries && preview.json.summaries.modules) || [];
   const knowledge = getCheckedWorkspaceFiles();
   const treeStats = getWorkspaceTreeStats();
-  const general = validateDeckSelection().filter(x => x.code === 'GENERAL_NOT_IN_DECK');
   const asOf = preview.json && preview.json.asOf;
   const scopeText = (tp && tp.scope && tp.scope.text) || D.scopeLabel({ mode: preview.snapshot.scope.mode, selected: (preview.snapshot.scope.selectedIds || []).length, total: preview.snapshot.scope.total, context: preview.snapshot.scope.contextCount, cancelled: preview.snapshot.scope.cancelledCount });
   return '<div class="deck-preview-summary">' +
@@ -71,7 +70,6 @@ function summaryHtml(preview) {
     '<p><b>知识库：</b>' + knowledge.length + ' 个已勾选文件路径（md 仅清单；生成交付包时复制到 knowledge/，排除 .git/.env/node_modules）。' +
       (treeStats ? '<br><span class="fm-muted">统计范围：文件树 ' + treeStats.treeFiles + ' 个文件 / ' + treeStats.treeDirs + ' 个文件夹；排除 ' + treeStats.excludedCount + ' 项' + (treeStats.excludedRules.length ? '（' + escapeHtml(treeStats.excludedRules.join('、')) + '）' : '') + (treeStats.limited ? '；已达 2000 项/深度上限' : '') + '。</span>' : '') + '</p>' +
     moduleHtml(modulePages) +
-    general.map(g => '<p class="fm-hint">' + escapeHtml(g.message) + '</p>').join('') +
     '<p class="fm-muted">文件成对保存，任一写入失败或同名冲突时两个文件均不保留；保存成功后为每个选中节点追加 md + json 两条 Journal（需在主页面保存）。归档不覆盖、不自动加序号。交付包 exports/ 可重建，归档永不修改。</p>' +
     '<div class="deck-preview-diagnostics">' + (d.length ? d.map(x => '<div class="' + diagClass(x) + '">[' + escapeHtml(x.severity) + '] [' + escapeHtml(x.code) + '] ' + escapeHtml(x.message) + '</div>').join('') : '<div>无诊断。</div>') + '</div>' +
     '</div>' + (blocking.length ? '' : '<details class="deck-preview-json"><summary>查看机器快照（只读）</summary><pre id="deckPreviewJson">' + escapeHtml(JSON.stringify(preview.json, null, 2)) + '</pre></details>');

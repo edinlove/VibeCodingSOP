@@ -13,6 +13,8 @@ export const S = {
   aiAutoSelectFiles: [],
   allTemplates: [],
   favCollapsed: true,
+  // C 方案（2026-12-23 15:50）：Deck 规则栈的“常用规则”区独立折叠状态
+  deckFavCollapsed: true,
   WORK_DIR: '',
   previousSelectedIds: [],
   // P2b：Module 追加页选择层（defaultMode + 默认片段 id + 顺序 + 逐 Module overrides）；只存 iframe 会话。

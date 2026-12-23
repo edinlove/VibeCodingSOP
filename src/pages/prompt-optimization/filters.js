@@ -1,8 +1,14 @@
 // 模板加载、筛选、结果列表与常用模板
 import { S } from './state.js';
 import { getPromptConfig, getPromptLibrary } from './api.js';
-import { isCommonTemplate, getTypeName, getTagName, deckRoleBadge } from './utils.js';
+import { isCommonTemplate, getTypeName, getTagName } from './utils.js';
 import { isSelected, toggleSelected, renderTemplateList, addAllFiltered } from './selected.js';
+import { normalizeDeckRole } from '../../core/deckRole.js';
+
+// C 方案（2026-12-23 15:50 用户确认）：Prompt 包只使用一般模板（general）。
+// LLM 指令/规则/片段模板只出现在“Deck 规则栈”，不参与 Builder，也不出现在 Prompt 包列表与常用区。
+export function isPromptPackageTemplate(t) { return normalizeDeckRole(t) === 'general'; }
+export function getPromptTemplates() { return (S.allTemplates || []).filter(isPromptPackageTemplate); }
 
 export function loadTemplateData() {
   Promise.all([
@@ -19,10 +25,16 @@ export function loadTemplateData() {
     S.templateLibrary = S.allTemplates;
     // 模板库变化（改名、编辑）后清空内容缓存，避免用旧路径的旧内容生成 Builder
     S.templateContentCache = {};
-    // 重新加载时：保留已选顺序，剔除已禁用/删除的模板，并刷新为最新数据（收藏状态等）
+    // 重新加载时：保留已选顺序，剔除已禁用/删除的模板，并刷新为最新数据（收藏状态等）；
+    // C 方案：用途在 Library 改为非 general 的模板也移出 Prompt 包（一次性提示数量）。
+    var before = S.selectedTemplates.length;
     S.selectedTemplates = S.selectedTemplates.map(function(st) {
       return S.allTemplates.filter(function(t) { return t.promptTemplateID === st.promptTemplateID; })[0];
-    }).filter(function(t) { return !!t; });
+    }).filter(function(t) { return !!t && isPromptPackageTemplate(t); });
+    var removedDeckOnly = before - S.selectedTemplates.length;
+    if (removedDeckOnly > 0) {
+      showToast('已从 Prompt 包移出 ' + removedDeckOnly + ' 个 Deck 专用模板（Prompt 包只使用一般模板）', 4000);
+    }
     populateFilterSelects();
     renderTemplateAll();
     return import('./deckRules.js').then(function(m) { return m.loadDeckRuleSources(); });
@@ -55,16 +67,17 @@ export function matchesFilters(t) {
 }
 
 export function getFilteredTemplates() {
-  return S.allTemplates.filter(matchesFilters);
+  return getPromptTemplates().filter(matchesFilters);
 }
 
 export function renderTemplateResults() {
   var container = document.getElementById('tmplResultList');
   var list = getFilteredTemplates();
-  document.getElementById('tmplFilterCount').textContent = '匹配 ' + list.length + ' / ' + S.allTemplates.length + ' 个';
+  var total = getPromptTemplates().length;
+  document.getElementById('tmplFilterCount').textContent = '匹配 ' + list.length + ' / ' + total + ' 个一般模板';
   container.innerHTML = '';
   if (list.length === 0) {
-    container.innerHTML = '<div class="opt-placeholder" style="padding:6px 4px;font-size:11px;">没有匹配的模板，请调整筛选条件</div>';
+    container.innerHTML = '<div class="opt-placeholder" style="padding:6px 4px;font-size:11px;">' + (total === 0 ? 'Library 中没有一般模板（Prompt 包只使用一般模板）' : '没有匹配的模板，请调整筛选条件') + '</div>';
     return;
   }
   list.forEach(function(t) {
@@ -77,27 +90,22 @@ export function renderTemplateResults() {
     cb.addEventListener('change', function() { toggleSelected(t); });
     var name = document.createElement('span');
     name.className = 'opt-template-col';
-    name.style.width = '34%';
+    name.style.width = '46%';
     name.title = t.promptTemplateTitle || '';
     name.textContent = (isCommonTemplate(t) ? '★ ' : '') + (t.promptTemplateTitle || t.promptTemplateID);
     var type = document.createElement('span');
     type.className = 'opt-template-col';
-    type.style.width = '16%';
+    type.style.width = '18%';
     type.textContent = getTypeName(t.promptTemplateType);
     var tags = document.createElement('span');
     tags.className = 'opt-template-col';
-    tags.style.width = '22%';
+    tags.style.width = '30%';
     tags.title = (t.promptTemplateTags || []).map(getTagName).join(', ');
     tags.textContent = (t.promptTemplateTags || []).map(getTagName).join(', ') || '无标签';
-    var role = document.createElement('span');
-    role.className = 'opt-template-col';
-    role.style.width = '22%';
-    role.appendChild(deckRoleBadge(t));
     row.appendChild(cb);
     row.appendChild(name);
     row.appendChild(type);
     row.appendChild(tags);
-    row.appendChild(role);
     container.appendChild(row);
   });
 }
@@ -106,7 +114,7 @@ export function renderFavoriteSection() {
   var container = document.getElementById('favoriteList');
   var toggleBtn = document.getElementById('favToggleBtn');
   container.innerHTML = '';
-  var favorites = S.allTemplates.filter(isCommonTemplate);
+  var favorites = getPromptTemplates().filter(isCommonTemplate);
   document.getElementById('favCount').textContent = '（' + favorites.length + '）';
   if (favorites.length === 0) {
     container.innerHTML = '<span class="opt-placeholder" style="font-size:11px;">无常用模板（在 Library 页添加“常用”标签或点 ♥ 收藏）</span>';

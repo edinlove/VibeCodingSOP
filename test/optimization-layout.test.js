@@ -271,7 +271,16 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
 
   assert.match(html, /id="optTabPromptBtn"[\s\S]*id="optTabDeckBtn"/);
   assert.match(html, /id="deckPrimaryResults"/);
-  assert.match(html, /id="deckAddRulesFromPrompt"/);
+  // L7（15:50 C + D4～D7）：Deck 规则栈上下三段；主指令/规则各带筛选、已选侧栏与常用区
+  assert.doesNotMatch(html, /deckAddRulesFromPrompt|deckGeneralBox|deckGeneralResults/);
+  const deckBody = html.slice(html.indexOf('id="deckBody"'), html.indexOf('id="deckOpsBar"'));
+  const secAt = ['deckPrimarySection', 'deckRuleSection', 'deckModuleBox'].map(id => { const i = deckBody.indexOf('id="' + id + '"'); assert.ok(i > -1, id); return i; });
+  assert.ok(secAt[0] < secAt[1] && secAt[1] < secAt[2], '主指令 → 补充规则 → Module 追加页');
+  assert.doesNotMatch(deckBody.slice(0, deckBody.indexOf('id="deckModuleBox"') - 200), /<details[^>]*open/, 'Module 追加页默认折叠');
+  for (const id of ['deckPrimarySearch', 'deckPrimaryTag', 'deckPrimaryFavorite', 'deckRuleSearch', 'deckRuleTag', 'deckRuleFavorite', 'deckAddAllFiltered', 'deckAddAllRules', 'deckRuleFavList', 'deckRuleFavToggle', 'deckGeneralHint']) {
+    assert.match(deckBody, new RegExp('id="' + id + '"'), id);
+  }
+  assert.equal((deckBody.match(/class="deck-split"/g) || []).length, 2, '主指令与规则各一个 2/3 + 1/3 分栏');
   for (const id of ['deckModuleDefaultMode', 'deckAppendixFragment', 'deckChapterFragment', 'deckAppendixFragView', 'deckChapterFragView', 'deckModuleRefresh', 'deckModuleTableBody', 'deckFragViewerOverlay', 'deckFragViewerSource']) {
     assert.match(html, new RegExp('id="' + id + '"'), id);
   }
@@ -300,7 +309,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   assert.match(layout, /#workspaceSection, #librarySection\s*\{[^}]*width\s*:\s*100%/, '两区整行宽度');
   assert.doesNotMatch(layout, /#(workspace|library)Section\s*\{[^}]*flex\s*:\s*[23]\s+1\s+0/, '不再 40/60 并排');
   assert.doesNotMatch(layout, /@media\s*\(max-width\s*:\s*(860|700)px\)/, '不设窄区/宽区断点');
-  assert.match(layout, /\.deck-rule-grid\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0, \.9fr\) minmax\(0, 1\.1fr\)/, 'Deck 区始终双列');
+  assert.match(css, /\.deck-split\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,2fr\) minmax\(0,1fr\)/, 'Deck 段内结果 2/3 + 已选 1/3');
   const opsRule = (layout.match(/\.opt-ops-bar\s*\{([^}]*)\}/) || [,''])[1];
   assert.match(opsRule, /position\s*:\s*sticky/);
   assert.match(opsRule, /bottom\s*:\s*0/);
@@ -318,7 +327,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const refreshAt = wsHeader.indexOf('id="refreshWorkspaceBtn"'), toggleAt = wsHeader.indexOf('id="workspaceSectionToggle"');
   assert.ok(refreshAt > -1 && refreshAt < toggleAt, '刷新按钮在折叠按钮左边');
   assert.match(wsHeader.slice(refreshAt, toggleAt), /icon-refresh\.png/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122323/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122324/);
   const cssMain = fs.readFileSync(path.join(__dirname, '../styles/main.css'), 'utf8');
   assert.match(cssMain, /\.settings-panel #libCfgList\s*\{\s*max-height\s*:\s*none/, 'Library 分组配置完整展示');
   const wsSrc = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8');
@@ -557,4 +566,94 @@ test('L6：全局滚动条——styles/scrollbars.css 最细 4px、深灰滑块�
     assert.match(html, /<link rel="stylesheet" href="\/?styles\/scrollbars\.css\?v=2026122322">/, page + ' 引用全局滚动条样式');
     assert.ok(html.indexOf('scrollbars.css') < html.indexOf('</head>'), page + ' 在 head 中');
   }
+});
+
+// ==================== 2026-12-23 15:50（用户确认 C + D3～D7）：Prompt 包只含一般模板；Deck 规则栈重排 ====================
+function fakeEl(id) {
+  return { id, value: '', checked: false, textContent: '', innerHTML: '', title: '', hidden: false, style: {}, className: '', children: [],
+    appendChild(c) { this.children.push(c); }, append(...c) { this.children.push(...c); }, setAttribute() {}, addEventListener() {}, querySelectorAll: () => [] };
+}
+function baseSandbox(ids) {
+  const els = new Map(ids.map(id => [id, fakeEl(id)]));
+  const sandbox = {
+    S: { allTemplates: [], selectedTemplates: [], templateConfig: null, deckSelection: { instructionTemplateId: '', libraryRuleTemplateIds: [], moduleSettings: { defaultMode: 'appendix', appendixFragmentId: '', chapterFragmentId: '', order: [], overrides: {} } }, deckEnabledTemplates: [], deckFragments: [], deckSources: { config: {}, primary: null, libraryRules: [], failed: [], loaded: true, loading: false }, deckTemplateCache: {}, deckFavCollapsed: true, currentTree: null, selectedNodeIds: [], fileTreeData: [] },
+    toasts: [],
+    showToast(msg) { sandbox.toasts.push(msg); },
+    document: { getElementById: id => els.get(id) || null, createElement: () => fakeEl(''), querySelectorAll: () => [], addEventListener() {}, dispatchEvent() {} },
+    requestAnimationFrame: () => {}, console, CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o && o.detail; } },
+    isSelected: () => false, toggleSelected() {}, renderTemplateList() {}, addAllFiltered() {},
+    isCommonTemplate: t => !!t && (t.promptTemplateFavorite === true || (t.promptTemplateTags || []).includes('常用')),
+    getTypeName: t => t, getTagName: t => ({ common: '常用' })[t] || t,
+    getPromptConfig: async () => ({}), getPromptLibrary: async () => ({ template: [] }), fetchTemplateText: async () => ''
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(read('src/core/deckRole.js').replace(/\r\n/g, '\n').replace(/^export /gm, ''), sandbox);
+  return { sandbox, els };
+}
+function loadModule(file, sandbox, exportNames) {
+  const src = read(file).replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  vm.runInNewContext(src, sandbox);
+  return sandbox;
+}
+const T = (id, role, extra) => Object.assign({ promptTemplateID: id, promptTemplateTitle: id, promptTemplateEnabled: true, promptTemplateDeckRole: role, promptTemplateTags: [], promptTemplateContent: { file: './library/x/' + id + '.md' } }, extra);
+
+test('L7：C 方案——Prompt 包只列一般模板；加载时移出 Deck 专用模板并提示；结果列表无“Deck 用途”列', async () => {
+  const { sandbox, els } = baseSandbox(['tmplFilterType', 'tmplFilterTag', 'tmplFilterSearch', 'tmplFilterFavorite', 'tmplFilterCount', 'tmplResultList', 'favoriteList', 'favCount', 'favToggleBtn', 'templateListBody', 'selectedCount']);
+  const g1 = T('g-1', 'general', { promptTemplateTags: ['常用'] }), p1 = T('p-1', 'llmInstruction'), r1 = T('r-1', 'rule'), s1 = T('s-1', 'fragment'), n1 = T('n-1', undefined);
+  sandbox.getPromptLibrary = async () => ({ template: [g1, p1, r1, s1, n1] });
+  loadModule('src/pages/prompt-optimization/filters.js', sandbox);
+  assert.equal(sandbox.isPromptPackageTemplate(g1), true);
+  assert.equal(sandbox.isPromptPackageTemplate(n1), true, '未填写用途 = 一般模板');
+  for (const t of [p1, r1, s1]) assert.equal(sandbox.isPromptPackageTemplate(t), false, t.promptTemplateDeckRole);
+  sandbox.S.selectedTemplates = [g1, p1, r1, s1];
+  await sandbox.loadTemplateData();
+  await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual(sandbox.S.selectedTemplates.map(t => t.promptTemplateID), ['g-1'], '非 general 移出 Prompt 包（不参与 Builder）');
+  assert.ok(sandbox.toasts.some(m => /移出 3 个 Deck 专用模板/.test(m)));
+  assert.equal(sandbox.getPromptTemplates().map(t => t.promptTemplateID).join(','), 'g-1,n-1');
+  assert.deepEqual(sandbox.getFilteredTemplates().map(t => t.promptTemplateID), ['g-1', 'n-1'], '筛选与全部加入只用一般模板');
+  assert.match(els.get('tmplFilterCount').textContent, /匹配 2 \/ 2 个一般模板/);
+  const filters = read('src/pages/prompt-optimization/filters.js');
+  assert.doesNotMatch(filters, /deckRoleBadge/, '结果列表不再显示 Deck 用途');
+  const selected = read('src/pages/prompt-optimization/selected.js');
+  assert.match(selected, /export function removeDeckOnlySelected\(\)/);
+  assert.match(selected, /deck-only/);
+  const html = read('prompt-optimization.html');
+  assert.match(html, /id="promptGeneralHint"/);
+  assert.match(html, /id="removeDeckOnlyBtn"[^>]*hidden/);
+  const tmplHeader = html.slice(html.indexOf('id="tmplResultSection"'), html.indexOf('id="tmplResultList"'));
+  assert.doesNotMatch(tmplHeader, /Deck 用途/);
+});
+
+test('L7：D3/D7——移除 GENERAL_NOT_IN_DECK 与“从 Prompt 包加入”；规则可“全部加入（筛选）”或“添加全部规则”', () => {
+  const { sandbox, els } = baseSandbox(['deckRuleTag', 'deckRuleSearch', 'deckRuleFavorite', 'deckPrimarySearch', 'deckPrimaryTag', 'deckPrimaryFavorite', 'deckRuleFavList', 'deckRuleFavCount', 'deckRuleFavToggle', 'deckRuleSelected', 'deckRuleCount', 'deckRuleResults']);
+  const S = sandbox.S;
+  const p1 = T('p-1', 'llmInstruction'), r1 = T('r-1', 'rule'), r2 = T('r-2', 'rule', { promptTemplateTags: ['common', '常用'] }), g1 = T('g-1', 'general');
+  loadModule('src/pages/prompt-optimization/deckRules.js', sandbox);
+  // 模块顶层会把 S.deckEnabledTemplates 重置为 []，夹具必须在加载后再设置
+  S.deckEnabledTemplates = [p1, r1, r2, g1];
+  S.selectedTemplates = [g1];
+  sandbox.getPromptLibrary = async () => ({ template: S.deckEnabledTemplates });
+  const f = { tag: '', fav: false, search: '' };
+  assert.equal(sandbox.deckTemplateMatches(r1, f), true);
+  assert.equal(sandbox.deckTemplateMatches(r1, { ...f, tag: 'common' }), false);
+  assert.equal(sandbox.deckTemplateMatches(r2, { ...f, tag: 'common' }), true);
+  assert.equal(sandbox.deckTemplateMatches(r2, { ...f, fav: true }), true);
+  assert.equal(sandbox.deckTemplateMatches(r1, { ...f, fav: true }), false);
+  assert.equal(sandbox.deckTemplateMatches(r1, { ...f, search: 'r-1' }), true);
+  assert.equal(sandbox.deckTemplateMatches(r1, { ...f, search: 'zzz' }), false);
+  sandbox.addAllDeckRules();
+  // vm 内数组原型来自另一 realm，deepStrictEqual 会失败；转成本 realm 副本再比较
+  assert.deepEqual(Array.from(S.deckSelection.libraryRuleTemplateIds), ['r-1', 'r-2'], '添加全部规则 = Library 全部规则，不含主指令/一般模板');
+  sandbox.addAllDeckRules();
+  assert.ok(sandbox.toasts.includes('没有新的规则模板可加入'), '重复添加不产生副本');
+  S.deckSelection.libraryRuleTemplateIds = [];
+  els.get('deckRuleTag').value = 'common';
+  sandbox.addAllFilteredDeckRules();
+  assert.deepEqual(Array.from(S.deckSelection.libraryRuleTemplateIds), ['r-2'], '全部加入只加当前筛选结果');
+  const diags = sandbox.validateDeckSelection();
+  assert.ok(!diags.some(d => d.code === 'GENERAL_NOT_IN_DECK'), 'Prompt 包与 Deck 独立，不再提示 general 未进入 Deck');
+  const src = read('src/pages/prompt-optimization/deckRules.js');
+  assert.doesNotMatch(src, /generalNotInDeck|addRulesFromPrompt|GENERAL_NOT_IN_DECK/);
+  assert.doesNotMatch(read('src/pages/prompt-optimization/deckOutput.js'), /GENERAL_NOT_IN_DECK/);
 });

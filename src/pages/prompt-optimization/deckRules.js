@@ -3,7 +3,7 @@
 // P2b：片段模板（fragment）只被 Module 追加页引用；选择层逐 Module 配置方式/片段/标题/顺序。
 import { S } from './state.js';
 import { getPromptConfig, getPromptLibrary, fetchTemplateText } from './api.js';
-import { showToast, deckRoleBadge, escapeHtml } from './utils.js';
+import { showToast, deckRoleBadge, escapeHtml, isCommonTemplate, getTagName } from './utils.js';
 import { normalizeDeckRole, fragmentKindLabel, normalizeFragmentKind } from '../../core/deckRole.js';
 export const MODULE_MODES = [
   { value: 'appendix', label: '附录汇总' },
@@ -106,10 +106,7 @@ export async function loadDeckRuleSources(force) {
   }
 }
 // D5-A：强校验（blocking）阻断生成；非阻断质量提示只提醒。
-export function generalNotInDeck() {
-  const deckIds = new Set([S.deckSelection.instructionTemplateId].concat(S.deckSelection.libraryRuleTemplateIds).filter(Boolean));
-  return (S.selectedTemplates || []).filter(t => roleOf(t) === 'general' && !deckIds.has(t.promptTemplateID));
-}
+// 2026-12-23 15:50（D3）：移除“Prompt 包一般模板未进入 Deck”的误报提示——Prompt 包只含 general，Deck 只用其他用途，两者本就独立。
 export function validateDeckSelection() {
   const diagnostics = [];
   const sel = S.deckSelection;
@@ -126,8 +123,6 @@ export function validateDeckSelection() {
   if (bytes > 1024 * 1024) diagnostics.push({ code: 'RULES_TOO_LARGE', message: 'Library 规则正文超过 1 MiB，禁止生成', blocking: true });
   else if (bytes > 256 * 1024) diagnostics.push({ code: 'RULES_LARGE', message: 'Library 规则正文超过 256 KiB，请确认', blocking: false });
   if (!rules.length) diagnostics.push({ code: 'NO_RULES_HINT', message: '未选择 Library 补充规则：仅按主指令执行（不阻断）', blocking: false });
-  const general = generalNotInDeck();
-  if (general.length) diagnostics.push({ code: 'GENERAL_NOT_IN_DECK', message: '模板配置（Prompt 包）已选但未进入 Deck 的 general：' + general.length + ' 个（如需使用，请在 Library 把用途改为规则模板）', blocking: false });
   // P2b：显式选择的片段必须存在且可读；Module 级片段同样检查。
   const ms = sel.moduleSettings || {};
   const fragIds = [ms.appendixFragmentId, ms.chapterFragmentId].concat(Object.values(ms.overrides || {}).map(o => o && o.fragmentId));
@@ -195,36 +190,91 @@ export function renderDeckScope() {
   el.textContent = snap && !snap.error ? ('已选 ' + snap.scope.selectedIds.length + ' 个节点；范围含 ' + snap.scope.total + ' 个节点；纳入框架 ' + snap.scope.contentTotal + ' 个；祖先上下文 ' + snap.scope.contextCount + ' 个' + (snap.scope.cancelledCount ? '；取消根 ' + snap.scope.cancelledCount + ' 个' : '') + (snap.scope.cancelledExcludedCount ? '；取消整子树排除 ' + snap.scope.cancelledExcludedCount + ' 个（保留定位，不含正文/汇总）' : '') + (snap.scope.cancelledContextCount ? '；范围内取消祖先 ' + snap.scope.cancelledContextCount + ' 个' : '')) : '请先在画布选中至少一个节点；未选中不生成 Deck。';
   el.classList.toggle('deck-error', !snap || !!snap.error);
 }
+// ---------- 2026-12-23 15:50（D4～D7）：主指令/规则沿用 Prompt 包的筛选、常用与计数逻辑 ----------
+const FILTERS = {
+  primary: { search: 'deckPrimarySearch', tag: 'deckPrimaryTag', fav: 'deckPrimaryFavorite', count: 'deckPrimaryFilterCount' },
+  rule: { search: 'deckRuleSearch', tag: 'deckRuleTag', fav: 'deckRuleFavorite', count: 'deckRuleFilterCount' }
+};
+function readFilters(f) {
+  const el = id => $(id);
+  return { search: el(f.search) ? el(f.search).value.trim().toLowerCase() : '', tag: el(f.tag) ? el(f.tag).value : '', fav: !!(el(f.fav) && el(f.fav).checked) };
+}
+export function deckTemplateMatches(t, f) {
+  if (f.tag && !(Array.isArray(t.promptTemplateTags) && t.promptTemplateTags.includes(f.tag))) return false;
+  if (f.fav && !isCommonTemplate(t)) return false;
+  if (f.search) {
+    const s = ((t.promptTemplateTitle || '') + ' ' + (t.promptTemplateID || '') + ' ' + (t.promptTemplateDescription || '')).toLowerCase();
+    if (s.indexOf(f.search) === -1) return false;
+  }
+  return true;
+}
+// 常用模板置顶（保持库内顺序的稳定排序）
+function commonFirst(list) { return list.filter(isCommonTemplate).concat(list.filter(t => !isCommonTemplate(t))); }
+function populateDeckTagSelect(f) {
+  const sel = $(f.tag);
+  if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">全部标签</option>';
+  const tags = (S.deckSources.config && Array.isArray(S.deckSources.config.promptTemplateTags)) ? S.deckSources.config.promptTemplateTags : [];
+  tags.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.promptTemplateTagName || t.id; sel.appendChild(o); });
+  sel.value = keep && tags.some(t => t.id === keep) ? keep : '';
+}
+function filteredDeckTemplates(role, f) {
+  const all = S.deckEnabledTemplates.filter(t => roleOf(t) === role);
+  return { all, list: commonFirst(all.filter(t => deckTemplateMatches(t, readFilters(f)))) };
+}
+function tagsText(t) { return (t.promptTemplateTags || []).map(getTagName).join(', '); }
+function deckResultRow(t, control, checked, onToggle) {
+  const label = document.createElement('label'); label.className = 'deck-rule-result' + (checked ? ' is-selected' : '');
+  const name = document.createElement('span'); name.className = 'deck-rule-name';
+  name.textContent = (isCommonTemplate(t) ? '★ ' : '') + (t.promptTemplateTitle || t.promptTemplateID);
+  name.title = t.promptTemplateID + ' · ' + templatePath(t);
+  const tags = document.createElement('span'); tags.className = 'deck-rule-tags'; tags.textContent = tagsText(t) || '无标签'; tags.title = tagsText(t);
+  control.checked = checked;
+  control.onchange = () => onToggle(control.checked);
+  label.append(control, name, tags);
+  return label;
+}
 export function renderDeckRuleSources() {
   const primaryBox = $('deckPrimaryResults');
   if (!primaryBox) return;
+  // ① 主指令：搜索/标签/仅常用；单选
+  populateDeckTagSelect(FILTERS.primary);
+  const pf = filteredDeckTemplates('llmInstruction', FILTERS.primary);
+  if ($(FILTERS.primary.count)) $(FILTERS.primary.count).textContent = '匹配 ' + pf.list.length + ' / ' + pf.all.length;
   primaryBox.innerHTML = '';
-  const primaries = S.deckEnabledTemplates.filter(t => roleOf(t) === 'llmInstruction');
-  if (!primaries.length) primaryBox.innerHTML = '<div class="opt-placeholder">Library 暂无 LLM 指令模板：请在 Library 编辑模板，Deck 用途选“LLM 指令模板”。</div>';
-  primaries.forEach(t => {
-    const label = document.createElement('label'); label.className = 'deck-rule-result';
-    const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'deckPrimary'; radio.value = t.promptTemplateID; radio.checked = S.deckSelection.instructionTemplateId === t.promptTemplateID;
-    radio.onchange = () => { S.deckSelection.instructionTemplateId = t.promptTemplateID; reload(); };
-    const name = document.createElement('span'); name.textContent = (t.promptTemplateTitle || t.promptTemplateID) + '（' + t.promptTemplateID + '）'; name.title = templatePath(t);
-    label.append(radio, name); primaryBox.appendChild(label);
+  if (!pf.all.length) primaryBox.innerHTML = '<div class="opt-placeholder">Library 暂无 LLM 指令模板：请在 Library 编辑模板，Deck 用途选“LLM 指令模板”。</div>';
+  else if (!pf.list.length) primaryBox.innerHTML = '<div class="opt-placeholder">没有匹配的主指令，请调整筛选条件</div>';
+  pf.list.forEach(t => {
+    const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'deckPrimary'; radio.value = t.promptTemplateID;
+    const row = deckResultRow(t, radio, S.deckSelection.instructionTemplateId === t.promptTemplateID, on => { if (on) { S.deckSelection.instructionTemplateId = t.promptTemplateID; reload(); } });
+    primaryBox.appendChild(row);
   });
   renderModuleSettings();
   const p = S.deckSources.primary;
-  $('deckPrimaryInfo').textContent = p && D() ? (D().refLabel(p.ref) + ' · ' + (p.ref.file || '—') + ' · ' + D().utf8Bytes(p.content || '') + ' bytes') : '主指令未选或未成功加载；每次 Deck 必须选恰好 1 个。';
+  const pInfo = $('deckPrimaryInfo');
+  if (pInfo) {
+    const cur = S.deckEnabledTemplates.find(t => t.promptTemplateID === S.deckSelection.instructionTemplateId);
+    pInfo.textContent = p && D() ? (D().refLabel(p.ref) + ' · ' + (p.ref.file || '—') + ' · ' + D().utf8Bytes(p.content || '') + ' bytes') : '主指令未选或未成功加载；每次 Deck 必须选恰好 1 个。';
+    pInfo.title = cur ? (cur.promptTemplateDescription || '') : '';
+  }
+  // ② 补充规则：同一套筛选；“全部加入”= 当前筛选结果；“添加全部规则”= 忽略筛选的全部规则模板
+  populateDeckTagSelect(FILTERS.rule);
+  const rf = filteredDeckTemplates('rule', FILTERS.rule);
+  if ($(FILTERS.rule.count)) $(FILTERS.rule.count).textContent = '匹配 ' + rf.list.length + ' / ' + rf.all.length;
   const rules = $('deckRuleResults'); rules.innerHTML = '';
-  const ruleTemplates = S.deckEnabledTemplates.filter(t => roleOf(t) === 'rule');
-  if (!ruleTemplates.length) rules.innerHTML = '<div class="opt-placeholder">Library 暂无规则模板。默认不选；可在 Library 编辑模板时设置“规则模板”。</div>';
-  ruleTemplates.forEach(t => {
+  if (!rf.all.length) rules.innerHTML = '<div class="opt-placeholder">Library 暂无规则模板。默认不选；可在 Library 编辑模板时设置“规则模板”。</div>';
+  else if (!rf.list.length) rules.innerHTML = '<div class="opt-placeholder">没有匹配的规则，请调整筛选条件</div>';
+  rf.list.forEach(t => {
     const id = t.promptTemplateID;
-    const label = document.createElement('label'); label.className = 'deck-rule-result';
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = S.deckSelection.libraryRuleTemplateIds.includes(id);
-    cb.onchange = () => {
-      if (cb.checked) { if (!S.deckSelection.libraryRuleTemplateIds.includes(id)) S.deckSelection.libraryRuleTemplateIds.push(id); }
+    const cb = document.createElement('input'); cb.type = 'checkbox';
+    const selected = S.deckSelection.libraryRuleTemplateIds.includes(id);
+    const row = deckResultRow(t, cb, selected, on => {
+      if (on) { if (!S.deckSelection.libraryRuleTemplateIds.includes(id)) S.deckSelection.libraryRuleTemplateIds.push(id); }
       else S.deckSelection.libraryRuleTemplateIds = S.deckSelection.libraryRuleTemplateIds.filter(x => x !== id);
       reload();
-    };
-    const name = document.createElement('span'); name.textContent = t.promptTemplateTitle || id; name.title = id + ' · ' + templatePath(t);
-    label.append(cb, name, deckRoleBadge(t)); rules.appendChild(label);
+    });
+    rules.appendChild(row);
   });
   const sel = $('deckRuleSelected'); sel.innerHTML = '';
   const chosen = S.deckSelection.libraryRuleTemplateIds.map(id => S.deckEnabledTemplates.find(t => t.promptTemplateID === id)).filter(Boolean);
@@ -233,29 +283,57 @@ export function renderDeckRuleSources() {
   $('deckRuleCount').textContent = chosen.length;
   const stat = document.getElementById('statDeckRules');
   if (stat) stat.textContent = chosen.length;
-  const general = S.deckEnabledTemplates.filter(t => roleOf(t) === 'general');
-  $('deckGeneralCount').textContent = general.length;
-  const gbox = $('deckGeneralResults'); gbox.innerHTML = '';
-  if (!general.length) gbox.innerHTML = '<div class="opt-placeholder">Library 暂无一般模板。</div>';
-  general.forEach(t => {
-    const row = document.createElement('div'); row.className = 'deck-rule-result deck-general-row';
-    const name = document.createElement('span'); name.textContent = t.promptTemplateTitle || t.promptTemplateID; name.title = t.promptTemplateID + ' · ' + templatePath(t);
-    row.append(name, deckRoleBadge(t)); gbox.appendChild(row);
-  });
+  renderDeckRuleFavorites(rf.all);
   const sourcesStatus = $('deckSourcesStatus');
   sourcesStatus.textContent = S.deckSources.loading ? '加载中…' : (S.deckSources.failed.length ? '规则读取失败' : '主指令 1 + 规则 0..N');
   sourcesStatus.title = S.deckSources.failed.length ? S.deckSources.failed.map(f => (f.id || '') + ' ' + f.message).join('\n') : '结构与事实优先；主指令 > Library 规则 > 知识清单；不重排导图。';
   renderDeckScope();
 }
-export function addRulesFromPrompt() {
-  const a = S.deckSelection.libraryRuleTemplateIds;
-  let added = 0, skipped = 0;
-  (S.selectedTemplates || []).forEach(t => {
-    if (roleOf(t) !== 'rule') { skipped++; return; }
-    if (!a.includes(t.promptTemplateID)) { a.push(t.promptTemplateID); added++; }
+// 常用规则：与 Prompt 包“常用模板”同一语义（“常用”标签或收藏）；默认 2 行，超出展开/收起。
+function renderDeckRuleFavorites(ruleTemplates) {
+  const box = $('deckRuleFavList'); if (!box) return;
+  const toggleBtn = $('deckRuleFavToggle');
+  box.innerHTML = '';
+  const favs = ruleTemplates.filter(isCommonTemplate);
+  $('deckRuleFavCount').textContent = '（' + favs.length + '）';
+  if (!favs.length) {
+    box.innerHTML = '<span class="opt-placeholder" style="font-size:11px;">无常用规则（在 Library 为规则模板添加“常用”标签或点 ♥ 收藏）</span>';
+    if (toggleBtn) toggleBtn.style.display = 'none';
+    return;
+  }
+  favs.forEach(t => {
+    const id = t.promptTemplateID;
+    const label = document.createElement('label'); label.className = 'opt-favorite-item';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = S.deckSelection.libraryRuleTemplateIds.includes(id);
+    cb.onchange = () => {
+      if (cb.checked) { if (!S.deckSelection.libraryRuleTemplateIds.includes(id)) S.deckSelection.libraryRuleTemplateIds.push(id); }
+      else S.deckSelection.libraryRuleTemplateIds = S.deckSelection.libraryRuleTemplateIds.filter(x => x !== id);
+      reload();
+    };
+    const span = document.createElement('span'); span.textContent = t.promptTemplateTitle || id; span.title = id + ' · ' + templatePath(t);
+    label.append(cb, span); box.appendChild(label);
   });
+  box.classList.toggle('expanded', !S.deckFavCollapsed);
+  requestAnimationFrame(function() {
+    const overflow = box.scrollHeight > box.clientHeight + 1;
+    if (toggleBtn) {
+      toggleBtn.style.display = (overflow || !S.deckFavCollapsed) ? '' : 'none';
+      toggleBtn.textContent = S.deckFavCollapsed ? ('展开（' + favs.length + '）') : '收起';
+    }
+  });
+}
+function addRules(ids, label) {
+  const a = S.deckSelection.libraryRuleTemplateIds;
+  let added = 0;
+  ids.forEach(id => { if (!a.includes(id)) { a.push(id); added++; } });
   reload();
-  showToast(added ? ('已从 Prompt 包加入 ' + added + ' 条规则' + (skipped ? '（跳过 ' + skipped + ' 个非规则模板）' : '')) : '没有新的规则模板可加入（一般模板不进入 Deck）', 4000);
+  showToast(added ? ('已加入 ' + added + ' 条' + label) : '没有新的规则模板可加入', 3000);
+}
+export function addAllFilteredDeckRules() {
+  return addRules(filteredDeckTemplates('rule', FILTERS.rule).list.map(t => t.promptTemplateID), '规则（筛选结果）');
+}
+export function addAllDeckRules() {
+  return addRules(S.deckEnabledTemplates.filter(t => roleOf(t) === 'rule').map(t => t.promptTemplateID), '规则（全部）');
 }
 export function bindDeckRuleEvents() {
   $('deckModuleDefaultMode').addEventListener('change', e => { S.deckSelection.moduleSettings.defaultMode = e.target.value; reload(); });
@@ -267,7 +345,16 @@ export function bindDeckRuleEvents() {
   $('deckFragViewerClose').addEventListener('click', () => { $('deckFragViewerOverlay').style.display = 'none'; });
   $('deckFragViewerOverlay').addEventListener('click', e => { if (e.target.id === 'deckFragViewerOverlay') e.target.style.display = 'none'; });
   document.addEventListener('keydown', e => { const o = $('deckFragViewerOverlay'); if (e.key === 'Escape' && o && o.style.display !== 'none') o.style.display = 'none'; });
-  $('deckAddRulesFromPrompt').addEventListener('click', addRulesFromPrompt);
+  // 2026-12-23 15:50（D6/D7）：筛选只重绘列表；全部加入 / 添加全部规则写入 deckSelection 后 reload。
+  [FILTERS.primary, FILTERS.rule].forEach(f => {
+    [f.search, f.tag, f.fav].forEach(id => {
+      const el = $(id); if (!el) return;
+      el.addEventListener(id === f.search ? 'input' : 'change', renderDeckRuleSources);
+    });
+  });
+  if ($('deckAddAllFiltered')) $('deckAddAllFiltered').addEventListener('click', addAllFilteredDeckRules);
+  if ($('deckAddAllRules')) $('deckAddAllRules').addEventListener('click', addAllDeckRules);
+  if ($('deckRuleFavToggle')) $('deckRuleFavToggle').addEventListener('click', () => { S.deckFavCollapsed = !S.deckFavCollapsed; renderDeckRuleSources(); });
 }
 
 // ---------- P2b：Module 追加页（选择层） ----------

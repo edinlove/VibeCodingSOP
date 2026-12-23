@@ -3,6 +3,19 @@ import { S } from './state.js';
 import { escapeHtml, showToast, getTypeName, getTagName, deckRoleBadge } from './utils.js';
 import { updateStatTemplates } from './template.js';
 import { renderTemplateAll, getFilteredTemplates } from './filters.js';
+import { normalizeDeckRole } from '../../core/deckRole.js';
+
+// C 方案（2026-12-23 15:50）：已选中的非一般模板标黄提示，可一键移出（不参与 Builder）。
+export function isDeckOnlySelected(t) { return !!t && normalizeDeckRole(t) !== 'general'; }
+export function deckOnlySelectedCount() { return (S.selectedTemplates || []).filter(isDeckOnlySelected).length; }
+export function removeDeckOnlySelected() {
+  var n = deckOnlySelectedCount();
+  if (!n) return 0;
+  S.selectedTemplates = S.selectedTemplates.filter(function(t) { return !isDeckOnlySelected(t); });
+  renderTemplateAll();
+  showToast('已移出 ' + n + ' 个 Deck 专用模板', 3000);
+  return n;
+}
 
 export function isSelected(id) {
   return S.selectedTemplates.some(function(st) { return st.promptTemplateID === id; });
@@ -21,6 +34,12 @@ export function renderTemplateList() {
   var container = document.getElementById('templateListBody');
   var countEl = document.getElementById('selectedCount');
   if (countEl) countEl.textContent = S.selectedTemplates.length;
+  var removeBtn = document.getElementById('removeDeckOnlyBtn');
+  var deckOnly = deckOnlySelectedCount();
+  if (removeBtn) {
+    removeBtn.hidden = !deckOnly;
+    removeBtn.textContent = '移出 Deck 专用模板（' + deckOnly + '）';
+  }
   if (!S.selectedTemplates || S.selectedTemplates.length === 0) {
     container.innerHTML = '<div class="opt-placeholder" style="padding:6px 4px;font-size:11px;">尚未选择模板：在上方筛选结果中勾选，或点击常用模板</div>';
     updateStatTemplates(0);
@@ -30,6 +49,8 @@ export function renderTemplateList() {
   S.selectedTemplates.forEach(function(t, index) {
     var row = document.createElement('div');
     row.className = 'opt-template-list-row';
+    var deckOnlyRow = isDeckOnlySelected(t);
+    if (deckOnlyRow) row.className += ' deck-only';
 
     var versionStr = '';
     if (t.promptTemplateVersion) {
@@ -52,7 +73,9 @@ export function renderTemplateList() {
         '<button title="下移" data-action="down" data-index="' + index + '">▼</button>' +
         '<button title="删除" data-action="del" data-index="' + index + '">×</button>' +
       '</div></span>';
-    row.querySelector('.opt-role-col').appendChild(deckRoleBadge(t));
+    var roleCol = row.querySelector('.opt-role-col');
+    roleCol.appendChild(deckRoleBadge(t));
+    if (deckOnlyRow) { roleCol.title = 'Deck 专用模板：Prompt 包只使用一般模板，Builder 不会包含它；刷新或重新打开后自动移出'; roleCol.classList.add('deck-only-flag'); }
     container.appendChild(row);
   });
 

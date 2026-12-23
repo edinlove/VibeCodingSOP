@@ -905,3 +905,25 @@ body { min-height:100vh; overflow-y:auto; }
 .opt-selected-tree { border-style:solid; border-color:#4a4a4a; }
 .opt-selected-tree .opt-file-tree-item { cursor:default; }
 
+
+/* 2026-12-23 15:50（用户确认 C + D3～D7）：Prompt 包只含一般模板；Deck 规则栈上下三段，段内结果 2/3 + 已选 1/3 */
+.opt-pkg-hint { margin:0 0 4px; padding:2px 6px; font-size:11px; line-height:1.5; color:#e2c27a; border-left:3px solid #e2b45c; background:#2a2616; border-radius:2px; }
+.opt-remove-deck-btn { margin-left:6px; padding:0 6px; font-size:10px; line-height:1.5; }
+.opt-remove-deck-btn[hidden] { display:none !important; }
+.opt-template-list-row.deck-only { background:#3a2f14; outline:1px solid #e2b45c; outline-offset:-1px; }
+.deck-stack-section { display:flex; flex-direction:column; gap:3px; margin:0 0 6px; padding-bottom:6px; border-bottom:1px solid #444; }
+.deck-stack-section:last-of-type { border-bottom:none; margin-bottom:0; }
+.deck-stack-head { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.deck-stack-head .deck-subsection-heading { margin:0; }
+.deck-split { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:0; align-items:stretch; }
+.deck-split > .deck-rule-results { grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); max-height:168px; min-height:84px; margin-right:6px; }
+.deck-side-pane { min-width:0; display:flex; flex-direction:column; margin-left:2px; padding-left:8px; border-left:2px solid #6c9; box-sizing:border-box; }
+.deck-side-head { flex:0 0 auto; font-size:11px; font-weight:600; color:#cfe; margin:0 0 3px; }
+.deck-side-pane .deck-source-info { flex:0 0 auto; font-size:11px; color:#9ecbff; word-break:break-all; }
+.deck-side-pane .deck-rule-selected { flex:1 1 auto; min-height:60px; max-height:none; overflow:auto; }
+.deck-rule-result { min-width:0; }
+.deck-rule-result.is-selected { background:#2c3a4a; border-radius:3px; }
+.deck-rule-name { flex:1 1 auto; min-width:0; }
+.deck-rule-tags { flex:0 1 32%; min-width:0; font-size:10px; color:#999; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.deck-fav-section { margin-top:2px; }
+.deck-general-hint { margin:2px 0 0; font-size:11px; }

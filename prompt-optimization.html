@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122323">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122324">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122322">
 </head>
 <body>
@@ -106,7 +106,7 @@
             <button type="button" class="opt-subtab is-active" id="optTabPromptBtn" role="tab" aria-selected="true" aria-controls="templateBody">Prompt 包（Builder-md/json、模板整合）</button>
             <button type="button" class="opt-subtab" id="optTabDeckBtn" role="tab" aria-selected="false" aria-controls="deckBody">Deck 规则栈</button>
           </div>
-          <p class="opt-subtab-note" id="optTabNote">两个子页签独立选择，互不影响：Prompt 包按列表顺序整合已选模板；Deck 只用“主指令”1 个 + “规则”0..N 个（顺序即优先级）。</p>
+          <p class="opt-subtab-note" id="optTabNote">两个子页签独立选择，互不影响：Prompt 包只使用一般模板（按列表顺序整合）；Deck 只用“主指令”1 个 + “规则”0..N 个（顺序即优先级）。</p>
 
           <!-- 子页签 1：Prompt 包（原模板配置） -->
           <div class="opt-subpanel" id="templateBody" role="tabpanel" aria-labelledby="optTabPromptBtn">
@@ -119,21 +119,22 @@
               <button class="opt-filter-btn" id="tmplAddAllBtn" title="把当前筛选结果全部加入已选模板">全部加入</button>
               <span class="opt-filter-count" id="tmplFilterCount"></span>
             </div>
-            <!-- 筛选结果：点击行或复选框即加入/移除已选模板；每行显示 Deck 用途徽标 -->
+            <!-- C 方案（2026-12-23 15:50 用户确认）：Prompt 包只出现一般模板；其余用途只在 Deck 规则栈出现 -->
+            <p class="opt-pkg-hint" id="promptGeneralHint">只列出一般模板；LLM 指令、规则、片段模板只在“Deck 规则栈”中选用（不进入 Prompt 包）。</p>
+            <!-- 筛选结果：点击行或复选框即加入/移除已选模板 -->
             <div class="opt-template-list-section" id="tmplResultSection">
               <div class="opt-template-list-header">
                 <span class="opt-template-col" style="width:6%"></span>
-                <span class="opt-template-col" style="width:34%">模板名称（筛选结果）</span>
-                <span class="opt-template-col" style="width:16%">类型</span>
-                <span class="opt-template-col" style="width:22%">标签</span>
-                <span class="opt-template-col" style="width:22%">Deck 用途</span>
+                <span class="opt-template-col" style="width:46%">模板名称（筛选结果）</span>
+                <span class="opt-template-col" style="width:18%">类型</span>
+                <span class="opt-template-col" style="width:30%">标签</span>
               </div>
               <div class="opt-template-list-body" id="tmplResultList"></div>
             </div>
             <!-- 已选模板：顺序即导出顺序，可上移/下移/删除 -->
             <div class="opt-template-list-section opt-selected-section">
               <div class="opt-template-list-header">
-                <span class="opt-template-col" style="width:28%">已选模板（<b id="selectedCount">0</b>）</span>
+                <span class="opt-template-col" style="width:28%">已选模板（<b id="selectedCount">0</b>）<button type="button" class="opt-filter-btn opt-remove-deck-btn" id="removeDeckOnlyBtn" title="移出已选中的 Deck 专用模板（LLM 指令/规则/片段），Prompt 包只保留一般模板" hidden>移出 Deck 专用模板（0）</button></span>
                 <span class="opt-template-col" style="width:14%">类型</span>
                 <span class="opt-template-col" style="width:18%">标签</span>
                 <span class="opt-template-col" style="width:10%">ID</span>
@@ -160,48 +161,74 @@
             </div>
           </div>
 
-          <!-- 子页签 2：Deck 规则栈（独立 deckSelection，默认不选） -->
+          <!-- 子页签 2：Deck 规则栈（独立 deckSelection，默认不选）。2026-12-23 15:50 用户确认：上下三段（主指令 → 规则 → Module），段内结果 2/3 + 已选 1/3 -->
           <div class="opt-subpanel" id="deckBody" role="tabpanel" aria-labelledby="optTabDeckBtn" hidden>
-            <div class="deck-rule-grid">
-              <div class="deck-primary-column">
-                <div class="deck-subsection-heading">主指令（单选，恰好 1 个；默认不选）</div>
+            <!-- ① 主指令（单选恰好 1 个） -->
+            <div class="deck-stack-section" id="deckPrimarySection">
+              <div class="deck-stack-head"><span class="deck-subsection-heading">主指令（单选，恰好 1 个；默认不选）</span><span class="opt-filter-count" id="deckPrimaryFilterCount"></span></div>
+              <div class="opt-template-filter">
+                <input type="text" class="opt-filter-search" id="deckPrimarySearch" placeholder="搜索主指令名称" />
+                <select class="opt-filter-select" id="deckPrimaryTag"><option value="">全部标签</option></select>
+                <label class="opt-filter-check"><input type="checkbox" id="deckPrimaryFavorite" /> 仅常用</label>
+              </div>
+              <div class="deck-split">
                 <div class="deck-rule-results deck-primary-results" id="deckPrimaryResults" role="radiogroup" aria-label="主指令"></div>
-                <div class="deck-source-info" id="deckPrimaryInfo"></div>
-                <details class="deck-module-box" id="deckModuleBox" open>
-                  <summary>Module 追加页（<b id="deckModuleCount">0</b> 个 Module；片段模板来自 Library → 片段模板）</summary>
-                  <div class="deck-module-defaults">
-                    <label for="deckModuleDefaultMode">默认方式</label>
-                    <select id="deckModuleDefaultMode"><option value="appendix">附录汇总（默认）</option><option value="chapter">独立专题章（原树章之后）</option><option value="none">不输出</option></select>
-                    <span></span>
-                    <label for="deckAppendixFragment">附录片段</label>
-                    <span class="deck-module-frag-cell"><select id="deckAppendixFragment" aria-label="默认附录片段"></select><button type="button" class="deck-frag-view-btn" id="deckAppendixFragView">原文</button></span>
-                    <span></span>
-                    <label for="deckChapterFragment">专题章片段</label>
-                    <span class="deck-module-frag-cell"><select id="deckChapterFragment" aria-label="默认专题章片段"></select><button type="button" class="deck-frag-view-btn" id="deckChapterFragView">原文</button></span>
-                    <span></span>
-                  </div>
-                  <div class="deck-module-head"><span id="deckModuleScopeInfo">当前范围发现 0 个 Module</span><button type="button" id="deckModuleRefresh" title="按当前画布选中范围重新发现 Module">刷新</button></div>
-                  <table class="deck-module-table" id="deckModuleTable" hidden>
-                    <thead><tr><th>模块</th><th>节点</th><th>方式</th><th>片段模板</th><th>自定义标题</th><th>顺序</th></tr></thead>
-                    <tbody id="deckModuleTableBody"></tbody>
-                  </table>
-                  <div id="deckModuleDetails"></div>
-                </details>
-                <div class="deck-node-scope" id="deckNodeScope"></div>
-                <p class="fm-muted deck-phase-note">阶段 A：结构/正文/Journal/元数据 + 所选 Library 模板 + 工作区文件清单。不含受众、叙事、页数或视觉模板；知识清单仅路径，请一并上传实际文件。</p>
-              </div>
-              <div class="deck-rules-column">
-                <div class="deck-subsection-heading">规则（有序勾选，默认无，1 最优先；已选 <b id="deckRuleCount">0</b>）
-                  <button type="button" class="deck-mini-btn" id="deckAddRulesFromPrompt" title="只把 Prompt 包已选的“规则模板”加入 Deck；一般模板不加入">从 Prompt 包加入规则</button>
+                <div class="deck-side-pane">
+                  <div class="deck-side-head">当前主指令</div>
+                  <div class="deck-source-info" id="deckPrimaryInfo"></div>
                 </div>
-                <div class="deck-rule-results" id="deckRuleResults"></div>
-                <div class="deck-subsection-heading">已选规则（可上移/下移/移除）</div>
-                <div class="deck-rule-selected" id="deckRuleSelected"></div>
-                <details class="deck-general-box" id="deckGeneralBox">
-                  <summary>一般模板（<b id="deckGeneralCount">0</b>）：不进入 Deck，如需使用请在 Library 改用途</summary>
-                  <div class="deck-rule-results deck-general-results" id="deckGeneralResults"></div>
-                </details>
               </div>
+            </div>
+            <!-- ② 补充规则（0..N，顺序即优先级） -->
+            <div class="deck-stack-section" id="deckRuleSection">
+              <div class="deck-stack-head"><span class="deck-subsection-heading">补充规则（有序勾选，默认无，1 最优先；已选 <b id="deckRuleCount">0</b>）</span><span class="opt-filter-count" id="deckRuleFilterCount"></span></div>
+              <div class="opt-template-filter">
+                <select class="opt-filter-select" id="deckRuleTag"><option value="">全部标签</option></select>
+                <input type="text" class="opt-filter-search" id="deckRuleSearch" placeholder="搜索规则名称" />
+                <label class="opt-filter-check"><input type="checkbox" id="deckRuleFavorite" /> 仅常用</label>
+                <button type="button" class="opt-filter-btn" id="deckAddAllFiltered" title="把当前筛选结果中的规则全部加入">全部加入</button>
+                <button type="button" class="opt-filter-btn" id="deckAddAllRules" title="把 Library 中全部规则模板加入（忽略筛选）">添加全部规则</button>
+              </div>
+              <div class="deck-split">
+                <div class="deck-rule-results" id="deckRuleResults"></div>
+                <div class="deck-side-pane">
+                  <div class="deck-side-head">已选规则（顺序即优先级；可上移/下移/移除）</div>
+                  <div class="deck-rule-selected" id="deckRuleSelected"></div>
+                </div>
+              </div>
+              <div class="opt-favorite-section deck-fav-section" id="deckRuleFavSection">
+                <div class="opt-favorite-label">
+                  <span>常用规则</span><span class="opt-favorite-count" id="deckRuleFavCount"></span>
+                  <button type="button" class="opt-favorite-toggle" id="deckRuleFavToggle" style="display:none;">展开</button>
+                </div>
+                <div class="opt-favorite-list" id="deckRuleFavList"></div>
+              </div>
+              <p class="fm-muted deck-general-hint" id="deckGeneralHint">一般模板不进入 Deck；如需作为规则使用，请在 Library 编辑模板的“Deck 用途”。</p>
+            </div>
+            <!-- ③ Module 追加页（默认折叠；片段模板在这里下拉选择） -->
+            <div class="deck-stack-section">
+              <details class="deck-module-box" id="deckModuleBox">
+                <summary>Module 追加页（<b id="deckModuleCount">0</b> 个 Module；片段模板来自 Library → 片段模板）</summary>
+                <div class="deck-module-defaults">
+                  <label for="deckModuleDefaultMode">默认方式</label>
+                  <select id="deckModuleDefaultMode"><option value="appendix">附录汇总（默认）</option><option value="chapter">独立专题章（原树章之后）</option><option value="none">不输出</option></select>
+                  <span></span>
+                  <label for="deckAppendixFragment">附录片段</label>
+                  <span class="deck-module-frag-cell"><select id="deckAppendixFragment" aria-label="默认附录片段"></select><button type="button" class="deck-frag-view-btn" id="deckAppendixFragView">原文</button></span>
+                  <span></span>
+                  <label for="deckChapterFragment">专题章片段</label>
+                  <span class="deck-module-frag-cell"><select id="deckChapterFragment" aria-label="默认专题章片段"></select><button type="button" class="deck-frag-view-btn" id="deckChapterFragView">原文</button></span>
+                  <span></span>
+                </div>
+                <div class="deck-module-head"><span id="deckModuleScopeInfo">当前范围发现 0 个 Module</span><button type="button" id="deckModuleRefresh" title="按当前画布选中范围重新发现 Module">刷新</button></div>
+                <table class="deck-module-table" id="deckModuleTable" hidden>
+                  <thead><tr><th>模块</th><th>节点</th><th>方式</th><th>片段模板</th><th>自定义标题</th><th>顺序</th></tr></thead>
+                  <tbody id="deckModuleTableBody"></tbody>
+                </table>
+                <div id="deckModuleDetails"></div>
+              </details>
+              <div class="deck-node-scope" id="deckNodeScope"></div>
+              <p class="fm-muted deck-phase-note">阶段 A：结构/正文/Journal/元数据 + 所选 Library 模板 + 工作区文件清单。不含受众、叙事、页数或视觉模板；知识清单仅路径，请一并上传实际文件。</p>
             </div>
             <!-- L2-1：Deck 生成按钮属于本子页签；预览块（含其状态行与三个按钮）保持原位置，暂不移动。 -->
             <div class="opt-ops-bar" id="deckOpsBar">
