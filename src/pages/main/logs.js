@@ -14,6 +14,7 @@ if (S.maxBackupsSelect) S.maxBackupsSelect.value = String(S.maxBackups);
 // 设置面板分类选项卡（2026-12-18）：备份 / 外观 / 快捷键（含行为）/ 日志（含诊断与调试日志查看器）
   var SETTINGS_PAGES = {
     backup: 'settingsPageBackup',
+    config: 'settingsPageConfig',
     appearance: 'settingsPageAppearance',
     shortcut: 'settingsPageShortcut',
     log: 'settingsPageLog'

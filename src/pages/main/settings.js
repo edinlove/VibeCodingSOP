@@ -129,6 +129,46 @@ function showLogViewer(stream) {
     loadLogViewer();
   }
 
+// L 阶段（2026-12-23）：“配置”页——Optimization“工作目录（可读写）配置”文件树根目录。
+// 存 config.json 的 optimizationTreeDir（留空 = 默认服务工作目录）；相对路径按服务工作目录解析，绝对路径原样使用。
+function renderOptTreeInfo(info) {
+    var input = document.getElementById('settingsOptTreeInput');
+    var resolved = document.getElementById('settingsOptTreeResolved');
+    if (!info) return;
+    if (input) { input.value = info.configured || ''; input.placeholder = '留空 = 默认工作目录（' + (info.defaultRoot || '') + '）'; }
+    if (resolved) resolved.textContent = (info.root || '') + (info.exists === false ? '（目录不存在）' : '') + (info.isDefault ? '（默认）' : '');
+  }
+function loadOptTreeInfo() {
+    if (!document.getElementById('settingsOptTreeInput')) return;
+    fetch('/api/config/optimization-tree').then(function(r) { return r.json(); })
+      .then(renderOptTreeInfo)
+      .catch(function(e) { var el = document.getElementById('settingsOptTreeResolved'); if (el) el.textContent = '读取失败：' + e.message; });
+  }
+function saveOptTreePath(path) {
+    fetch('/api/config/optimization-tree', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: path })
+    })
+      .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, j: j }; }); })
+      .then(function(res) {
+        if (!res.ok || res.j.error) { showToastMsg('保存失败：' + (res.j.message || res.j.error || '未知错误')); return; }
+        renderOptTreeInfo(res.j);
+        var note = document.getElementById('settingsOptTreeNote');
+        if (note) note.textContent = '已保存：' + res.j.root + '。重新打开 Optimization 页面后生效（写入 config.json，重启后保持）。';
+        showToastMsg('工作目录路径已保存');
+        if (S.currentFileName) addLog(S.currentFileName, 'success', 'Optimization 工作目录路径已更新：' + res.j.root);
+      })
+      .catch(function() { showToastMsg('保存失败：网络错误'); });
+  }
+function initOptTreeConfig() {
+    var saveBtn = document.getElementById('settingsOptTreeSaveBtn');
+    var resetBtn = document.getElementById('settingsOptTreeResetBtn');
+    var input = document.getElementById('settingsOptTreeInput');
+    if (!saveBtn || !resetBtn || !input) return;
+    saveBtn.addEventListener('click', function() { saveOptTreePath(input.value.trim()); });
+    resetBtn.addEventListener('click', function() { input.value = ''; saveOptTreePath(''); });
+    input.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); saveOptTreePath(input.value.trim()); } });
+  }
+
 function syncSettingsExtraUI() {
     S.SETTINGS_SELECTS.forEach(function(item) {
       var el = document.getElementById(item.id);
@@ -142,6 +182,7 @@ function syncSettingsExtraUI() {
     });
     // 打开设置时刷新 Library 配置（读取最新 config/library，避免显示旧数据）
     if (reloadLibraryConfig) reloadLibraryConfig();
+    loadOptTreeInfo();
   }
 
 function initSettingsExtra() {
@@ -221,6 +262,7 @@ function initSettingsExtra() {
     var closeBtn = document.getElementById('settingsCloseBtn');
     if (closeBtn) closeBtn.addEventListener('click', closeSettingsPanel);
     initLibraryConfig();
+    initOptTreeConfig();
   }
 
-export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initSettingsExtra, loadLogViewer, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };
+export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initSettingsExtra, initOptTreeConfig, loadLogViewer, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };

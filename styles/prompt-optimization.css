@@ -741,6 +741,22 @@ body { min-height:100vh; overflow-y:auto; }
 .opt-ops-bar .opt-btn[hidden] { display:none !important; }
 .opt-ops-bar .opt-btn:disabled { opacity:.45; cursor:not-allowed; }
 /* 第四块：Deck 预览块（原弹窗标记保持不动；本页未加载 main.css，按正常流块渲染，标题/状态行/按钮位置不变） */
+/* L 阶段（2026-12-23 14:27 手风琴）：各区间距一致 3px、紧凑；展开区占满除折叠区外的剩余高度。 */
+.opt-container { display:flex; flex-direction:column; gap:3px; box-sizing:border-box; min-height:calc(100vh - var(--opt-footer-h, 30px) - 8px); }
+.opt-container > .opt-section, .opt-container .opt-half { margin:0; }
+.opt-collapsible.is-expanded { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+.opt-collapsible.is-expanded > .opt-section-body { flex:1 1 auto; min-height:0; max-height:none; height:auto; overflow-y:auto; }
+#metadataSection.is-expanded > .opt-section-body { max-height:none; }
+.opt-bottom-row { gap:3px; }
+.opt-bottom-row.has-expanded { flex:1 1 auto; min-height:0; }
+.opt-bottom-row.has-expanded > .is-expanded { flex:1 1 auto; min-height:0; }
+/* 工作目录文件树根目录提示（可在左侧设置 →“配置”页修改） */
+.opt-tree-root { font-size:11px; color:#9ecbff; margin:2px 0 4px; word-break:break-all; font-family:Consolas, "SFMono-Regular", Menlo, monospace; }
+/* 元数据整合的文本框高度设为原来的两倍（50px → 100px） */
+.meta-prompt-textarea { min-height:100px; }
+/* 状态行只剩状态信息 */
+.opt-footer { justify-content:flex-start; }
+
 .deck-preview-block { position:relative; inset:auto; z-index:auto; display:block; margin-top:3px; padding:0; background:none; }
 .deck-preview-block > .framework-modal { width:auto; height:auto; max-height:none; display:flex; flex-direction:column; background:#232323; color:#ddd; border:1px solid #555; border-radius:4px; }
 .deck-preview-block .framework-modal-header { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:5px 8px; border-bottom:1px solid #555; background:#333; color:#ddd; font-weight:600; font-size:12px; }

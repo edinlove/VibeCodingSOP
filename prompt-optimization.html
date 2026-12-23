@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122319">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122320">
 </head>
 <body>
   <div class="opt-container">
@@ -46,6 +46,7 @@
           </div>
         </div>
         <div class="opt-section-body" id="workspaceBody" hidden>
+          <div class="opt-tree-root" id="workspaceTreeRoot" title="可在左侧设置 →“配置”页修改工作目录路径">根目录：加载中…</div>
           <div class="opt-quick-actions" id="workspaceQuickActions">
             <label class="opt-quick-label"><input type="checkbox" id="checkAllFiles"> 全选</label>
             <label class="opt-quick-label"><input type="checkbox" id="uncheckAllFiles"> 全不选</label>
@@ -125,6 +126,7 @@
               <span class="opt-ops-note">按“已选模板”顺序整合（上移/下移决定先后）</span>
               <button class="opt-btn opt-btn-primary" id="builderMdBtn">Builder-md</button>
               <button class="opt-btn opt-btn-primary" id="builderJsonBtn">Builder-json</button>
+              <button class="opt-btn opt-btn-secondary opt-cancel-btn" title="关闭 Optimization 面板">取消</button>
             </div>
           </div>
 
@@ -175,6 +177,7 @@
             <div class="opt-ops-bar" id="deckOpsBar">
               <span class="opt-ops-note">主指令 1 个 + 规则 0..N 个 + Module 追加页；md + json 成对保存</span>
               <button class="opt-btn opt-btn-primary" id="deckBtn" title="生成 md+json 内容框架包（需选中节点和 1 个 LLM 指令模板）">生成 Deck（内容框架）</button>
+              <button class="opt-btn opt-btn-secondary opt-cancel-btn" title="关闭 Optimization 面板">取消</button>
             </div>
           </div>
         </div>
@@ -207,9 +210,6 @@
         <span class="opt-stat">选中文件数：<b id="statFiles">0</b></span>
         <span class="opt-stat">Prompt 包模板数：<b id="statTemplates">0</b></span>
         <span class="opt-stat">Deck 规则：<b id="statDeckRules">0</b></span>
-      </div>
-      <div class="opt-footer-right" id="optFooterRight">
-        <button class="opt-btn opt-btn-secondary" id="cancelBtn">取消</button>
       </div>
     </div>
   </div>

@@ -529,6 +529,7 @@
       <div class="settings-tabs" id="settingsTabs">
         <div class="settings-tabs-buttons">
           <button class="settings-tab active" id="settingsTabBackup" data-page="backup" type="button">备份</button>
+          <button class="settings-tab" id="settingsTabConfig" data-page="config" type="button">配置</button>
           <button class="settings-tab" id="settingsTabAppearance" data-page="appearance" type="button">外观</button>
           <button class="settings-tab" id="settingsTabShortcut" data-page="shortcut" type="button">快捷键</button>
           <button class="settings-tab" id="settingsTabLog" data-page="log" type="button">日志</button>
@@ -597,6 +598,41 @@
             <button class="settings-btn" id="backupRestoreBtn">恢复</button>
           </div>
           <div class="settings-note">恢复前会先自动备份当前内容，再覆盖文件。</div>
+        </div>
+        </div>
+<div class="settings-page" id="settingsPageConfig" style="display:none;">
+<!-- L 阶段（2026-12-23）：Optimization“工作目录（可读写）配置”文件树根目录 -->
+        <div class="settings-group" id="settingsOptTreeConfig">
+          <div class="settings-group-title">工作目录（可读写）配置</div>
+          <div class="settings-field">
+            <label>文件树根目录</label>
+            <input type="text" class="settings-input settings-grow" id="settingsOptTreeInput" placeholder="留空 = 默认工作目录" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="settings-field">
+            <button class="settings-btn settings-btn-primary" id="settingsOptTreeSaveBtn">保存路径</button>
+            <button class="settings-btn" id="settingsOptTreeResetBtn">恢复默认</button>
+          </div>
+          <div class="settings-field">
+            <label>实际路径</label>
+            <div class="settings-value" id="settingsOptTreeResolved">加载中...</div>
+          </div>
+          <div class="settings-note" id="settingsOptTreeNote">默认 = 服务工作目录（见“备份”页）。可填绝对路径（Windows 如 D:\资料，macOS 如 /Users/名字/资料）或相对服务工作目录的路径；保存后下次打开 Optimization 页即按该目录列出文件与文件夹。知识文件导出也从此目录复制。</div>
+        </div>
+        <!-- 2026-12-18 Q1：Library 分组与标签（原“外观”页移入“配置”页） -->
+        <div class="settings-group" id="settingsLibraryConfig">
+          <div class="settings-group-title">Library分组&amp;标签</div>
+          <div class="settings-subtabs" id="libCfgSubtabs">
+            <button type="button" class="settings-subtab active" data-kind="type">模板类型</button>
+            <button type="button" class="settings-subtab" data-kind="tag">模板标签</button>
+            <button type="button" class="settings-subtab" data-kind="scope">模板作用域</button>
+            <button type="button" class="settings-subtab" data-kind="model">支持模型</button>
+          </div>
+          <div class="settings-list" id="libCfgList">加载中...</div>
+          <div class="settings-lib-actions">
+            <button type="button" class="settings-btn" id="libCfgAddBtn">新增</button>
+            <button type="button" class="settings-btn settings-btn-primary" id="libCfgSaveBtn">保存配置</button>
+            <span class="settings-note" id="libCfgNote"></span>
+          </div>
         </div>
         </div>
 <div class="settings-page" id="settingsPageAppearance" style="display:none;">
@@ -672,22 +708,6 @@
             </select>
           </div>
           <div class="settings-note">亮色主题为试验特性：只作用于主窗口的画布与面板，Table / Prompt 子页面仍为深色。节点尺寸修改后画布会重新布局。</div>
-        </div>
-        <!-- 2026-12-18 Q1：Library 分组与标签（类型/标签/作用域/模型，内嵌列表，不使用嵌套弹窗） -->
-        <div class="settings-group" id="settingsLibraryConfig">
-          <div class="settings-group-title">Library分组&amp;标签</div>
-          <div class="settings-subtabs" id="libCfgSubtabs">
-            <button type="button" class="settings-subtab active" data-kind="type">模板类型</button>
-            <button type="button" class="settings-subtab" data-kind="tag">模板标签</button>
-            <button type="button" class="settings-subtab" data-kind="scope">模板作用域</button>
-            <button type="button" class="settings-subtab" data-kind="model">支持模型</button>
-          </div>
-          <div class="settings-list" id="libCfgList">加载中...</div>
-          <div class="settings-lib-actions">
-            <button type="button" class="settings-btn" id="libCfgAddBtn">新增</button>
-            <button type="button" class="settings-btn settings-btn-primary" id="libCfgSaveBtn">保存配置</button>
-            <span class="settings-note" id="libCfgNote"></span>
-          </div>
         </div>
         </div>
 <div class="settings-page" id="settingsPageShortcut" style="display:none;">

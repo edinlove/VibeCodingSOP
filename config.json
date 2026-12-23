@@ -1,3 +1,4 @@
 {
-  "debugLog": true
+  "debugLog": true,
+  "optimizationTreeDir": "D:\\github-code\\vcsop\\VibeCodingSOP\\exports"
 }

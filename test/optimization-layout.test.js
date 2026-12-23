@@ -51,7 +51,7 @@ function loadLayout(context) {
   const source = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/layout.js'), 'utf8')
     .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
   vm.runInNewContext(source, context);
-  return { init: context.initOptimizationLayout, tabs: context.initLibraryTabs };
+  return { init: context.initOptimizationLayout, tabs: context.initLibraryTabs, expand: context.expandSection, onExpand: context.onSectionExpanded };
 }
 
 function assertCollapsed(row) {
@@ -82,10 +82,40 @@ test('布局B：默认只展开“元数据整合”，标题栏点击折叠/展
   header.click();
   assertCollapsed({ section, body, toggle, img });
   const first = rows[0];
-  first.header.click();
-  assertCollapsed(first);
+  assertCollapsed(first); // 手风琴：展开工作目录后元数据已自动折叠
   first.header.click();
   assertExpanded(first);
+  first.header.click();
+  assertCollapsed(first);
+});
+
+test('布局B：手风琴——任一区域展开时其他区域自动折叠；is-expanded 与展开回调同步；默认仅元数据展开', () => {
+  const { doc, rows } = harness();
+  const lib = loadLayout({ console });
+  const fired = [];
+  lib.onExpand(id => fired.push(id));
+  assert.equal(lib.init(doc), 3);
+  fired.length = 0;
+  assert.ok(rows[0].section.classList.contains('is-expanded'));
+  rows[1].header.click();
+  assert.ok(rows[1].section.classList.contains('is-expanded'));
+  assertCollapsed(rows[0]);
+  assertCollapsed(rows[2]);
+  assert.deepEqual(fired, ['workspaceSection']);
+  rows[2].toggle.click();
+  assert.ok(rows[2].section.classList.contains('is-expanded'));
+  assertCollapsed(rows[0]);
+  assertCollapsed(rows[1]);
+  assert.deepEqual(fired, ['workspaceSection', 'librarySection']);
+  // 折叠当前区域后其余保持折叠（不会自动恢复上一个）
+  rows[2].toggle.click();
+  assert.ok(rows.every(r => r.section.classList.contains('is-collapsed') && r.body.hidden));
+  assert.equal(fired.length, 2, '折叠不触发展开回调');
+  assert.equal(lib.expand('metadataSection'), 1);
+  assertExpanded(rows[0]);
+  assert.deepEqual(fired, ['workspaceSection', 'librarySection', 'metadataSection']);
+  assert.equal(lib.expand('missing'), 0);
+  assert.ok(!/localStorage/.test(fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/layout.js'), 'utf8')));
 });
 
 test('布局B：标题栏操作按钮不触发折叠；键盘/折叠按钮可用；重新打开恢复默认', () => {
@@ -221,18 +251,23 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   assert.match(barOf(promptOps), /id="builderMdBtn"/);
   assert.match(barOf(promptOps), /id="builderJsonBtn"/);
   assert.match(barOf(deckOps), /id="deckBtn"/);
+  assert.match(barOf(promptOps), /class="opt-btn opt-btn-secondary opt-cancel-btn"/, 'Prompt 包子页签内有取消');
+  assert.match(barOf(deckOps), /class="opt-btn opt-btn-secondary opt-cancel-btn"/, 'Deck 子页签内有取消');
   assert.doesNotMatch(barOf(deckOps), /deckPreview(Confirm|Export|Cancel)/, '预览按钮暂不移动');
   assert.doesNotMatch(html, /id="deckPreviewPanel"/, '上一版内嵌预览面板已移除');
 
-  // 第五块：只有状态信息（无生成按钮），右侧仅“取消”。
-  const left = byId('optFooterLeft'), right = byId('optFooterRight');
+  // 第五块：只有状态信息（无任何按钮）。
+  const left = byId('optFooterLeft');
+  assert.equal(byId('optFooterRight'), undefined, '状态行右侧取消已移除');
+  assert.doesNotMatch(sliceOf(footer), /<button/, '状态行不含按钮');
   const leftIds = [...sliceOf(left).matchAll(/id="([^"]*)"/g)].map(m => m[1]);
   for (const id of ['statSelectedNodes', 'statRelatedNodes', 'statFolders', 'statFiles', 'statTemplates', 'statDeckRules']) assert.ok(leftIds.includes(id), id);
   assert.match(sliceOf(left), /Prompt 包模板数：<b id="statTemplates">/);
   assert.match(sliceOf(left), /Deck 规则：<b id="statDeckRules">/);
   assert.doesNotMatch(html, /statPromptLink|statDeckLink|statDeckSummary/);
-  assert.deepEqual([...sliceOf(right).matchAll(/id="([^"]*)"/g)].map(m => m[1]), ['optFooterRight', 'cancelBtn'], '状态行右侧只保留取消');
   for (const id of ['builderMdBtn', 'builderJsonBtn', 'deckBtn', 'deckPreviewConfirm', 'deckPreviewExport']) assert.ok(!html.slice(footer.start).includes('id="' + id + '"'), id + ' 不在状态行');
+  assert.ok(!html.includes('id="cancelBtn"'), '旧底栏取消 id 已移除');
+  assert.match(html, /id="workspaceTreeRoot"/);
 
   assert.match(html, /id="optTabPromptBtn"[\s\S]*id="optTabDeckBtn"/);
   assert.match(html, /id="deckPrimaryResults"/);
@@ -259,8 +294,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const blockRule = (layout.match(/\.deck-preview-block\s*\{([^}]*)\}/) || [,''])[1];
   assert.match(blockRule, /position\s*:\s*relative/, '预览块不再覆盖页面');
   assert.match(blockRule, /display\s*:\s*block/);
-  const rowRules = [...layout.matchAll(/\.opt-bottom-row\s*\{([^}]*)\}/g)].map(m => m[1]);
-  const rowRule = rowRules[rowRules.length - 1] || '';
+  const rowRule = [...layout.matchAll(/\.opt-bottom-row\s*\{([^}]*)\}/g)].map(m => m[1]).filter(r => /flex-direction/.test(r)).pop() || '';
   assert.match(rowRule, /flex-direction\s*:\s*column/, '工作目录与 Library 上下排列');
   assert.doesNotMatch(rowRule, /flex-direction\s*:\s*row/);
   assert.match(layout, /#workspaceSection, #librarySection\s*\{[^}]*width\s*:\s*100%/, '两区整行宽度');
@@ -270,5 +304,61 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const opsRule = (layout.match(/\.opt-ops-bar\s*\{([^}]*)\}/) || [,''])[1];
   assert.match(opsRule, /position\s*:\s*sticky/);
   assert.match(opsRule, /bottom\s*:\s*0/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122319/);
+  // 手风琴：展开区占满剩余高度、区间距一致；文本框两倍高度。
+  assert.match(layout, /\.opt-collapsible\.is-expanded\s*\{[^}]*flex\s*:\s*1\s+1\s+auto/);
+  assert.match(layout, /\.opt-collapsible\.is-expanded\s*>\s*\.opt-section-body\s*\{[^}]*flex\s*:\s*1\s+1\s+auto/);
+  assert.match(layout, /\.opt-bottom-row\.has-expanded\s*\{[^}]*flex\s*:\s*1\s+1\s+auto/);
+  assert.match(layout, /\.meta-prompt-textarea\s*\{[^}]*min-height\s*:\s*100px/, '元数据文本框高度为原来两倍');
+  assert.match(html, /prompt-optimization\.css\?v=2026122320/);
+});
+
+test('L：设置面板新增“配置”页（外观之前），工作目录路径配置 + Library 分组模块移入；日志映射同步', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const at = s => { const i = html.indexOf(s); assert.ok(i > -1, s); return i; };
+  const backupTab = at('id="settingsTabBackup"'), configTab = at('id="settingsTabConfig"'), appearanceTab = at('id="settingsTabAppearance"');
+  assert.ok(backupTab < configTab && configTab < appearanceTab, '页签顺序：备份 → 配置 → 外观');
+  assert.match(html, /id="settingsTabConfig" data-page="config" type="button">配置</);
+  const backupPage = at('id="settingsPageBackup"'), configPage = at('id="settingsPageConfig"'), appearancePage = at('id="settingsPageAppearance"');
+  assert.ok(backupPage < configPage && configPage < appearancePage, '配置页在备份页之后、外观页之前');
+  const libCfg = at('id="settingsLibraryConfig"');
+  assert.ok(libCfg > configPage && libCfg < appearancePage, 'Library 分组&amp;标签模块位于配置页');
+  const configPageHtml = html.slice(configPage, appearancePage);
+  for (const id of ['settingsOptTreeInput', 'settingsOptTreeSaveBtn', 'settingsOptTreeResetBtn', 'settingsOptTreeResolved', 'libCfgList', 'libCfgSaveBtn']) {
+    assert.match(configPageHtml, new RegExp('id="' + id + '"'), id);
+  }
+  const logs = fs.readFileSync(path.join(__dirname, '../src/pages/main/logs.js'), 'utf8');
+  assert.match(logs, /config: 'settingsPageConfig'/);
+  const settings = fs.readFileSync(path.join(__dirname, '../src/pages/main/settings.js'), 'utf8');
+  assert.match(settings, /\/api\/config\/optimization-tree/);
+  assert.match(settings, /initOptTreeConfig\(\);/);
+});
+
+test('L：工作目录树展开到第二层级——第 0/1 层文件夹展开、第 2 层折叠，重复调用幂等', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8')
+    .replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  function row(level, open) {
+    const classes = new Set(open ? ['expanded'] : []);
+    const children = [];
+    const r = {
+      dataset: { level: String(level) }, children,
+      classList: { contains: c => classes.has(c), toggle: (c, on) => { if (on) classes.add(c); else classes.delete(c); } }
+    };
+    const wrap = { className: 'opt-file-tree-children', classList: { contains: c => classes.has(c), toggle: (c, on) => { if (on) classes.add(c); else classes.delete(c); } } };
+    const toggle = { className: 'opt-file-tree-toggle', src: open ? './assets/icon-folder-fold.png' : './assets/icon-folder-unfold.png' };
+    children.push(toggle, wrap);
+    r.wrap = wrap; r.toggle = toggle;
+    return r;
+  }
+  const rows = [row(0), row(1), row(2, true), row(3, true)];
+  const root = { querySelectorAll: sel => (sel === '.opt-file-tree-item.folder' ? rows : []) };
+  const context = { S: {}, showToast() {}, document: { getElementById: id => (id === 'workspaceFileTree' ? root : null) } };
+  vm.runInNewContext(source + '\n;globalThis.__expand = expandTreeToLevel2;', context);
+  assert.equal(context.__expand(), 4, '展开 0/1 层、折叠 2/3 层共 4 个变化');
+  for (const r of rows.slice(0, 2)) { assert.ok(r.wrap.classList.contains('expanded')); assert.ok(r.classList.contains('expanded')); assert.match(r.toggle.src, /fold\.png$/); }
+  for (const r of rows.slice(2)) { assert.ok(!r.wrap.classList.contains('expanded')); assert.match(r.toggle.src, /unfold\.png$/); }
+  assert.equal(context.__expand(), 0, '重复调用不产生变化（幂等）');
+  const html = fs.readFileSync(path.join(__dirname, '../prompt-optimization.html'), 'utf8');
+  assert.match(html, /id="workspaceTreeRoot"/);
+  const index = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/index.js'), 'utf8');
+  assert.match(index, /onSectionExpanded\(function\(id\) \{\s*if \(id === 'workspaceSection'\) expandTreeToLevel2\(\);/);
 });

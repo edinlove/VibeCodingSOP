@@ -261,8 +261,10 @@ function buildStoreZip(entries, at) {
 }
 function strictBundleId(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(id) ? id : null; }
 function exportFail(code, message, status) { const e = new Error(message || code); e.code = code; e.status = status || 400; throw e; }
-// 隐私：只复制用户勾选、位于 WORK_DIR 内的普通文件；排除 .git/.env/node_modules 及本 exports/。
-function collectExportKnowledge(files) {
+// 隐私：只复制用户勾选、位于根目录（默认 WORK_DIR，可为 Optimization 配置的树根）内的普通文件；
+// 排除 .git/.env/node_modules 及本 exports/（仅当树根在 WORK_DIR 内）。
+function collectExportKnowledge(files, baseRoot) {
+  const root = baseRoot ? path.resolve(baseRoot) : WORK_DIR;
   const list = [], seen = new Set();
   // P3-5：记录被排除的路径（最多 50 条），交付 README 说明统计范围。
   const excluded = { count: 0, sample: [], rules: ['.git', '.env', 'node_modules', 'exports/（交付目录自身）'] };
@@ -271,9 +273,9 @@ function collectExportKnowledge(files) {
     const rel = String((f && f.path) || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!rel || rel.split('/').some(s => EXPORT_EXCLUDED_SEGMENTS.has(s.toLowerCase()))) { if (rel) { excluded.count++; if (excluded.sample.length < 50) excluded.sample.push(rel); } return; }
     if (seen.has(rel)) return;
-    const abs = resolveInside(WORK_DIR, rel);
+    const abs = resolveInside(root, rel);
     if (!abs) exportFail('INVALID_KNOWLEDGE_PATH', '知识文件路径越界：' + rel);
-    if (abs === EXPORTS_DIR || abs.startsWith(EXPORTS_DIR + path.sep)) { excluded.count++; if (excluded.sample.length < 50) excluded.sample.push(rel); return; }
+    if (EXPORTS_DIR.startsWith(root + path.sep) && (abs === EXPORTS_DIR || abs.startsWith(EXPORTS_DIR + path.sep))) { excluded.count++; if (excluded.sample.length < 50) excluded.sample.push(rel); return; }
     let st;
     try { st = fs.lstatSync(abs); } catch (_) { exportFail('KNOWLEDGE_MISSING', '知识文件不存在：' + rel); }
     if (!st.isFile()) exportFail('KNOWLEDGE_NOT_FILE', '知识路径不是普通文件（不支持符号链接/目录）：' + rel);
@@ -311,7 +313,7 @@ function exportBundle(bundleId, knowledge, options) {
   let json;
   try { json = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')); } catch (_) { exportFail('BAD_ARCHIVE', '归档 JSON 无法解析'); }
   if (!json || json.schema !== DeckFramework.SCHEMA || !json.bundle || json.bundle.id !== id) exportFail('BAD_ARCHIVE', '不是本工具的 vcsop-content-framework/1 归档，或 bundleId 不一致');
-  const kb = collectExportKnowledge(knowledge);
+  const kb = collectExportKnowledge(knowledge, options.knowledgeRoot);
   const render = typeof options.render === 'function' ? options.render : DeckFramework.renderContentFrameworkMd;
   const md = render(json);
   if (!md || typeof md !== 'string') exportFail('RENDER_FAILED', '无法从归档 JSON 重新生成 md', 500);
@@ -475,6 +477,16 @@ function configureWorkDir(workDir) {
 
 function getRuntimePaths() {
   return { workDir: WORK_DIR, todoDir: TODO_DIR, bakDir: BAK_DIR, libraryDir: PROMPT_DIR, libraryBakDir: LIBRARY_BAK_DIR, historyDir: HISTORY_DIR, exportsDir: EXPORTS_DIR };
+}
+
+// L 阶段（2026-12-23）：Optimization“工作目录（可读写）配置”文件树根目录。
+// config.json 的 optimizationTreeDir：空/缺失 = 服务工作目录（默认）；相对路径按服务工作目录解析，
+// 绝对路径（Windows C:\…、macOS /Users/…）原样使用。持久化为用户输入的原文，跨机器可改。
+function optimizationTreeRoot() {
+  const cfg = readProjectConfig();
+  const v = typeof cfg.optimizationTreeDir === 'string' ? cfg.optimizationTreeDir.trim() : '';
+  if (!v) return { configured: '', root: WORK_DIR, defaultRoot: WORK_DIR };
+  return { configured: v, root: path.resolve(WORK_DIR, v), defaultRoot: WORK_DIR };
 }
 
 configureWorkDir();
@@ -1478,6 +1490,8 @@ const server = http.createServer((req, res) => {
         workDir: WORK_DIR,
         localTodoDir: TODO_DIR,
         maxBackups: maxBackups,
+        optimizationTreeDir: optimizationTreeRoot().configured,
+        optimizationTreeRoot: optimizationTreeRoot().root,
         logLevel: logLevel,
         logDir: LOG_DIR,
         serverLog: logPath('server'),
@@ -1548,6 +1562,46 @@ const server = http.createServer((req, res) => {
   }
 
   // /api/files/tree - Get directory tree with exclusion support
+  // Optimization 工作目录路径配置（2026-12-23）：GET 读取；POST { path } 保存（空 = 恢复默认服务工作目录）。
+  if (urlPath === '/api/config/optimization-tree') {
+    const info = optimizationTreeRoot();
+    let exists = false;
+    try { exists = fs.statSync(info.root).isDirectory(); } catch (_) {}
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ configured: info.configured, root: info.root, defaultRoot: WORK_DIR, exists, isDefault: !info.configured }));
+      return;
+    }
+    if (req.method === 'POST') {
+      let body = '', size = 0;
+      req.on('data', chunk => { size += chunk.length; if (size <= 8 * 1024) body += chunk; });
+      req.on('end', () => {
+        try {
+          const parsed = JSON.parse(body || '{}');
+          const raw = parsed.path === undefined || parsed.path === null ? '' : String(parsed.path).trim();
+          if (raw.length > 1024 || raw.indexOf('\u0000') !== -1) throw new Error('路径过长或包含非法字符');
+          const resolved = raw ? path.resolve(WORK_DIR, raw) : WORK_DIR;
+          let st = null;
+          try { st = fs.statSync(resolved); } catch (_) {}
+          if (!st || !st.isDirectory()) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'TREE_DIR_NOT_FOUND', message: '目录不存在或不是文件夹：' + resolved }));
+            return;
+          }
+          const cfg = readProjectConfig();
+          if (raw) cfg.optimizationTreeDir = raw; else delete cfg.optimizationTreeDir;
+          writeAtomic(configJsonPath(), JSON.stringify(cfg, null, 2) + '\n');
+          logInfo('optimizationTreeDir updated to', raw || '(默认工作目录)', '->', resolved);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, configured: raw, root: resolved, defaultRoot: WORK_DIR, exists: true, isDefault: !raw }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'INVALID_PATH', message: err.message }));
+        }
+      });
+      return;
+    }
+  }
   if (urlPath === '/api/files/tree' && req.method === 'GET') {
     try {
       const configPath = PROMPT_CONFIG_PATH;
@@ -1558,8 +1612,15 @@ const server = http.createServer((req, res) => {
         excludedPatterns = configData.excluded_patterns || [];
       }
       const queryPath = new URL(req.url, 'http://localhost').searchParams.get('path');
-      // 工作目录树（A1）：插件模式下 BASE_DIR 是插件代码目录，数据在 WORK_DIR
-      const targetPath = queryPath ? resolveInside(WORK_DIR, queryPath) : WORK_DIR;
+      // 工作目录树（A1）：插件模式下 BASE_DIR 是插件代码目录，数据在 WORK_DIR；
+      // L 阶段起根目录可由设置“配置”页指定（默认 WORK_DIR）。
+      const treeRoot = optimizationTreeRoot().root;
+      if (!fs.existsSync(treeRoot)) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'TREE_DIR_NOT_FOUND', message: '工作目录配置路径不存在：' + treeRoot, root: treeRoot }));
+        return;
+      }
+      const targetPath = queryPath ? resolveInside(treeRoot, queryPath) : treeRoot;
       if (!targetPath) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Access denied' }));
@@ -1602,7 +1663,7 @@ const server = http.createServer((req, res) => {
 
       const tree = buildTree(targetPath, queryPath || '', 0);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ tree: tree, stats: { files: fileCount, dirs: dirCount, excludedCount: excludedStats.count,
+      res.end(JSON.stringify({ tree: tree, root: treeRoot, stats: { files: fileCount, dirs: dirCount, excludedCount: excludedStats.count,
         excludedSample: excludedStats.sample, excludedRules: excludedStats.rules, limited: itemCount >= MAX_ITEMS } }));
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1627,7 +1688,7 @@ const server = http.createServer((req, res) => {
       if (tooLarge) return;
       try {
         const data = JSON.parse(body || '{}');
-        const result = exportBundle(data.bundleId, data.knowledge, { jsonFile: data.jsonFile });
+        const result = exportBundle(data.bundleId, data.knowledge, { jsonFile: data.jsonFile, knowledgeRoot: optimizationTreeRoot().root });
         logInfo('[export] bundle', result.bundleId, 'knowledge', result.knowledge.count, 'bytes', result.knowledge.bytes);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(result));

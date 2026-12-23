@@ -281,6 +281,52 @@ test('save/read 拒绝非法文件名；files/tree 越界被拒绝', async () =>
   assert.strictEqual(t.status, 403);
 });
 
+test('L：Optimization 工作目录路径——默认 WORK_DIR；绝对/相对路径；非法路径 400；恢复默认', async (t) => {
+  const cfgPath = path.join(__dirname, '..', 'config.json');
+  const orig = fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, 'utf8') : null;
+  t.after(() => { if (orig === null) { if (fs.existsSync(cfgPath)) fs.unlinkSync(cfgPath); } else fs.writeFileSync(cfgPath, orig); });
+  let r = await fetch(base + '/api/config/optimization-tree');
+  let j = await r.json();
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(j.isDefault, true);
+  assert.strictEqual(j.root, WORK);
+  const dir = tmpDir('opt-tree');
+  fs.mkdirSync(path.join(dir, 'docs', 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'docs', 'a.md'), 'A');
+  fs.writeFileSync(path.join(dir, 'docs', 'sub', 'b.md'), 'B');
+  // 相对 WORK_DIR 的路径
+  const rel = path.relative(WORK, dir).split(path.sep).join('/');
+  r = await post('/api/config/optimization-tree', { path: rel });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  assert.strictEqual(r.json.root, path.resolve(dir));
+  assert.strictEqual(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).optimizationTreeDir, rel);
+  const tr = await fetch(base + '/api/files/tree');
+  const tree = await tr.json();
+  assert.strictEqual(tree.root, path.resolve(dir));
+  assert.deepStrictEqual(tree.tree.map(x => x.name), ['docs']);
+  const subDir = tree.tree[0].children.find(x => x.name === 'sub');
+  assert.deepStrictEqual(subDir.children.map(x => x.path), ['docs/sub/b.md']);
+  // 绝对路径原样保存
+  r = await post('/api/config/optimization-tree', { path: dir });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).optimizationTreeDir, dir);
+  // 不存在的目录被拒绝，原配置保持
+  r = await post('/api/config/optimization-tree', { path: path.join(dir, 'missing') });
+  assert.strictEqual(r.status, 400);
+  assert.strictEqual(r.json.error, 'TREE_DIR_NOT_FOUND');
+  assert.strictEqual(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).optimizationTreeDir, dir);
+  // 恢复默认
+  r = await post('/api/config/optimization-tree', { path: '' });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.json.isDefault, true);
+  j = await (await fetch(base + '/api/config/optimization-tree')).json();
+  assert.strictEqual(j.root, WORK);
+  // 知识文件复制使用同一根目录
+  const kb = I.collectExportKnowledge([{ path: 'docs/a.md' }], dir);
+  assert.strictEqual(kb.list.length, 1);
+  assert.throws(() => I.collectExportKnowledge([{ path: '../server.js' }], dir), /越界/);
+});
+
 test('historylog POST 净化文件名，不逃出 .historylog', async () => {
   const r = await post('/api/prompt/historylog', { fileName: '../evil.md', content: 'x' });
   assert.strictEqual(r.status, 200);

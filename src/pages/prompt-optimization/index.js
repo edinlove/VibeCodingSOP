@@ -11,7 +11,8 @@ import './builder.js';
 import './deckRules.js';
 import './deckOutput.js';
 import './layout.js';
-import { initOptimizationLayout, initLibraryTabs } from './layout.js';
+import { initOptimizationLayout, initLibraryTabs, onSectionExpanded } from './layout.js';
+import { expandTreeToLevel2 } from './workspace.js';
 import { loadWorkDirConfig } from './api.js';
 import { handleSelectedNodesData, bindMetadataEvents } from './metadata.js';
 import { loadFileTree, bindWorkspaceEvents } from './workspace.js';
@@ -45,13 +46,19 @@ bindDeckRuleEvents();
 bindDeckOutputEvents();
 initOptimizationLayout();
 initLibraryTabs();
+// 手风琴：展开“工作目录”时，文件树默认展开到第二层级（首次加载页面时不展开，避免影响性能）。
+onSectionExpanded(function(id) {
+  if (id === 'workspaceSection') expandTreeToLevel2();
+});
 document.addEventListener('deckSelectionChanged', function() {
   loadDeckRuleSources().catch(function(err) { console.error('Deck sources load failed:', err); });
 });
 
-// 底部按钮
-document.getElementById('cancelBtn').addEventListener('click', function() {
-  window.parent.postMessage({ type: 'CLOSE_PROMPT_PANEL' }, '*');
+// 取消：放在 Prompt 包与 Deck 规则两个子页签的操作条内（2026-12-23，底栏状态行不再有按钮）。
+document.querySelectorAll('.opt-cancel-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    window.parent.postMessage({ type: 'CLOSE_PROMPT_PANEL' }, '*');
+  });
 });
 
 // 初始化：保持原请求顺序与未 await 的行为。

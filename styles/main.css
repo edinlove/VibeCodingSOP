@@ -3202,6 +3202,18 @@ body.vcsop-font-14 .todolist-tab { font-size: 14px; }
 .settings-btn:hover { background: var(--bg-button-hover); }
 .settings-grow { flex: 1; min-width: 0; width: 100%; }
 .settings-panel .auto-save-interval { min-width: 120px; }
+/* 2026-12-23：设置“配置”页文本输入（工作目录路径） */
+.settings-input {
+  background: var(--bg-input, #1e1e1e);
+  color: var(--text-primary, #ddd);
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+}
+.settings-input:focus { outline: none; border-color: #9ecbff; }
+.settings-panel #settingsOptTreeResolved { word-break: break-all; font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: 12px; color: #9ecbff; }
 
 /* ===== 6C 日志方案 A：设置面板日志路径与查看器 ===== */
 .settings-log-path {
