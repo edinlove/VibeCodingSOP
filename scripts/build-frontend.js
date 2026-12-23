@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+/**
+ * P4（2026-12-23）：Vite 前端构建 + 产物自检。
+ * - 5 个页面入口由 vite.config.mjs 声明；assets/styles/js/frameworks/library 由插件复制进 dist/。
+ * - 产物检查：页面存在、引用带哈希的 /assets/*.js、不再引用 /src/、运行时静态文件齐全。
+ * - VS Code / Obsidian 打包脚本都先调用本脚本，再把 dist/ 内容平铺到包根（宿主包布局不变）。
+ * 用法：node scripts/build-frontend.js [--skip-check]
+ * 报告：tmp/frontend-build.json
+ */
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const PROJECT_ROOT = path.resolve(__dirname, '..');
+const DIST = path.join(PROJECT_ROOT, 'dist');
+const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html'];
+// 运行时静态文件（不进 Vite 模块图，由复制插件带入；宿主在包根相对路径读取）
+const REQUIRED_STATIC = [
+  'js/parser.js', 'js/deck-framework.js', 'js/library-defaults.js', 'js/framework-instantiate.js',
+  'assets/marked.min.js', 'assets/icon-logo.png',
+  'styles/scrollbars.css', 'styles/prompt-optimization.css',
+  'library/promptTemplateConfig.json', 'library/promptTemplateLibrary.json',
+  'library/llm-instructions',
+  'frameworks/index.json'
+];
+function runVite() {
+  const viteCli = path.join(PROJECT_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+  if (!fs.existsSync(viteCli)) throw new Error('未找到 vite：请先执行 npm ci');
+  console.log('[VITE] vite build');
+  const r = spawnSync(process.execPath, [viteCli, 'build'], { cwd: PROJECT_ROOT, stdio: 'inherit' });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw new Error('vite build 失败，退出码 ' + (r.status === null ? r.signal : r.status));
+}
+function checkDist() {
+  const errors = [];
+  const pages = {};
+  for (const page of PAGES) {
+    const abs = path.join(DIST, page);
+    if (!fs.existsSync(abs)) { errors.push(page + ': 产物缺失'); continue; }
+    const html = fs.readFileSync(abs, 'utf8');
+    const scripts = (html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/g) || [])
+      .map(tag => (tag.match(/src="([^"]+)"/) || [])[1]);
+    if (!scripts.length) errors.push(page + ': 缺少 <script type="module" src=…> 入口');
+    for (const src of scripts) {
+      if (!/^\/?assets\/.+\.js$/.test(src)) errors.push(page + ': 入口脚本不是 assets/*.js 构建产物：' + src);
+      if (!fs.existsSync(path.join(DIST, src))) errors.push(page + ': 引用不存在的脚本 ' + src);
+    }
+    if (/["'(]\s*\/?src\/pages\//.test(html) || /["']\.\/src\//.test(html)) errors.push(page + ': 仍引用源码目录 src/');
+    pages[page] = scripts;
+  }
+  for (const rel of REQUIRED_STATIC) {
+    if (!fs.existsSync(path.join(DIST, ...rel.split('/')))) errors.push(rel + ': 产物缺失（检查 vite.config.mjs 复制插件）');
+  }
+  return { ok: !errors.length, errors, pages };
+}
+function build() {
+  runVite();
+  if (process.argv.includes('--skip-check')) return;
+  const result = checkDist();
+  fs.mkdirSync(path.join(PROJECT_ROOT, 'tmp'), { recursive: true });
+  fs.writeFileSync(path.join(PROJECT_ROOT, 'tmp', 'frontend-build.json'), JSON.stringify(Object.assign({ createdAt: new Date().toISOString(), dist: 'dist' }, result), null, 2) + '\n');
+  if (!result.ok) {
+    console.error('[CHECK] 前端产物检查失败：\n  ' + result.errors.join('\n  '));
+    process.exitCode = 1;
+    return;
+  }
+  console.log('[CHECK] 5 个页面与 ' + REQUIRED_STATIC.length + ' 个运行时静态文件检查通过；报告：tmp/frontend-build.json');
+}
+try { build(); } catch (err) { console.error('[ERROR] 前端构建失败：' + err.message); process.exitCode = 1; }
+module.exports = { checkDist, PAGES, REQUIRED_STATIC, DIST };

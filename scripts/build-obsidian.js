@@ -14,12 +14,14 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const assetCheck = require('./check-package-assets.js');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
 const DIST_DIR = path.join(RELEASE_DIR, 'vibecodingsop');
 
+// P4（2026-12-23）：5 个页面与 styles/assets/js/frameworks/library 一律来自 Vite 构建产物 dist/（见 copyDist）。
 // 需要复制到插件目录的文件列表
 const filesToCopy = [
   // Obsidian 插件入口文件
@@ -30,26 +32,29 @@ const filesToCopy = [
   // HTTP Server（核心后端）
   { src: 'hosts/server.js', dst: 'server.js' },
 
-  // 前端页面
-  { src: 'index.html', dst: 'index.html' },
-  { src: 'table-viewer.html', dst: 'table-viewer.html' },
-  { src: 'prompt-library.html', dst: 'prompt-library.html' },
-  { src: 'prompt-optimization.html', dst: 'prompt-optimization.html' },
-  { src: 'prompt-historylog.html', dst: 'prompt-historylog.html' },
-
   // 配置文件
   { src: 'config.json', dst: 'config.json' }
 ];
 
-// 需要复制的目录列表
-const dirsToCopy = [
-  { src: 'styles', dst: 'styles' },
-  { src: 'assets', dst: 'assets' },
-  { src: 'js', dst: 'js' },
-  { src: 'src', dst: 'src' },
-  { src: 'library', dst: 'library' },
-  { src: 'frameworks', dst: 'frameworks' }
-];
+// 先运行 Vite 构建（含产物自检），失败即中止，不改 release/
+function buildFrontend() {
+  const r = spawnSync(process.execPath, [path.join(PROJECT_ROOT, 'scripts', 'build-frontend.js')], { cwd: PROJECT_ROOT, stdio: 'inherit' });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw new Error('前端构建失败，已中止，未修改 release/');
+}
+
+// 把 dist/ 内容平铺到插件根（server.js 的 BASE_DIR 规则与旧包一致：包根含 index.html）
+function copyDist() {
+  const dist = path.join(PROJECT_ROOT, 'dist');
+  if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error('dist/index.html 不存在：请先构建前端');
+  for (const entry of fs.readdirSync(dist)) {
+    const src = path.join(dist, entry);
+    const dst = path.join(DIST_DIR, entry);
+    if (fs.statSync(src).isDirectory()) fs.cpSync(src, dst, { recursive: true });
+    else fs.copyFileSync(src, dst);
+  }
+  console.log('[COPY] dist/ -> (插件根)');
+}
 
 // C4：不进入发布包的目录名与文件名后缀（系统垃圾、日志、缓存、构建产物）
 const SKIP_NAMES = new Set([
@@ -148,15 +153,14 @@ function build() {
   }
   ensureDir(DIST_DIR);
 
+  buildFrontend();
   // 复制文件
   for (const item of filesToCopy) {
     copyFile(item.src, item.dst);
   }
 
-  // 复制目录
-  for (const item of dirsToCopy) {
-    copyDir(item.src, item.dst);
-  }
+  // 前端构建产物（页面 + 静态资源）
+  copyDist();
 
   const installed = assetCheck.checkRequired(DIST_DIR, assets.required);
   assetCheck.writeReport(PROJECT_ROOT, 'tmp/package-assets-obsidian.json', { ...assets, ...installed });

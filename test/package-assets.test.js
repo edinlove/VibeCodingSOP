@@ -167,10 +167,12 @@ test('报告只写调用者指定的项目内路径', () => {
 });
 test('VS Code 运行时白名单完整，且不与 .vscodeignore 混用', () => {
   const manifest = json(ROOT, 'package.json');
-  for (const pattern of ['server.js', 'extension.js', 'js/**', 'src/**', 'styles/**',
+  // P4（2026-12-23）：前端改为加载 Vite 构建产物，包内不再发布源码 src/
+  for (const pattern of ['server.js', 'extension.js', 'js/**', 'styles/**',
     'library/**', 'frameworks/**']) {
     assert.ok(manifest.files.includes(pattern), pattern);
   }
+  assert.ok(!manifest.files.includes('src/**'), '不发布源码目录 src/**');
   assert.equal(fs.existsSync(path.join(ROOT, '.vscodeignore')), false,
     'vsce 2.x 不允许 files 与 .vscodeignore 同时使用');
 });

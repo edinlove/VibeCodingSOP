@@ -6,7 +6,11 @@ const zlib = require('zlib');
 
 const PORT = parseInt(process.env.DEPLOY_RUN_PORT || '5501', 10);
 // 资源根：开发副本 hosts/server.js → 项目根；插件包内 server.js 位于扩展根（含 index.html）→ __dirname
-const BASE_DIR = fs.existsSync(path.join(__dirname, 'index.html')) ? __dirname : path.join(__dirname, '..');
+// P4（2026-12-23）：VCSOP_STATIC_DIR 可显式指定静态根（如项目 dist/），用于本地直接预览构建产物与自动测试；
+// 插件包内不带 dist 目录，内容已平铺到包根，因此仍走原规则，宿主无需改动。
+const BASE_DIR = process.env.VCSOP_STATIC_DIR
+  ? path.resolve(process.env.VCSOP_STATIC_DIR)
+  : (fs.existsSync(path.join(__dirname, 'index.html')) ? __dirname : path.join(__dirname, '..'));
 // D9-A：交付包 md 由归档 JSON 用当前渲染器重新生成（与浏览器共用 js/deck-framework.js）。
 const DeckFramework = require(path.join(BASE_DIR, 'js', 'deck-framework.js'));
 // WORK_DIR：数据存储根目录。插件调用 startServer(port, workDir) 显式指定，

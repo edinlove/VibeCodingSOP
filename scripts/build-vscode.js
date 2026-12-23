@@ -19,12 +19,11 @@ const assetCheck = require('./check-package-assets.js');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
 const STAGING_DIR = path.join(PROJECT_ROOT, 'tmp', 'vscode-package-staging');
+// P4（2026-12-23）：前端运行时文件与资源来自 Vite 构建产物 dist/，不再打包源码 src/。
 const RUNTIME_FILES = [
-  'package.json', 'index.html', 'table-viewer.html', 'prompt-library.html',
-  'prompt-optimization.html', 'prompt-historylog.html',
-  'config.json', 'README.md'
+  'package.json', 'config.json', 'README.md'
 ];
-const RUNTIME_DIRS = ['assets', 'js', 'src', 'styles', 'library', 'frameworks'];
+const DIST_DIRS = ['assets', 'js', 'styles', 'library', 'frameworks'];
 // 入口源码在 hosts/，包内放到扩展根（extension.js 以 __dirname/.. 为资源根）
 const HOST_ENTRIES = ['server.js', 'extension.js'];
 
@@ -32,6 +31,13 @@ function ensureDir(dir) {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
+}
+
+function buildFrontend() {
+  console.log('[VITE] 构建前端产物 dist/');
+  const r = spawnSync(process.execPath, [path.join(PROJECT_ROOT, 'scripts', 'build-frontend.js')], { cwd: PROJECT_ROOT, stdio: 'inherit' });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw new Error('前端构建失败，已中止，未修改 .vsix');
 }
 
 function prepareStaging() {
@@ -43,14 +49,15 @@ function prepareStaging() {
   for (const name of HOST_ENTRIES) {
     fs.copyFileSync(path.join(PROJECT_ROOT, 'hosts', name), path.join(STAGING_DIR, name));
   }
-  // library/ 是默认库（配置、库、按角色目录的正文）；frameworks/ 是内置框架；均不含用户数据。
-  for (const name of RUNTIME_DIRS) {
-    fs.cpSync(path.join(PROJECT_ROOT, name), path.join(STAGING_DIR, name), {
-      recursive: true,
-      force: true,
-      dereference: false,
-      errorOnExist: false
-    });
+  buildFrontend();
+  // dist/ 平铺到扩展根：5 个页面（引用 assets/ 下带哈希的脚本）+ 运行时静态资源；均不含用户数据。
+  const dist = path.join(PROJECT_ROOT, 'dist');
+  if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error('dist/index.html 不存在：请先构建前端');
+  for (const name of DIST_DIRS) {
+    fs.cpSync(path.join(dist, name), path.join(STAGING_DIR, name), { recursive: true, force: true, dereference: false, errorOnExist: false });
+  }
+  for (const name of fs.readdirSync(dist).filter(f => f.endsWith('.html'))) {
+    fs.copyFileSync(path.join(dist, name), path.join(STAGING_DIR, name));
   }
   console.log('[STAGING] 已复制运行时文件到 ' + path.relative(PROJECT_ROOT, STAGING_DIR));
 }

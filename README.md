@@ -123,11 +123,11 @@ node server.js    # 启动本地服务，端口 5501
 |---|---|---|
 | `node server.js` | 启动独立 HTTP 服务（固定端口 5501） | 无 |
 | `npm run dev` | Vite 开发服务器（127.0.0.1:5173，`/api` 代理到 5501，需另开终端运行 `node server.js`） | 无 |
-| `npm run build` | **Vite 前端构建**（`vite build`） | `dist/`（5 个 HTML 与打包后的 CSS/JS） |
+| `npm run build` | **Vite 前端构建 + 产物自检**（`scripts/build-frontend.js`） | `dist/`（5 个 HTML 与打包后的 CSS/JS）；报告 `tmp/frontend-build.json` |
 | `npm run preview` | 预览 `dist/`（127.0.0.1:4173，`/api` 同样代理到 5501） | 无 |
-| `npm run build:vscode` | **插件打包**：生成 `.vsix`（不运行 Vite） | `release/vibecodingsop-{version}.vsix` |
-| `npm run build:obsidian` | 插件打包：生成 Obsidian 插件目录（不运行 Vite） | `release/vibecodingsop/` |
-| `npm run build:release` | 两个插件一起打包（不运行 Vite） | 同上 |
+| `npm run build:vscode` | **插件打包**：先自动构建前端，再把 `dist/` 平铺进 `.vsix` | `release/vibecodingsop-{version}.vsix` |
+| `npm run build:obsidian` | 插件打包：先自动构建前端，再生成 Obsidian 插件目录 | `release/vibecodingsop/` |
+| `npm run build:release` | 两个插件依次打包（各自自动构建前端） | 同上 |
 | `npm test` | Node test，共 parser/server/vcsop-data/deck-framework/framework-instantiate/package-assets/library-defaults/framework-modal/optimization-layout/obsidian-lifecycle 十个文件，最新 **133项**；在129项基线新增4项 Obsidian 生命周期测试；格式、接口、迁移、Deck、框架、宿主补齐、弹窗、折叠/底栏和手动启动测试。**2026-12-19 已修正实际脚本遗漏 optimization-layout 的问题**；**2026-12-22 已纳入手动启动回归，本机真实 npm test 133/133、退出0、3.59秒**；Node26/CRLF兼容测试修复见本机开发评估；不要只写目录名 `node --test test` | 无 |
 | `npm run check:package-assets` | 逐项检查 Library 配置/库/引用模板、框架资产、宿主补齐模块 | 无；可指定 `--report=tmp/...json` |
 | `npm run check:obsidian-assets` | 检查已构建 `release/vibecodingsop/` 的必需文件，不只看目录是否存在 | 报告 `tmp/package-assets-obsidian.json` |
@@ -135,7 +135,7 @@ node server.js    # 启动本地服务，端口 5501
 注意：
 
 - `build:vscode` 与 `build` 不是一回事：前者是插件打包，后者是前端构建。首次验证 Vite 用 `npm run build`。
-- 当前 `.vsix` 与 Obsidian 产物仍使用**源码运行时文件**；Vite 产物（`dist/`）已可构建，但尚未接入插件打包（计划 D4）。在此之前插件打包不依赖 `npm run build`。VS Code 在 `package.json.files` 声明运行时白名单，并先复制到 `tmp/vscode-package-staging` 打包，最后清理，避免 vsce 先扫描 tmp/用户数据；不使用 `.vscodeignore`（vsce 2.x 不允许混用）。B1 的框架资产复制与三阶段 Deck 功能先经 Mac 验证，再进入 D4；Vite 的 `templates/` 静态复制在 D4 接入。**打包必须包含** `prompt/promptTemplateConfig.json`、`prompt/promptTemplateLibrary.json`、全部被引用的 `prompt/template/*.md`、`js/library-defaults.js`，以及 `templates/frameworks/` 的索引、schema、四套 `framework.json/outline.md/README.md`；缺少这些文件时 Library、框架新建、M2 管理和 Deck 主指令读取都不可用。源码预检、Obsidian 产物检查与 VS Code 实际 VSIX ZIP 检查使用 `scripts/check-package-assets.js`，当前应有 **33 个必需文件**，报告在 `./tmp/`。VS Code 可额外用已安装的 `vsce ls` 输出包内清单；不得把用户 todo、`.historylog`、`.bak`、日志打进包。修复与 Windows 真实包证据见验证清单2.3。
+- **P4/D4（2026-12-23 起）**：`.vsix` 与 Obsidian 产物改为**加载 Vite 构建产物**。`scripts/build-frontend.js` 先运行 `vite build`，再自检 5 个页面只引用 `assets/*.js`、不引用 `src/`、运行时静态文件（`js/`、`assets/`、`styles/`、`library/`、`frameworks/`）齐全；`build-vscode.js` / `build-obsidian.js` 调用它后把 `dist/` 平铺到包根，宿主包布局与 `server.js` 的 `BASE_DIR` 规则不变，**不再发布 `src/`**。开发模式仍直接用源码（`npm run dev`，或 `node hosts/server.js` 后访问项目根）；`VCSOP_STATIC_DIR=<dist 路径>` 可让 `server.js` 直接提供构建产物（自动测试使用）。VS Code 在 `package.json.files` 声明运行时白名单，并先复制到 `tmp/vscode-package-staging` 打包，最后清理，避免 vsce 先扫描 tmp/用户数据；不使用 `.vscodeignore`（vsce 2.x 不允许混用）。**打包必须包含** `library/promptTemplateConfig.json`、`library/promptTemplateLibrary.json`、全部被引用的 `library/{llm-instructions,rules,general,snippets}/*.md`、`js/library-defaults.js`，以及 `frameworks/` 的索引、schema、四套 `framework.json/outline.md/README.md`；缺少这些文件时 Library、框架新建、M2 管理和 Deck 主指令读取都不可用。源码预检、Obsidian 产物检查与 VS Code 实际 VSIX ZIP 检查使用 `scripts/check-package-assets.js`，当前应有 **34 个必需文件**，报告在 `./tmp/`。VS Code 可额外用已安装的 `vsce ls` 输出包内清单；不得把用户 todo、`.historylog`、`.bak`、日志打进包。
 - **D1/D2（2026-12-18 起）**：主页面已改为 ES modules（`src/`），`index.html` 只剩 HTML 与模块入口 `<script type="module" src="./src/pages/main/index.js">`，`js/parser.js` 仍是模块之前的经典脚本。Obsidian 构建已同步复制 `src/`（`scripts/build-obsidian.js`），VS Code `files` 白名单包含 `src/**`。D1/D2 不要求运行 `npm run build`；Vite 多入口构建与三宿主接入在 D4 完成。验证步骤见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。
 - **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；**D3 已 Mac 验证通过（2026-12-18 22:31，用户确认）**，仍需先完成B1验收才进入D4。
 - Vite 版本固定为 `8.4.4`（`package.json` 精确版本，`package-lock.json` 锁定）；Node 要求 ≥ 22，已在 Node 24.21、npm 11.19 验证。**Windows本机开发环境（2026-12-22起）：`D:\github-code\vcsop\VibeCodingSOP`，系统 Node26.15.1/npm11.21.3，npm ci、133项测试、Vite构建退出0**；已修测试加载器CRLF/Node26兼容，详见 [本机开发环境检查](./VCSOP-Obsidian手动启动与本地开发评估.md)。
@@ -295,7 +295,7 @@ release/
 
 ## 打包配置
 
-VS Code 使用 `package.json.files` **白名单**，不再使用 `.vscodeignore`。仅包括5个页面HTML、`server.js`、`extension.js`、`config.json`、`README.md`、`assets/**`、`js/**`、`src/**`、`styles/**`、两个 Library JSON、`prompt/template/*.md`、`templates/frameworks/**`；`package.json` 自动包含。开发文档/脚本/测试、todo/data/logs、.coze/.manus/.mcp-results/tmp、historylog、备份、node_modules、release/dist 等不进入包。
+VS Code 使用 `package.json.files` **白名单**，不再使用 `.vscodeignore`。暂存目录内容来自 Vite 产物：5 个页面HTML、`server.js`、`extension.js`、`config.json`、`README.md`、`assets/**`、`js/**`、`styles/**`、`library/**`、`frameworks/**`；`package.json` 自动包含。源码 `src/**`、开发文档/脚本/测试、todo/data/logs、.coze/.manus/.mcp-results/tmp、historylog、备份、node_modules、release/dist 等不进入包。
 
 `scripts/build-vscode.js` 先核对33项源资产，再复制上述运行时文件到 `tmp/vscode-package-staging` 调用本地 vsce bin，输出 `release/vibecodingsop-<version>.vsix`；最后验证实际ZIP并清理暂存。`files` 单独并不能阻止 vsce 2.x 先 glob 整个根目录，所以暂存隔离是必要步骤。无 shell/npx 调用，Mac/Windows 使用同一 Node 实现。**文件缺失、用户数据、重复条目、CRC 错误均使构建失败，旧包会被替换为本次新包；验证失败不能引用旧包。**
 

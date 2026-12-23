@@ -158,6 +158,7 @@ test('ESM 模块体（DOM 桩）：deckRole 归一化、deckRules 片段选项�
   assert.equal(ctx.normalizeDeckRole('fragment'), 'fragment');
   assert.equal(ctx.templateFilePath('fragment', 'a.md'), './library/snippets/a.md');
   const src = fs.readFileSync(path.join(ROOT, 'src/pages/prompt-optimization/deckRules.js'), 'utf8')
+    .replace(/\r\n/g, '\n')
     .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
   const S = { deckSelection: { instructionTemplateId: '', libraryRuleTemplateIds: [], moduleSettings: { defaultMode: 'appendix', appendixFragmentId: 'snip-1', chapterFragmentId: 'gone', order: [], overrides: { X: { mode: 'inherit', fragmentId: 'snip-2', title: ' t ' } } } },
     deckFragments: [{ id: 'snip-1', title: '附录', kind: 'moduleAppendix', content: 'a', ok: true }, { id: 'snip-2', title: '专题', kind: 'moduleChapter', content: 'b', ok: true }],

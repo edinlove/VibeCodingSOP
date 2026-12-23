@@ -9,7 +9,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 - 前端：原生 HTML/CSS/JavaScript；**D1/D2（2026-12-18 起）主页面为 ES modules（`src/`），入口 `src/pages/main/index.js`**，index.html 不再有内联脚本；**D3（2026-12-18 起）其余 4 页也已拆成 ES modules**，入口分别为 `src/pages/table-viewer/index.js`、`prompt-library/index.js`、`prompt-optimization/index.js`、`prompt-historylog/index.js`
 - 格式：vcsop schema 2（不兼容旧格式）；`js/parser.js` 为经典脚本 UMD，无 DOM/Node 外部依赖，C1 不迁移到 ESM，D1 才做模块化适配
-- 依赖：marked.js（本地 `assets/marked.min.js`）；Vite 8.4.4 为开发依赖，当前五页构建产物 `dist/` 尚未接入插件发布（D4）
+- 依赖：marked.js（本地 `assets/marked.min.js`）；Vite 8.4.4 为开发依赖；**P4/D4（2026-12-23）起插件产物加载 Vite 构建结果**：`scripts/build-frontend.js` 构建并自检 `dist/`，VS Code/Obsidian 打包脚本先调用它再把 `dist/` 平铺到包根，包内不再含 `src/`；`server.js` 支持 `VCSOP_STATIC_DIR` 指向 `dist/`
 - 第三方：Tabulator 5.5.2（`assets/vendor/` 本地优先，缺失时回退 unpkg CDN；仅 Table 视图使用）
 - 存储：localStorage（暂存）+ 文件系统（持久化）
 - 离线优先（2026-12-18）：无外部字体（main.css 不再 @import Google Fonts，系统字体回退 Songti SC/STSong）、无外部脚本；favicon 本地（/assets/icon-logo.png，server.js 映射 /favicon.ico）；Tabulator 本地优先（assets/vendor 已含 5.5.2）
@@ -304,7 +304,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | `init.js` | 启动：configureToast、/api/config、根节点、fullRender、initCanvas、autoSave、全局 error/unhandledrejection |
 | `index.js` | 入口：按顺序导入 state → storage → … → init |
 
-约定：模块顶层只放 `import`、函数声明、少量 `addEventListener`；模块间循环导入是函数级调用，加载期安全；`node --check` 需用 `node --input-type=module --check < 文件`（package.json 无 `type: module`）。构建：Obsidian `build-obsidian.js` 已复制 `src/`，VS Code 默认包含；D4 再接入 Vite。
+约定：模块顶层只放 `import`、函数声明、少量 `addEventListener`；模块间循环导入是函数级调用，加载期安全；`node --check` 需用 `node --input-type=module --check < 文件`（package.json 无 `type: module`）。构建（P4 起）：`build-frontend.js` → `dist/`；`build-obsidian.js` / `build-vscode.js` 先构建前端，再从 `dist/` 复制页面与静态资源，不复制 `src/`。
 
 ### CSS 模块（styles/main.css）
 
