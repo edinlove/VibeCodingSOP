@@ -24,10 +24,8 @@ function fixture() {
   ] });
   for (const name of ['general.md', 'main.md', 'bare.md']) put(root, 'seeds/library/general/' + name, '# ' + name + '\n');
   put(root, 'seeds/frameworks/framework.schema.json', {});
-  put(root, 'seeds/frameworks/index.json', { schema: 'vcsop-framework-index/1', frameworks: [
-    { id: 'research', kind: 'mindmap', path: 'frameworks/research/framework.json', nodeCount: 3 }
-  ] });
-  put(root, 'seeds/frameworks/research/framework.json', { schema: 'vcsop-framework/1', id: 'research', skeleton: {
+  put(root, 'seeds/frameworks/framework-config.json', { groups: [] });
+  put(root, 'seeds/frameworks/research/framework.json', { schema: 'vcsop-framework/1', id: 'research', kind: 'mindmap', skeleton: {
     title: '研究', type: 'R', hint: '说明', children: [{ title: '第一章', type: 'R', hint: '说明', key: 'c1', children: [{ title: '子任务', type: 'F', hint: '说明', key: 'c1' }] }]
   }, variants: [{ id: 'proposal', include: ['c1'] }] });
   put(root, 'seeds/frameworks/research/outline.md', '# 研究\n');
@@ -60,7 +58,7 @@ function makeZip(entries, method) {
   return Buffer.concat([...local, directory, end]);
 }
 test.after(() => { fs.rmSync(TEMP, { recursive: true, force: true }); });
-test('源码预检：配置/库/全部被引用模板/框架 index/schema/README 完整', () => {
+test('源码预检：配置/库/全部被引用模板/框架目录/schema/README 完整', () => {
   const report = A.scanSource(fixture());
   assert.equal(report.ok, true, A.formatReport(report));
   assert.equal(report.libraries, 3);
@@ -95,8 +93,9 @@ test('模板路径穿越/绝对路径与框架越界拒绝；缺失角色模板�
   assert.equal(A.scanSource(root).ok, false);
   lib.template[0].promptTemplateContent.file = 'general.md'; lib.template[1].promptTemplateDeckRole = 'general'; put(root, libRel, lib);
   const r = A.scanSource(root); assert.equal(r.ok, false); assert.ok(r.errors.some(x => x.includes('llmInstruction')));
-  const indexRel = 'seeds/frameworks/index.json'; const index = json(root, indexRel); index.frameworks[0].path = '../outside/framework.json';
-  put(root, indexRel, index); assert.ok(A.scanSource(root).errors.some(x => x.includes('路径')));
+  // D3-A：目录扫描后 id 必须与目录名一致（防止复制目录后忘记改 id 造成索引混乱）
+  const fwRel = 'seeds/frameworks/research/framework.json'; const fw = json(root, fwRel); fw.id = 'other';
+  put(root, fwRel, fw); assert.ok(A.scanSource(root).errors.some(x => x.includes('id 必须与目录名一致')));
 });
 test('Obsidian 产物检查：按清单逐个文件核对，缺一个就失败', () => {
   const root = fixture(), report = A.scanSource(root);

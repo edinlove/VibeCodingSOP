@@ -10,6 +10,15 @@ const toolbarStats = document.getElementById('toolbarStats');
 const showEmptyGroupsEl = document.getElementById('showEmptyGroups');
 const libSearchCount = document.getElementById('libSearchCount');
 
+// 2026-12-24 D4-A：模板来源（推断，只读）。名称可在 设置 → 配置 → Library分组&标签 → 模板来源 改名/排序
+const DEFAULT_LIB_SOURCES = [{ id: 'builtin', name: '内置' }, { id: 'builtin-modified', name: '内置·已修改' }, { id: 'custom', name: '自定义' }];
+export function libSourceList() {
+  const cfg = S.config && Array.isArray(S.config.promptTemplateSources) ? S.config.promptTemplateSources : [];
+  return DEFAULT_LIB_SOURCES.map(d => { const c = cfg.find(x => x && x.id === d.id); return { id: d.id, promptTemplateSourceName: (c && c.promptTemplateSourceName) || d.name }; });
+}
+export function libSourceLabel(id) { const s = libSourceList().find(x => x.id === id); return s ? s.promptTemplateSourceName : ''; }
+export function libSourceOf(t) { return (S.sources && S.sources[t && t.promptTemplateID]) || ''; }
+
 function getTypeName(type) {
   if (type === 'Unknown') return '未分类';
   return (S.typeMap[type] || type);
@@ -51,7 +60,7 @@ function formatVersion(v) {
 
 function isFilterActive() {
   var f = S.filters || {};
-  return !!(f.q || f.type || f.tag || f.scope || f.model || f.deckRole);
+  return !!(f.q || f.type || f.tag || f.scope || f.model || f.deckRole || f.source);
 }
 
 function matchesFilter(t) {
@@ -65,6 +74,7 @@ function matchesFilter(t) {
   if (f.scope && (t.promptTemplateScope || '') !== f.scope) return false;
   if (f.model && !(Array.isArray(t.promptTemplateModel) && t.promptTemplateModel.indexOf(f.model) !== -1)) return false;
   if (f.deckRole && normalizeDeckRole(t) !== f.deckRole) return false;
+  if (f.source && libSourceOf(t) !== f.source) return false;
   return true;
 }
 
@@ -75,7 +85,8 @@ function populateFilterSelects() {
     { id: 'libFilterTag', list: (S.config && S.config.promptTemplateTags) || [], nameKey: 'promptTemplateTagName', all: '全部标签' },
     { id: 'libFilterScope', list: (S.config && Array.isArray(S.config.promptTemplateScope) && S.config.promptTemplateScope.length) ? S.config.promptTemplateScope : [{ id: 'Global', promptTemplateScopeName: 'Global' }, { id: 'Project', promptTemplateScopeName: 'Project' }, { id: 'Task', promptTemplateScopeName: 'Task' }], nameKey: 'promptTemplateScopeName', all: '全部作用域' },
     { id: 'libFilterModel', list: null, nameKey: 'promptTemplateModelName', all: '全部模型' },
-    { id: 'libFilterDeckRole', list: [{id:'general',name:'一般模板'},{id:'llmInstruction',name:'LLM 指令模板'},{id:'rule',name:'规则模板'}], nameKey: 'name', all: '全部 Deck 用途' }
+    { id: 'libFilterDeckRole', list: [{id:'general',name:'一般模板'},{id:'llmInstruction',name:'LLM 指令模板'},{id:'rule',name:'规则模板'}], nameKey: 'name', all: '全部 Deck 用途' },
+    { id: 'libFilterSource', list: libSourceList(), nameKey: 'promptTemplateSourceName', all: '全部模板来源' }
   ];
   // 模型：配置 + 库中已有值（去重）
   var modelList = [];
@@ -376,6 +387,12 @@ function renderTemplateCard(t, draggable) {
   var role = normalizeDeckRole(t);
   var roleText = deckRoleLabel(role) + (role === 'fragment' ? ' · ' + fragmentKindLabel(t.promptTemplateFragmentKind) : '');
   html += '<span class="card-deck-role role-' + role + '" title="Deck 用途' + (role === 'fragment' ? '：只在 Deck Module 追加页中由用户选用，不进入主指令/规则栈' : '') + '">' + escapeHtml(roleText) + '</span>';
+  // 2026-12-24 D4-A：模板来源徽标（放在“一般模板”右侧，同款样式；只读，按文件自动推断）
+  var src = libSourceOf(t);
+  if (src) {
+    var srcTitle = src === 'builtin' ? '模板来源：与内置种子库一致（只读）' : src === 'builtin-modified' ? '模板来源：内置模板已修改（标题/类型/Deck 用途/正文与内置不同）' : '模板来源：自定义（内置种子库中没有该模板）';
+    html += '<span class="card-deck-role card-source source-' + src + '" title="' + escapeHtml(srcTitle) + '">' + escapeHtml(libSourceLabel(src)) + '</span>';
+  }
   html += '<button class="fav-btn ' + (isFav ? 'active' : '') + '" data-id="' + escapeHtml(t.promptTemplateID || '') + '" title="收藏（也计入常用模板）">';
   html += '<img src="assets/' + (isFav ? 'icon-like-done.png' : 'icon-like.png') + '" alt="收藏">';
   html += '</button>';

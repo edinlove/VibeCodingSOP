@@ -1,5 +1,5 @@
 // 2026-12-24：工具栏“框架”按钮 → 全屏浮层内嵌 frameworks.html（布局与 Library 页一致：整宽整高）。
-// 用户确认前，“打开”对话框里的“框架管理”旧弹窗保持不变（用于对照）。
+// 2026-12-24：用户确认删除旧“框架管理”弹窗；“打开”对话框仅保留“从框架新建”。
 import { ensureIframeLoaded } from './prompt.js';
 import { closeAllPanels } from './modals.js';
 

@@ -15,7 +15,10 @@ async function readJson(relative) {
   return data;
 }
 export async function loadFrameworkIndex() {
-  const index = await readJson('frameworks/index.json');
+  // 2026-12-24 D3-A：索引由 server.js 扫描 vcsop/frameworks/<dir>/framework.json 即时生成
+  const res = await fetch('/api/frameworks/index.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error('框架目录不可读（HTTP ' + res.status + '）');
+  const index = await res.json();
   if (!index || index.schema !== 'vcsop-framework-index/1' || !Array.isArray(index.frameworks)) throw new Error('框架索引格式错误');
   const seen = new Set();
   const frameworks = index.frameworks.filter(f => {

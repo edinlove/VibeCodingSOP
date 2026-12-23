@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>框架管理</title>
 <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-library.css?v=2026122401">
-<link rel="stylesheet" href="styles/frameworks.css?v=2026122401">
+<link rel="stylesheet" href="styles/prompt-library.css?v=2026122402">
+<link rel="stylesheet" href="styles/frameworks.css?v=2026122402">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122322">
 </head>
 <body>
@@ -24,7 +24,7 @@
     <input type="text" class="lib-filter-input" id="fwSearch" placeholder="搜索名称 / ID / 标签" />
     <select class="lib-filter-select" id="fwFilterTag"><option value="">全部标签</option></select>
     <select class="lib-filter-select" id="fwFilterSource">
-      <option value="">全部来源</option>
+      <option value="">全部模板来源</option>
       <option value="builtin">内置</option>
       <option value="builtin-modified">内置·已修改</option>
       <option value="custom">自定义</option>
@@ -59,6 +59,27 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+<!-- 2026-12-24 D1-A：编辑卡片信息（只写 meta.json 覆盖值，framework.json 不改） -->
+<div class="fw-edit-overlay" id="fwEditOverlay" style="display:none;">
+  <div class="fw-edit-modal" role="dialog" aria-label="编辑框架卡片信息">
+    <div class="fw-edit-header"><span id="fwEditTitle">编辑卡片信息</span><button class="prompt-close-btn" id="fwEditClose" type="button" title="关闭（Esc）" aria-label="关闭">&#x2715;</button></div>
+    <div class="fw-edit-body">
+      <div class="fw-edit-readonly" id="fwEditReadonly"></div>
+      <label class="fw-edit-field">名称<input type="text" id="fwEditName" maxlength="120" autocomplete="off" /></label>
+      <label class="fw-edit-field">描述<textarea id="fwEditDesc" rows="3" maxlength="600"></textarea></label>
+      <label class="fw-edit-field">标签<input type="text" id="fwEditTags" list="fwTagOptions" autocomplete="off" /></label>
+      <datalist id="fwTagOptions"></datalist>
+      <label class="fw-edit-field">适用场景<input type="text" id="fwEditUseCases" autocomplete="off" /></label>
+      <label class="fw-edit-field">默认变体<select id="fwEditDefaultVariant"></select></label>
+      <p class="fw-edit-note" id="fwEditNote"></p>
+    </div>
+    <div class="fw-edit-footer"><span class="fw-edit-msg" id="fwEditMsg"></span>
+      <button type="button" id="fwEditReset" class="fw-btn-danger">恢复默认信息</button>
+      <button type="button" id="fwEditCancel">取消</button>
+      <button type="button" class="primary" id="fwEditSave">保存</button>
     </div>
   </div>
 </div>

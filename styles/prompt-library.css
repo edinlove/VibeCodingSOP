@@ -875,3 +875,12 @@ body.card-sorting, body.card-sorting * { cursor: grabbing !important; user-selec
 .lib-fragment-vars{font-size:12px;color:#aaa;line-height:1.6;padding-left:78px}
 .lib-fragment-vars b{color:#ccc}
 .form-row[hidden]{display:none}
+
+/* 2026-12-24 D4-A：模板来源徽标（与 .card-deck-role 同款尺寸；放在 Deck 用途右侧） */
+.card-deck-role.card-source{margin-left:-2px}
+.card-deck-role.card-source.source-builtin{border-color:#4f9d6e;color:#a7e2bd;background:#1b2f23}
+.card-deck-role.card-source.source-builtin-modified{border-color:#b39b45;color:#efd68a;background:#332c16}
+.card-deck-role.card-source.source-custom{border-color:#4f7fb3;color:#a9cdf0;background:#18283a}
+.lib-modal-source{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.lib-source-hint{font-size:11px;color:#9a9a9a;line-height:1.4}
+

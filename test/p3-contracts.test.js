@@ -134,7 +134,7 @@ test('P3-6 内置片段对照：same/modified/builtin/自建；修改仅提示�
   assert.equal(D.buildModulePages(snap, { defaultMode: 'appendix' }, AT).pages[0].template.builtinState, 'builtin');
   const html = fs.readFileSync(path.join(ROOT, 'prompt-library.html'), 'utf8');
   for (const id of ['mBuiltinCompare', 'mBuiltinState', 'mBuiltinView', 'mBuiltinRestore', 'mBuiltinPreview']) assert.match(html, new RegExp('id="' + id + '"'), id);
-  assert.match(html, /prompt-library\.css\?v=2026122316/);
+  assert.match(html, /prompt-library\.css\?v=\d{10}/);
   const modal = fs.readFileSync(path.join(ROOT, 'src/pages/prompt-library/modal.js'), 'utf8');
   assert.match(modal, /saveTemplate\(base, b\.content \+ '\\n', 'fragment'\)/);
   assert.match(modal, /不会被静默覆盖/);

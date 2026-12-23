@@ -73,7 +73,8 @@ function scanSource(root) {
   const report = { ok: false, root, required: [], missing: [], errors: [], libraries: 0, templates: 0, instructionTemplates: 0, frameworks: [], packageForbidden: [] };
   // 2026-12-24：内置内容（种子）位于 seeds/，安装后只在用户数据目录 vcsop/ 下“只补缺失”。
   const SEEDS = 'seeds/';
-  for (const rel of [SEEDS + 'library/promptTemplateConfig.json', SEEDS + 'library/promptTemplateLibrary.json', 'js/library-defaults.js', SEEDS + 'frameworks/index.json', SEEDS + 'frameworks/framework.schema.json']) {
+  // 2026-12-24 D3-A：不再要求手写 frameworks/index.json；目录由 server.js 按各 framework.json 即时生成。
+  for (const rel of [SEEDS + 'library/promptTemplateConfig.json', SEEDS + 'library/promptTemplateLibrary.json', 'js/library-defaults.js', SEEDS + 'frameworks/framework.schema.json', SEEDS + 'frameworks/framework-config.json']) {
     report.required.push(rel);
     if (!fileAt(root, rel)) report.missing.push(rel);
   }
@@ -100,32 +101,30 @@ function scanSource(root) {
       if (!builtin || builtin.promptTemplateDeckRole !== 'llmInstruction') report.errors.push('内置 p-15“内容框架→完整底稿”必须是 llmInstruction');
     }
   }
-  const index = readJson(root, SEEDS + 'frameworks/index.json', report.errors);
-  if (index) {
-    if (index.schema !== 'vcsop-framework-index/1' || !Array.isArray(index.frameworks)) report.errors.push('框架索引格式无效');
-    const ids = new Set();
-    for (const entry of index.frameworks || []) {
-      if (!entry || !entry.id || ids.has(entry.id)) { report.errors.push('框架 id 缺失或重复'); continue; }
-      ids.add(entry.id);
-      if (entry.kind !== 'mindmap') continue;
-      const frel = SEEDS + posix(entry.path || '').replace(/^\.\//, '');
-      if (!frel.startsWith(SEEDS + 'frameworks/') || !frel.endsWith('/framework.json') || !inside(root, frel)) {
-        report.errors.push(entry.id + ': 框架路径必须位于 frameworks/ 且指向 framework.json'); continue;
-      }
-      const dir = path.posix.dirname(frel);
-      for (const name of ['framework.json', 'outline.md', 'README.md']) {
-        const rel = dir + '/' + name;
-        if (!report.required.includes(rel)) report.required.push(rel);
-        if (!fileAt(root, rel)) report.missing.push(rel);
-      }
-      const f = readJson(root, frel, report.errors);
-      if (f) {
-        const counts = validateFramework(f, entry.id, report.errors);
-        report.frameworks.push({ id: entry.id, path: frel, ...counts });
-        if (entry.nodeCount != null && entry.nodeCount !== counts.nodes) report.errors.push(entry.id + ': 索引节点数与骨架不一致');
-      }
+  // 扫描 seeds/frameworks/<id>/framework.json（每个子目录一个框架，与 server.js buildFrameworkCatalog 同一规则）
+  const fwRoot = path.join(root, SEEDS, 'frameworks');
+  let fwDirs = [];
+  try { fwDirs = fs.readdirSync(fwRoot, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('_')).map(e => e.name).sort(); } catch (_) { fwDirs = []; }
+  const ids = new Set();
+  for (const dirName of fwDirs) {
+    const frel = SEEDS + 'frameworks/' + dirName + '/framework.json';
+    if (!fs.existsSync(path.join(root, ...frel.split('/')))) continue;
+    for (const name of ['framework.json', 'outline.md', 'README.md']) {
+      const rel = SEEDS + 'frameworks/' + dirName + '/' + name;
+      if (!report.required.includes(rel)) report.required.push(rel);
+      if (!fileAt(root, rel)) report.missing.push(rel);
     }
+    const f = readJson(root, frel, report.errors);
+    if (!f) continue;
+    const id = typeof f.id === 'string' && f.id ? f.id : dirName;
+    if (ids.has(id)) { report.errors.push('框架 id 重复：' + id); continue; }
+    ids.add(id);
+    if (f.id && f.id !== dirName) report.errors.push(id + ': framework.json 的 id 必须与目录名一致');
+    if (f.kind && f.kind !== 'mindmap') continue;
+    const counts = validateFramework(f, id, report.errors);
+    report.frameworks.push({ id, path: frel, ...counts });
   }
+  if (!report.frameworks.length) report.errors.push('seeds/frameworks/ 下没有任何框架');
   // 所有目录中的资产都应进入 Obsidian 包；忽略打包脚本同一套临时/缓存规则。
   const assets = [];
   walkFiles(root, 'seeds/frameworks', assets);

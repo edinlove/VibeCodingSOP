@@ -3652,6 +3652,19 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 .settings-list::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
 /* 2026-12-23：设置面板“Library分组&标签”完整展示全部配置项，不再限制 240px 内部滚动 */
 .settings-panel #libCfgList { max-height: none; overflow: visible; }
+/* 2026-12-24 D5-A：设置 → 配置 → 框架分组&标签（完整展示，不内部滚动） */
+.settings-panel #fwCfgList { max-height: none; overflow: visible; }
+.fwcfg-row { display: flex; align-items: center; gap: 3px; padding: 2px 3px; min-height: 28px; flex-wrap: wrap; }
+.fwcfg-row + .fwcfg-row { border-top: 1px solid #303030; }
+.fwcfg-row-group .fwcfg-name { flex: 0 1 150px; }
+.fwcfg-input {
+  flex: 1 1 160px; min-width: 120px; height: 22px; background: #3a3a3a; color: #e0e0e0;
+  border: 1px solid #505050; border-radius: 3px; padding: 0 5px; font-size: 12px;
+}
+.fwcfg-input:focus { outline: none; border-color: #707070; }
+.fwcfg-input-sm { flex: 1 1 180px; }
+.fwcfg-display { display: flex; flex-direction: column; gap: 6px; border: 1px solid #3a3a3a; border-radius: 4px; background: #252526; padding: 8px; }
+.fwcfg-display .settings-note { margin: 0; }
 .libcfg-row {
   display: flex;
   align-items: center;

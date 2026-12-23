@@ -28,7 +28,7 @@
 .fw-card.selected { outline: 1px solid #4a90d9; outline-offset: -1px; }
 .fw-card .card-title { cursor: pointer; }
 /* 自适应列数：标签/路径较长时不会把网格撑出右侧预览区 */
-.fw-list .group-content { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.fw-list .group-content { grid-template-columns: repeat(var(--fw-cols, 3), minmax(0, 1fr)); }
 .fw-card { min-width: 0; overflow: hidden; }
 .fw-card .card-meta { flex-wrap: wrap; min-width: 0; overflow: hidden; }
 .fw-card .card-meta .meta-tag { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -60,6 +60,48 @@
 .fw-card .card-actions .fw-tag-btn { height: 20px; width: 20px; padding: 0; display: flex; align-items: center; justify-content: center; opacity: 0.7; }
 .fw-card .card-actions .fw-tag-btn:hover { opacity: 1; }
 .fw-card .card-actions .fw-tag-btn img { width: 14px; height: 14px; }
+/* 2026-12-24 D1-A：卡片信息被 meta.json 覆盖的提示 */
+.fw-card .card-title .fw-edited { font-size: 10px; font-weight: 400; color: #e6c35c; cursor: help; }
+
+/* ===== 编辑卡片信息弹窗 ===== */
+.fw-edit-overlay {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+}
+.fw-edit-modal {
+  width: 520px; max-width: calc(100vw - 40px); max-height: calc(100vh - 60px); display: flex; flex-direction: column;
+  background: #252525; border: 1px solid #3a3a3a; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+.fw-edit-header {
+  display: flex; align-items: center; justify-content: space-between; padding: 8px 12px;
+  border-bottom: 1px solid #3a3a3a; font-size: 13px; font-weight: 600; color: #e0e0e0;
+}
+.fw-edit-body { padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.fw-edit-readonly { background: #1e1e1e; border: 1px solid #333; border-radius: 4px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.fw-edit-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #c0c0c0; min-width: 0; }
+.fw-edit-key { flex: 0 0 52px; color: #808080; }
+.fw-edit-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-edit-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #b0b0b0; }
+.fw-edit-field input, .fw-edit-field textarea, .fw-edit-field select {
+  background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px;
+  padding: 4px 6px; font-family: inherit; outline: none;
+}
+.fw-edit-field input:focus, .fw-edit-field textarea:focus, .fw-edit-field select:focus { border-color: #4a90d9; }
+.fw-edit-field textarea { resize: vertical; min-height: 54px; }
+.fw-edit-note { margin: 0; font-size: 11px; color: #888; line-height: 1.4; }
+.fw-edit-footer {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid #3a3a3a;
+}
+.fw-edit-msg { flex: 1; font-size: 11px; color: #e08a8a; min-width: 0; }
+.fw-edit-footer button {
+  height: 24px; padding: 0 10px; background: #3a3a3a; border: 1px solid #4a4a4a; border-radius: 3px;
+  color: #d0d0d0; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.fw-edit-footer button:hover { background: #4a4a4a; }
+.fw-edit-footer button.primary { background: #2b5d8f; border-color: #3a75b0; color: #fff; }
+.fw-edit-footer button.primary:hover { background: #3370aa; }
+.fw-edit-footer button.primary:disabled { opacity: 0.6; cursor: default; }
+.fw-edit-footer button.fw-btn-danger { color: #e08a8a; border-color: #5a3333; }
 
 /* ===== Markdown 预览（与 main.css 预览部分一致） ===== */
 .md-panel-header {

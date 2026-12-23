@@ -17,7 +17,7 @@ function seedFixture() {
   put(seed, 'library/promptTemplateConfig.json', '{"promptTemplateType":[]}\n');
   put(seed, 'library/promptTemplateLibrary.json', '{"template":[{"promptTemplateID":"p-15","promptTemplateTitle":"内置主指令","promptTemplateEnabled":true,"promptTemplateDeckRole":"llmInstruction","promptTemplateVersion":"1.0.0","promptTemplateContent":{"file":"./library/llm-instructions/内置主指令.md","inline":""},"promptTemplateDescription":""}]}\n');
   put(seed, 'library/llm-instructions/内置主指令.md', '# 主指令\n');
-  put(seed, 'frameworks/index.json', '{"schema":"vcsop-framework-index/1","frameworks":[]}\n');
+  put(seed, 'frameworks/framework-config.json', '{"schema":"vcsop-framework-index/1","frameworks":[]}\n');
   put(seed, 'frameworks/generic/framework.json', '{"schema":"vcsop-framework/1","id":"generic"}\n');
   return seed;
 }
@@ -68,9 +68,9 @@ test('种子只补缺失：已有用户文件不覆盖；写 seed.json 校验和
   const info = JSON.parse(fs.readFileSync(path.join(work, 'seed.json'), 'utf8'));
   assert.match(info.files['frameworks/generic/framework.json'], /^[0-9a-f]{64}$/);
   assert.ok(info.version);
-  fs.unlinkSync(path.join(work, 'frameworks', 'index.json'));
+  fs.unlinkSync(path.join(work, 'frameworks', 'framework-config.json'));
   const r2 = I.seedUserData(seed, work);
-  assert.deepEqual(r2.copied, ['frameworks/index.json'], '第二次只补删掉的文件');
+  assert.deepEqual(r2.copied, ['frameworks/framework-config.json'], '第二次只补删掉的文件');
 });
 
 test('数据根写 .gitignore 自我忽略（K3：数据不能被 Git 跟踪）', () => {
@@ -116,7 +116,7 @@ test('parseGitIndexPaths：非 index 数据与 v4 返回空数组', () => {
 
 test('HTTP：/api/frameworks 读取用户数据目录；穿越与缺失拒绝', async () => {
   const work = path.join(dir('http-work'), 'vcsop');
-  put(work, 'frameworks/index.json', '{"schema":"vcsop-framework-index/1","frameworks":[]}');
+  put(work, 'frameworks/framework-config.json', '{"schema":"vcsop-framework-index/1","frameworks":[]}');
   put(work, 'frameworks/generic/outline.md', '# 大纲\n');
   S.startServer(0, work, { seed: false });
   await new Promise((res, rej) => { if (S.server.listening) return res(); S.server.once('listening', res); S.server.once('error', rej); });
@@ -142,21 +142,15 @@ test('HTTP：/api/frameworks 读取用户数据目录；穿越与缺失拒绝', 
   }
 });
 
-test('HTTP：/api/frameworks/meta 来源徽标（内置/已修改/自定义/缺失）与收藏/停用写入 meta.json', async () => {
+test('HTTP：框架运行时目录（D3-A）、来源徽标、卡片信息覆盖（D2-A）、分组&标签配置', async () => {
   const work = path.join(dir('meta-work'), 'vcsop');
-  const fws = [
-    { id: 'generic', name: '通用', kind: 'mindmap', path: 'frameworks/generic/framework.json' },
-    { id: 'edited', name: '改过的', kind: 'mindmap', path: 'frameworks/edited/framework.json' },
-    { id: 'paper', name: '论文', kind: 'mindmap', path: 'frameworks/paper/framework.json' },
-    { id: 'gone', name: '缺失', kind: 'mindmap', path: 'frameworks/gone/framework.json' },
-    { id: 'evil', name: '穿越', kind: 'mindmap', path: 'frameworks/../framework.json' }
-  ];
-  put(work, 'frameworks/index.json', JSON.stringify({ schema: 'vcsop-framework-index/1', frameworks: fws }));
-  const builtinText = '{"schema":"vcsop-framework/1","id":"generic"}\n';
+  const builtinText = '{"schema":"vcsop-framework/1","id":"generic","name":"通用","description":"内置描述","tags":["通用","汇报"],"useCases":["项目进展"],"skeleton":{"title":"R","children":[{"title":"c1","children":[{"title":"c1-1"}]}]},"variants":[{"id":"brief","name":"简报","include":[]}]}\n';
+  const sha = t => crypto.createHash('sha256').update(Buffer.from(t, 'utf8')).digest('hex');
   put(work, 'frameworks/generic/framework.json', builtinText);
   put(work, 'frameworks/edited/framework.json', '{"schema":"vcsop-framework/1","id":"edited","description":"用户改过"}\n');
-  put(work, 'frameworks/paper/framework.json', '{"schema":"vcsop-framework/1","id":"paper"}\n');
-  const sha = t => crypto.createHash('sha256').update(Buffer.from(t, 'utf8')).digest('hex');
+  put(work, 'frameworks/paper/framework.json', '{"schema":"vcsop-framework/1","id":"paper","name":"论文"}\n');
+  // 遗留手写 index.json 不再参与（只有一个不存在的条目）
+  put(work, 'frameworks/index.json', '{"schema":"vcsop-framework-index/1","frameworks":[{"id":"gone","path":"frameworks/gone/framework.json"}]}');
   put(work, 'seed.json', JSON.stringify({ version: '1.0.27', files: {
     'frameworks/generic/framework.json': sha(builtinText),
     'frameworks/edited/framework.json': sha('{"schema":"vcsop-framework/1","id":"edited"}\n')
@@ -175,26 +169,91 @@ test('HTTP：/api/frameworks/meta 来源徽标（内置/已修改/自定义/缺�
     assert.equal(list.ok, true);
     assert.equal(list.version, '1.0.27');
     const src = Object.fromEntries(list.frameworks.map(f => [f.id, f.source]));
-    assert.deepEqual(src, { generic: 'builtin', edited: 'builtin-modified', paper: 'custom', gone: 'missing' }, '非法路径条目被忽略');
+    assert.deepEqual(src, { edited: 'builtin-modified', generic: 'builtin', paper: 'custom' }, '扫描框架目录，不再读取手写 index.json');
+    const g = list.frameworks.find(f => f.id === 'generic');
+    assert.equal(g.name, '通用');
+    assert.deepEqual(g.tags, ['通用', '汇报']);
+    assert.equal(g.nodeCount, 3);
+    assert.equal(g.maxDepth, 2);
+    assert.deepEqual(g.variants, [{ id: 'brief', name: '简报' }]);
+    assert.equal(g.dirPath, 'vcsop/frameworks/generic/');
     assert.ok(list.frameworks.every(f => f.disabled === false && f.favorite === false));
+    // 生成的 index.json（兼容旧客户端）
+    const idx = JSON.parse((await req('GET', '/api/frameworks/index.json')).text);
+    assert.equal(idx.generated, true);
+    assert.deepEqual(idx.frameworks.map(f => f.id).sort(), ['edited', 'generic', 'paper']);
+    // 卡片信息覆盖：只写 meta.json，framework.json 与来源不变
     const fav = await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'paper', favorite: true }));
     assert.equal(fav.status, 200);
-    assert.equal(fav.body.meta.favorite, true);
+    const edit = await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'generic', name: '通用演示（我的名字）', description: '我的描述', tags: ['通用', '汇报', '通用', ' 常用 '], useCases: ['季度总结'], defaultVariant: 'brief' }));
+    assert.equal(edit.status, 200, edit.text);
+    assert.deepEqual(edit.body.framework.tags, ['通用', '汇报', '常用']);
+    assert.equal(edit.body.framework.defaultVariant, 'brief');
+    assert.equal(edit.body.framework.source, 'builtin');
+    assert.equal(fs.readFileSync(path.join(work, 'frameworks', 'generic', 'framework.json'), 'utf8'), builtinText, 'framework.json 不动');
+    const metaFile = JSON.parse(fs.readFileSync(path.join(work, 'frameworks', 'generic', 'meta.json'), 'utf8'));
+    assert.equal(metaFile.name, '通用演示（我的名字）');
+    const idx2 = JSON.parse((await req('GET', '/api/frameworks/index.json')).text);
+    assert.equal(idx2.frameworks.find(f => f.id === 'generic').name, '通用演示（我的名字）', '从框架新建列表使用覆盖后的名称');
     const dis = await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'generic', disabled: true }));
     assert.equal(dis.status, 200);
-    assert.equal(dis.body.meta.disabled, true);
-    const metaFile = JSON.parse(fs.readFileSync(path.join(work, 'frameworks', 'generic', 'meta.json'), 'utf8'));
-    assert.deepEqual(metaFile, { disabled: true }, '停用写入 vcsop/frameworks/<id>/meta.json');
-    const after = (await req('GET', '/api/frameworks/meta')).body.frameworks;
-    assert.equal(after.find(f => f.id === 'generic').disabled, true);
-    assert.equal(after.find(f => f.id === 'paper').favorite, true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'frameworks', 'generic', 'meta.json'), 'utf8')).favorite, undefined);
+    assert.equal((await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'generic', defaultVariant: 'nope' }))).status, 400);
+    assert.equal((await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'generic', name: '   ' }))).status, 400);
+    const reset = await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'generic', reset: true }));
+    assert.equal(reset.body.framework.name, '通用');
+    assert.equal(reset.body.framework.disabled, true, '恢复默认信息保留收藏/停用');
     assert.equal((await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'nope', disabled: true }))).status, 404);
-    const evil = await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'evil', disabled: true }));
-    assert.ok(evil.status === 403 || evil.status === 404, '穿越路径条目不参与更新：' + evil.status);
-    assert.ok(!fs.existsSync(path.join(work, 'meta.json')) && !fs.existsSync(path.join(work, 'frameworks', 'meta.json')), '穿越不写 meta.json');
-    assert.equal((await req('POST', '/api/frameworks/meta', JSON.stringify({ id: 'generic' }))).status, 400);
     assert.equal((await req('POST', '/api/frameworks/meta', JSON.stringify({ id: '', disabled: true }))).status, 400);
+    // 分组&标签配置
+    const cfg0 = (await req('GET', '/api/frameworks/config')).body;
+    assert.equal(cfg0.config.sources.map(s => s.id).join(','), 'builtin,builtin-modified,custom,missing');
+    assert.equal(cfg0.config.display.perRow, 3);
+    const saved = await req('POST', '/api/frameworks/config', JSON.stringify({ config: {
+      groups: [{ id: 'g1', name: '我的分组', tags: ['论文'], ids: ['paper'] }], tags: ['论文', '论文'],
+      sources: [{ id: 'custom', name: '我做的' }, { id: 'evil', name: 'x' }], display: { showDisabled: true, perRow: 9, previewWidth: 90 }
+    } }));
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual(saved.body.config.groups, [{ id: 'g1', name: '我的分组', tags: ['论文'], ids: ['paper'] }]);
+    assert.deepEqual(saved.body.config.tags, ['论文']);
+    assert.deepEqual(saved.body.config.sources.map(s => s.name), ['内置', '内置·已修改', '我做的', '文件缺失']);
+    assert.deepEqual(saved.body.config.display, { showDisabled: true, perRow: 3, previewWidth: 60 });
+    assert.ok(fs.existsSync(path.join(work, 'frameworks', 'framework-config.json')));
+    assert.equal((await req('POST', '/api/frameworks/config', JSON.stringify({ config: [] }))).status, 400);
   } finally {
     await new Promise(r => S.server.close(r));
+  }
+});
+
+test('HTTP：/api/library/sources 推断 Library 模板来源（内置 / 内置·已修改 / 自定义）', async () => {
+  const base = dir('lib-src');
+  const work = path.join(base, 'vcsop');
+  const seeds = path.join(base, 'seeds');
+  const tpl = (id, title, file) => ({ promptTemplateID: id, promptTemplateTitle: title, promptTemplateType: 'Type-a', promptTemplateDeckRole: 'general', promptTemplateEnabled: true, promptTemplateContent: { file: file, inline: '' } });
+  const seedBody = '# 内置主指令\n';
+  put(seeds, 'library/promptTemplateLibrary.json', JSON.stringify({ template: [tpl('p-15', '内置主指令', './library/llm-instructions/内置主指令.md'), tpl('p-7', '内置规则', './library/rules/内置规则.md')] }));
+  put(seeds, 'library/llm-instructions/内置主指令.md', seedBody);
+  put(seeds, 'library/rules/内置规则.md', '# 规则\n');
+  put(work, 'library/promptTemplateLibrary.json', JSON.stringify({ template: [
+    tpl('p-15', '内置主指令', './library/llm-instructions/内置主指令.md'),
+    tpl('p-7', '我改过的规则', './library/rules/内置规则.md'),
+    tpl('p-99', '我自己的模板', './library/general/我的.md')
+  ] }));
+  put(work, 'library/llm-instructions/内置主指令.md', seedBody);
+  put(work, 'library/rules/内置规则.md', '# 规则（用户改过）\n');
+  const sha = t => crypto.createHash('sha256').update(Buffer.from(t, 'utf8')).digest('hex');
+  put(work, 'seed.json', JSON.stringify({ version: '1.0.27', files: {
+    'library/llm-instructions/内置主指令.md': sha(seedBody), 'library/rules/内置规则.md': sha('# 规则\n')
+  } }));
+  process.env.MD2MIND_SEEDS_DIR = seeds;
+  S.startServer(0, work, { seed: false });
+  await new Promise((res, rej) => { if (S.server.listening) return res(); S.server.once('listening', res); S.server.once('error', rej); });
+  const port = S.server.address().port;
+  try {
+    const body = await new Promise((res, rej) => http.get({ host: '127.0.0.1', port, path: '/api/library/sources' }, r => { const c = []; r.on('data', d => c.push(d)); r.on('end', () => res(Buffer.concat(c).toString())); }).on('error', rej));
+    assert.deepEqual(JSON.parse(body).sources, { 'p-15': 'builtin', 'p-7': 'builtin-modified', 'p-99': 'custom' });
+  } finally {
+    await new Promise(r => S.server.close(r));
+    delete process.env.MD2MIND_SEEDS_DIR;
   }
 });

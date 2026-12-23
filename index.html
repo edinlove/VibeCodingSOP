@@ -91,7 +91,7 @@
         <div class="file-picker-panel" id="filePickerPanel">
           <div class="file-picker-header">
             <span>打开文件</span>
-            <div class="fp-framework-actions"><button type="button" id="frameworkNewBtn">从框架新建</button><button type="button" id="frameworkManageBtn">框架管理</button></div>
+            <div class="fp-framework-actions"><button type="button" id="frameworkNewBtn">从框架新建</button></div>
           </div>
           <div class="file-picker-tab-content active" id="tabLocalContent">
             <div class="file-picker-upload-section">
@@ -122,14 +122,6 @@
           <div class="framework-modal-header"><span>从框架新建思维导图</span><button type="button" id="frameworkCreateClose" aria-label="关闭">&times;</button></div>
           <div class="framework-modal-body"><div id="frameworkCreateList" class="fm-list"></div><div id="frameworkCreateDetail" class="fm-detail"></div></div>
           <div class="framework-modal-footer"><span class="fm-muted">只新建 todo 文件；不修改框架源资产。</span><button type="button" id="frameworkCreateCancel">取消</button><button type="button" class="primary" id="frameworkCreateConfirm" disabled>创建并打开</button></div>
-        </div>
-      </div>
-      <!-- B1/M2：框架只读管理 -->
-      <div class="framework-modal-overlay" id="frameworkManageOverlay" style="display:none;">
-        <div class="framework-modal framework-manage" role="dialog" aria-label="框架管理（只读）">
-          <div class="framework-modal-header"><span>框架管理（只读）</span><div><button type="button" id="frameworkManageRefresh">刷新</button><button type="button" id="frameworkManageClose" aria-label="关闭">&times;</button></div></div>
-          <div class="framework-modal-body"><div id="frameworkManageList" class="fm-list"></div><div id="frameworkManageDetail" class="fm-detail"></div></div>
-          <div class="framework-modal-footer"><span class="fm-muted">框架来自 frameworks/；编辑请用外部编辑器后刷新。</span></div>
         </div>
       </div>
 
@@ -624,12 +616,48 @@
           </div>
           <div class="settings-note" id="settingsOptTreeNote">默认 = 服务工作目录（见“备份”页）。可填绝对路径（Windows 如 D:\资料，macOS 如 /Users/名字/资料）或相对服务工作目录的路径；保存后下次打开 Optimization 页即按该目录列出文件与文件夹。知识文件导出也从此目录复制。</div>
         </div>
+        <!-- 2026-12-24 D5-A：框架分组&标签（样式与 Library分组&标签 一致，放在其上方） -->
+        <div class="settings-group" id="settingsFrameworkConfig">
+          <div class="settings-group-title">框架分组&amp;标签</div>
+          <div class="settings-subtabs" id="fwCfgSubtabs">
+            <button type="button" class="settings-subtab active" data-kind="group">框架分组</button>
+            <button type="button" class="settings-subtab" data-kind="tag">框架标签</button>
+            <button type="button" class="settings-subtab" data-kind="source">框架来源</button>
+            <button type="button" class="settings-subtab" data-kind="display">卡片显示</button>
+          </div>
+          <div class="settings-list" id="fwCfgList">加载中...</div>
+          <div class="fwcfg-display" id="fwCfgDisplay" style="display:none;">
+            <div class="settings-field settings-toggle-row">
+              <label for="fwCfgShowDisabled">默认显示已停用的框架</label>
+              <input type="checkbox" id="fwCfgShowDisabled" class="settings-toggle" />
+            </div>
+            <div class="settings-field">
+              <label for="fwCfgPerRow">每行列数</label>
+              <select id="fwCfgPerRow" class="auto-save-interval">
+                <option value="2">2 列</option><option value="3">3 列（默认）</option><option value="4">4 列</option>
+              </select>
+            </div>
+            <div class="settings-field">
+              <label for="fwCfgPreviewWidth">右侧预览区宽度</label>
+              <input type="range" id="fwCfgPreviewWidth" min="25" max="60" step="5" value="40" />
+              <span class="settings-value" id="fwCfgPreviewWidthText">40%</span>
+            </div>
+            <div class="settings-note">作用于工具栏“框架”页卡片；预览区仍可拖动分割线临时调整。</div>
+          </div>
+          <div class="settings-lib-actions">
+            <button type="button" class="settings-btn" id="fwCfgAddBtn">新增</button>
+            <button type="button" class="settings-btn settings-btn-primary" id="fwCfgSaveBtn">保存配置</button>
+            <button type="button" class="settings-btn" id="fwCfgResetBtn" title="恢复内置默认分组/标签/来源名称/显示">恢复默认</button>
+            <span class="settings-note" id="fwCfgNote"></span>
+          </div>
+        </div>
         <!-- 2026-12-18 Q1：Library 分组与标签（原“外观”页移入“配置”页） -->
         <div class="settings-group" id="settingsLibraryConfig">
           <div class="settings-group-title">Library分组&amp;标签</div>
           <div class="settings-subtabs" id="libCfgSubtabs">
             <button type="button" class="settings-subtab active" data-kind="type">模板类型</button>
             <button type="button" class="settings-subtab" data-kind="tag">模板标签</button>
+            <button type="button" class="settings-subtab" data-kind="source">模板来源</button>
             <button type="button" class="settings-subtab" data-kind="scope">模板作用域</button>
             <button type="button" class="settings-subtab" data-kind="model">支持模型</button>
           </div>

@@ -1,0 +1,77 @@
+{
+  "schema": "vcsop-framework-config/1",
+  "groups": [
+    {
+      "id": "general",
+      "name": "通用与汇报",
+      "tags": [
+        "通用",
+        "汇报",
+        "演示",
+        "方案"
+      ],
+      "ids": [
+        "generic"
+      ]
+    },
+    {
+      "id": "research",
+      "name": "研究",
+      "tags": [
+        "研究",
+        "学术",
+        "论文",
+        "文献",
+        "阅读",
+        "科研"
+      ],
+      "ids": [
+        "academic-research",
+        "paper-reading",
+        "book-reading"
+      ]
+    }
+  ],
+  "tags": [
+    "通用",
+    "汇报",
+    "项目",
+    "方案",
+    "学术研究",
+    "研究设计",
+    "开题",
+    "论文",
+    "研究方法",
+    "文献阅读",
+    "论文拆解",
+    "文献综述",
+    "批判性阅读",
+    "书籍拆解",
+    "读书笔记",
+    "理论框架",
+    "读书报告"
+  ],
+  "sources": [
+    {
+      "id": "builtin",
+      "name": "内置"
+    },
+    {
+      "id": "builtin-modified",
+      "name": "内置·已修改"
+    },
+    {
+      "id": "custom",
+      "name": "自定义"
+    },
+    {
+      "id": "missing",
+      "name": "文件缺失"
+    }
+  ],
+  "display": {
+    "showDisabled": false,
+    "perRow": 3,
+    "previewWidth": 40
+  }
+}

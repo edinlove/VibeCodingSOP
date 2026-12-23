@@ -16,17 +16,25 @@ import { clientLog } from '../../core/logger.js';
 const KINDS = [
   { key: 'type', listKey: 'promptTemplateType', nameKey: 'promptTemplateTypeName', label: '模板类型', fixedId: true, placeholder: '新类型' },
   { key: 'tag', listKey: 'promptTemplateTags', nameKey: 'promptTemplateTagName', label: '模板标签', fixedId: false, placeholder: '新标签' },
+  // 2026-12-24 D4-A：模板来源由文件自动推断（内置种子 / 修改 / 自定义），这里只能改名与排序
+  { key: 'source', listKey: 'promptTemplateSources', nameKey: 'promptTemplateSourceName', label: '模板来源', fixedId: true, noAdd: true, noDelete: true, placeholder: '' },
   { key: 'scope', listKey: 'promptTemplateScope', nameKey: 'promptTemplateScopeName', label: '模板作用域', fixedId: false, placeholder: '新作用域' },
   { key: 'model', listKey: 'promptTemplateModel', nameKey: 'promptTemplateModelName', label: '支持模型', fixedId: false, placeholder: '新模型' }
 ];
 const DEFAULT_SCOPES = ['Global', 'Project', 'Task'];
 const DEFAULT_MODELS = ['Kimi2.6', 'Kimi 2.7', 'GPT 5.1', 'QCode 3.0'];
+const DEFAULT_SOURCES = [
+  { id: 'builtin', name: '内置' }, { id: 'builtin-modified', name: '内置·已修改' },
+  { id: 'custom', name: '自定义' }, { id: 'missing', name: '文件缺失' }
+];
 const NOTE_DEFAULT = '保存后写入 prompt/promptTemplateConfig.json（自动备份）；删除或改名会同步到模板库。';
+const NOTE_SOURCE = '模板来源按文件自动推断：ID 在内置种子库且标题/类型/Deck 用途/正文未改 = 内置；有改动 = 内置·已修改；种子库中没有 = 自定义。这里只能改名与排序，保存后写入 promptTemplateConfig.json 的 promptTemplateSources。';
 const NOTE_DIRTY = '有未保存的修改（新增/改名/排序），点击“保存配置”写入文件；删除会立即写入。';
 
 let config = null;
 let library = null;
 let rows = { type: [], tag: [], scope: [], model: [] };
+let sourceMap = {}; // 2026-12-24：模板 ID → 推断来源（/api/library/sources）
 let activeKey = 'type';
 let loaded = false;
 let dirty = false; // 有未保存编辑时，重新打开设置不覆盖用户输入
@@ -50,6 +58,7 @@ function postJson(url, body) {
 }
 
 function defaultRows(kind, lib) {
+  if (kind.key === 'source') return DEFAULT_SOURCES.map(function(s) { return { id: s.id, name: s.name, origId: s.id, isNew: false, deleted: false }; });
   if (kind.key === 'scope') return DEFAULT_SCOPES.map(function(n) { return { id: n, name: n, origId: n, isNew: false, deleted: false }; });
   if (kind.key === 'model') {
     var out = [];
@@ -70,6 +79,15 @@ function loadRows() {
   rows = {};
   KINDS.forEach(function(kind) {
     var list = (config && Array.isArray(config[kind.listKey])) ? config[kind.listKey] : null;
+    // 来源：固定 4 个 id；配置缺项时补默认名（顺序以配置为准）
+    if (kind.key === 'source') {
+      var byId = {};
+      (list || []).forEach(function(item) { if (item && item.id) byId[item.id] = item; });
+      rows[kind.key] = (list && list.length ? list.map(function(item) { return item.id; }) : []).concat(DEFAULT_SOURCES.map(function(s) { return s.id; }))
+        .filter(function(id, i, arr) { return id && DEFAULT_SOURCES.some(function(s) { return s.id === id; }) && arr.indexOf(id) === i; })
+        .map(function(id) { var item = byId[id] || {}; var d = DEFAULT_SOURCES.filter(function(s) { return s.id === id; })[0]; return { id: id, name: item[kind.nameKey] || d.name, origId: id, isNew: false, deleted: false }; });
+      return;
+    }
     if (!list || !list.length) {
       rows[kind.key] = defaultRows(kind, library);
       return;
@@ -92,6 +110,7 @@ function usageCount(kind, id) {
     if (kind.key === 'tag') return Array.isArray(t.promptTemplateTags) && t.promptTemplateTags.indexOf(id) !== -1;
     if (kind.key === 'scope') return (t.promptTemplateScope || '') === id;
     if (kind.key === 'model') return Array.isArray(t.promptTemplateModel) && t.promptTemplateModel.indexOf(id) !== -1;
+    if (kind.key === 'source') return sourceMap[t.promptTemplateID] === id;
     return false;
   }).length;
 }
@@ -99,7 +118,7 @@ function usageCount(kind, id) {
 function setDirty(v) {
   dirty = v;
   if (elNote()) {
-    elNote().textContent = dirty ? NOTE_DIRTY : NOTE_DEFAULT;
+    elNote().textContent = dirty ? NOTE_DIRTY : (activeKey === 'source' ? NOTE_SOURCE : NOTE_DEFAULT);
     elNote().classList.toggle('dirty', !!dirty);
   }
 }
@@ -110,6 +129,10 @@ function renderSubtabs() {
   el.querySelectorAll('.settings-subtab').forEach(function(b) {
     b.classList.toggle('active', b.getAttribute('data-kind') === activeKey);
   });
+  var kind = kindDef(activeKey);
+  var add = document.getElementById('libCfgAddBtn');
+  if (add) add.style.display = kind && kind.noAdd ? 'none' : '';
+  if (!dirty) setDirty(false);
 }
 
 function esc(s) {
@@ -137,7 +160,7 @@ function renderList() {
       '<span class="libcfg-usage' + (n ? ' has-use' : '') + '">' + (n ? n + ' 个模板' : '未使用') + '</span>' +
       '<button type="button" class="settings-btn libcfg-act" data-act="up" data-idx="' + idx + '" title="上移">↑</button>' +
       '<button type="button" class="settings-btn libcfg-act" data-act="down" data-idx="' + idx + '" title="下移">↓</button>' +
-      '<button type="button" class="settings-btn libcfg-act libcfg-del" data-act="del" data-idx="' + idx + '" title="删除">×</button></div>';
+      (kind.noDelete ? '' : '<button type="button" class="settings-btn libcfg-act libcfg-del" data-act="del" data-idx="' + idx + '" title="删除">×</button>') + '</div>';
   });
   el.innerHTML = html;
 }
@@ -277,6 +300,7 @@ function onListInput(e) {
 
 function addRow() {
   var kind = kindDef(activeKey);
+  if (kind.noAdd) { showToastMsg(kind.label + '为固定项（按文件自动推断），不能新增；可改名与排序'); return; }
   var list = rows[activeKey];
   var n = 1;
   var base = kind.placeholder;
@@ -463,8 +487,8 @@ function notifyFrames() {
 export function reloadLibraryConfig() {
   if (!loaded) { initLibraryConfig(); return; }
   if (dirty) return; // 不覆盖用户尚未保存的编辑
-  Promise.all([getJson('/api/prompt/config?_=' + Date.now()), getJson('/api/prompt/library?_=' + Date.now())])
-    .then(function(res) { config = res[0]; library = res[1]; loadRows(); render(); })
+  Promise.all([getJson('/api/prompt/config?_=' + Date.now()), getJson('/api/prompt/library?_=' + Date.now()), getJson('/api/library/sources?_=' + Date.now()).catch(function() { return {}; })])
+    .then(function(res) { config = res[0]; library = res[1]; sourceMap = (res[2] && res[2].sources) || {}; loadRows(); render(); })
     .catch(function() {});
 }
 
@@ -473,10 +497,11 @@ export function initLibraryConfig() {
   if (!root) return;
   loaded = true;
   if (elNote() && !dirty) setDirty(false);
-  Promise.all([getJson('/api/prompt/config?_=' + Date.now()), getJson('/api/prompt/library?_=' + Date.now())])
+  Promise.all([getJson('/api/prompt/config?_=' + Date.now()), getJson('/api/prompt/library?_=' + Date.now()), getJson('/api/library/sources?_=' + Date.now()).catch(function() { return {}; })])
     .then(function(res) {
       config = res[0];
       library = res[1];
+      sourceMap = (res[2] && res[2].sources) || {};
       loadRows();
       render();
     })

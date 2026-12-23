@@ -11,10 +11,12 @@ function requestJson(url, options) {
 export function loadLibrary(initializeModalOptions, renderLibrary) {
   Promise.all([
     requestJson('/api/prompt/config?_=' + Date.now()),
-    requestJson('/api/prompt/library?_=' + Date.now())
+    requestJson('/api/prompt/library?_=' + Date.now()),
+    requestJson('/api/library/sources?_=' + Date.now()).catch(function() { return {}; })
   ]).then(function(results) {
     S.config = results[0];
     S.library = results[1];
+    S.sources = (results[2] && results[2].sources) || {};
 
     // Build type/tag maps
     S.typeMap = {};
@@ -36,6 +38,13 @@ export function loadLibrary(initializeModalOptions, renderLibrary) {
     console.error('Failed to load library:', err);
     document.getElementById('libraryContent').innerHTML = '<div class="empty-state">加载失败: ' + escapeHtml(err.message) + '</div>';
   });
+}
+
+// 2026-12-24：保存/恢复模板后重新推断来源（只读，服务端按种子库比对）
+export function loadSources() {
+  return fetch('/api/library/sources?_=' + Date.now()).then(function(r) { return r.json(); })
+    .then(function(j) { S.sources = (j && j.sources) || {}; })
+    .catch(function() { S.sources = S.sources || {}; });
 }
 
 export function saveLibrary(library) {

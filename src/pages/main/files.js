@@ -183,8 +183,13 @@ document.getElementById('saveConfirmCancel').addEventListener('click', function(
 	      loadTodoFile(S.pendingOpenFile);
 	      hideFilePicker();
 	    }
-	    // pendingAction === 'new' 时，关闭弹窗，不新建文件
-	    S.pendingOpenFile = null;
+    // pendingAction === 'new' 时，关闭弹窗，不新建文件
+    // 2026-12-24：“从框架新建”选择不保存当前文件后，继续打开新建弹窗（原来取消后无任何反应）
+    if (S.pendingAction === 'framework' && S.pendingFrameworkCreate) {
+      S.pendingFrameworkCreate = false;
+      import('./frameworkManager.js').then(m => m.showFrameworkCreate());
+    }
+    S.pendingOpenFile = null;
 	    S.pendingAction = null;
 	  });
 

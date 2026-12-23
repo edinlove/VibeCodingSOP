@@ -6,17 +6,25 @@ const path = require('node:path');
 const parser = require('../js/parser.js');
 const F = require('../js/framework-instantiate.js');
 const ROOT = path.resolve(__dirname, '..');
-const INDEX = JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds/frameworks/index.json'), 'utf8'));
-const ASSETS = INDEX.frameworks.map(entry => ({ entry, framework: JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds', entry.path), 'utf8')) }));
+// 2026-12-24 D3-A：不再有手写 index.json，按 seeds/frameworks/<id>/framework.json 扫描
+const FW_ROOT = path.join(ROOT, 'seeds/frameworks');
+const ASSETS = fs.readdirSync(FW_ROOT, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(FW_ROOT, e.name, 'framework.json'))).sort((a, b) => a.name.localeCompare(b.name)).map(d => {
+  const framework = JSON.parse(fs.readFileSync(path.join(FW_ROOT, d.name, 'framework.json'), 'utf8'));
+  return { entry: { id: d.name, path: 'frameworks/' + d.name + '/framework.json' }, framework };
+});
 function uuid(i) { return 'aaaaaaaa-aaaa-4aaa-8aaa-' + String(i + 1).padStart(12, '0'); }
 function copy(v) { return JSON.parse(JSON.stringify(v)); }
 function count(n) { return 1 + (n.children || []).reduce((s, c) => s + count(c), 0); }
 function flatten(n, out) { out = out || []; out.push(n); (n.children || []).forEach(c => flatten(c, out)); return out; }
-test('四套资产全部通过框架校验，节点数与索引一致，只有根章 key 用于变体', () => {
+test('四套资产全部通过框架校验，节点数与目录统计一致，只有根章 key 用于变体', () => {
+  const S = require(path.join(ROOT, 'hosts', 'server.js'));
+  const cat = S._internal.buildFrameworkCatalog();
   for (const { entry, framework } of ASSETS) {
     const diags = F.validateFrameworkAsset(framework);
     assert.deepEqual(diags.filter(d => d.blocking), [], entry.id + ': ' + JSON.stringify(diags));
-    assert.equal(count(framework.skeleton), entry.nodeCount);
+    const c = cat.frameworks.find(f => f.id === entry.id);
+    assert.ok(c, entry.id + ' 应在目录中');
+    assert.equal(count(framework.skeleton), c.nodeCount);
     assert.ok(F.chapterKeys(framework.skeleton).length > 0);
     const rootKeys = F.chapterKeys(framework.skeleton);
     for (const v of framework.variants) assert.ok(v.include.every(k => rootKeys.includes(k)), entry.id + ' / ' + v.id);

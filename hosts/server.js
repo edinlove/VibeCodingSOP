@@ -571,54 +571,208 @@ function ensureDataProtection(workDir) {
   return gi;
 }
 function sha256File(p) { return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'); }
-// ===== 框架管理（2026-12-24）：来源徽标（内置 / 内置·已修改 / 自定义）+ 收藏/停用（<框架目录>/meta.json） =====
+// ===== 框架管理（2026-12-24）：运行时目录 + 来源徽标 + 卡片信息覆盖 + 分组/标签配置 =====
+// D3-A：不再读取手写的 index.json；/api/frameworks/index.json 由本模块按各框架 framework.json 即时生成（单一来源）。
+// D2-A：卡片信息（名称/描述/标签/适用场景/默认变体）编辑后只写 <框架目录>/meta.json 覆盖值，framework.json 不动，
+//       因此“内置”徽标保持内置；来源 = framework.json 与 seed.json 记录的内置校验值比对。
 function readJsonSafe(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (_) { return null; }
 }
-function frameworkEntryDir(entry) {
-  const root = path.join(WORK_DIR, 'frameworks');
-  const rel = String((entry && entry.path) || '').replace(/^\.\//, '');
-  if (!rel.startsWith('frameworks/') || rel.includes('..') || rel.includes('\\')) return null;
-  const dirRel = path.posix.dirname(rel);
-  if (dirRel === 'frameworks') return null;
-  const dir = path.resolve(WORK_DIR, ...dirRel.split('/'));
-  return isInsidePath(dir, root) && dir !== root ? { root, rel, dir } : null;
-}
-function listFrameworkMeta() {
-  const root = path.join(WORK_DIR, 'frameworks');
-  const index = readJsonSafe(path.join(root, 'index.json'));
+function frameworkRoot() { return path.join(WORK_DIR, 'frameworks'); }
+function seedInfo() {
   const seed = readJsonSafe(path.join(WORK_DIR, 'seed.json')) || {};
-  const seeded = seed.files && typeof seed.files === 'object' ? seed.files : {};
+  return { version: seed.version || '', files: seed.files && typeof seed.files === 'object' ? seed.files : {} };
+}
+function countSkeleton(n) {
+  let nodes = 0, maxDepth = 0;
+  const walk = (x, d) => {
+    if (!x || typeof x !== 'object') return;
+    nodes++; if (d > maxDepth) maxDepth = d;
+    (Array.isArray(x.children) ? x.children : []).forEach(c => walk(c, d + 1));
+  };
+  walk(n, 0);
+  return { nodes, maxDepth };
+}
+function strList(v, max) {
+  if (!Array.isArray(v)) return [];
+  const out = [], seen = new Set();
+  for (const x of v) {
+    const s = String(x == null ? '' : x).trim().slice(0, 60);
+    if (!s || seen.has(s)) continue;
+    seen.add(s); out.push(s);
+    if (out.length >= (max || 30)) break;
+  }
+  return out;
+}
+function validFrameworkDirName(name) { return typeof name === 'string' && name && name !== '.' && name !== '..' && !/[\\/]/.test(name) && !/[\x00-\x1f]/.test(name); }
+// 扫描 <WORK_DIR>/frameworks/<id>/framework.json（每个子目录一个框架）
+function buildFrameworkCatalog() {
+  const root = frameworkRoot();
+  const seed = seedInfo();
   const out = [];
-  for (const entry of (index && Array.isArray(index.frameworks)) ? index.frameworks : []) {
-    const where = frameworkEntryDir(entry);
-    if (!entry || !entry.id || !where) continue;
-    const meta = readJsonSafe(path.join(where.dir, 'meta.json')) || {};
-    const fwFile = path.join(WORK_DIR, ...where.rel.split('/'));
+  let dirs = [];
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort(); } catch (_) { return { version: seed.version, frameworks: out }; }
+  for (const name of dirs) {
+    if (name.startsWith('.') || name.startsWith('_') || !validFrameworkDirName(name)) continue;
+    const fwFile = path.join(root, name, 'framework.json');
+    if (!fs.existsSync(fwFile)) continue;
+    const f = readJsonSafe(fwFile);
+    if (!f || typeof f !== 'object') continue;
+    const id = typeof f.id === 'string' && f.id ? f.id : name;
+    const rel = 'frameworks/' + name + '/framework.json';
+    const meta = readJsonSafe(path.join(root, name, 'meta.json')) || {};
     let source = 'custom';
-    if (!fs.existsSync(fwFile)) source = 'missing';
-    else if (seeded[where.rel]) source = sha256File(fwFile) === seeded[where.rel] ? 'builtin' : 'builtin-modified';
+    if (seed.files[rel]) source = sha256File(fwFile) === seed.files[rel] ? 'builtin' : 'builtin-modified';
+    const c = countSkeleton(f.skeleton);
+    const variants = (Array.isArray(f.variants) ? f.variants : []).filter(v => v && v.id).map(v => ({ id: String(v.id), name: String(v.name || v.id) }));
+    const pick = (key, def) => (meta[key] !== undefined ? meta[key] : def);
     out.push({
-      id: entry.id, name: entry.name || entry.id, kind: entry.kind || '', path: where.rel, source,
-      disabled: meta.disabled === true, favorite: meta.favorite === true,
-      seedVersion: seeded[where.rel] ? (seed.version || '') : ''
+      id, dir: name, path: rel, dirPath: 'vcsop/frameworks/' + name + '/', kind: f.kind || 'mindmap',
+      name: String(pick('name', f.name || id)).slice(0, 120),
+      description: String(pick('description', f.description || '')).slice(0, 600),
+      tags: strList(pick('tags', f.tags), 30),
+      useCases: strList(pick('useCases', f.useCases), 20),
+      narrative: f.narrative || '', readingMode: f.readingMode || '', defaultTemplate: f.defaultTemplate || '',
+      slideBudget: f.slideBudget && typeof f.slideBudget === 'object' ? f.slideBudget : null,
+      nodeCount: c.nodes, maxDepth: c.maxDepth, variants,
+      defaultVariant: variants.some(v => v.id === meta.defaultVariant) ? meta.defaultVariant : '',
+      hasOutline: fs.existsSync(path.join(root, name, 'outline.md')),
+      source, seedVersion: seed.files[rel] ? seed.version : '',
+      favorite: meta.favorite === true, disabled: meta.disabled === true,
+      overridden: ['name', 'description', 'tags', 'useCases', 'defaultVariant'].some(k => meta[k] !== undefined)
     });
   }
-  return { version: seed.version || '', frameworks: out };
+  return { version: seed.version, frameworks: out };
+}
+// 兼容旧客户端：/api/frameworks/index.json 结构不变，内容由目录即时生成
+function frameworkIndexFromCatalog(catalog) {
+  return {
+    schema: 'vcsop-framework-index/1', generated: true, version: catalog.version,
+    frameworks: catalog.frameworks.filter(f => f.kind === 'mindmap').map(f => ({
+      id: f.id, name: f.name, kind: f.kind, narrative: f.narrative, readingMode: f.readingMode,
+      nodeCount: f.nodeCount, maxDepth: f.maxDepth, slideBudget: f.slideBudget, defaultTemplate: f.defaultTemplate,
+      tags: f.tags, path: f.path
+    }))
+  };
+}
+function findFramework(id) {
+  const hit = buildFrameworkCatalog().frameworks.find(f => f.id === id);
+  if (!hit) { const e = new Error('框架不存在：' + id); e.status = 404; throw e; }
+  return hit;
 }
 function updateFrameworkMeta(id, patch) {
-  const root = path.join(WORK_DIR, 'frameworks');
-  const index = readJsonSafe(path.join(root, 'index.json'));
-  const entry = ((index && Array.isArray(index.frameworks)) ? index.frameworks : []).find(e => e && e.id === id);
-  if (!entry) { const e = new Error('框架不存在：' + id); e.status = 404; throw e; }
-  const where = frameworkEntryDir(entry);
-  if (!where) { const e = new Error('框架路径非法'); e.status = 403; throw e; }
-  const metaPath = path.join(where.dir, 'meta.json');
+  const fw = findFramework(id);
+  const metaPath = path.join(frameworkRoot(), fw.dir, 'meta.json');
   const meta = readJsonSafe(metaPath) || {};
+  if (patch.reset === true) {
+    for (const k of ['name', 'description', 'tags', 'useCases', 'defaultVariant']) delete meta[k];
+  }
   if (typeof patch.favorite === 'boolean') meta.favorite = patch.favorite;
   if (typeof patch.disabled === 'boolean') meta.disabled = patch.disabled;
+  if (typeof patch.name === 'string') { const v = patch.name.trim().slice(0, 120); if (!v) { const e = new Error('名称不能为空'); e.status = 400; throw e; } meta.name = v; }
+  if (typeof patch.description === 'string') meta.description = patch.description.trim().slice(0, 600);
+  if (patch.tags !== undefined) meta.tags = strList(patch.tags, 30);
+  if (patch.useCases !== undefined) meta.useCases = strList(patch.useCases, 20);
+  if (typeof patch.defaultVariant === 'string') {
+    const v = patch.defaultVariant.trim();
+    if (v && !fw.variants.some(x => x.id === v)) { const e = new Error('默认变体不存在：' + v); e.status = 400; throw e; }
+    if (v) meta.defaultVariant = v; else delete meta.defaultVariant;
+  }
+  const INFO_KEYS = ['name', 'description', 'tags', 'useCases', 'defaultVariant'];
+  const hasAny = ['favorite', 'disabled'].some(k => typeof patch[k] === 'boolean') || INFO_KEYS.some(k => meta[k] !== undefined) || patch.reset === true;
+  if (!hasAny) { const e = new Error('没有可保存的字段'); e.status = 400; throw e; }
   writeAtomic(metaPath, JSON.stringify(meta, null, 2) + '\n');
   return meta;
+}
+// ---------- 框架分组&标签配置（vcsop/frameworks/framework-config.json） ----------
+function defaultFrameworkConfig() {
+  return {
+    schema: 'vcsop-framework-config/1',
+    groups: [
+      { id: 'general', name: '通用与汇报', tags: ['通用', '汇报', '演示', '方案'], ids: ['generic'] },
+      { id: 'research', name: '研究', tags: ['研究', '学术', '论文', '文献', '阅读', '科研'], ids: ['academic-research', 'paper-reading', 'book-reading'] }
+    ],
+    tags: ['通用', '汇报', '项目', '方案', '学术研究', '研究设计', '开题', '论文', '研究方法', '文献阅读', '论文拆解', '文献综述', '批判性阅读', '书籍拆解', '读书笔记', '理论框架', '读书报告'],
+    sources: [
+      { id: 'builtin', name: '内置' },
+      { id: 'builtin-modified', name: '内置·已修改' },
+      { id: 'custom', name: '自定义' },
+      { id: 'missing', name: '文件缺失' }
+    ],
+    display: { showDisabled: false, perRow: 3, previewWidth: 40 }
+  };
+}
+function normalizeFrameworkConfig(raw) {
+  const def = defaultFrameworkConfig();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const cfg = Object.assign(def, {});
+  if (Array.isArray(raw.groups)) {
+    const seen = new Set();
+    cfg.groups = raw.groups.map((g, i) => {
+      const id = String((g && g.id) || '').trim() || ('group-' + (i + 1));
+      const name = String((g && g.name) || '').trim().slice(0, 40) || ('分组' + (i + 1));
+      return { id: seen.has(id) ? id + '-' + (i + 1) : id, name, tags: strList(g && g.tags, 30), ids: strList(g && g.ids, 50) };
+    });
+    cfg.groups.forEach(g => seen.add(g.id));
+  }
+  if (Array.isArray(raw.tags)) cfg.tags = strList(raw.tags, 200);
+  const SOURCE_IDS = ['builtin', 'builtin-modified', 'custom', 'missing'];
+  if (Array.isArray(raw.sources)) {
+    const byId = new Map(raw.sources.map(s => [s && s.id, s]));
+    cfg.sources = SOURCE_IDS.map(id => ({ id, name: String((byId.get(id) && byId.get(id).name) || '').trim().slice(0, 20) || def.sources.find(s => s.id === id).name }));
+  }
+  if (raw.display && typeof raw.display === 'object') {
+    cfg.display = {
+      showDisabled: raw.display.showDisabled === true,
+      perRow: [2, 3, 4].includes(Number(raw.display.perRow)) ? Number(raw.display.perRow) : 3,
+      previewWidth: Math.max(25, Math.min(60, Number(raw.display.previewWidth) || 40))
+    };
+  }
+  cfg.schema = 'vcsop-framework-config/1';
+  return cfg;
+}
+function frameworkConfigPath() { return path.join(frameworkRoot(), 'framework-config.json'); }
+function readFrameworkConfig() {
+  const raw = readJsonSafe(frameworkConfigPath());
+  return raw ? normalizeFrameworkConfig(raw) : defaultFrameworkConfig();
+}
+function saveFrameworkConfig(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { const e = new Error('配置格式错误'); e.status = 400; throw e; }
+  const cfg = normalizeFrameworkConfig(raw);
+  fs.mkdirSync(frameworkRoot(), { recursive: true });
+  const file = frameworkConfigPath();
+  if (fs.existsSync(file)) createBackup(file);
+  writeAtomic(file, JSON.stringify(cfg, null, 2) + '\n');
+  return cfg;
+}
+// ---------- Library 模板来源（D4-A：推断，不手填） ----------
+// 内置：ID 在 seeds/library/promptTemplateLibrary.json 中，且标题/类型/Deck 用途/正文文件（校验值）未改；
+// 内置·已修改：ID 在种子库中但上述内容有变化；自定义：种子库中没有该 ID。
+const LIB_SOURCE_FIELDS = ['promptTemplateTitle', 'promptTemplateType', 'promptTemplateDeckRole', 'promptTemplateFragmentKind', 'promptTemplateEnabled'];
+function libraryTemplateSources() {
+  const lib = readJsonSafe(PROMPT_LIBRARY_PATH) || {};
+  const seedLib = readJsonSafe(path.join(seedsDir(), 'library', 'promptTemplateLibrary.json')) || {};
+  const seed = seedInfo();
+  const seedById = new Map((Array.isArray(seedLib.template) ? seedLib.template : []).filter(t => t && t.promptTemplateID).map(t => [t.promptTemplateID, t]));
+  const out = {};
+  for (const t of (Array.isArray(lib.template) ? lib.template : [])) {
+    if (!t || !t.promptTemplateID) continue;
+    const s = seedById.get(t.promptTemplateID);
+    if (!s) { out[t.promptTemplateID] = 'custom'; continue; }
+    let same = LIB_SOURCE_FIELDS.every(k => String(t[k] == null ? '' : t[k]) === String(s[k] == null ? '' : s[k]));
+    const tf = String((t.promptTemplateContent && t.promptTemplateContent.file) || '');
+    const sf = String((s.promptTemplateContent && s.promptTemplateContent.file) || '');
+    const inline = (t.promptTemplateContent && t.promptTemplateContent.inline) || '';
+    if (tf) {
+      // 正文文件：引用与种子一致，且文件内容校验值与 seed.json 记录一致才算内置
+      const found = findTemplateFile(splitTemplateRef(tf).file);
+      const rel = found && found.dir ? 'library/' + found.dir + '/' + splitTemplateRef(tf).file : '';
+      const known = rel ? seed.files[rel] : undefined;
+      same = same && splitTemplateRef(tf).file === splitTemplateRef(sf).file && !!known && !!found && sha256File(found.path) === known;
+    } else same = same && inline === ((s.promptTemplateContent && s.promptTemplateContent.inline) || '');
+    out[t.promptTemplateID] = same ? 'builtin' : 'builtin-modified';
+  }
+  return out;
 }
 // R6（1.0 无旧用户）：旧版把数据直接放在“数据目录”本身（todos/library/…）；发现时只提示，不搬迁、不删除。
 function legacyDataDirs() {
@@ -2157,12 +2311,12 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // /api/frameworks/meta — 来源、收藏、停用状态（必须放在文件路由之前）
+  // /api/frameworks/meta — 运行时目录（D3-A）+ 来源、收藏/停用、卡片信息覆盖（必须放在文件路由之前）
   if (urlPath === '/api/frameworks/meta') {
     if (req.method === 'GET') {
       try {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ ok: true, ...listFrameworkMeta() }));
+        res.end(JSON.stringify({ ok: true, ...buildFrameworkCatalog() }));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: err.message }));
@@ -2171,7 +2325,7 @@ const server = http.createServer((req, res) => {
     }
     if (req.method === 'POST') {
       let body = '', size = 0;
-      req.on('data', chunk => { size += chunk.length; if (size <= 8 * 1024) body += chunk; });
+      req.on('data', chunk => { size += chunk.length; if (size <= 64 * 1024) body += chunk; });
       req.on('end', () => {
         try {
           const parsed = JSON.parse(body || '{}');
@@ -2180,10 +2334,13 @@ const server = http.createServer((req, res) => {
           const patch = {};
           if (typeof parsed.favorite === 'boolean') patch.favorite = parsed.favorite;
           if (typeof parsed.disabled === 'boolean') patch.disabled = parsed.disabled;
-          if (!Object.keys(patch).length) throw new Error('没有可保存的字段');
+          if (parsed.reset === true) patch.reset = true;
+          for (const k of ['name', 'description', 'defaultVariant']) if (typeof parsed[k] === 'string') patch[k] = parsed[k];
+          for (const k of ['tags', 'useCases']) if (Array.isArray(parsed[k])) patch[k] = parsed[k].map(x => String(x));
           const meta = updateFrameworkMeta(id, patch);
+          const item = buildFrameworkCatalog().frameworks.find(f => f.id === id) || null;
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true, id, meta }));
+          res.end(JSON.stringify({ ok: true, id, meta, framework: item }));
         } catch (err) {
           res.writeHead(err.status || 400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: err.message }));
@@ -2191,6 +2348,60 @@ const server = http.createServer((req, res) => {
       });
       return;
     }
+  }
+
+  // /api/frameworks/index.json — 兼容旧客户端；由 framework.json 即时生成，不再读取手写 index.json
+  if (urlPath === '/api/frameworks/index.json' && req.method === 'GET') {
+    try {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(frameworkIndexFromCatalog(buildFrameworkCatalog())));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
+  }
+
+  // /api/frameworks/config — 框架分组&标签（设置 → 配置）；GET 缺失时返回默认值，POST 规范化后写入并备份
+  if (urlPath === '/api/frameworks/config') {
+    if (req.method === 'GET') {
+      try {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: true, path: 'vcsop/frameworks/framework-config.json', config: readFrameworkConfig() }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+      return;
+    }
+    if (req.method === 'POST') {
+      let body = '', size = 0;
+      req.on('data', chunk => { size += chunk.length; if (size <= 256 * 1024) body += chunk; });
+      req.on('end', () => {
+        try {
+          const parsed = JSON.parse(body || '{}');
+          const cfg = saveFrameworkConfig(parsed.config || parsed);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, config: cfg }));
+        } catch (err) {
+          res.writeHead(err.status || 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: err.message }));
+        }
+      });
+      return;
+    }
+  }
+
+  // /api/library/sources — Library 模板来源（D4-A 推断：内置 / 内置·已修改 / 自定义）
+  if (urlPath === '/api/library/sources' && req.method === 'GET') {
+    try {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, sources: libraryTemplateSources() }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
   }
 
   // /api/frameworks/<相对路径> — 2026-12-24：框架数据随用户数据（WORK_DIR/frameworks），三端统一。
@@ -2374,7 +2585,12 @@ module.exports = {
     parseGitIndexPaths,
     seedsDir,
     DATA_BASE_DIR,
-    listFrameworkMeta,
+    listFrameworkMeta: buildFrameworkCatalog,
+  buildFrameworkCatalog,
+  frameworkIndexFromCatalog,
+  readFrameworkConfig,
+  saveFrameworkConfig,
+  libraryTemplateSources,
     updateFrameworkMeta,
     writeLogLine,
     readLogTail,

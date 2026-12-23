@@ -3,8 +3,8 @@
 // 必填：模板名称 + 模板类型；组内排序号自动生成（拖拽后按顺序重排，见 render.js）。
 import { S } from './state.js';
 import { escapeHtml, now, showToast, notifyLibraryUpdated } from './utils.js';
-import { renameTemplate, saveLibrary, saveTemplate, fetchTemplateText } from './api.js';
-import { renderLibrary } from './render.js';
+import { renameTemplate, saveLibrary, saveTemplate, fetchTemplateText, loadSources } from './api.js';
+import { renderLibrary, libSourceOf, libSourceLabel } from './render.js';
 import { normalizeDeckRole, templateFilePath, normalizeFragmentKind } from '../../core/deckRole.js';
 
 const importModal = document.getElementById('importModal');
@@ -41,6 +41,24 @@ const mBuiltinState = document.getElementById('mBuiltinState');
 const mBuiltinView = document.getElementById('mBuiltinView');
 const mBuiltinRestore = document.getElementById('mBuiltinRestore');
 const mBuiltinPreview = document.getElementById('mBuiltinPreview');
+// 2026-12-24 D4-A：模板来源（只读，按文件推断）
+const mSourceRow = document.getElementById('mSourceRow');
+const mSourceValue = document.getElementById('mSourceValue');
+const mSourceHint = document.getElementById('mSourceHint');
+const SOURCE_HINT = {
+  builtin: '与内置种子库一致；修改标题 / 类型 / Deck 用途 / 正文后会变为“内置·已修改”。',
+  'builtin-modified': '内置模板，内容已有修改（对比内置种子库）。',
+  custom: '内置种子库中没有该模板。'
+};
+function renderSource(template) {
+  if (!mSourceRow) return;
+  mSourceRow.hidden = !S.isEditMode;
+  if (!S.isEditMode || !mSourceValue) return;
+  const src = libSourceOf(template);
+  mSourceValue.className = 'card-deck-role card-source' + (src ? ' source-' + src : '');
+  mSourceValue.textContent = src ? libSourceLabel(src) : '未识别';
+  mSourceHint.textContent = SOURCE_HINT[src] || '来源按文件自动推断，不可手工编辑；可在 设置 → 配置 → Library分组&标签 → 模板来源 中改名与排序。';
+}
 
 // P2b：片段模板的“片段类型 + 只读原文 + 可用变量”。原文只读，不在 Library 内编辑正文。
 // P3-6：内置对照——同 ID 片段与内置默认比较（一致/本地修改/无内置），可查看内置原文、恢复内置内容。
@@ -98,8 +116,7 @@ mBuiltinRestore.addEventListener('click', function() {
   saveTemplate(base, b.content + '\n', 'fragment').then(function(res) {
     if (!res || !res.success) throw new Error((res && res.error) || '未知错误');
     showToast('已恢复内置内容：' + b.title + '（旧文件已备份）', 5000);
-    renderFragmentFields(t);
-    notifyLibraryUpdated();
+    return loadSources().then(function() { renderSource(t); renderFragmentFields(t); renderLibrary(true); notifyLibraryUpdated(); });
   }).catch(function(e) { showToast('恢复内置失败：' + e.message, 5000); })
     .finally(function() { mBuiltinRestore.disabled = false; });
 });
@@ -226,6 +243,7 @@ export function openImportModal(fileName) {
   mAuthor.value = '';
   if (mDeckRole) mDeckRole.value = 'general';
   renderFragmentFields(null);
+  renderSource(null);
   mUpdated.value = now();
   importModal.style.display = 'flex';
 }
@@ -270,6 +288,7 @@ export function openEditModal(template) {
   mAuthor.value = (template.promptTemplateMetadata && template.promptTemplateMetadata.promptTemplateAuthor) || '';
   if (mDeckRole) mDeckRole.value = normalizeDeckRole(template);
   renderFragmentFields(template);
+  renderSource(template);
   mUpdated.value = now();
   importModal.style.display = 'flex';
 }
@@ -381,8 +400,8 @@ modalSave.addEventListener('click', function() {
     showToast(S.isEditMode ? '模板更新成功' : 'PromptTemplate上传、保存、导入成功');
     closeModal();
     fileNameDisplay.textContent = '';
-    renderLibrary();
-    notifyLibraryUpdated();
+    // 2026-12-24：保存后来源可能从“内置”变为“内置·已修改”，重新推断
+    return loadSources().then(function() { renderLibrary(); notifyLibraryUpdated(); });
   }).catch(function(err) {
     showToast('保存失败: ' + err.message);
   });

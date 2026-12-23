@@ -49,7 +49,8 @@ function readFilters() {
     tag: get('libFilterTag'),
     scope: get('libFilterScope'),
     model: get('libFilterModel'),
-    deckRole: get('libFilterDeckRole')
+    deckRole: get('libFilterDeckRole'),
+    source: get('libFilterSource')
   };
 }
 var searchTimer = null;
@@ -59,14 +60,14 @@ if (libSearchInput) {
     searchTimer = setTimeout(function() { readFilters(); renderLibrary(true); }, 150);
   });
 }
-['libFilterType', 'libFilterTag', 'libFilterScope', 'libFilterModel', 'libFilterDeckRole'].forEach(function(id) {
+['libFilterType', 'libFilterTag', 'libFilterScope', 'libFilterModel', 'libFilterDeckRole', 'libFilterSource'].forEach(function(id) {
   var el = document.getElementById(id);
   if (el) el.addEventListener('change', function() { readFilters(); renderLibrary(true); });
 });
 if (libSearchClear) {
   libSearchClear.addEventListener('click', function() {
     if (libSearchInput) libSearchInput.value = '';
-    ['libFilterType', 'libFilterTag', 'libFilterScope', 'libFilterModel', 'libFilterDeckRole'].forEach(function(id) {
+    ['libFilterType', 'libFilterTag', 'libFilterScope', 'libFilterModel', 'libFilterDeckRole', 'libFilterSource'].forEach(function(id) {
       var el = document.getElementById(id);
       if (el) el.value = '';
     });

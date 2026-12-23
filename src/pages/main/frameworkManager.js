@@ -1,4 +1,5 @@
-// B1/M2：从框架新建 todo；框架管理只读。框架资产从不修改。
+// B1/M2：从框架新建 todo。框架资产（framework.json）从不修改；卡片信息覆盖与停用/收藏在“框架”页（/api/frameworks/meta）。
+// 2026-12-24：用户确认删除旧“框架管理”弹窗，管理入口统一为工具栏“框架”页。
 import { escapeHtml } from '../../core/utils.js';
 import { showToastMsg } from '../../core/ui/toast.js';
 import { loadFrameworkIndex, loadFrameworkAsset, frameworkAssetUrl } from '../../core/frameworks.js';
@@ -118,6 +119,9 @@ async function selectFramework(entry, button) {
       const o = document.createElement('option'); o.value = v.id; o.textContent = v.name; sel.appendChild(o);
     });
     sel.addEventListener('change', () => { createState.variantId = sel.value; createState.userNamed = false; refreshCreate(); });
+    // 2026-12-24 D1-A：预选框架页编辑的“默认变体”（meta.json 覆盖值），不存在时保持完整骨架
+    const dv = (metaMap.get(entry.id) || {}).defaultVariant || entry.defaultVariant || '';
+    if (dv && variantById(f, dv)) { sel.value = dv; createState.variantId = dv; }
     $('frameworkCreateName').addEventListener('input', () => { createState.userNamed = true; refreshCreate(); });
     disableCreate(false);
     refreshCreate();
@@ -179,70 +183,12 @@ async function confirmCreate() {
   finally { createState.busy = false; if ($('frameworkCreateConfirm')) refreshCreate(); }
 }
 
-// M2 只读：只显示框架骨架、变体、质量检查和源文件路径。
-let manageId = '';
-function skeletonHtml(n) {
-  const div = document.createElement('div'); div.className = 'fm-node'; div.style.marginLeft = '12px';
-  const head = document.createElement('div'); head.className = 'fm-node-title'; head.textContent = '[' + (n.type || 'F') + '] ' + n.title; div.appendChild(head);
-  if (n.hint) { const p = document.createElement('div'); p.className = 'fm-hint'; p.textContent = n.hint; div.appendChild(p); }
-  if (n.example) { const p = document.createElement('div'); p.className = 'fm-example'; p.textContent = n.example; div.appendChild(p); }
-  (n.children || []).forEach(c => div.appendChild(skeletonHtml(c))); return div;
-}
-async function showManageDetail(id) {
-  manageId = id; const box = $('frameworkManageDetail');
-  box.innerHTML = '<div class="fm-empty">读取中…</div>';
-  try {
-    const entry = (index || await getIndex()).frameworks.find(f => f.id === id);
-    const f = await getAsset(entry); const diagnostics = API().validateFrameworkAsset(f); const c = count(f);
-    box.innerHTML = '<h3>' + escapeHtml(f.name) + '</h3><p class="fm-muted">' + escapeHtml(f.description || '') + '</p>' +
-      '<div class="fm-meta">' + c.nodes + ' 节点 / ' + ((f.skeleton && f.skeleton.children) || []).length + ' 章</div>' +
-      '<div class="fm-actions"><button type="button" id="fmCopyPath">复制源路径</button><button type="button" id="fmOpenSource">打开 framework.json</button><button type="button" id="fmOpenOutline">打开 outline.md</button></div>' +
-      '<div class="fm-source">vcsop/frameworks/' + escapeHtml(id) + '/framework.json</div>' +
-      '<h4>变体</h4><div id="fmVariants" class="fm-variants"></div><h4>质量检查</h4><div id="fmQuality" class="fm-checks"></div><h4>任务骨架</h4><div id="fmSkeleton"></div>';
-    const vs = $('fmVariants');
-    if (!variantsOf(f).length) vs.textContent = '只有完整骨架';
-    variantsOf(f).forEach(v => { const b = document.createElement('button'); b.type = 'button'; b.className = 'fm-chip'; b.textContent = v.name; b.title = (v.include || []).join(', ');
-      b.addEventListener('click', () => {
-        const chosen = API().selectVariantSkeleton(f, v.id); const c2 = count(chosen.skeleton);
-        $('fmSkeleton').innerHTML = '<div class="fm-meta">' + escapeHtml(v.name) + '：' + c2.nodes + ' 节点</div>';
-        $('fmSkeleton').appendChild(skeletonHtml(chosen.skeleton));
-      }); vs.appendChild(b); });
-    const q = $('fmQuality'); (f.qualityChecks || []).forEach(qc => { const li = document.createElement('div'); li.className = 'fm-check'; li.textContent = '☐ ' + (typeof qc === 'string' ? qc : (qc.title || qc.check || JSON.stringify(qc))); q.appendChild(li); });
-    if (!q.childNodes.length) q.textContent = '未定义质量检查';
-    if (diagnostics.length) { const d = document.createElement('div'); d.className = 'fm-hint'; d.textContent = diagnostics.map(x => x.message).join('；'); box.appendChild(d); }
-    $('fmSkeleton').appendChild(skeletonHtml(f.skeleton));
-    $('fmCopyPath').onclick = () => copy('vcsop/frameworks/' + id + '/framework.json');
-    $('fmOpenSource').onclick = () => window.open(frameworkAssetUrl(entry), '_blank', 'noopener');
-    $('fmOpenOutline').onclick = () => window.open(frameworkAssetUrl({ path: 'frameworks/' + id + '/outline.md' }), '_blank', 'noopener');
-  } catch (e) { box.innerHTML = '<div class="fm-empty">' + escapeHtml(e.message) + '</div>'; }
-}
-export async function showFrameworkManager() {
-  if (!API()) { showToastMsg('框架模块未加载，请强刷页面'); return; }
-  close('filePickerOverlay'); open('frameworkManageOverlay');
-  $('frameworkManageList').innerHTML = '<div class="fm-empty">加载中…</div>';
-  $('frameworkManageDetail').innerHTML = '<div class="fm-empty">请选择左侧框架。只读预览，源文件可用外部编辑器修改。</div>';
-  try {
-    await getIndex(true); loaded.clear();
-    $('frameworkManageList').innerHTML = '';
-    visibleFrameworks().forEach((f, i) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'fm-list-item'; b.textContent = f.name;
-      b.addEventListener('click', () => { document.querySelectorAll('#frameworkManageList .fm-list-item').forEach(x => x.classList.toggle('active', x === b)); showManageDetail(f.id); });
-      $('frameworkManageList').appendChild(b); if (i === 0) b.click();
-    });
-  } catch (e) { $('frameworkManageList').innerHTML = '<div class="fm-empty">' + escapeHtml(e.message) + '</div>'; }
-}
-
 $('frameworkNewBtn') && $('frameworkNewBtn').addEventListener('click', beginFrameworkCreate);
-$('frameworkManageBtn') && $('frameworkManageBtn').addEventListener('click', showFrameworkManager);
 $('frameworkCreateConfirm') && $('frameworkCreateConfirm').addEventListener('click', confirmCreate);
 $('frameworkCreateClose') && $('frameworkCreateClose').addEventListener('click', () => close('frameworkCreateOverlay'));
 $('frameworkCreateCancel') && $('frameworkCreateCancel').addEventListener('click', () => close('frameworkCreateOverlay'));
-$('frameworkManageClose') && $('frameworkManageClose').addEventListener('click', () => close('frameworkManageOverlay'));
-$('frameworkManageRefresh') && $('frameworkManageRefresh').addEventListener('click', showFrameworkManager);
 $('frameworkCreateOverlay') && $('frameworkCreateOverlay').addEventListener('click', e => { if (e.target === $('frameworkCreateOverlay')) close('frameworkCreateOverlay'); });
-$('frameworkManageOverlay') && $('frameworkManageOverlay').addEventListener('click', e => { if (e.target === $('frameworkManageOverlay')) close('frameworkManageOverlay'); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if ($('frameworkCreateOverlay') && $('frameworkCreateOverlay').style.display !== 'none') { e.stopPropagation(); close('frameworkCreateOverlay'); }
-  else if ($('frameworkManageOverlay') && $('frameworkManageOverlay').style.display !== 'none') { e.stopPropagation(); close('frameworkManageOverlay'); }
 });
