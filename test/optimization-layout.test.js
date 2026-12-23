@@ -309,7 +309,21 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   assert.match(layout, /\.opt-collapsible\.is-expanded\s*>\s*\.opt-section-body\s*\{[^}]*flex\s*:\s*1\s+1\s+auto/);
   assert.match(layout, /\.opt-bottom-row\.has-expanded\s*\{[^}]*flex\s*:\s*1\s+1\s+auto/);
   assert.match(layout, /\.meta-prompt-textarea\s*\{[^}]*min-height\s*:\s*100px/, '元数据文本框高度为原来两倍');
-  assert.match(html, /prompt-optimization\.css\?v=2026122320/);
+  assert.match(layout, /\.opt-section\.layout-ready\s*\{[^}]*overflow\s*:\s*visible/, 'sticky 标题不被 overflow:hidden 截断');
+  const hdrRule = (layout.match(/\.opt-section\s*>\s*\.opt-section-header\s*\{([^}]*)\}/) || [,''])[1];
+  assert.match(hdrRule, /position\s*:\s*sticky/, '三个区域标题行吸顶');
+  assert.match(hdrRule, /top\s*:\s*0/);
+  // 工作目录标题：刷新按钮在折叠/展开按钮左边，复用刷新图标
+  const wsHeader = html.slice(html.indexOf('id="workspaceHeader"'), html.indexOf('id="workspaceBody"'));
+  const refreshAt = wsHeader.indexOf('id="refreshWorkspaceBtn"'), toggleAt = wsHeader.indexOf('id="workspaceSectionToggle"');
+  assert.ok(refreshAt > -1 && refreshAt < toggleAt, '刷新按钮在折叠按钮左边');
+  assert.match(wsHeader.slice(refreshAt, toggleAt), /icon-refresh\.png/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122321/);
+  const cssMain = fs.readFileSync(path.join(__dirname, '../styles/main.css'), 'utf8');
+  assert.match(cssMain, /\.settings-panel #libCfgList\s*\{\s*max-height\s*:\s*none/, 'Library 分组配置完整展示');
+  const wsSrc = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8');
+  assert.match(wsSrc, /refreshWorkspaceBtn'\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/index.js'), 'utf8'), /RELOAD_FILE_TREE'\) loadFileTree\(\)/);
 });
 
 test('L：设置面板新增“配置”页（外观之前），工作目录路径配置 + Library 分组模块移入；日志映射同步', () => {

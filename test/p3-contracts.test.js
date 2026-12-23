@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
+// 2026-12-23：HTTP 测试使用独立临时 config.json，避免与 server.test.js 并行时互写
+process.env.MD2MIND_CONFIG_FILE = process.env.MD2MIND_CONFIG_FILE || path.join(__dirname, '..', 'tmp', 'p3-contracts-config-' + process.pid + '.json');
 
 const D = require('../js/deck-framework.js');
 const ROOT = path.join(__dirname, '..');

@@ -3650,6 +3650,8 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 }
 .settings-list::-webkit-scrollbar { width: 6px; }
 .settings-list::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+/* 2026-12-23：设置面板“Library分组&标签”完整展示全部配置项，不再限制 240px 内部滚动 */
+.settings-panel #libCfgList { max-height: none; overflow: visible; }
 .libcfg-row {
   display: flex;
   align-items: center;

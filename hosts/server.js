@@ -16,7 +16,8 @@ let WORK_DIR = process.env.MD2MIND_WORK_DIR || BASE_DIR;
 
 // 日志级别控制：debug | info | silent。环境变量 MD2MIND_LOG_LEVEL 优先，其次读取 config.json 的 debugLog（6C：设置面板可切换）
 let logLevel = process.env.MD2MIND_LOG_LEVEL || 'info';
-function configJsonPath() { return path.join(BASE_DIR, 'config.json'); }
+// MD2MIND_CONFIG_FILE：测试/隔离用，把 config.json 指向临时文件（避免并行测试互写）
+function configJsonPath() { return process.env.MD2MIND_CONFIG_FILE || path.join(BASE_DIR, 'config.json'); }
 // 读取 config.json（去掉注释）；文件缺失或 JSON 损坏时返回 {}，不影响服务启动
 function readProjectConfig(file) {
   const p = file || configJsonPath();
@@ -1476,7 +1477,7 @@ const server = http.createServer((req, res) => {
   // /api/config — Read project configuration
   if (urlPath === '/api/config') {
     try {
-      const configPath = path.join(BASE_DIR, 'config.json');
+      const configPath = configJsonPath();
       let config = {};
       if (fs.existsSync(configPath)) {
         const content = fs.readFileSync(configPath, 'utf-8');

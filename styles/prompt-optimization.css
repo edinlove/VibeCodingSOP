@@ -756,6 +756,11 @@ body { min-height:100vh; overflow-y:auto; }
 .meta-prompt-textarea { min-height:100px; }
 /* 状态行只剩状态信息 */
 .opt-footer { justify-content:flex-start; }
+/* 2026-12-23：三个区域标题行吸顶——页面滚动时标题始终可见；后一个标题自然把前一个顶走（手风琴一次只展开一个）。
+   .opt-section 原本 overflow:hidden 会截断 sticky，改为 visible，用圆角保留外观。 */
+.opt-section.layout-ready { overflow:visible; }
+.opt-section > .opt-section-header { position:sticky; top:0; z-index:6; border-radius:6px 6px 0 0; }
+.opt-section.is-collapsed > .opt-section-header { border-radius:6px; }
 
 .deck-preview-block { position:relative; inset:auto; z-index:auto; display:block; margin-top:3px; padding:0; background:none; }
 .deck-preview-block > .framework-modal { width:auto; height:auto; max-height:none; display:flex; flex-direction:column; background:#232323; color:#ddd; border:1px solid #555; border-radius:4px; }

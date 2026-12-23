@@ -13,6 +13,8 @@ const WORK = fs.mkdtempSync(path.join(TMPROOT, 'a-'));
 const TEMP_DIRS = [];
 process.env.MD2MIND_WORK_DIR = WORK;
 process.env.MD2MIND_LOG_LEVEL = 'silent';
+// 2026-12-23：config.json 隔离到 tmp，避免并行测试文件互写项目根目录配置
+process.env.MD2MIND_CONFIG_FILE = path.join(WORK, 'config.json');
 
 const serverMod = require('../hosts/server.js');
 const { _internal: I } = serverMod;
@@ -282,7 +284,7 @@ test('save/read 拒绝非法文件名；files/tree 越界被拒绝', async () =>
 });
 
 test('L：Optimization 工作目录路径——默认 WORK_DIR；绝对/相对路径；非法路径 400；恢复默认', async (t) => {
-  const cfgPath = path.join(__dirname, '..', 'config.json');
+  const cfgPath = process.env.MD2MIND_CONFIG_FILE;
   const orig = fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, 'utf8') : null;
   t.after(() => { if (orig === null) { if (fs.existsSync(cfgPath)) fs.unlinkSync(cfgPath); } else fs.writeFileSync(cfgPath, orig); });
   let r = await fetch(base + '/api/config/optimization-tree');

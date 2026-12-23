@@ -34,6 +34,8 @@ window.addEventListener('message', function(e) {
     loadTemplateData();
     loadDeckRuleSources().catch(function(err) { console.error('Deck rules refresh failed:', err); });
   }
+  // 设置“配置”页保存工作目录路径后，只刷新文件树。
+  if (e.data && e.data.type === 'RELOAD_FILE_TREE') loadFileTree();
 });
 
 bindMetadataEvents();

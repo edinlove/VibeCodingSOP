@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122320">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122321">
 </head>
 <body>
   <div class="opt-container">
@@ -36,6 +36,9 @@
         <div class="opt-section-header" id="workspaceHeader" tabindex="0">
           <span class="opt-section-title">工作目录（可读写）配置</span>
           <div class="opt-header-actions">
+            <button class="opt-icon-btn" id="refreshWorkspaceBtn" title="刷新文件树（重新读取“配置”页指定的工作目录路径）">
+              <img src="./assets/icon-refresh.png" alt="刷新">
+            </button>
             <button type="button" class="opt-icon-btn opt-section-toggle" id="workspaceSectionToggle" aria-expanded="false" aria-controls="workspaceBody" aria-label="展开工作目录配置"><img src="./assets/icon-template-expand-down.png" alt=""></button>
             <button class="opt-icon-btn" id="exportWorkspaceBtn" title="导出工作目录整合内容">
               <img src="assets/icon-table-export.png" alt="导出">

@@ -155,6 +155,10 @@ function saveOptTreePath(path) {
         var note = document.getElementById('settingsOptTreeNote');
         if (note) note.textContent = '已保存：' + res.j.root + '。重新打开 Optimization 页面后生效（写入 config.json，重启后保持）。';
         showToastMsg('工作目录路径已保存');
+        // 已打开的 Optimization iframe 立即重新读取文件树（未打开时下次加载自然读取）。
+        document.querySelectorAll('iframe').forEach(function(fr) {
+          try { fr.contentWindow && fr.contentWindow.postMessage({ type: 'RELOAD_FILE_TREE' }, '*'); } catch (_) {}
+        });
         if (S.currentFileName) addLog(S.currentFileName, 'success', 'Optimization 工作目录路径已更新：' + res.j.root);
       })
       .catch(function() { showToastMsg('保存失败：网络错误'); });

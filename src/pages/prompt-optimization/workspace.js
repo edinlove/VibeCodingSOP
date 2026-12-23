@@ -219,6 +219,17 @@ export function bindWorkspaceEvents() {
   document.getElementById('configWorkspaceBtn').addEventListener('click', function() {
     showToast('工作目录文件树根目录：' + (S.fileTreeRoot || '（默认工作目录）') + '。可在左侧设置 →“配置”页修改。', 6000);
   });
+  // 2026-12-23：只刷新本区域文件树（重新读取“配置”页指定的路径），不影响节点选择与其他区域。
+  var refreshBtn = document.getElementById('refreshWorkspaceBtn');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var tree = document.getElementById('workspaceFileTree');
+      if (tree) tree.textContent = '加载中...';
+      loadFileTree();
+      showToast('正在刷新工作目录文件树…', 2000);
+    });
+  }
 
   // 工作目录导出按钮
   document.getElementById('exportWorkspaceBtn').addEventListener('click', exportWorkspaceIntegration);
