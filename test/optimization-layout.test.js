@@ -182,7 +182,7 @@ function parseDivs(html) {
   return { all, byId, hasClass, inside };
 }
 
-test('布局B：五块区域顺序（元数据 → 双列 Library 在后 → Deck 预览原位 → 状态行）；生成按钮在子页签操作条；状态行固定底部并预留空间', () => {
+test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 在下 → Deck 预览原位 → 状态行）；生成按钮在子页签操作条；状态行固定底部并预留空间', () => {
   const html = fs.readFileSync(path.join(__dirname, '../prompt-optimization.html'), 'utf8');
   const { byId, hasClass, inside } = parseDivs(html);
   const footer = byId('optFooter');
@@ -194,9 +194,8 @@ test('布局B：五块区域顺序（元数据 → 双列 Library 在后 → Dec
   assert.equal(preview.id, 'deckPreviewOverlay', '第四块 Deck 预览紧跟状态行之前');
   assert.ok(hasClass(preview, 'deck-preview-block'), '预览按正常流块渲染，不再是全屏弹窗');
   const row = containerChildren[footerIndex - 2];
-  assert.ok(hasClass(row, 'opt-bottom-row'), '第二块：工作目录 + Library 双列');
-  assert.equal(row.children[0].id, 'workspaceSection', '工作目录在左');
-  assert.equal(row.children[1].id, 'librarySection', 'Library 在“工作目录”后面（右）');
+  assert.ok(hasClass(row, 'opt-bottom-row'), '工作目录 + Library 分组');
+  assert.deepEqual(row.children.map(c => c.id), ['workspaceSection', 'librarySection'], '工作目录在上、Library 在下');
   assert.equal(containerChildren[0].id, 'metadataSection', '第一块：元数据整合');
 
   // 预览块：标题、状态行与“生成交付包/取消/确认成对保存”保持原位置（不移到操作条）。
@@ -260,12 +259,16 @@ test('布局B：五块区域顺序（元数据 → 双列 Library 在后 → Dec
   const blockRule = (layout.match(/\.deck-preview-block\s*\{([^}]*)\}/) || [,''])[1];
   assert.match(blockRule, /position\s*:\s*relative/, '预览块不再覆盖页面');
   assert.match(blockRule, /display\s*:\s*block/);
-  assert.match(layout, /#workspaceSection\s*\{[^}]*flex\s*:\s*2\s+1\s+0/, '工作目录固定 40');
-  assert.match(layout, /#librarySection\s*\{[^}]*flex\s*:\s*3\s+1\s+0/, 'Library 固定 60');
+  const rowRules = [...layout.matchAll(/\.opt-bottom-row\s*\{([^}]*)\}/g)].map(m => m[1]);
+  const rowRule = rowRules[rowRules.length - 1] || '';
+  assert.match(rowRule, /flex-direction\s*:\s*column/, '工作目录与 Library 上下排列');
+  assert.doesNotMatch(rowRule, /flex-direction\s*:\s*row/);
+  assert.match(layout, /#workspaceSection, #librarySection\s*\{[^}]*width\s*:\s*100%/, '两区整行宽度');
+  assert.doesNotMatch(layout, /#(workspace|library)Section\s*\{[^}]*flex\s*:\s*[23]\s+1\s+0/, '不再 40/60 并排');
   assert.doesNotMatch(layout, /@media\s*\(max-width\s*:\s*(860|700)px\)/, '不设窄区/宽区断点');
-  assert.doesNotMatch(layout, /\.opt-bottom-row\s*\{[^}]*flex-direction\s*:\s*column/, '双列不随宽度堆叠');
+  assert.match(layout, /\.deck-rule-grid\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0, \.9fr\) minmax\(0, 1\.1fr\)/, 'Deck 区始终双列');
   const opsRule = (layout.match(/\.opt-ops-bar\s*\{([^}]*)\}/) || [,''])[1];
   assert.match(opsRule, /position\s*:\s*sticky/);
   assert.match(opsRule, /bottom\s*:\s*0/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122318/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122319/);
 });
