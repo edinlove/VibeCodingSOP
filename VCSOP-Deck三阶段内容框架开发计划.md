@@ -825,3 +825,5 @@ VibeCodingSOP/
 > **17:52 追加（未 commit）：** 17:30 的改动引入回归（状态行被顶出视口、Deck 生成按钮不可见），已用无头 Chromium 实测定位并修复三处根因：① 展开区 flex 被 ID 选择器覆盖 → 17:46 段同等优先级覆盖；② 手风琴折叠回调互相覆盖 has-expanded → syncRow() 按整行同步；③ 预览块内联 display:block 覆盖 flex → 改 display:flex。按用户要求状态行恢复固定视口底部（容器预留 27px）。实测 9 个场景状态行均在底部、无容器溢出、生成按钮可见、预览展开时 Library 仍可见。布局测试 20/20；14 文件全量 **175/175、退出 0**（`tmp/P4e-full-test.log`）；Vite build 退出 0；CSS 版本 2026122352。未 commit、未发布。
 
 > **18:02 追加（未 commit）：** 三个区域全部折叠时，Deck 预览块去掉 60vh 上限、独占剩余高度，下边界紧贴状态行上沿（实测预览 96–836、状态行 837–860）；Library 同时展开时仍按 2:1 分配。布局测试 20/20；14 文件全量 **175/175、退出 0**（`tmp/P4f-full-test.log`）；Vite build 退出 0；CSS 版本 2026121803。未 commit、未发布。
+
+**25.7 补充（2026-12-23 18:09）**：交付目录 ID 改为本地时间 `deck-YYYYMMDD-HHMMSS-xxxx`（`bundleIdFor`）；旧 exports 目录不改名。全量测试 176/176。

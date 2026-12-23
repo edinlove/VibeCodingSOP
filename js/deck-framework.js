@@ -571,9 +571,15 @@
     base += single ? ('-' + sanitizePart(title, '未命名节点') + '-' + ts + '-Deck') : ('-' + ts + '-MultiDeck');
     return { base: base, mdFile: base + '.md', jsonFile: base + '.json' };
   }
+  // 2026-12-23 18:08（用户反馈）：交付目录 exports/<id>/ 原来是一串毫秒时间戳，不便阅读；
+  // 改为本地时间 deck-YYYYMMDD-HHMMSS-xxxx（4 位随机），仍满足服务端 strictBundleId（字母数字与短横线）。
+  // 已归档的旧 ID 不受影响：交付按归档 JSON 里的 bundle.id 查找。
   function bundleIdFor(at, random) {
-    var d = new Date(at || Date.now());
-    return 'deck-' + d.getTime() + '-' + String(random || Math.random().toString(36).slice(2, 10)).replace(/[^a-z0-9]/gi, '');
+    var d = new Date(at || Date.now()), pad = function(n) { return String(n).padStart(2, '0'); };
+    var day = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+    var time = pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+    var rnd = String(random || Math.random().toString(36).slice(2, 10)).replace(/[^a-z0-9]/gi, '').slice(0, 4) || '0000';
+    return 'deck-' + day + '-' + time + '-' + rnd;
   }
   // D1：唯一引用对象。md/预览/JSON 都只读 canonical 字段，不再直接读原始 Library 对象的
   // promptTemplateTitle 等字段（旧版 primary.ref 保存原对象，md 读 ref.title → undefined）。

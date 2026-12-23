@@ -282,3 +282,12 @@ test('C 取消整子树：后代排除、仅选后代不泄露正文、汇总/�
   bad.structure.nodes.find(n => n.id === E).journal = ['x.md'];
   assert.ok(D.hasBlocking(D.validateContentFramework(bad)));
 });
+
+test('交付目录 ID：本地可读时间 deck-YYYYMMDD-HHMMSS-xxxx，满足服务端 strictBundleId', () => {
+  const out = D.buildContentFramework(frameworkInput({ bundleId: undefined }));
+  const id = out.bundle.id;
+  assert.match(id, /^deck-\d{8}-\d{6}-[a-z0-9]{1,4}$/, id);
+  const d = new Date(out.bundle.createdAt);
+  const pad = n => String(n).padStart(2, '0');
+  assert.ok(id.startsWith('deck-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-'), '日期取自生成时间');
+});
