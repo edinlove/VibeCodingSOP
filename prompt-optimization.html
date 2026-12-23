@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122321">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122323">
+<link rel="stylesheet" href="styles/scrollbars.css?v=2026122322">
 </head>
 <body>
   <div class="opt-container">
@@ -24,7 +25,26 @@
         </div>
       </div>
       <div class="opt-section-body" id="metadataBody">
-        <div class="opt-placeholder">等待接收选中节点数据...</div>
+        <!-- 2026-12-23：左 = 节点卡片（2/3），右 = 只读 Markdown 预览（1/3，标题+正文合并，含目录与折叠） -->
+        <!-- 15:34 修正：预览内“目录”移到预览内容右侧，默认折叠 -->
+        <div class="meta-split">
+          <div class="meta-cards" id="metaCards">
+            <div class="opt-placeholder">等待接收选中节点数据...</div>
+          </div>
+          <aside class="meta-preview" id="metaPreview" aria-label="节点只读预览">
+            <div class="meta-preview-head">
+              <span class="meta-preview-title" id="metaPreviewTitle">节点预览（只读）</span>
+              <button type="button" class="meta-preview-foldall" id="metaPreviewFoldAll" title="折叠/展开全部段落" hidden>全部折叠</button>
+              <button type="button" class="opt-icon-btn" id="metaPreviewTocToggle" title="展开目录" aria-expanded="false"><img src="./assets/icon-contentsindex-unfold.png" alt="展开目录"></button>
+            </div>
+            <div class="meta-preview-body">
+              <div class="meta-preview-main">
+                <div class="meta-preview-content" id="metaPreviewContent"></div>
+              </div>
+              <div class="meta-preview-toc" id="metaPreviewToc" hidden><div class="opt-placeholder">暂无目录</div></div>
+            </div>
+          </aside>
+        </div>
       </div>
     </div>
 
@@ -55,7 +75,14 @@
             <label class="opt-quick-label"><input type="checkbox" id="uncheckAllFiles"> 全不选</label>
             <label class="opt-quick-label"><input type="checkbox" id="aiSelectFiles"> AI智选</label>
           </div>
-          <div class="opt-file-tree" id="workspaceFileTree">加载中...</div>
+          <!-- 2026-12-23：左 2/3 文件树，右 1/3 已选文件/文件夹，中间分割线 -->
+          <div class="opt-tree-split">
+            <div class="opt-file-tree" id="workspaceFileTree">加载中...</div>
+            <div class="opt-selected-pane">
+              <div class="opt-selected-head" id="workspaceSelectedHead">已选文件/文件夹（0）</div>
+              <div class="opt-file-tree opt-selected-tree" id="workspaceSelectedTree"><div class="opt-placeholder">未选择</div></div>
+            </div>
+          </div>
           <!-- 工作目录整合内容 -->
           <div class="opt-integration-label">工作目录整合内容</div>
           <textarea class="opt-integration-textarea" id="workspaceIntegration" readonly></textarea>
@@ -231,6 +258,7 @@
     </div>
   </div>
 
+  <script src="assets/marked.min.js"></script>
   <script type="module" src="./src/pages/prompt-optimization/index.js"></script>
 </body>
 </html>

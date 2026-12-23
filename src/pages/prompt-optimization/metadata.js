@@ -141,7 +141,7 @@ export function dfsSort(root, relevantIds) {
 // preserve：同一批选中节点内的“数据刷新”（Title/正文等被编辑时由主页面推送），
 // 保留用户已勾选的祖宗/子孙复选框与卡片展开状态，避免每编辑一次就重置。
 export function initMetadataSection(preserve) {
-  var body = document.getElementById('metadataBody');
+  var body = document.getElementById('metaCards') || document.getElementById('metadataBody');
   if (!S.currentTree || S.selectedNodeIds.length === 0) {
     body.innerHTML = '<div class="opt-placeholder">未收到选中节点数据</div>';
     updateStatSelectedNodes(0);
@@ -190,10 +190,12 @@ export function initMetadataSection(preserve) {
   updateIntegrationContent();
   updateStatSelectedNodes(S.selectedNodes.length);
   updateStatRelatedNodes();
+  // 2026-12-23：预览中的节点被编辑后，右侧只读预览随之刷新（节点已移除则清空提示）。
+  document.dispatchEvent(new CustomEvent('metaDataRendered'));
 }
 
 export function renderMetadataCards(expandedIds) {
-  var body = document.getElementById('metadataBody');
+  var body = document.getElementById('metaCards') || document.getElementById('metadataBody');
   body.innerHTML = '';
 
   S.selectedNodes.forEach(function(node, index) {
@@ -299,8 +301,11 @@ export function createNodeCard(node, index, expanded) {
 }
 
 export function createCheckboxRow(targetId, targetText, type, cardNodeId, checked) {
+  // 2026-12-23：行 = 勾选标签 + “显示”按钮（眼睛图标，只读 Markdown 预览，不改变勾选）
+  var row = document.createElement('div');
+  row.className = 'meta-check-row';
   var label = document.createElement('label');
-  label.className = 'meta-check-row';
+  label.className = 'meta-check-row-label';
   var cb = document.createElement('input');
   cb.type = 'checkbox';
   cb.checked = checked;
@@ -322,7 +327,22 @@ export function createCheckboxRow(targetId, targetText, type, cardNodeId, checke
   span.textContent = targetText + ' (' + targetId + ')';
   label.appendChild(cb);
   label.appendChild(span);
-  return label;
+  var showBtn = document.createElement('button');
+  showBtn.type = 'button';
+  showBtn.className = 'meta-show-btn';
+  showBtn.title = '显示：标题 + 正文（只读 Markdown 预览）';
+  showBtn.setAttribute('aria-label', '显示 ' + targetText);
+  var showImg = document.createElement('img');
+  showImg.src = './assets/icon-preview-node-info.png';
+  showImg.alt = '显示';
+  showBtn.appendChild(showImg);
+  showBtn.addEventListener('click', function(e) {
+    e.preventDefault(); e.stopPropagation();
+    document.dispatchEvent(new CustomEvent('metaShowNode', { detail: { id: targetId, title: targetText } }));
+  });
+  row.appendChild(label);
+  row.appendChild(showBtn);
+  return row;
 }
 
 export function updateIntegrationContent() {

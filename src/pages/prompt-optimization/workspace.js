@@ -19,6 +19,7 @@ export function loadFileTree() {
       S.fileTreeRoot = (!Array.isArray(data) && data && data.root) || '';
       if (rootEl) { rootEl.textContent = '根目录：' + (S.fileTreeRoot || '（默认工作目录）'); rootEl.classList.remove('deck-error'); }
       renderFileTree(S.fileTreeData);
+      renderSelectedList();
       return fetch('/api/prompt/config');
     })
     .then(function(r) { return r.json(); })
@@ -66,6 +67,7 @@ export function renderFileTree(items, container, level) {
     checkbox.className = 'opt-file-tree-checkbox';
     checkbox.dataset.path = item.path;
     checkbox.dataset.type = item.type;
+    checkbox.dataset.name = item.name;
     checkbox.addEventListener('change', function() {
       if (item.type === 'dir') {
         var childrenWrap = row.querySelector('.opt-file-tree-children');
@@ -141,7 +143,42 @@ export function updateWorkspaceStats() {
   var files = checked.filter(function(cb) { return cb.dataset.type === 'file'; });
   document.getElementById('statFolders').textContent = folders.length;
   document.getElementById('statFiles').textContent = files.length;
+  renderSelectedList();
   updateWorkspaceIntegration();
+}
+
+// 2026-12-23：右侧“已选文件/文件夹”列表——与左侧文件树同一样式（图标+名称），按树中顺序显示已勾选项；
+// 名称显示相对路径，悬停提示完整路径；只读，取消勾选需在左侧操作。
+export function renderSelectedList() {
+  var box = document.getElementById('workspaceSelectedTree');
+  if (!box) return 0;
+  var head = document.getElementById('workspaceSelectedHead');
+  var checked = Array.from(getAllCheckboxes()).filter(function(cb) { return cb.checked; });
+  if (head) head.textContent = '已选文件/文件夹（' + checked.length + '）';
+  box.innerHTML = '';
+  if (checked.length === 0) {
+    box.innerHTML = '<div class="opt-placeholder">未选择</div>';
+    return 0;
+  }
+  checked.forEach(function(cb) {
+    var isDir = cb.dataset.type === 'dir';
+    var row = document.createElement('div');
+    row.className = 'opt-file-tree-item selected' + (isDir ? ' folder' : '');
+    row.dataset.path = cb.dataset.path;
+    row.dataset.type = cb.dataset.type;
+    var icon = document.createElement('img');
+    icon.className = 'opt-file-tree-icon';
+    icon.src = isDir ? './assets/icon-folder.png' : './assets/icon-file.png';
+    icon.alt = isDir ? '文件夹' : '文件';
+    var name = document.createElement('span');
+    name.className = 'opt-file-tree-name';
+    name.textContent = cb.dataset.path || cb.dataset.name || '';
+    name.title = (isDir ? '文件夹：' : '文件：') + (cb.dataset.path || '');
+    row.appendChild(icon);
+    row.appendChild(name);
+    box.appendChild(row);
+  });
+  return checked.length;
 }
 
 export function updateWorkspaceIntegration() {

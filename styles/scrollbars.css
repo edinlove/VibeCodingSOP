@@ -1,0 +1,8 @@
+/* VCSOP 全局滚动条（2026-12-23）：所有页面统一——最细 4px、深灰滑块、透明轨道，适配深色模式。
+   方案 A（已实施）；可选 B：6px + 悬停加深；C：平时透明、悬停/滚动时才显示。 */
+* { scrollbar-width: thin; scrollbar-color: #555 transparent; }
+*::-webkit-scrollbar { width: 4px; height: 4px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 4px; }
+*::-webkit-scrollbar-thumb:hover { background: #666; }
+*::-webkit-scrollbar-corner { background: transparent; }

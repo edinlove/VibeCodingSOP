@@ -318,7 +318,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const refreshAt = wsHeader.indexOf('id="refreshWorkspaceBtn"'), toggleAt = wsHeader.indexOf('id="workspaceSectionToggle"');
   assert.ok(refreshAt > -1 && refreshAt < toggleAt, '刷新按钮在折叠按钮左边');
   assert.match(wsHeader.slice(refreshAt, toggleAt), /icon-refresh\.png/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122321/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122323/);
   const cssMain = fs.readFileSync(path.join(__dirname, '../styles/main.css'), 'utf8');
   assert.match(cssMain, /\.settings-panel #libCfgList\s*\{\s*max-height\s*:\s*none/, 'Library 分组配置完整展示');
   const wsSrc = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8');
@@ -375,4 +375,186 @@ test('L：工作目录树展开到第二层级——第 0/1 层文件夹展开�
   assert.match(html, /id="workspaceTreeRoot"/);
   const index = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/index.js'), 'utf8');
   assert.match(index, /onSectionExpanded\(function\(id\) \{\s*if \(id === 'workspaceSection'\) expandTreeToLevel2\(\);/);
+});
+
+// ==================== 2026-12-23 15:18：已选列表 / 节点只读预览 / 全局滚动条 ====================
+const ROOT = path.join(__dirname, '..');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+test('L6：工作目录区左树 2/3 + 右“已选文件/文件夹”1/3（中间分割线），结构在 workspaceBody 内', () => {
+  const html = read('prompt-optimization.html');
+  const { byId, hasClass, inside } = parseDivs(html);
+  const split = byId('workspaceFileTree').parent;
+  assert.ok(hasClass(split, 'opt-tree-split'), '文件树在 opt-tree-split 内');
+  const selected = split.children.find(c => hasClass(c, 'opt-selected-pane'));
+  assert.ok(selected, '右侧已选面板存在');
+  assert.equal(split.children.indexOf(byId('workspaceFileTree')) + 1, split.children.indexOf(selected), '已选面板紧跟文件树（右侧）');
+  assert.ok(inside(byId('workspaceSelectedHead'), selected) && inside(byId('workspaceSelectedTree'), selected));
+  assert.ok(inside(selected, byId('workspaceBody')));
+  const css = read('styles/prompt-optimization.css');
+  const splitRule = (css.match(/\.opt-tree-split\s*\{([^}]*)\}/) || [,''])[1];
+  assert.match(splitRule, /grid-template-columns\s*:\s*minmax\(0,\s*2fr\)\s+minmax\(0,\s*1fr\)/, '左 2/3、右 1/3');
+  const paneRule = (css.match(/\.opt-selected-pane\s*\{([^}]*)\}/) || [,''])[1];
+  assert.match(paneRule, /border-left\s*:\s*2px solid #6c9/, '明显分割线');
+  const ws = read('src/pages/prompt-optimization/workspace.js');
+  assert.match(ws, /export function renderSelectedList\(\)/);
+  assert.match(ws, /function updateWorkspaceStats\(\)[\s\S]*?renderSelectedList\(\);/, '勾选变化即刷新已选列表');
+  assert.match(ws, /'已选文件\/文件夹（' \+ checked.length \+ '）'/);
+  assert.match(ws, /icon-folder\.png' : '\.\/assets\/icon-file\.png/, '与左侧文件树同样式图标');
+});
+
+test('L6：元数据区左卡片 2/3 + 右只读 Markdown 预览 1/3；“显示”按钮（眼睛图标）触发 metaShowNode', () => {
+  const html = read('prompt-optimization.html');
+  const { byId, hasClass, inside } = parseDivs(html);
+  const split = byId('metaCards').parent;
+  assert.ok(hasClass(split, 'meta-split'));
+  assert.equal(split.children[0], byId('metaCards'), '左：节点卡片');
+  assert.ok(inside(byId('metaCards'), byId('metadataBody')));
+  const splitHtml = html.slice(split.start, split.closeEnd);
+  const cardsAt = splitHtml.indexOf('id="metaCards"'), prevAt = splitHtml.indexOf('<aside class="meta-preview" id="metaPreview"');
+  assert.ok(prevAt > cardsAt, '右：只读预览（aside 在卡片之后）');
+  const prev = splitHtml.slice(prevAt);
+  for (const id of ['metaPreviewTitle', 'metaPreviewTocToggle', 'metaPreviewFoldAll', 'metaPreviewToc', 'metaPreviewContent']) assert.match(prev, new RegExp('id="' + id + '"'), id);
+  assert.match(prev, /节点预览（只读）/);
+  // 15:34 修正：目录在预览内容右侧、默认折叠（按钮初始为“展开目录”+ unfold 图标）
+  assert.match(prev, /id="metaPreviewTocToggle" title="展开目录" aria-expanded="false"><img src="\.\/assets\/icon-contentsindex-unfold\.png"/);
+  const mainAt = prev.indexOf('class="meta-preview-main"'), tocAt = prev.indexOf('id="metaPreviewToc"'), contentAt = prev.indexOf('id="metaPreviewContent"');
+  assert.ok(contentAt > mainAt && tocAt > contentAt, '目录位于预览内容之后（右侧）');
+  assert.ok(tocAt < prev.indexOf('</aside>'), '目录在预览面板内');
+  assert.match(prev.slice(tocAt, tocAt + 40), /id="metaPreviewToc" hidden/);
+  // 本页此前未加载 marked，预览依赖本地 assets/marked.min.js，且在页面模块之前加载
+  const markedAt = html.indexOf('src="assets/marked.min.js"');
+  assert.ok(markedAt > -1 && markedAt < html.indexOf('src="./src/pages/prompt-optimization/index.js"'), 'marked 在入口模块前加载');
+  const css = read('styles/prompt-optimization.css');
+  const splitRule = (css.match(/\.meta-split\s*\{([^}]*)\}/) || [,''])[1];
+  assert.match(splitRule, /grid-template-columns\s*:\s*minmax\(0,\s*2fr\)\s+minmax\(0,\s*1fr\)/);
+  assert.match(css, /\.meta-preview\s*\{[^}]*border-left\s*:\s*2px solid #6c9/);
+  const meta = read('src/pages/prompt-optimization/metadata.js');
+  assert.match(meta, /getElementById\('metaCards'\)/);
+  assert.match(meta, /var body = document\.getElementById\('metaCards'\)/, '占位与卡片只写入左列容器，不覆盖右侧预览');
+  assert.match(meta, /className = 'meta-show-btn'/);
+  assert.match(meta, /icon-preview-node-info\.png/, '复用项目中的眼睛预览图标');
+  assert.match(meta, /new CustomEvent\('metaShowNode', \{ detail: \{ id: targetId/);
+  assert.match(meta, /classList\.toggle\('is-expanded'\)|expanded/, '不改变原有卡片展开逻辑');
+  const index = read('src/pages/prompt-optimization/index.js');
+  assert.match(index, /import \{ bindNodePreviewEvents \} from '\.\/metadataPreview\.js'/);
+  assert.match(index, /bindNodePreviewEvents\(\)/);
+  const mp = read('src/pages/prompt-optimization/metadataPreview.js');
+  assert.match(mp, /globalThis\.marked\.parse/);
+  assert.match(mp, /name\.startsWith\('on'\)/, '清除事件属性');
+  assert.match(mp, /script, style, iframe/, '清除可执行标签');
+  assert.match(mp, /rel = 'noopener noreferrer'/);
+  assert.match(mp, /'# ' \+ title \+ \(body \? '\\n\\n' \+ body : ''\)/, '标题与正文合并为一个 Markdown 文档');
+  assert.match(mp, /icon-contentsindex-unfold\.png/);
+  assert.match(mp, /metaDataRendered/);
+  assert.match(mp, /let tocOpen = false;/, '目录默认折叠');
+  assert.match(mp, /classList\.toggle\('toc-open', tocOpen\)/);
+  const paneRule2 = (css.match(/\.opt-selected-pane\s*\{([^}]*)\}/) || [,''])[1];
+  assert.match(paneRule2, /position\s*:\s*sticky/, '已选面板吸顶');
+  assert.match(paneRule2, /top\s*:\s*0/);
+  assert.match(css, /\.opt-selected-tree\s*\{[^}]*overflow\s*:\s*auto/, '已选列表自身限高滚动');
+  assert.match(css, /\.meta-preview\.toc-open \.meta-preview-toc\s*\{[^}]*width\s*:\s*140px/);
+});
+
+function previewHarness(htmlText) {
+  const byId = new Map();
+  const mk = (id) => {
+    const el = { id, innerHTML: '', textContent: '', title: '', hidden: false, scrollTop: 0, handlers: {}, src: '', alt: '', querySelectorAll: () => [], attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); },
+      classList: { set: new Set(), contains(c) { return this.set.has(c); }, add(c) { this.set.add(c); }, toggle(c, on) { if (on) this.set.add(c); else this.set.delete(c); } },
+      addEventListener(t, cb) { (this.handlers[t] ||= []).push(cb); },
+      dispatch(t, e = {}) { for (const cb of this.handlers[t] || []) cb({ preventDefault() {}, stopPropagation() {}, target: this, ...e }); } };
+    byId.set(id, el);
+    return el;
+  };
+  const box = mk('metaPreviewContent');
+  const img = { src: './assets/icon-contentsindex-fold.png', alt: '' };
+  const tocBtn = mk('metaPreviewTocToggle'); tocBtn.querySelector = () => img;
+  ['metaPreviewTitle', 'metaPreviewToc', 'metaPreviewFoldAll', 'metaPreview'].forEach(mk);
+  const empty = { querySelectorAll: () => [] };
+  box.querySelectorAll = sel => (sel === 'h1, h2, h3, h4, h5, h6' ? htmlText : empty.querySelectorAll());
+  Object.defineProperty(box, 'innerHTML', { get() { return this._h || ''; }, set(v) { this._h = v; } });
+  const documentHandlers = {};
+  const document = {
+    getElementById: id => byId.get(id) || null,
+    addEventListener(t, cb) { (documentHandlers[t] ||= []).push(cb); },
+    dispatchEvent(ev) { for (const cb of documentHandlers[ev.type] || []) cb(ev); }
+  };
+  const node = { id: 'n-1', title: '需求 A', body: '## 子标题\n内容' };
+  const context = {
+    S: { currentTree: { id: 'n-1', children: [] } }, escapeHtml: s => String(s), findNodeInTree: (r, id) => (id === 'n-1' ? node : null),
+    document, CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o && o.detail; } }, console
+    , marked: { parse: t => t }
+  };
+  const source = read('src/pages/prompt-optimization/metadataPreview.js').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  vm.runInNewContext(source, context);
+  return { byId, img, node, context, box };
+}
+
+function heading(tag, next) {
+  const h = { tagName: tag, id: '', textContent: tag, hidden: false, title: '', handlers: {}, next: null,
+    classList: { set: new Set(), contains(c) { return this.set.has(c); }, add(c) { this.set.add(c); }, toggle(c, on) { if (on) this.set.add(c); else this.set.delete(c); } },
+    addEventListener(t, cb) { (this.handlers[t] ||= []).push(cb); }, click() { for (const cb of this.handlers.click || []) cb(); } };
+  Object.defineProperty(h, 'nextElementSibling', { get: () => h.next });
+  return h;
+}
+
+test('L6：只读预览——显示节点（标题+正文合并）、目录、标题折叠/展开、全部折叠、目录折叠，不修改节点', () => {
+  const p1 = heading('P'), h2a = heading('H2'), p2 = heading('P'), h3 = heading('H3'), p3 = heading('P'), h2b = heading('H2'), h1 = heading('H1');
+  [h1, h2a, p2, h3, p3, h2b].forEach((n, i, a) => { n.next = a[i + 1] || null; });
+  const ph = previewHarness([h1, h2a, p2, h3, p3, h2b]);
+  const { img, node, context, box } = ph;
+  const byId = id => ph.byId.get(id);
+  const before = JSON.stringify(node);
+  context.bindNodePreviewEvents();
+  context.document.dispatchEvent(new context.CustomEvent('metaShowNode', { detail: { id: 'n-1' } }));
+  assert.match(box.innerHTML, /^# 需求 A\n\n## 子标题\n内容$/, '标题与正文在同一个 Markdown 文本中');
+  assert.match(byId('metaPreviewTitle').textContent, /节点预览：需求 A/);
+  assert.equal(byId('metaPreviewFoldAll').hidden, false);
+  // 15:34 修正：目录默认折叠（不渲染列表），点按钮展开后才列出全部标题
+  assert.equal(byId('metaPreviewToc').hidden, true, '目录默认折叠');
+  assert.match(img.src, /icon-contentsindex-unfold\.png$/);
+  byId('metaPreviewTocToggle').dispatch('click');
+  assert.equal(byId('metaPreviewToc').hidden, false);
+  assert.match(byId('metaPreviewToc').innerHTML, /data-toc-id="meta-md-h-2"/, '目录列出全部标题');
+  assert.ok(byId('metaPreview').classList.contains('toc-open'), '展开时预览面板加 toc-open（右侧目录列）');
+  assert.match(img.src, /icon-contentsindex-fold\.png$/);
+  assert.equal(byId('metaPreviewTocToggle').attrs['aria-expanded'], 'true');
+  // 折叠 H2：其下内容（p2、h3、p3）隐藏，直到下一个 H2
+  h2a.click();
+  assert.ok(h2a.classList.contains('collapsed') && p2.hidden && h3.hidden && p3.hidden && !h2b.hidden);
+  h2a.click();
+  assert.ok(!p2.hidden && !h3.hidden && !p3.hidden, '再次点击展开');
+  byId('metaPreviewFoldAll').dispatch('click');
+  assert.ok(p2.hidden && h3.hidden && p3.hidden && h2b.hidden, '全部折叠（H1 段落）');
+  assert.equal(byId('metaPreviewFoldAll').textContent, '全部展开');
+  byId('metaPreviewFoldAll').dispatch('click');
+  assert.ok(!p2.hidden && !h2b.hidden);
+  byId('metaPreviewTocToggle').dispatch('click');
+  assert.equal(byId('metaPreviewToc').hidden, true);
+  assert.match(img.src, /icon-contentsindex-unfold\.png$/, '目录折叠按钮图标切换');
+  assert.ok(!byId('metaPreview').classList.contains('toc-open'));
+  // 节点被编辑后（metaDataRendered）预览刷新；节点移除后清空
+  node.body = '新正文';
+  context.document.dispatchEvent(new context.CustomEvent('metaDataRendered', {}));
+  assert.match(box.innerHTML, /新正文/);
+  context.S.currentTree = null;
+  context.document.dispatchEvent(new context.CustomEvent('metaDataRendered', {}));
+  assert.equal(box.innerHTML, '');
+  assert.match(byId('metaPreviewToc').innerHTML, /节点已不在当前选中范围/);
+  assert.equal(node.title, '需求 A', '预览只读，不改标题');
+  assert.ok(before.indexOf('"body"') > -1);
+});
+
+test('L6：全局滚动条——styles/scrollbars.css 最细 4px、深灰滑块，5 个页面全部引用（无白色）', () => {
+  const css = read('styles/scrollbars.css');
+  assert.match(css, /::-webkit-scrollbar\s*\{\s*width:\s*4px;\s*height:\s*4px;/, '最细 4px');
+  assert.match(css, /::-webkit-scrollbar-thumb\s*\{\s*background:\s*#4a4a4a/);
+  assert.match(css, /::-webkit-scrollbar-track\s*\{\s*background:\s*transparent/);
+  assert.match(css, /scrollbar-color:\s*#555 transparent/, 'Firefox/新版 Chromium 同样深色细条');
+  assert.doesNotMatch(css, /#fff|#ffffff|white/i);
+  for (const page of ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html']) {
+    const html = read(page);
+    assert.match(html, /<link rel="stylesheet" href="\/?styles\/scrollbars\.css\?v=2026122322">/, page + ' 引用全局滚动条样式');
+    assert.ok(html.indexOf('scrollbars.css') < html.indexOf('</head>'), page + ' 在 head 中');
+  }
 });

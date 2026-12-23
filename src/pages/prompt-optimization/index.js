@@ -3,6 +3,7 @@ import './state.js';
 import './utils.js';
 import './api.js';
 import './metadata.js';
+import './metadataPreview.js';
 import './workspace.js';
 import './template.js';
 import './filters.js';
@@ -15,6 +16,7 @@ import { initOptimizationLayout, initLibraryTabs, onSectionExpanded } from './la
 import { expandTreeToLevel2 } from './workspace.js';
 import { loadWorkDirConfig } from './api.js';
 import { handleSelectedNodesData, bindMetadataEvents } from './metadata.js';
+import { bindNodePreviewEvents } from './metadataPreview.js';
 import { loadFileTree, bindWorkspaceEvents } from './workspace.js';
 import { loadTemplateData, bindFilterEvents } from './filters.js';
 import { bindTemplateEvents } from './template.js';
@@ -39,6 +41,7 @@ window.addEventListener('message', function(e) {
 });
 
 bindMetadataEvents();
+bindNodePreviewEvents();
 bindWorkspaceEvents();
 loadWorkDirConfig();
 bindFilterEvents();
