@@ -220,7 +220,8 @@
     var out = {};
     META_KEYS.forEach(function(k) {
       var v = node && node[k] != null && node[k] !== '' ? node[k] : derived[k];
-      if (v == null) v = k === 'priority' ? '2️⃣' : (k === 'status' ? 'N' : (k === 'type' ? 'R' : (k === 'estDays' ? '0' : (k === 'mainline' ? '🟢' : ''))));
+      // P3 / D6-A：0 天 = 明确“当天完成”；未填/空 = 未知，不再默认补 0。
+      if (v == null) v = k === 'priority' ? '2️⃣' : (k === 'status' ? 'N' : (k === 'type' ? 'R' : (k === 'mainline' ? '🟢' : '')));
       out[k] = v;
     });
     out.type = String(out.type || 'R').trim().toUpperCase();
@@ -241,13 +242,21 @@
     return 'point';
   }
   function dayMs() { return 24 * 60 * 60 * 1000; }
+  // P3 / D6-A 工期口径：state = 'zero'（0 天，当天明确完成）/ 'days' / 'unknown'（未填或非法）。
+  function estimateFor(meta) {
+    var raw = String(meta && meta.estDays != null ? meta.estDays : '').trim();
+    if (raw === '') return { state: 'unknown', days: null, text: '未知' };
+    var days = Number(raw);
+    if (!isFinite(days) || days < 0) return { state: 'unknown', days: null, text: '未知' };
+    if (days === 0) return { state: 'zero', days: 0, text: '当天（0 天）' };
+    return { state: 'days', days: days, text: days + ' 天' };
+  }
   function overdueFor(meta, now) {
+    var est = estimateFor(meta);
+    if (est.state === 'unknown') return { known: false, overdueDays: 0 };
     var created = Date.parse(meta.created || '');
-    var days = Number(meta.estDays);
-    if (!isFinite(created) || !isFinite(days) || days < 0 || String(meta.estDays).trim() === '') {
-      return { known: false, overdueDays: 0 };
-    }
-    var diff = (Number(now) || Date.now()) - (created + days * dayMs());
+    if (!isFinite(created)) return { known: false, overdueDays: 0 };
+    var diff = (Number(now) || Date.now()) - (created + est.days * dayMs());
     return { known: true, overdueDays: diff > 0 ? Math.floor(diff / dayMs()) : 0 };
   }
   function priorityRank(v) {
@@ -256,10 +265,34 @@
   }
   function isMainline(v) { return v === true || v === 'true' || v === '🟢' || v === 'yes'; }
   function isCancelled(meta) { return String(meta.status || '').toUpperCase() === 'C'; }
+  // P3：结构化诊断——code + severity（blocking/warning/info）+ message + 定位；保留 blocking 布尔兼容。
+  var DIAGNOSTIC_INFO_CODES = ['CANCELLED', 'FRAGMENT_BUILTIN'];
   function diagnostic(code, message, nodeId, blocking) {
-    return { code: code, message: message, nodeId: nodeId || '', blocking: !!blocking };
+    var severity = blocking ? 'blocking' : (DIAGNOSTIC_INFO_CODES.indexOf(code) >= 0 ? 'info' : 'warning');
+    return { code: code, severity: severity, message: message, nodeId: nodeId || '', blocking: !!blocking };
   }
   function hasBlocking(diagnostics) { return (diagnostics || []).some(function(d) { return d.blocking; }); }
+  // P3 / P3-2：生成时间 asOf（本地时间 + UTC 偏移；时区名可选，测试可注入）。
+  function asOfInfo(at, timeZone) {
+    var d = new Date(Number(at) || Date.now()), pad = function(n) { return String(n).padStart(2, '0'); };
+    var off = -d.getTimezoneOffset(), sign = off >= 0 ? '+' : '-', abs = Math.abs(off);
+    var tz = timeZone || '';
+    if (!tz) { try { tz = (typeof Intl !== 'undefined' && Intl.DateTimeFormat) ? Intl.DateTimeFormat().resolvedOptions().timeZone : ''; } catch (_) { tz = ''; } }
+    return { iso: d.toISOString(), local: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()),
+      utcOffset: sign + pad(Math.floor(abs / 60)) + ':' + pad(abs % 60), utcOffsetMinutes: off, timeZone: tz || '' };
+  }
+  function asOfText(a) {
+    a = a || {};
+    var local = String(a.local || '').replace(/:\d{2}$/, '');
+    return (local || a.iso || '—') + '（UTC' + (a.utcOffset || '±00:00') + (a.timeZone ? '，' + a.timeZone : '') + '）';
+  }
+  // P3 / P3-1：范围声明——选中根即“全树”，否则“选中分支”（多选分支按原树顺序合并）。
+  function scopeLabel(scope) {
+    scope = scope || {};
+    var cancelled = scope.cancelled != null ? scope.cancelled : (scope.cancelledCount || 0);
+    if (scope.mode === 'tree') return '全树（' + (scope.total || 0) + ' 个节点' + (cancelled ? '，C（取消）' + cancelled + ' 个' : '') + '）';
+    return '选中分支（选中 ' + (scope.selected || (scope.selectedIds || []).length) + ' 个节点，输出 ' + (scope.total || 0) + ' 个节点，祖先上下文 ' + (scope.context != null ? scope.context : (scope.contextCount || 0)) + ' 个，C（取消）' + cancelled + ' 个；整棵子树不进入正文）';
+  }
 
   function buildIndex(tree) {
     var index = {}, diagnostics = [], serial = 0;
@@ -280,7 +313,7 @@
   // selectedIds 为空 → NO_SELECTION（G2）；祖先只作 path 上下文，不携带正文。
   function collectTreeSnapshot(tree, selectedIds, options) {
     options = options || {};
-    var result = { nodes: [], diagnostics: [], scope: { selectedIds: [], rootIds: [], contextCount: 0, total: 0, contentTotal: 0, cancelledCount: 0, cancelledContextCount: 0, cancelledExcludedCount: 0 }, rootTitle: '' };
+    var result = { nodes: [], diagnostics: [], scope: { mode: 'selection', selectedIds: [], rootIds: [], contextCount: 0, total: 0, contentTotal: 0, cancelledCount: 0, cancelledContextCount: 0, cancelledExcludedCount: 0 }, rootTitle: '' };
     if (!tree || typeof tree !== 'object') {
       result.error = 'NO_TREE';
       result.diagnostics.push(diagnostic('NO_TREE', '没有可用的思维导图', '', true));
@@ -318,6 +351,7 @@
       while (cur) { ancestors.add(cur); var p = idx.index[cur]; cur = p ? p.parentId : ''; }
     });
     result.scope.rootIds = roots.map(function(r) { return r.node.id; });
+    if (roots.some(function(r) { return !r.parentId; })) result.scope.mode = 'tree';
     var cancelRoots = new Set();
     function collectCancelRoot(r) {
       var rec = r;
@@ -385,8 +419,10 @@
   // P2b 计算层：每个 Module 的数据对象（固定、可测试）；格式由片段模板决定。
   function moduleNodeData(n, now) {
     var o = overdueFor(n.meta, now);
+    var est = estimateFor(n.meta);
     return { id: n.id, title: n.title, path: n.path.join(' / '), type: n.meta.type, status: n.meta.status,
       priority: n.meta.priority, mainline: isMainline(n.meta.mainline) ? '🟢' : '—', estDays: n.meta.estDays,
+      estDaysText: est.text, estState: est.state,
       overdueText: !o.known ? '未知工期' : (o.overdueDays > 0 ? '超期 ' + o.overdueDays + ' 天' : '未超期'),
       journalCount: (n.journal || []).length, role: n.role, level: n.level };
   }
@@ -406,6 +442,17 @@
     });
     return order.map(function(name) { return map[name]; });
   }
+  // P3 / P3-6：片段与内置默认对照。same = 与内置一致；modified = 同 ID 但内容不同（本地修改，
+  // 不自动覆盖）；builtin = 使用内置回退；'' = 用户自建片段（无内置对照）。
+  function fragmentBuiltinState(fragment) {
+    if (!fragment) return '';
+    if (fragment.builtin) return 'builtin';
+    var b = DEFAULT_FRAGMENTS.filter(function(f) { return f.id === String(fragment.id || ''); })[0];
+    if (!b) return '';
+    var a = String(fragment.content || '').replace(/\s+$/, ''), c = String(b.content || '').replace(/\s+$/, '');
+    return a === c ? 'same' : 'modified';
+  }
+  function fragmentBuiltinById(id) { return DEFAULT_FRAGMENTS.filter(function(f) { return f.id === String(id || ''); })[0] || null; }
   function canonicalFragment(t) {
     t = t || {};
     var content = typeof t.content === 'string' ? t.content : '';
@@ -455,6 +502,8 @@
       var body = rendered.text.replace(/\s+$/, '');
       if (!body.trim()) { diags.push(diagnostic('FRAGMENT_EMPTY', '片段渲染结果为空：' + fragmentLabel(tpl), '', false)); return; }
       tpl.builtin = builtin;
+      tpl.builtinState = fragmentBuiltinState(tpl);
+      if (tpl.builtinState === 'modified') diags.push(diagnostic('FRAGMENT_MODIFIED', '片段「' + fragmentLabel(tpl) + '」内容与内置默认不同（本地修改），本次使用当前内容；可在 Library 查看内置原文或恢复内置', '', false));
       pages.push({ module: m.name, title: ctx.module.title, mode: mode, nodeIds: m.nodeIds.slice(),
         statusCounts: { N: m.status.N || 0, O: m.status.O || 0, D: m.status.D || 0, U: m.status.U || 0 },
         mainlineCount: m.mainlineCount, overdueCount: m.overdueCount, unknownEstDays: m.unknownEstDays, nodes: m.nodes,
@@ -560,10 +609,19 @@
   ];
   function taskPositioning(scope, primary, rules) {
     scope = scope || {};
+    var sc = { mode: scope.mode === 'tree' ? 'tree' : 'selection', selected: (scope.selectedIds || []).length, total: scope.total || 0, context: scope.contextCount || 0, cancelled: scope.cancelledCount || 0 };
+    sc.text = scopeLabel(sc);
     return { mode: 'draft-from-framework', title: '输入框架 → 按主指令生成后续底稿',
       statements: TASK_STATEMENTS.slice(),
-      scope: { selected: (scope.selectedIds || []).length, total: scope.total || 0, context: scope.contextCount || 0, cancelled: scope.cancelledCount || 0 },
+      scope: sc,
       primary: primary ? refLabel(primary.ref) : '', rules: (rules || []).map(function(r) { return refLabel(r.ref); }) };
+  }
+  // P3 / P3-5：知识清单统计范围（文件树排除项由宿主 /api/files/tree 提供）。
+  function knowledgeTreeStats(raw) {
+    raw = raw && typeof raw === 'object' ? raw : {};
+    var rules = Array.isArray(raw.excludedRules) ? raw.excludedRules.map(String) : [];
+    return { mode: 'file-list', treeFiles: Number(raw.treeFiles) || 0, treeDirs: Number(raw.treeDirs) || 0,
+      excludedCount: Number(raw.excludedCount) || 0, excludedRules: rules, limited: raw.limited === true };
   }
   function buildContentFramework(input) {
     input = input || {};
@@ -602,11 +660,14 @@
       bundle: { id: input.bundleId || bundleIdFor(at, input.random), createdAt: new Date(at).toISOString(), mdFile: names.mdFile, jsonFile: names.jsonFile,
         sourceHash: fnv1a(stableStringify({ nodes: snapshot.nodes, primary: primary, rules: canonicalRules, modules: modulePages.map(function(p) { return p.md; }) })) },
       contract: { structureImmutable: true, factsImmutable: true, treeOrder: 'children', cancelledPolicy: 'exclude-whole-subtree', priority: ['structure', 'facts', 'metadata', 'instruction', 'libraryRules', 'knowledge'] },
+      // P3：schema 仍为 content-framework/1（D8-B 兼容增量）；asOf 记录生成时刻与时区，工期 0 天 = 当天。
+      asOf: asOfInfo(at, input.timeZone),
+      estDaysPolicy: { zero: '当天明确完成（0 天）', missing: '未知（不按 0 天处理）', overdueFrom: 'created + estDays' },
       taskPositioning: taskPositioning(snapshot.scope, primary, canonicalRules),
       scope: snapshot.scope, structure: { nodes: snapshot.nodes },
       instructions: { primary: primary },
       rules: { library: canonicalRules },
-      knowledgeBase: { mode: 'file-list', files: (input.workspace && input.workspace.files || []).map(function(f) {
+      knowledgeBase: { mode: 'file-list', treeStats: knowledgeTreeStats(input.workspace && input.workspace.treeStats), files: (input.workspace && input.workspace.files || []).map(function(f) {
         if (typeof f === 'string') return { path: f };
         var file = { path: f.path };
         if (f.size != null) file.size = f.size;
@@ -643,9 +704,12 @@
     var out = ['# Deck 内容框架包', '', '## 执行说明（任务定位）', '', '> ' + tp.title + '。本文件只整理内容框架与写作要求，不生成完整底稿，不是 PPT/演示稿。', ''];
     tp.statements.forEach(function(s, i) { out.push((i + 1) + '. ' + s); });
     out.push('');
-    if (tp.scope) out.push('声明范围：选中 ' + tp.scope.selected + ' 个节点，输出 ' + tp.scope.total + ' 个节点，祖先上下文 ' + tp.scope.context + ' 个，C（取消）' + tp.scope.cancelled + ' 个（整棵子树不进入正文）。', '');
+    var asOf = json.asOf || (json.bundle && { iso: json.bundle.createdAt });
+    out.push('生成时间：' + asOfText(asOf), '');
+    if (tp.scope) out.push('声明范围：' + (tp.scope.text || scopeLabel(tp.scope)) + '。', '');
     out = out.concat(['## 来源与结构契约', '',
-      '- bundleId：' + json.bundle.id, '- 创建时间：' + json.bundle.createdAt, '- 结构顺序：children 原始顺序；Level/LevelOrder 不可重排',
+      '- bundleId：' + json.bundle.id, '- 创建时间：' + json.bundle.createdAt, '- 生成时间（本地）：' + asOfText(asOf), '- 结构顺序：children 原始顺序；Level/LevelOrder 不可重排',
+      '- 工期口径：0 天 = 当天明确完成；未填 = 未知；超期只按 created + estDays 计算，未知工期不计入超期',
       '- 事实只来自节点正文/Journal 与用户上传的知识文件；缺失内容用 {{待补}}，不得编造', '- 选中的节点范围：' + json.scope.selectedIds.length + ' 个；含祖先定位 ' + json.scope.contextCount + ' 个', '- C（取消）排除整棵子树；结构记录保留用于定位，正文/Journal 清空，不计入汇总或行动项', '']);
     out.push('## 主 LLM 指令模板（任务定义，恰好 1 个）', '');
     if (json.instructions.primary) {
@@ -659,6 +723,7 @@
       out.push('> L=' + n.level + '；LevelOrder=' + n.levelOrder + '；role=' + n.role + '；parentId=' + (n.parentId || '无'));
       out.push('> path=' + n.path.join(' / '));
       out.push('> meta=' + JSON.stringify(n.meta));
+      out.push('> 工期=' + estimateFor(n.meta).text + '；超期=' + (function(o) { return !o.known ? '未知' : (o.overdueDays > 0 ? o.overdueDays + ' 天' : '无'); })(overdueFor(n.meta, Date.parse(asOf && (asOf.iso || asOf.createdAt || '')) || undefined)));
       if (n.contextOnly) out.push('> 祖先上下文：仅用于定位，不携带正文');
       else if (n.excludedFromContent) out.push('> 已取消子树：不进入正文、Journal、汇总与行动项，仅保留结构用于定位');
       else {
@@ -675,6 +740,9 @@
         '- 来源：Library ' + (r.ref && r.ref.roleLabel || '规则模板') + '；ID：' + ((r.ref && r.ref.id) || '—') + '；文件：' + ((r.ref && r.ref.file) || '—'), '', r.content || '', '');
     });
     out.push('## 工作区文件清单（请一并上传实际文件）', '', json.knowledgeBase.notice, '');
+    var ts = json.knowledgeBase.treeStats;
+    if (ts) out.push('> 统计范围：本包列出 ' + json.knowledgeBase.files.length + ' 个勾选文件；工作目录树 ' + (ts.treeFiles || 0) + ' 个文件 / ' + (ts.treeDirs || 0) + ' 个文件夹；文件树排除 ' + (ts.excludedCount || 0) + ' 项' +
+      (ts.excludedRules && ts.excludedRules.length ? '（规则：' + ts.excludedRules.join('、') + '）' : '') + (ts.limited ? '；已达 2000 项/深度上限，未全部列出' : '') + '。交付时另排除 .git/.env/node_modules 与 exports/。', '');
     json.knowledgeBase.files.forEach(function(f) { out.push('- ' + f.path + (f.size != null ? '（' + f.size + ' bytes）' : '')); });
     out.push('');
     // P2b：Module 追加页由片段模板渲染（page.md）；旧归档（无 md）仍按旧一行格式渲染。
@@ -683,9 +751,24 @@
       out.push('## ' + (m.mode === 'chapter' ? 'Module 专题章（放在原树章之后）' : 'Module 专题汇总（附录）') + '：' + m.module, '', '- 关联节点：' + (m.nodeIds || []).length + '；状态：' + JSON.stringify(m.statusCounts) + '；主线：' + m.mainlineCount + '；超期：' + m.overdueCount, '- 结论：' + (m.conclusion || '{{待补}}'), '');
     });
     json.summaries.progress.forEach(function(s) { out = out.concat(renderSummary(s), ['']); });
+    // P3 / P3-3：md 只保留阻断/提示摘要；完整结构化诊断（code/severity/message/nodeId）在 JSON。
     out.push('## 诊断与待补', '');
+    var sevOf = function(d) { return d.severity || (d.blocking ? 'blocking' : 'warning'); };
+    var summaryOf = function(list) {
+      var counts = {}, order = [];
+      list.forEach(function(d) { if (!counts[d.code]) { counts[d.code] = { n: 0, sample: d.message }; order.push(d.code); } counts[d.code].n++; });
+      return order.map(function(c) { return c + (counts[c].n > 1 ? '×' + counts[c].n : '') + '：' + counts[c].sample; }).join('；');
+    };
+    var blocks = json.diagnostics.filter(function(d) { return sevOf(d) === 'blocking'; });
+    var warns = json.diagnostics.filter(function(d) { return sevOf(d) === 'warning'; });
+    var infos = json.diagnostics.filter(function(d) { return sevOf(d) === 'info'; });
     if (!json.diagnostics.length) out.push('（无诊断）');
-    json.diagnostics.forEach(function(d) { out.push('- [' + d.code + '] ' + d.message); });
+    else {
+      if (blocks.length) out.push('- 阻断 ' + blocks.length + ' 项：' + summaryOf(blocks));
+      if (warns.length) out.push('- 提示 ' + warns.length + ' 项：' + summaryOf(warns));
+      if (infos.length) out.push('- 信息 ' + infos.length + ' 项：' + summaryOf(infos));
+      out.push('- 完整诊断（code/severity/message/节点定位）见同名 JSON 的 diagnostics 字段。');
+    }
     return out.join('\n') + '\n';
   }
   function validateContentFramework(json) {
@@ -726,6 +809,7 @@
     var files = info.files || (json.knowledgeBase && json.knowledgeBase.files) || [];
     var out = ['# 交付包说明：' + ((json.bundle && json.bundle.id) || ''),
       '', '> 由 VibeCodingSOP 从归档 JSON 重新生成；exports/ 可删除或重建，归档文件不会被修改。', '',
+      '- 生成时间：' + asOfText(json.asOf || { iso: json.bundle && json.bundle.createdAt }) + '（交付包生成于 ' + asOfText(info.at ? asOfInfo(info.at) : null) + '）', '',
       '## 文件', '',
       '- Deck.md：给大模型的主输入（内容框架 + 执行说明 + 主指令 + 规则）。',
       '- Deck.json：同一份机器可读内容框架（归档 JSON 的副本）。',
@@ -739,6 +823,12 @@
       '## 知识文件清单（md 中仅路径）', ''];
     if (!files.length) out.push('（无）');
     files.forEach(function(f) { out.push('- ' + f.path + (f.size != null ? '（' + f.size + ' bytes）' : '')); });
+    // P3 / P3-5：导出时排除统计（.git/.env/node_modules、exports/ 自身、非普通文件）。
+    if (info.excluded) {
+      out.push('', '## 导出时排除', '', '共排除 ' + (info.excluded.count || 0) + ' 项；规则：' + ((info.excluded.rules || []).join('、') || '—') + '。');
+      (info.excluded.sample || []).forEach(function(p) { out.push('- ' + p); });
+      if ((info.excluded.count || 0) > (info.excluded.sample || []).length) out.push('- …（仅列出前 ' + (info.excluded.sample || []).length + ' 项）');
+    }
     out.push('', '## 来源', '', '- 主指令：' + refLabel((json.instructions && json.instructions.primary && json.instructions.primary.ref) || {}),
       '- 规则：' + ((json.rules && json.rules.library || []).map(function(r, i) { return (i + 1) + '. ' + refLabel(r.ref); }).join('；') || '无'),
       '- 归档：historylog/' + ((json.bundle && json.bundle.mdFile) || '') + ' + ' + ((json.bundle && json.bundle.jsonFile) || ''), '');
@@ -753,5 +843,9 @@
     renderFragment: renderFragment, buildModuleData: buildModuleData, buildModulePages: buildModulePages,
     fragmentLabel: fragmentLabel, versionText: versionText,
     templateRef: templateRef, refLabel: refLabel, taskPositioning: taskPositioning, TASK_STATEMENTS: TASK_STATEMENTS,
-    overdueFor: overdueFor, hasBlocking: hasBlocking, limits: { rulesWarn: RULE_WARN, rulesMax: RULE_MAX, deckWarn: DECK_WARN, deckMax: DECK_MAX } };
+    overdueFor: overdueFor, hasBlocking: hasBlocking, limits: { rulesWarn: RULE_WARN, rulesMax: RULE_MAX, deckWarn: DECK_WARN, deckMax: DECK_MAX },
+    // P3：工期口径、生成时间/时区、范围声明、诊断分级、片段内置对照。
+    estimateFor: estimateFor, asOfInfo: asOfInfo, asOfText: asOfText, scopeLabel: scopeLabel,
+    fragmentBuiltinState: fragmentBuiltinState, fragmentBuiltinById: fragmentBuiltinById,
+    DIAGNOSTIC_INFO_CODES: DIAGNOSTIC_INFO_CODES, knowledgeTreeStats: knowledgeTreeStats };
 });

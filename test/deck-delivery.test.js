@@ -53,10 +53,13 @@ test('D4：执行说明与范围声明写入 JSON 与 md，预览同源', () => 
   const tp = out.json.taskPositioning;
   assert.equal(tp.mode, 'draft-from-framework');
   assert.equal(tp.statements.length, D.TASK_STATEMENTS.length);
-  assert.deepEqual(tp.scope, { selected: 1, total: 2, context: 1, cancelled: 0 });
+  // P3-1：范围声明带 mode（选中分支/全树）与文本。
+  assert.equal(tp.scope.mode, 'selection');
+  assert.deepEqual({ selected: tp.scope.selected, total: tp.scope.total, context: tp.scope.context, cancelled: tp.scope.cancelled }, { selected: 1, total: 2, context: 1, cancelled: 0 });
+  assert.match(tp.scope.text, /^选中分支（选中 1 个节点，输出 2 个节点，祖先上下文 1 个，C（取消）0 个/);
   assert.match(out.md, /## 执行说明（任务定位）/);
   assert.match(out.md, /按“规则 1\.\.N”的顺序遵守/);
-  assert.match(out.md, /声明范围：选中 1 个节点，输出 2 个节点，祖先上下文 1 个/);
+  assert.match(out.md, /声明范围：选中分支（选中 1 个节点，输出 2 个节点，祖先上下文 1 个，C（取消）0 个；整棵子树不进入正文）。/);
   // 交付时由归档 JSON 重渲染，结果与生成时 md 完全一致（幂等）。
   const rebuilt = D.renderContentFrameworkMd(JSON.parse(JSON.stringify(out.json)));
   assert.equal(rebuilt, out.md);

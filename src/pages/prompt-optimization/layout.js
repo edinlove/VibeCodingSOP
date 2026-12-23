@@ -1,10 +1,25 @@
-// 布局A：正常内容流滚动 + 默认展开的面板；不持久化、不修改业务数据。
+// 布局B（L 阶段）：正常内容流滚动 + 固定宽区（工作目录 40 / Library 60，不设窄区/宽区断点）。
+// 打开 iframe 默认只展开“元数据整合”，工作目录与 Library 折叠；状态只在本次页面内存中，不持久化、不修改业务数据。
 export const OPT_LAYOUT_SECTIONS = [
-  { id: 'metadataSection', headerId: 'metadataHeader', bodyId: 'metadataBody', name: '元数据整合' },
-  { id: 'workspaceSection', headerId: 'workspaceHeader', bodyId: 'workspaceBody', name: '工作目录配置' },
+  { id: 'metadataSection', headerId: 'metadataHeader', bodyId: 'metadataBody', name: '元数据整合', defaultExpanded: true },
+  { id: 'workspaceSection', headerId: 'workspaceHeader', bodyId: 'workspaceBody', name: '工作目录配置', defaultExpanded: false },
   // D2-A：模板配置与 Deck 规则来源合并为一个区域，内部两个子页签（各自独立状态）。
-  { id: 'librarySection', headerId: 'libraryHeader', bodyId: 'libraryBody', name: 'Library 模板与 Deck 规则' }
+  { id: 'librarySection', headerId: 'libraryHeader', bodyId: 'libraryBody', name: 'Library 模板与 Deck 规则', defaultExpanded: false }
 ];
+// 模块级引用：底栏统计链接可切到 Library 子页签并展开区域（只改显示）。
+let libraryTabShow = null;
+const sectionAppliers = new Map();
+export function showLibraryTab(which) {
+  if (!libraryTabShow) return 0;
+  libraryTabShow(which === 'deck' ? 'deck' : 'prompt');
+  return 1;
+}
+export function expandSection(id) {
+  const apply = sectionAppliers.get(id);
+  if (!apply) return 0;
+  apply(true);
+  return 1;
+}
 // 子页签只切换显示，不修改 selectedTemplates / deckSelection；打开 iframe 默认 Prompt 包页签。
 export function initLibraryTabs(doc = globalThis.document) {
   if (!doc || typeof doc.getElementById !== 'function') return 0;
@@ -33,6 +48,7 @@ export function initLibraryTabs(doc = globalThis.document) {
     });
   }
   show('prompt');
+  libraryTabShow = show;
   return 1;
 }
 
@@ -45,7 +61,8 @@ export function initOptimizationLayout(doc = globalThis.document) {
     const body = doc.getElementById(item.bodyId);
     const toggle = doc.getElementById(item.id + 'Toggle');
     if (!section || !header || !body || !toggle) continue;
-    let expanded = true;
+    const defaultExpanded = item.defaultExpanded !== false;
+    let expanded = defaultExpanded;
     function apply(next) {
       expanded = !!next;
       section.classList.toggle('is-collapsed', !expanded);
@@ -73,8 +90,9 @@ export function initOptimizationLayout(doc = globalThis.document) {
       event.preventDefault();
       apply(!expanded);
     });
-    apply(true);
+    apply(defaultExpanded);
     section.classList.add('layout-ready');
+    sectionAppliers.set(item.id, apply);
     count++;
   }
   return count;

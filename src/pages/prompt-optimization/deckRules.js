@@ -77,9 +77,10 @@ export async function loadDeckRuleSources(force) {
     const fragIds = new Set();
     for (const t of S.deckEnabledTemplates.filter(x => roleOf(x) === 'fragment')) {
       try {
+        const text = await contentFor(t);
         fragments.push({ id: t.promptTemplateID, title: t.promptTemplateTitle || t.promptTemplateID, version: t.promptTemplateVersion || null,
           file: templatePath(t) ? './' + templatePath(t) : '', kind: normalizeFragmentKind(t.promptTemplateFragmentKind),
-          content: await contentFor(t), ok: true });
+          content: text, ok: true, builtinState: D() ? D().fragmentBuiltinState({ id: t.promptTemplateID, content: text }) : '' });
       } catch (e) {
         fragments.push({ id: t.promptTemplateID, title: t.promptTemplateTitle || t.promptTemplateID, version: t.promptTemplateVersion || null,
           file: templatePath(t), kind: normalizeFragmentKind(t.promptTemplateFragmentKind), content: '', ok: false, error: e.message });
@@ -161,6 +162,17 @@ export function getCheckedWorkspaceFiles() {
   walk(S.fileTreeData);
   return Array.from(files.values());
 }
+// P3-5：知识清单统计范围（/api/files/tree 的 stats；接口不可用时返回 null，不阻断）。
+export function getWorkspaceTreeStats() {
+  const s = S.fileTreeStats;
+  if (!s) return null;
+  return { treeFiles: Number(s.files) || 0, treeDirs: Number(s.dirs) || 0, excludedCount: Number(s.excludedCount) || 0,
+    excludedRules: Array.isArray(s.excludedRules) ? s.excludedRules.slice() : [], limited: s.limited === true };
+}
+// P3-6：片段与内置默认的对照标签（选择层与查看器共用）。
+export function fragmentBuiltinStateLabel(state) {
+  return state === 'modified' ? '与内置不同（本地修改）' : (state === 'same' ? '与内置一致' : (state === 'builtin' ? '内置默认' : ''));
+}
 function reload() { deckSelectionChanged(); loadDeckRuleSources().catch(() => {}); }
 function selectedList(templates) {
   return templates.map(t => {
@@ -221,6 +233,13 @@ export function renderDeckRuleSources() {
   $('deckRuleCount').textContent = chosen.length;
   const stat = document.getElementById('statDeckRules');
   if (stat) stat.textContent = chosen.length;
+  // L 阶段：底栏“Deck：<主指令状态>，N 条规则”，点击可跳到 Deck 子页签。
+  const summary = document.getElementById('statDeckSummary');
+  if (summary) {
+    const primaryTitle = p ? ((p.ref && (p.ref.title || p.ref.file)) || '已选') : '';
+    summary.textContent = p ? ('主指令 ✓ ' + primaryTitle) : '未选主指令';
+    summary.classList.toggle('deck-error', !p);
+  }
   const general = S.deckEnabledTemplates.filter(t => roleOf(t) === 'general');
   $('deckGeneralCount').textContent = general.length;
   const gbox = $('deckGeneralResults'); gbox.innerHTML = '';
@@ -276,7 +295,8 @@ export function showFragmentViewer(fragmentId) {
   $('deckFragViewerTitle').textContent = '片段模板：' + f.title;
   const v = Dd.versionText(f.version);
   $('deckFragViewerMeta').textContent = 'ID：' + f.id + (v ? '　版本：' + v : '') + '　类型：' + fragmentKindLabel(f.kind) +
-    '　文件：' + (f.file ? (f.file.startsWith('.') ? f.file : './' + f.file) : '—') + (f.ok ? '' : '　（读取失败：' + (f.error || '') + '）');
+    '　文件：' + (f.file ? (f.file.startsWith('.') ? f.file : './' + f.file) : '—') + (f.ok ? '' : '　（读取失败：' + (f.error || '') + '）') +
+    (f.ok && fragmentBuiltinStateLabel(Dd.fragmentBuiltinState(f)) ? '　内置对照：' + fragmentBuiltinStateLabel(Dd.fragmentBuiltinState(f)) : '');
   $('deckFragViewerSource').textContent = f.ok ? f.content : '';
   $('deckFragViewerVars').textContent = '可用变量：' + Dd.fragmentVariableHelp().join('；') + '　在 Library → 片段模板 编辑元数据/查看原文。';
   ov.style.display = 'flex';
@@ -289,7 +309,7 @@ function fragSelectOptions(select, kind, currentId, includeBuiltin) {
   }
   (S.deckFragments || []).forEach(f => {
     const o = document.createElement('option'); o.value = f.id;
-    o.textContent = f.title + '（' + f.id + '，' + fragmentKindLabel(f.kind) + '）' + (f.ok ? '' : '［读取失败］');
+    o.textContent = f.title + '（' + f.id + '，' + fragmentKindLabel(f.kind) + '）' + (f.ok ? (f.builtinState === 'modified' ? '［本地修改］' : '') : '［读取失败］');
     o.disabled = !f.ok;
     select.appendChild(o);
   });

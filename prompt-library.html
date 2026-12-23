@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Prompt Library</title>
 <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-library.css?v=2026122314">
+<link rel="stylesheet" href="styles/prompt-library.css?v=2026122316">
 </head>
 <body>
 <div class="library-container">
@@ -61,6 +61,12 @@
       <div class="form-row" id="mFragmentSourceRow" hidden>
         <label>片段原文（只读）</label>
         <pre id="mSourcePreview" class="lib-source-preview"></pre>
+        <div class="lib-builtin-compare" id="mBuiltinCompare">
+          <span id="mBuiltinState">内置对照：—</span>
+          <button type="button" id="mBuiltinView" hidden>查看内置原文</button>
+          <button type="button" id="mBuiltinRestore" hidden title="用内置默认内容覆盖当前片段正文文件（会先自动备份）">恢复内置内容</button>
+        </div>
+        <pre id="mBuiltinPreview" class="lib-source-preview lib-builtin-preview" hidden></pre>
         <div id="mFragmentVars" class="lib-fragment-vars"></div>
       </div>
       <div class="form-row">

@@ -693,6 +693,9 @@ body { min-height:100vh; overflow-y:auto; }
 }
 .opt-half { flex:1 1 0; min-width:0; }
 .opt-half > .opt-section-body { flex:0 0 auto; min-height:0; height:clamp(320px, 52vh, 460px); overflow-y:auto; }
+/* L 阶段（2026-12-23）：固定宽区——工作目录 40 / Library 60，不设窄区/宽区断点。 */
+#workspaceSection { flex:2 1 0; }
+#librarySection { flex:3 1 0; }
 .opt-section-header { gap:4px; }
 .opt-section-header[tabindex="0"]:focus-visible { outline:2px solid #9ecbff; outline-offset:-2px; }
 .opt-header-actions { flex:0 0 auto; }
@@ -730,17 +733,20 @@ body { min-height:100vh; overflow-y:auto; }
 .deck-preview-json pre { white-space:pre-wrap; word-break:break-word; background:#111; padding:8px; border:1px solid #444; max-height:40vh; overflow:auto; font-size:11px; }
 .deck-preview-json { margin-top:10px; }
 
-@media (max-width:860px) {
-  .deck-rule-grid { grid-template-columns:minmax(0, 1fr); gap:8px; }
-  .opt-deck-section .opt-sources-status { display:none; }
-}
-@media (max-width:700px) {
-  .opt-bottom-row { flex-direction:column; }
-  .opt-half { flex:0 0 auto; width:100%; }
-  .opt-half > .opt-section-body { height:auto; max-height:55vh; }
-  .opt-footer { flex-wrap:wrap; gap:4px 10px; }
-  .opt-footer-right { flex-wrap:wrap; }
-}
+/* L 阶段：操作条（Builder 属于 Prompt 包子页签，Deck 生成/确认/交付/取消属于 Deck 子页签） */
+.opt-ops-bar { position:sticky; bottom:0; z-index:5; display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-top:8px; padding:6px 4px; background:#2b2b2b; border-top:1px solid #555; }
+.opt-ops-note { flex:1 1 140px; min-width:0; font-size:11px; color:#aaa; line-height:1.4; }
+.opt-ops-bar .opt-btn[hidden] { display:none !important; }
+.opt-ops-bar .opt-btn:disabled { opacity:.45; cursor:not-allowed; }
+.deck-inline-preview { margin-top:8px; border:1px solid #555; border-radius:4px; background:#232323; }
+.deck-inline-preview[hidden] { display:none !important; }
+.deck-inline-preview-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; padding:5px 8px; background:#333; color:#ddd; font-size:12px; }
+.deck-inline-preview-body { padding:6px 8px; }
+.opt-stat-link { background:none; border:1px solid transparent; border-radius:3px; padding:0 4px; font:inherit; font-size:11px; color:#aaa; cursor:pointer; text-align:left; }
+.opt-stat-link:hover { border-color:#555; background:#222; color:#ddd; }
+.opt-stat-link:focus-visible { outline:2px solid #9ecbff; outline-offset:0; }
+/* Deck 始终双列：主指令 / 规则列表完整展示，不随窗口宽度折叠。 */
+.deck-rule-grid { grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr); }
 
 /* P2（2026-12-23）：D2-A 合并区域子页签 + 用途徽标 + D9-A 交付包 */
 .opt-subtabs { display:flex; gap:2px; border-bottom:1px solid #555; margin:0 0 6px; flex:0 0 auto; }

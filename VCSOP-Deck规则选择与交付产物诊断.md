@@ -553,9 +553,9 @@ function buildModuleSummaries(snapshot, mode, now) {
 | D3 journal | A md+json 两条 / B 成对对象 / C 只 md | A |
 | D4 任务定位 | A 输入框架→按主指令生成后续底稿，声明范围 / B 框架类主指令 / C 阶段 A 直接出成品 / D 自动全树 | A |
 | D5 诊断 | A 强校验 + 非阻断质量提示 / B 现状 / C 缺内容禁止 | A |
-| D6 工期 | A 0 天明确、未知另状态、记 asOf/时区 / B 0 按未知 / C 现状 | A |
-| D7 知识清单 | A md 全清单 / B md 摘要+JSON 全量 / C md 精选 | A（B 留作 B2） |
-| D8 产物路线 | A 只修 Bug / B v1 兼容增量 / C schema 2 | B |
+| D6 工期 | A 0 天明确、未知另状态、记 asOf/时区 / B 0 按未知 / C 现状 | A **（2026-12-23 P3 已实施）** |
+| D7 知识清单 | A md 全清单 / B md 摘要+JSON 全量 / C md 精选 | A（B 留作 B2）**（P3 已实施，另加排除统计）** |
+| D8 产物路线 | A 只修 Bug / B v1 兼容增量 / C schema 2 | B **（P3 已实施，仍为 content-framework/1）** |
 | **D9 交付包** | **A `WORK_DIR/exports/` 交付包 + 复制/打开 / B 仅“另存为”下载 / C 现状** | **A** |
 | **D10 数据重置** | **A 重置并删除当前 todo/Library/HistoryLog/logs / B 先移到 tmp 保留一周再删** | **B（更稳，效果等同）** |
 | **D11 终极结构** | **A 第 9 节 R2（逐项映射）/ B 只迁框架与 Library、宿主入口不动 / C 保持现状** | **A** |

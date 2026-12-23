@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122315">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122317">
 </head>
 <body>
   <div class="opt-container">
@@ -28,14 +28,15 @@
       </div>
     </div>
 
-    <!-- 下半部分：工作目录 + Library 模板与 Deck 规则 -->
+    <!-- 下半部分：工作目录（40%）+ Library 模板与 Deck 规则（60%）。固定宽区布局，不做窄屏断点。 -->
+    <!-- L3：进入页面默认只展开“元数据整合”，工作目录与 Library 初始折叠（不持久化，iframe 重新打开恢复此默认）。 -->
     <div class="opt-bottom-row">
       <!-- 工作目录配置区 -->
       <div class="opt-section opt-half opt-collapsible" id="workspaceSection">
         <div class="opt-section-header" id="workspaceHeader" tabindex="0">
           <span class="opt-section-title">工作目录（可读写）配置</span>
           <div class="opt-header-actions">
-            <button type="button" class="opt-icon-btn opt-section-toggle" id="workspaceSectionToggle" aria-expanded="true" aria-controls="workspaceBody" aria-label="折叠工作目录配置"><img src="./assets/icon-template-expand-up.png" alt=""></button>
+            <button type="button" class="opt-icon-btn opt-section-toggle" id="workspaceSectionToggle" aria-expanded="false" aria-controls="workspaceBody" aria-label="展开工作目录配置"><img src="./assets/icon-template-expand-down.png" alt=""></button>
             <button class="opt-icon-btn" id="exportWorkspaceBtn" title="导出工作目录整合内容">
               <img src="assets/icon-table-export.png" alt="导出">
             </button>
@@ -44,7 +45,7 @@
             </button>
           </div>
         </div>
-        <div class="opt-section-body" id="workspaceBody">
+        <div class="opt-section-body" id="workspaceBody" hidden>
           <div class="opt-quick-actions" id="workspaceQuickActions">
             <label class="opt-quick-label"><input type="checkbox" id="checkAllFiles"> 全选</label>
             <label class="opt-quick-label"><input type="checkbox" id="uncheckAllFiles"> 全不选</label>
@@ -63,13 +64,13 @@
           <span class="opt-section-title">Library 模板与 Deck 规则</span>
           <span class="opt-sources-status" id="deckSourcesStatus" title="结构与事实优先；规则不重排导图，知识层仅文件清单。"></span>
           <div class="opt-header-actions">
-            <button type="button" class="opt-icon-btn opt-section-toggle" id="librarySectionToggle" aria-expanded="true" aria-controls="libraryBody" aria-label="折叠Library模板与Deck规则"><img src="./assets/icon-template-expand-up.png" alt=""></button>
+            <button type="button" class="opt-icon-btn opt-section-toggle" id="librarySectionToggle" aria-expanded="false" aria-controls="libraryBody" aria-label="展开Library模板与Deck规则"><img src="./assets/icon-template-expand-down.png" alt=""></button>
             <button type="button" class="opt-icon-btn" id="exportTemplateBtn" title="导出 Prompt 包模板整合内容">
               <img src="assets/icon-table-export.png" alt="导出">
             </button>
           </div>
         </div>
-        <div class="opt-section-body opt-template-body" id="libraryBody">
+        <div class="opt-section-body opt-template-body" id="libraryBody" hidden>
           <div class="opt-subtabs" role="tablist" aria-label="Library 模板与 Deck 规则">
             <button type="button" class="opt-subtab is-active" id="optTabPromptBtn" role="tab" aria-selected="true" aria-controls="templateBody">Prompt 包（Builder-md/json、模板整合）</button>
             <button type="button" class="opt-subtab" id="optTabDeckBtn" role="tab" aria-selected="false" aria-controls="deckBody">Deck 规则栈</button>
@@ -119,6 +120,12 @@
               </div>
               <div class="opt-favorite-list" id="favoriteList"></div>
             </div>
+            <!-- L2-1：Prompt 包生成按钮属于本子页签（按已选模板顺序整合） -->
+            <div class="opt-ops-bar" id="promptOpsBar">
+              <span class="opt-ops-note">按“已选模板”顺序整合（上移/下移决定先后）</span>
+              <button class="opt-btn opt-btn-primary" id="builderMdBtn">Builder-md</button>
+              <button class="opt-btn opt-btn-primary" id="builderJsonBtn">Builder-json</button>
+            </div>
           </div>
 
           <!-- 子页签 2：Deck 规则栈（独立 deckSelection，默认不选） -->
@@ -164,6 +171,21 @@
                 </details>
               </div>
             </div>
+            <!-- L4：Deck 预览内嵌在本子页签内；确认/交付/取消按钮与 Builder 按钮同一操作条位置 -->
+            <div class="deck-inline-preview" id="deckPreviewPanel" hidden>
+              <div class="deck-inline-preview-head"><b>Deck 内容框架预览</b><span class="fm-muted" id="deckPreviewStatus">确认后才写入 HistoryLog；取消不落盘。</span></div>
+              <div class="deck-inline-preview-body">
+                <div id="deckPreviewContent"></div>
+                <div class="deck-delivery-result" id="deckDeliveryResult" hidden></div>
+              </div>
+            </div>
+            <div class="opt-ops-bar" id="deckOpsBar">
+              <span class="opt-ops-note">主指令 1 个 + 规则 0..N 个 + Module 追加页；md + json 成对保存</span>
+              <button class="opt-btn opt-btn-primary" id="deckBtn" title="生成 md+json 内容框架包预览（需选中节点和 1 个 LLM 指令模板）">生成 Deck（预览）</button>
+              <button class="opt-btn opt-btn-secondary" id="deckPreviewCancel" hidden>取消预览</button>
+              <button class="opt-btn opt-btn-primary" id="deckPreviewConfirm" hidden>确认成对保存</button>
+              <button class="opt-btn opt-btn-secondary" id="deckPreviewExport" hidden disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
+            </div>
           </div>
         </div>
       </div>
@@ -171,41 +193,22 @@
 
     <!-- 底部按钮区：在正常流中占位，长页面滚动时 sticky 保持可见。 -->
     <div class="opt-footer" id="optFooter">
-      <div class="opt-footer-left">
+      <div class="opt-footer-left" id="optFooterLeft">
         <span class="opt-stat">选中节点数：<b id="statSelectedNodes">0</b></span>
         <span class="opt-stat">相关节点数：<b id="statRelatedNodes">0</b></span>
         <span class="opt-stat">选中文件夹数：<b id="statFolders">0</b></span>
         <span class="opt-stat">选中文件数：<b id="statFiles">0</b></span>
-        <span class="opt-stat">Prompt 包模板数：<b id="statTemplates">0</b></span>
-        <span class="opt-stat">Deck 规则：<b id="statDeckRules">0</b></span>
+        <button type="button" class="opt-stat opt-stat-link" id="statPromptLink" title="切换到 Library 子页签“Prompt 包”">Prompt 包：<b id="statTemplates">0</b> 个模板</button>
+        <button type="button" class="opt-stat opt-stat-link" id="statDeckLink" title="切换到 Library 子页签“Deck 规则栈”">Deck：<b id="statDeckSummary">未选主指令</b>，<b id="statDeckRules">0</b> 条规则</button>
       </div>
-      <div class="opt-footer-right">
+      <div class="opt-footer-right" id="optFooterRight">
         <button class="opt-btn opt-btn-secondary" id="cancelBtn">取消</button>
-        <button class="opt-btn opt-btn-primary" id="builderMdBtn">Builder-md</button>
-        <button class="opt-btn opt-btn-primary" id="builderJsonBtn">Builder-json</button>
-        <button class="opt-btn opt-btn-primary" id="deckBtn" title="生成 md+json 内容框架包（需选中节点和 1 个 LLM 指令模板）">Deck（内容框架）</button>
       </div>
     </div>
   </div>
 
   <script src="js/parser.js"></script>
   <script src="js/deck-framework.js"></script>
-
-  <div class="framework-modal-overlay" id="deckPreviewOverlay" style="display:none;">
-    <div class="framework-modal deck-preview-modal" role="dialog" aria-label="Deck 内容框架生成确认">
-      <div class="framework-modal-header"><span>生成 Deck 内容框架包</span><button type="button" id="deckPreviewClose" aria-label="关闭">&times;</button></div>
-      <div class="framework-modal-body deck-preview-body">
-        <div id="deckPreviewContent"></div>
-        <div class="deck-delivery-result" id="deckDeliveryResult" hidden></div>
-      </div>
-      <div class="framework-modal-footer">
-        <span class="fm-muted" id="deckPreviewStatus">确认后才写入 HistoryLog；取消不落盘。</span>
-        <button type="button" id="deckPreviewExport" disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
-        <button type="button" id="deckPreviewCancel">取消</button>
-        <button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button>
-      </div>
-    </div>
-  </div>
 
   <div class="deck-frag-viewer-overlay" id="deckFragViewerOverlay" style="display:none;">
     <div class="deck-frag-viewer" role="dialog" aria-label="片段模板原文">

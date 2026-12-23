@@ -54,7 +54,8 @@ export function renderDeliveryResult(container, result, notify) {
   const meta = document.createElement('div');
   meta.className = 'deck-delivery-meta';
   meta.textContent = 'Deck.md + Deck.json + README.md + ' + (result.zipPath ? 'zip；' : '') +
-    '知识文件 ' + ((result.knowledge && result.knowledge.count) || 0) + ' 个（' + ((result.knowledge && result.knowledge.bytes) || 0) + ' bytes）';
+    '知识文件 ' + ((result.knowledge && result.knowledge.count) || 0) + ' 个（' + ((result.knowledge && result.knowledge.bytes) || 0) + ' bytes）' +
+    (result.knowledge && result.knowledge.excluded && result.knowledge.excluded.count ? '；导出时排除 ' + result.knowledge.excluded.count + ' 项（详见 README）' : '');
   const actions = document.createElement('div');
   actions.className = 'deck-delivery-actions';
   const open = document.createElement('button');

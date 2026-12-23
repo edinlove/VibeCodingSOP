@@ -771,6 +771,10 @@ VibeCodingSOP/
 > **状态（2026-12-23）：** P0、P1 已完成（P0 数据保留在 `tmp/reset-20261223115908/`；P1 十文件测试 134/134、退出 0）。**P2 代码实施已完成（2026-12-23 12:43）：** D1 canonical 引用、D2-A 合并区域双子页签、D3-A md+json 两条 journal、D4-A 执行说明/任务定位、D5-A 阻断+非阻断提示、D9-A `exports/<bundle>/` 交付包（服务端由归档 JSON 重渲染 Deck.md，zip 可被 `readZip` 校验）。11 文件自动测试 **140/140、退出 0**（日志 `tmp/p2-full-test.log`），真实 Library 冒烟（p-15 + p-7/9/11）通过，Vite build 退出 0。**P2 门槛“用户手动生成/交付一轮”与 Mac 视觉验收仍待用户执行，未 commit、未发布。** 详见 `tmp/P2-实施记录.md`。
 >
 > **P2b Module 片段化代码实施已完成（2026-12-23 12:58）：** M1-A/M2-A/M3-A。`fragment` Library 角色（界面“片段模板”）+ `library/snippets/`；默认片段 snip-1 模块附录、snip-2 模块专题章（诊断 10.3a Demo）；Mustache 子集渲染（未知变量仅提示、语法错误/超大/片段缺失阻断）；计算层 `buildModuleData` 与旧 `buildModuleSummaries` 计数一致；Deck 页签 `<details id="deckModuleBox">` 逐 Module 方式/片段/自定义标题/排序与渲染结果折叠块；片段原文查看器；Library 编辑器片段类型、正文文件与原文；预览与 Deck.md 的“Module 追加页”首行记录片段名称/ID/版本/文件，export 重渲染一致。12 文件自动测试 **148/148、退出 0**（日志 `tmp/p2b-full-test.log`），真实 Library 冒烟（snip-1/2 + 逐 Module 覆盖）通过，Vite build 退出 0。**10.9 第 4 项“Library 编辑后生效”需浏览器手动验收；10.7“内置新版差异提示”未做。未 commit、未发布。** 详见 `tmp/P2b-实施记录.md`。
+>
+> **P3 质量与范围契约代码实施已完成（2026-12-23 13:31）：** 用户采用七项推荐值（P3-1～P3-7）。范围声明 `scope.mode`（选中根=全树/选中分支）写入 JSON 与 md；工期口径 0 天=当天明确、未填=未知（不再默认 0）、超期只按已知工期；`asOf` 记录本地时间 + UTC 偏移 + 时区；诊断 `severity` 分级，md 只留阻断/提示汇总、完整诊断在 JSON；`{{todo:说明}}` 不新增节点字段；`/api/files/tree` 返回 `{tree, stats}`，知识清单记录树统计与排除，交付 README 记录导出排除；内置片段对照（`same/modified/builtin`），Library 可查看内置原文、恢复内置内容（自动备份），不静默覆盖；schema 仍为 `vcsop-content-framework/1`。13 文件自动测试 **156/156、退出 0**（日志 `tmp/p3-full-test.log`），真实 Library 冒烟通过，Vite build 退出 0。**需浏览器手动验收；未 commit、未发布。** 详见 `tmp/P3-实施记录.md`。
+>
+> **Optimization 布局调整实施已完成（2026-12-23 13:45，P4 前小修）：** 用户否决窄区/宽区断点，改固定宽区——工作目录 40 / Library 60（Library 在“工作目录”后面），Deck 始终双列；进入页面默认只展开“元数据整合”，每次打开恢复、不持久化；生成按钮 L2-1：Builder-md/json 放 Prompt 包子页签底部操作条，Deck 的生成/确认成对保存/生成交付包/关闭预览放 Deck 子页签底部操作条（sticky），原预览弹窗改为子页签内嵌预览；底栏只留“取消”与可点击统计（Prompt 包 / Deck 主指令与规则数，点击切换子页签并展开 Library）。布局测试 5/5、13 文件全量 **156/156、退出 0**（`tmp/L-full-test.log`），Vite build 退出 0；CSS 版本 2026122317。需浏览器手动验收；未 commit、未发布。详见 `tmp/布局调整实施记录.md`。
 
 ### 25.8 验收环境调整
 

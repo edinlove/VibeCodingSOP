@@ -36,24 +36,73 @@ const mFragmentKind = document.getElementById('mFragmentKind');
 const mFragmentSourceRow = document.getElementById('mFragmentSourceRow');
 const mSourcePreview = document.getElementById('mSourcePreview');
 const mFragmentVars = document.getElementById('mFragmentVars');
+const mBuiltinCompare = document.getElementById('mBuiltinCompare');
+const mBuiltinState = document.getElementById('mBuiltinState');
+const mBuiltinView = document.getElementById('mBuiltinView');
+const mBuiltinRestore = document.getElementById('mBuiltinRestore');
+const mBuiltinPreview = document.getElementById('mBuiltinPreview');
 
 // P2b：片段模板的“片段类型 + 只读原文 + 可用变量”。原文只读，不在 Library 内编辑正文。
+// P3-6：内置对照——同 ID 片段与内置默认比较（一致/本地修改/无内置），可查看内置原文、恢复内置内容。
 let previewToken = 0;
+let currentFragmentTemplate = null;
+function builtinFor(template) {
+  const Dd = globalThis.VCSOPDeck;
+  return template && Dd && Dd.fragmentBuiltinById ? Dd.fragmentBuiltinById(template.promptTemplateID) : null;
+}
+function renderBuiltinCompare(template, sourceText) {
+  const Dd = globalThis.VCSOPDeck;
+  const b = builtinFor(template);
+  currentFragmentTemplate = b ? template : null;
+  if (mBuiltinPreview) { mBuiltinPreview.hidden = true; mBuiltinPreview.textContent = ''; }
+  if (!mBuiltinCompare) return;
+  if (!b) { mBuiltinState.textContent = '内置对照：无（用户自建片段，不会被内置升级覆盖）'; mBuiltinView.hidden = true; mBuiltinRestore.hidden = true; return; }
+  const state = Dd && Dd.fragmentBuiltinState ? Dd.fragmentBuiltinState({ id: b.id, content: sourceText || '' }) : '';
+  const modified = state === 'modified';
+  mBuiltinState.textContent = '内置对照：' + (modified ? '与内置默认不同（本地修改；生成时使用当前内容，不会被静默覆盖）' : '与内置默认一致') + '（内置 v' + (Dd.versionText(b.version) || '1.0.0') + '）';
+  mBuiltinState.className = modified ? 'lib-builtin-modified' : 'lib-builtin-same';
+  mBuiltinView.hidden = false;
+  mBuiltinRestore.hidden = !modified;
+}
 function renderFragmentFields(template) {
   const isFragment = mDeckRole && mDeckRole.value === 'fragment';
   if (mFragmentKindRow) mFragmentKindRow.hidden = !isFragment;
   if (mFragmentSourceRow) mFragmentSourceRow.hidden = !isFragment;
   const token = ++previewToken;
-  if (!isFragment) { if (mSourcePreview) mSourcePreview.textContent = ''; if (mFragmentVars) mFragmentVars.textContent = ''; return; }
+  if (!isFragment) { if (mSourcePreview) mSourcePreview.textContent = ''; if (mFragmentVars) mFragmentVars.textContent = ''; currentFragmentTemplate = null; if (mBuiltinPreview) { mBuiltinPreview.hidden = true; } return; }
   if (mFragmentKind) mFragmentKind.value = normalizeFragmentKind(template && template.promptTemplateFragmentKind);
   const help = globalThis.VCSOPDeck && globalThis.VCSOPDeck.fragmentVariableHelp ? globalThis.VCSOPDeck.fragmentVariableHelp() : [];
   if (mFragmentVars) mFragmentVars.innerHTML = '<b>可用变量（Mustache 子集：变量 / #if / #each / 注释 / todo）：</b>' + help.map(h => '<div>' + escapeHtml(h) + '</div>').join('');
   if (mSourcePreview) mSourcePreview.textContent = '（读取中…）';
   const file = template && template.promptTemplateContent && template.promptTemplateContent.file;
-  if (!file) { if (mSourcePreview) mSourcePreview.textContent = '（没有正文文件）'; return; }
-  fetchTemplateText(file).then(text => { if (token === previewToken) mSourcePreview.textContent = text; })
+  if (!file) { if (mSourcePreview) mSourcePreview.textContent = '（没有正文文件）'; renderBuiltinCompare(template, ''); return; }
+  fetchTemplateText(file).then(text => { if (token === previewToken) { mSourcePreview.textContent = text; renderBuiltinCompare(template, text); } })
     .catch(e => { if (token === previewToken) mSourcePreview.textContent = '（读取失败：' + e.message + '）'; });
 }
+mBuiltinView.addEventListener('click', function() {
+  const b = builtinFor(currentFragmentTemplate);
+  if (!b || !mBuiltinPreview) return;
+  const show = mBuiltinPreview.hidden;
+  mBuiltinPreview.textContent = show ? ('# 内置默认：' + b.title + '\n' + b.file + '\n\n' + b.content + '\n') : '';
+  mBuiltinPreview.hidden = !show;
+  mBuiltinView.textContent = show ? '隐藏内置原文' : '查看内置原文';
+});
+mBuiltinRestore.addEventListener('click', function() {
+  const t = currentFragmentTemplate, b = builtinFor(t);
+  if (!t || !b) return;
+  if (!globalThis.confirm || !globalThis.confirm('用内置默认内容覆盖片段「' + (t.promptTemplateTitle || b.id) + '」的正文文件？当前文件会先自动备份。')) return;
+  const oldFile = String((t.promptTemplateContent || {}).file || '').replace(/\\/g, '/');
+  const base = oldFile.split('/').pop();
+  if (!base) { showToast('片段没有正文文件，无法恢复'); return; }
+  mBuiltinRestore.disabled = true;
+  saveTemplate(base, b.content + '\n', 'fragment').then(function(res) {
+    if (!res || !res.success) throw new Error((res && res.error) || '未知错误');
+    showToast('已恢复内置内容：' + b.title + '（旧文件已备份）', 5000);
+    renderFragmentFields(t);
+    notifyLibraryUpdated();
+  }).catch(function(e) { showToast('恢复内置失败：' + e.message, 5000); })
+    .finally(function() { mBuiltinRestore.disabled = false; });
+});
 
 const DEFAULT_SCOPES = [
   { id: 'Global', promptTemplateScopeName: 'Global' },

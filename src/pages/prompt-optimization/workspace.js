@@ -6,7 +6,9 @@ export function loadFileTree() {
   fetch('/api/files/tree')
     .then(function(r) { return r.json(); })
     .then(function(data) {
-      S.fileTreeData = Array.isArray(data) ? data : [];
+      // P3-5：接口返回 { tree, stats }（兼容旧数组）；stats 记录文件/文件夹数与 excluded_patterns 排除项。
+      S.fileTreeData = Array.isArray(data) ? data : (Array.isArray(data && data.tree) ? data.tree : []);
+      S.fileTreeStats = (!Array.isArray(data) && data && data.stats) || null;
       renderFileTree(S.fileTreeData);
       return fetch('/api/prompt/config');
     })

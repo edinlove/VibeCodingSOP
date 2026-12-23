@@ -264,14 +264,16 @@ function exportFail(code, message, status) { const e = new Error(message || code
 // 隐私：只复制用户勾选、位于 WORK_DIR 内的普通文件；排除 .git/.env/node_modules 及本 exports/。
 function collectExportKnowledge(files) {
   const list = [], seen = new Set();
+  // P3-5：记录被排除的路径（最多 50 条），交付 README 说明统计范围。
+  const excluded = { count: 0, sample: [], rules: ['.git', '.env', 'node_modules', 'exports/（交付目录自身）'] };
   let bytes = 0;
   (Array.isArray(files) ? files : []).forEach(f => {
     const rel = String((f && f.path) || '').replace(/\\/g, '/').replace(/^\/+/, '');
-    if (!rel || rel.split('/').some(s => EXPORT_EXCLUDED_SEGMENTS.has(s.toLowerCase()))) return;
+    if (!rel || rel.split('/').some(s => EXPORT_EXCLUDED_SEGMENTS.has(s.toLowerCase()))) { if (rel) { excluded.count++; if (excluded.sample.length < 50) excluded.sample.push(rel); } return; }
     if (seen.has(rel)) return;
     const abs = resolveInside(WORK_DIR, rel);
     if (!abs) exportFail('INVALID_KNOWLEDGE_PATH', '知识文件路径越界：' + rel);
-    if (abs === EXPORTS_DIR || abs.startsWith(EXPORTS_DIR + path.sep)) return;
+    if (abs === EXPORTS_DIR || abs.startsWith(EXPORTS_DIR + path.sep)) { excluded.count++; if (excluded.sample.length < 50) excluded.sample.push(rel); return; }
     let st;
     try { st = fs.lstatSync(abs); } catch (_) { exportFail('KNOWLEDGE_MISSING', '知识文件不存在：' + rel); }
     if (!st.isFile()) exportFail('KNOWLEDGE_NOT_FILE', '知识路径不是普通文件（不支持符号链接/目录）：' + rel);
@@ -280,7 +282,7 @@ function collectExportKnowledge(files) {
     if (list.length + 1 > EXPORT_MAX_FILES || bytes > EXPORT_MAX_BYTES) exportFail('KNOWLEDGE_TOO_LARGE', '知识文件超过 ' + EXPORT_MAX_FILES + ' 个或 200 MiB，请减少后重试');
     seen.add(rel); list.push({ path: rel, size: st.size, abs });
   });
-  return { list, bytes };
+  return { list, bytes, excluded };
 }
 function exportBundle(bundleId, knowledge, options) {
   options = options || {};
@@ -327,7 +329,7 @@ function exportBundle(bundleId, knowledge, options) {
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.copyFileSync(f.abs, dst);
     });
-    const readme = DeckFramework.renderDeliveryReadme(json, { copied: kb.list.length > 0, knowledgeCount: kb.list.length, knowledgeBytes: kb.bytes, files: json.knowledgeBase && json.knowledgeBase.files || [], zipFile: id + '.zip' });
+    const readme = DeckFramework.renderDeliveryReadme(json, { copied: kb.list.length > 0, knowledgeCount: kb.list.length, knowledgeBytes: kb.bytes, files: json.knowledgeBase && json.knowledgeBase.files || [], zipFile: id + '.zip', excluded: kb.excluded });
     writeAtomic(path.join(staging, 'README.md'), readme);
     const zipEntries = ['Deck.md', 'Deck.json', 'README.md'].map(n => ({ path: n, data: fs.readFileSync(path.join(staging, n)) }))
       .concat(kb.list.map(f => ({ path: 'knowledge/' + f.path, data: fs.readFileSync(path.join(staging, 'knowledge', ...f.path.split('/'))) })));
@@ -336,7 +338,7 @@ function exportBundle(bundleId, knowledge, options) {
     fs.renameSync(staging, finalDir);
     return { bundleId: id, dir: finalDir, mdPath: path.join(finalDir, 'Deck.md'), jsonPath: path.join(finalDir, 'Deck.json'),
       readmePath: path.join(finalDir, 'README.md'), zipPath: path.join(finalDir, id + '.zip'), mdText: md,
-      knowledge: { count: kb.list.length, bytes: kb.bytes, files: kb.list.map(f => ({ path: f.path, size: f.size })) } };
+      knowledge: { count: kb.list.length, bytes: kb.bytes, files: kb.list.map(f => ({ path: f.path, size: f.size })), excluded: kb.excluded } };
   } catch (e) {
     try { fs.rmSync(staging, { recursive: true, force: true }); } catch (_) {}
     throw e;
@@ -1564,7 +1566,9 @@ const server = http.createServer((req, res) => {
         return;
       }
 
-      let itemCount = 0;
+      let itemCount = 0, fileCount = 0, dirCount = 0;
+      // P3 / P3-5：知识清单统计范围——记录被 excluded_patterns 排除的项（名称、数量），不列内容。
+      const excludedStats = { count: 0, sample: [], rules: excludedPatterns.slice(0, 50) };
       const MAX_DEPTH = 8;
       const MAX_ITEMS = 2000;
       function buildTree(dirPath, relPath, depth) {
@@ -1582,12 +1586,14 @@ const server = http.createServer((req, res) => {
               excluded = true; break;
             }
           }
-          if (excluded) continue;
+          if (excluded) { excludedStats.count++; if (excludedStats.sample.length < 20) excludedStats.sample.push(itemRelPath); continue; }
           itemCount++;
           if (entry.isDirectory()) {
+            dirCount++;
             const children = buildTree(path.join(dirPath, name), itemRelPath, depth + 1);
             items.push({ name: name, type: 'dir', path: itemRelPath, children: children });
           } else {
+            fileCount++;
             items.push({ name: name, type: 'file', path: itemRelPath });
           }
         }
@@ -1595,8 +1601,9 @@ const server = http.createServer((req, res) => {
       }
 
       const tree = buildTree(targetPath, queryPath || '', 0);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(tree));
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ tree: tree, stats: { files: fileCount, dirs: dirCount, excludedCount: excludedStats.count,
+        excludedSample: excludedStats.sample, excludedRules: excludedStats.rules, limited: itemCount >= MAX_ITEMS } }));
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: err.message }));
