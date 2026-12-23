@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122317">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122318">
 </head>
 <body>
   <div class="opt-container">
@@ -171,35 +171,42 @@
                 </details>
               </div>
             </div>
-            <!-- L4：Deck 预览内嵌在本子页签内；确认/交付/取消按钮与 Builder 按钮同一操作条位置 -->
-            <div class="deck-inline-preview" id="deckPreviewPanel" hidden>
-              <div class="deck-inline-preview-head"><b>Deck 内容框架预览</b><span class="fm-muted" id="deckPreviewStatus">确认后才写入 HistoryLog；取消不落盘。</span></div>
-              <div class="deck-inline-preview-body">
-                <div id="deckPreviewContent"></div>
-                <div class="deck-delivery-result" id="deckDeliveryResult" hidden></div>
-              </div>
-            </div>
+            <!-- L2-1：Deck 生成按钮属于本子页签；预览块（含其状态行与三个按钮）保持原位置，暂不移动。 -->
             <div class="opt-ops-bar" id="deckOpsBar">
               <span class="opt-ops-note">主指令 1 个 + 规则 0..N 个 + Module 追加页；md + json 成对保存</span>
-              <button class="opt-btn opt-btn-primary" id="deckBtn" title="生成 md+json 内容框架包预览（需选中节点和 1 个 LLM 指令模板）">生成 Deck（预览）</button>
-              <button class="opt-btn opt-btn-secondary" id="deckPreviewCancel" hidden>取消预览</button>
-              <button class="opt-btn opt-btn-primary" id="deckPreviewConfirm" hidden>确认成对保存</button>
-              <button class="opt-btn opt-btn-secondary" id="deckPreviewExport" hidden disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
+              <button class="opt-btn opt-btn-primary" id="deckBtn" title="生成 md+json 内容框架包（需选中节点和 1 个 LLM 指令模板）">生成 Deck（内容框架）</button>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 底部按钮区：在正常流中占位，长页面滚动时 sticky 保持可见。 -->
+    <!-- 第四块：Deck 预览（生成后显示）；标题、状态行与“生成交付包/取消/确认成对保存”保持原位置。 -->
+    <div class="framework-modal-overlay deck-preview-block" id="deckPreviewOverlay" style="display:none;">
+      <div class="framework-modal deck-preview-modal" role="dialog" aria-label="Deck 内容框架生成确认">
+        <div class="framework-modal-header"><span>生成 Deck 内容框架包</span><button type="button" id="deckPreviewClose" aria-label="关闭">&times;</button></div>
+        <div class="framework-modal-body deck-preview-body">
+          <div id="deckPreviewContent"></div>
+          <div class="deck-delivery-result" id="deckDeliveryResult" hidden></div>
+        </div>
+        <div class="framework-modal-footer">
+          <span class="fm-muted" id="deckPreviewStatus">确认后才写入 HistoryLog；取消不落盘。</span>
+          <button type="button" id="deckPreviewExport" disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
+          <button type="button" id="deckPreviewCancel">取消</button>
+          <button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第五块：状态信息行（无按钮）；固定在页面底部，容器预留同高内边距，避免遮挡预览末尾。 -->
     <div class="opt-footer" id="optFooter">
       <div class="opt-footer-left" id="optFooterLeft">
         <span class="opt-stat">选中节点数：<b id="statSelectedNodes">0</b></span>
         <span class="opt-stat">相关节点数：<b id="statRelatedNodes">0</b></span>
         <span class="opt-stat">选中文件夹数：<b id="statFolders">0</b></span>
         <span class="opt-stat">选中文件数：<b id="statFiles">0</b></span>
-        <button type="button" class="opt-stat opt-stat-link" id="statPromptLink" title="切换到 Library 子页签“Prompt 包”">Prompt 包：<b id="statTemplates">0</b> 个模板</button>
-        <button type="button" class="opt-stat opt-stat-link" id="statDeckLink" title="切换到 Library 子页签“Deck 规则栈”">Deck：<b id="statDeckSummary">未选主指令</b>，<b id="statDeckRules">0</b> 条规则</button>
+        <span class="opt-stat">Prompt 包模板数：<b id="statTemplates">0</b></span>
+        <span class="opt-stat">Deck 规则：<b id="statDeckRules">0</b></span>
       </div>
       <div class="opt-footer-right" id="optFooterRight">
         <button class="opt-btn opt-btn-secondary" id="cancelBtn">取消</button>

@@ -11,7 +11,7 @@ import './builder.js';
 import './deckRules.js';
 import './deckOutput.js';
 import './layout.js';
-import { initOptimizationLayout, initLibraryTabs, showLibraryTab, expandSection } from './layout.js';
+import { initOptimizationLayout, initLibraryTabs } from './layout.js';
 import { loadWorkDirConfig } from './api.js';
 import { handleSelectedNodesData, bindMetadataEvents } from './metadata.js';
 import { loadFileTree, bindWorkspaceEvents } from './workspace.js';
@@ -45,15 +45,6 @@ bindDeckRuleEvents();
 bindDeckOutputEvents();
 initOptimizationLayout();
 initLibraryTabs();
-// L 阶段：底栏“Prompt 包 / Deck”统计可点击，切到对应子页签并展开 Library 区域（只改显示）。
-function jumpToLibrary(which) {
-  showLibraryTab(which);
-  expandSection('librarySection');
-  const header = document.getElementById('libraryHeader');
-  if (header && header.scrollIntoView) header.scrollIntoView({ block: 'start', behavior: 'smooth' });
-}
-document.getElementById('statPromptLink').addEventListener('click', function() { jumpToLibrary('prompt'); });
-document.getElementById('statDeckLink').addEventListener('click', function() { jumpToLibrary('deck'); });
 document.addEventListener('deckSelectionChanged', function() {
   loadDeckRuleSources().catch(function(err) { console.error('Deck sources load failed:', err); });
 });

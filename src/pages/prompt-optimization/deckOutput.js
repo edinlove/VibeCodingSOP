@@ -1,6 +1,7 @@
 // B1/8B：一个 Deck 按钮 → md/json 成对；不调用 LLM，不读知识文件全文。
 // P2：D1 canonical 引用、D3-A md+json 两条 journal、D4 执行说明、D5 强校验+提示、D9-A 交付包。
-// L 阶段：预览由弹窗改为 Deck 子页签内嵌面板；生成/确认/交付/取消统一放在 Deck 操作条（与 Builder 按钮同一位置）。
+// L 阶段（用户 13:56 修正）：Deck 生成按钮放回 Deck 子页签操作条；预览块（标题、状态行、生成交付包/取消/确认成对保存）
+// 保持原位置（第四块，位于双列之后、状态行之前），按钮暂不移动；状态行固定底部，预览末尾滚动到可见区避免被遮挡。
 import { S } from './state.js';
 import { showToast, escapeHtml } from './utils.js';
 import { saveDeckPair } from './api.js';
@@ -95,20 +96,17 @@ function resetPreviewState() {
   const exp = $('deckPreviewExport'); if (exp) exp.disabled = true;
   const ok = $('deckPreviewConfirm'); if (ok) ok.disabled = false;
 }
-function setBarState(state) {
-  const panel = $('deckPreviewPanel');
-  const gen = $('deckBtn'), ok = $('deckPreviewConfirm'), exp = $('deckPreviewExport'), cancel = $('deckPreviewCancel');
-  const visible = state === 'preview' || state === 'saved';
-  if (panel) panel.hidden = !visible;
-  if (ok) ok.hidden = state !== 'preview';
-  if (exp) exp.hidden = state !== 'saved';
-  if (cancel) { cancel.hidden = !visible; cancel.textContent = visible ? '关闭预览' : '取消预览'; }
-  if (gen) gen.textContent = state === 'preview' ? '刷新预览' : (state === 'saved' ? '重新生成（预览）' : '生成 Deck（预览）');
+// 底部固定状态行（第五块）会挡住视口底部；把预览块末行滚到状态行上方。
+function revealPreviewEnd() {
+  const overlay = $('deckPreviewOverlay');
+  const footer = overlay && overlay.querySelector && overlay.querySelector('.framework-modal-footer');
+  const target = footer || overlay;
+  if (target && target.scrollIntoView) target.scrollIntoView({ block: 'end', behavior: 'smooth' });
 }
 function closePreview() {
+  const el = $('deckPreviewOverlay'); if (el) el.style.display = 'none';
   const content = $('deckPreviewContent'); if (content) content.innerHTML = '';
   resetPreviewState();
-  setBarState('idle');
 }
 async function generateDeck() {
   if (generating) return;
@@ -128,9 +126,9 @@ async function generateDeck() {
     resetPreviewState();
     pending = preview;
     $('deckPreviewContent').innerHTML = summaryHtml(preview);
-    setBarState('preview');
-    const panel = $('deckPreviewPanel');
-    if (panel && panel.scrollIntoView) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // 预览块是正常流中的第四块（非弹窗），显示后滚到标题处；末尾用 revealPreviewEnd 保证按钮不被固定状态行遮挡。
+    $('deckPreviewOverlay').style.display = 'block';
+    revealPreviewEnd();
   } catch (e) { showToast('Deck 生成失败：' + e.message, 6000); }
   finally { generating = false; }
 }
@@ -146,7 +144,6 @@ async function confirmDeck() {
     const status = $('deckPreviewStatus');
     if (status) status.textContent = '已保存 ' + b.mdFile + ' + ' + b.jsonFile + '；Journal 已追加 md+json（请在主页面保存）。';
     $('deckPreviewExport').disabled = false;
-    setBarState('saved');
     showToast('Deck 已保存：' + b.mdFile + ' + ' + b.jsonFile, 6000);
     // D3-A：md + json 两条 journal，由主页面按选中节点逐条写入。
     parent.postMessage({ type: 'UPDATE_JOURNAL',
@@ -177,5 +174,6 @@ export function bindDeckOutputEvents() {
   $('deckPreviewConfirm').addEventListener('click', confirmDeck);
   $('deckPreviewExport').addEventListener('click', generateDelivery);
   $('deckPreviewCancel').addEventListener('click', closePreview);
+  $('deckPreviewClose').addEventListener('click', closePreview);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && pending) closePreview(); });
 }

@@ -233,13 +233,6 @@ export function renderDeckRuleSources() {
   $('deckRuleCount').textContent = chosen.length;
   const stat = document.getElementById('statDeckRules');
   if (stat) stat.textContent = chosen.length;
-  // L 阶段：底栏“Deck：<主指令状态>，N 条规则”，点击可跳到 Deck 子页签。
-  const summary = document.getElementById('statDeckSummary');
-  if (summary) {
-    const primaryTitle = p ? ((p.ref && (p.ref.title || p.ref.file)) || '已选') : '';
-    summary.textContent = p ? ('主指令 ✓ ' + primaryTitle) : '未选主指令';
-    summary.classList.toggle('deck-error', !p);
-  }
   const general = S.deckEnabledTemplates.filter(t => roleOf(t) === 'general');
   $('deckGeneralCount').textContent = general.length;
   const gbox = $('deckGeneralResults'); gbox.innerHTML = '';

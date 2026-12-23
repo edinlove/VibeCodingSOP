@@ -51,7 +51,7 @@ function loadLayout(context) {
   const source = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/layout.js'), 'utf8')
     .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
   vm.runInNewContext(source, context);
-  return { init: context.initOptimizationLayout, tabs: context.initLibraryTabs, expand: context.expandSection, showTab: context.showLibraryTab };
+  return { init: context.initOptimizationLayout, tabs: context.initLibraryTabs };
 }
 
 function assertCollapsed(row) {
@@ -88,10 +88,9 @@ test('布局B：默认只展开“元数据整合”，标题栏点击折叠/展
   assertExpanded(first);
 });
 
-test('布局B：标题栏操作按钮不触发折叠；键盘/折叠按钮可用；重新打开恢复默认；expandSection/showLibraryTab 只改显示', () => {
+test('布局B：标题栏操作按钮不触发折叠；键盘/折叠按钮可用；重新打开恢复默认', () => {
   const { doc, rows } = harness();
-  const lib = loadLayout({ console });
-  const init = lib.init;
+  const init = loadLayout({ console }).init;
   const S = { deckSelection: { instructionTemplateId: 'llm-1', libraryRuleTemplateIds: ['r-1', 'r-2'], moduleSettings: { defaultMode: 'chapter', appendixFragmentId: '', chapterFragmentId: 'snip-2', order: ['M1'], overrides: { M1: { mode: 'inherit', fragmentId: '', title: '专项' } } } }, selectedTemplates: [{ promptTemplateID: 'g-1' }] };
   const before = JSON.stringify(S);
   init(doc);
@@ -118,20 +117,6 @@ test('布局B：标题栏操作按钮不触发折叠；键盘/折叠按钮可用
   init(doc);
   assert.equal(rows[0].body.hidden, false, '重新打开 iframe 只展开元数据整合');
   assert.ok(rows.slice(1).every(row => row.body.hidden && row.section.classList.contains('is-collapsed')), '工作目录与 Library 默认折叠');
-  // 底栏统计链接：展开 Library（不切换其它区域），并切到对应子页签。
-  assert.equal(lib.expand('librarySection'), 1);
-  assert.equal(rows[2].body.hidden, false);
-  assert.equal(rows[1].body.hidden, true, '展开 Library 不改工作目录折叠状态');
-  const promptBtn = new Element(doc, 'optTabPromptBtn'), deckBtn = new Element(doc, 'optTabDeckBtn');
-  const promptPanel = new Element(doc, 'templateBody'), deckPanel = new Element(doc, 'deckBody');
-  for (const el of [promptBtn, deckBtn, promptPanel, deckPanel]) doc.byId.set(el.id, el);
-  lib.tabs(doc);
-  lib.showTab('deck');
-  assert.equal(deckPanel.hidden, false);
-  assert.equal(promptPanel.hidden, true);
-  assert.equal(lib.showTab('prompt'), 1);
-  assert.equal(promptPanel.hidden, false);
-  assert.equal(lib.expand('missingSection'), 0);
   assert.equal(JSON.stringify(S), before, '布局不修改主指令、规则顺序、Module 模式或 Prompt 包选择');
 });
 
@@ -180,7 +165,7 @@ function parseDivs(html) {
     const tag = match[0];
     if (tag.startsWith('</')) {
       assert.ok(stack.length, 'HTML 不应出现多余 div 闭合标签');
-      stack.pop();
+      stack.pop().closeEnd = match.index + 6;
       continue;
     }
     const className = (tag.match(/class="([^"]*)"/) || [,''])[1];
@@ -197,47 +182,58 @@ function parseDivs(html) {
   return { all, byId, hasClass, inside };
 }
 
-test('布局B：底栏紧跟双列（Library 在后），生成按钮回到各子页签操作条，预览内嵌 Deck 子页签，固定宽区无断点', () => {
+test('布局B：五块区域顺序（元数据 → 双列 Library 在后 → Deck 预览原位 → 状态行）；生成按钮在子页签操作条；状态行固定底部并预留空间', () => {
   const html = fs.readFileSync(path.join(__dirname, '../prompt-optimization.html'), 'utf8');
   const { byId, hasClass, inside } = parseDivs(html);
   const footer = byId('optFooter');
   assert.ok(footer && hasClass(footer.parent, 'opt-container'));
   const containerChildren = footer.parent.children;
   const footerIndex = containerChildren.indexOf(footer);
-  assert.ok(footerIndex > 0);
-  assert.ok(hasClass(containerChildren[footerIndex - 1], 'opt-bottom-row'), '底栏紧跟工作目录 + Library 双列');
-  assert.equal(containerChildren[footerIndex - 1].children[0].id, 'workspaceSection', '工作目录在左');
-  assert.equal(containerChildren[footerIndex - 1].children[1].id, 'librarySection', 'Library 在“工作目录”后面（右）');
-  assert.equal(footerIndex, containerChildren.length - 1, '底栏是容器最后一个子元素');
-  assert.equal(byId('deckPreviewOverlay'), undefined, 'Deck 预览弹窗已移除');
-  assert.doesNotMatch(html, /id="deckPreviewClose"/);
+  assert.equal(footerIndex, containerChildren.length - 1, '第五块状态行是容器最后一个子元素');
+  const preview = containerChildren[footerIndex - 1];
+  assert.equal(preview.id, 'deckPreviewOverlay', '第四块 Deck 预览紧跟状态行之前');
+  assert.ok(hasClass(preview, 'deck-preview-block'), '预览按正常流块渲染，不再是全屏弹窗');
+  const row = containerChildren[footerIndex - 2];
+  assert.ok(hasClass(row, 'opt-bottom-row'), '第二块：工作目录 + Library 双列');
+  assert.equal(row.children[0].id, 'workspaceSection', '工作目录在左');
+  assert.equal(row.children[1].id, 'librarySection', 'Library 在“工作目录”后面（右）');
+  assert.equal(containerChildren[0].id, 'metadataSection', '第一块：元数据整合');
 
-  // 操作条：Builder 属于 Prompt 包子页签，Deck 生成/关闭/确认/交付属于 Deck 子页签。
-  const promptOps = byId('promptOpsBar'), deckOps = byId('deckOpsBar'), preview = byId('deckPreviewPanel');
-  assert.ok(promptOps && deckOps && preview);
+  // 预览块：标题、状态行与“生成交付包/取消/确认成对保存”保持原位置（不移到操作条）。
+  assert.ok(!inside(preview, byId('librarySection')) && !inside(preview, byId('deckBody')), '预览块独立于 Library 区域');
+  const sliceOf = node => html.slice(node.start, node.closeEnd);
+  const previewHtml = sliceOf(preview);
+  const titleAt = previewHtml.indexOf('生成 Deck 内容框架包');
+  const contentAt = previewHtml.indexOf('id="deckPreviewContent"');
+  const footerAt = previewHtml.indexOf('id="deckPreviewStatus"');
+  assert.ok(titleAt > -1 && titleAt < contentAt && contentAt < footerAt, '标题 → 内容 → 状态行顺序不变');
+  assert.match(previewHtml, /id="deckPreviewClose"/);
+  const order = ['deckPreviewStatus', 'deckPreviewExport', 'deckPreviewCancel', 'deckPreviewConfirm'].map(id => previewHtml.indexOf('id="' + id + '"'));
+  assert.ok(order.every(i => i > -1) && order.every((v, i) => i === 0 || v > order[i - 1]), '状态行后依次为 生成交付包 → 取消 → 确认成对保存');
+  assert.match(previewHtml, /class="primary" id="deckPreviewConfirm"/);
+
+  // 操作条：Builder 属于 Prompt 包子页签，Deck 生成按钮属于 Deck 子页签；操作条不含确认/交付/取消。
+  const promptOps = byId('promptOpsBar'), deckOps = byId('deckOpsBar');
+  assert.ok(promptOps && deckOps);
   assert.ok(hasClass(promptOps, 'opt-ops-bar') && hasClass(deckOps, 'opt-ops-bar'));
   assert.ok(inside(promptOps, byId('templateBody')), 'Builder 按钮在 Prompt 包子页签内');
   assert.ok(inside(deckOps, byId('deckBody')), 'Deck 按钮在 Deck 子页签内');
-  assert.ok(inside(preview, byId('deckBody')), '预览面板内嵌在 Deck 子页签');
-  assert.ok(deckOps.start > preview.end, '预览面板在操作条之前');
-  assert.match(html, /<div class="deck-rule-grid">[\s\S]*?id="deckPreviewPanel"/, '预览面板在规则双列之后');
-  const promptBar = html.slice(promptOps.start, promptOps.end + html.slice(promptOps.end).indexOf('</div>'));
-  const deckBar = html.slice(deckOps.start, deckOps.end + html.slice(deckOps.end).indexOf('</div>'));
-  assert.match(promptBar, /id="builderMdBtn"/);
-  assert.match(promptBar, /id="builderJsonBtn"/);
-  for (const id of ['deckBtn', 'deckPreviewConfirm', 'deckPreviewExport', 'deckPreviewCancel']) assert.match(deckBar, new RegExp('id="' + id + '"'), id);
-  assert.match(deckBar, /id="deckPreviewConfirm"[^>]*hidden/);
-  assert.match(deckBar, /id="deckPreviewExport"[^>]*hidden/);
+  const barOf = sliceOf;
+  assert.match(barOf(promptOps), /id="builderMdBtn"/);
+  assert.match(barOf(promptOps), /id="builderJsonBtn"/);
+  assert.match(barOf(deckOps), /id="deckBtn"/);
+  assert.doesNotMatch(barOf(deckOps), /deckPreview(Confirm|Export|Cancel)/, '预览按钮暂不移动');
+  assert.doesNotMatch(html, /id="deckPreviewPanel"/, '上一版内嵌预览面板已移除');
 
-  // 底栏：左侧统计（Prompt 包 / Deck 可点击跳转），右侧只剩取消。
+  // 第五块：只有状态信息（无生成按钮），右侧仅“取消”。
   const left = byId('optFooterLeft'), right = byId('optFooterRight');
-  const idsOf = node => node ? [node.id, ...node.children.flatMap(idsOf)] : [];
-  const sliceOf = node => html.slice(node.start, html.indexOf('</div>', node.end) + 6);
   const leftIds = [...sliceOf(left).matchAll(/id="([^"]*)"/g)].map(m => m[1]);
-  for (const id of ['statSelectedNodes', 'statRelatedNodes', 'statFolders', 'statFiles', 'statPromptLink', 'statTemplates', 'statDeckLink', 'statDeckSummary', 'statDeckRules']) assert.ok(leftIds.includes(id), id);
-  assert.deepEqual([...sliceOf(right).matchAll(/id="([^"]*)"/g)].map(m => m[1]), ['optFooterRight', 'cancelBtn'], '底栏右侧只保留取消');
-  for (const id of ['builderMdBtn', 'builderJsonBtn', 'deckBtn']) assert.ok(!idsOf(footer).includes(id), id + ' 不在底栏');
-  assert.match(html, /id="statPromptLink"[\s\S]*?id="statDeckLink"/);
+  for (const id of ['statSelectedNodes', 'statRelatedNodes', 'statFolders', 'statFiles', 'statTemplates', 'statDeckRules']) assert.ok(leftIds.includes(id), id);
+  assert.match(sliceOf(left), /Prompt 包模板数：<b id="statTemplates">/);
+  assert.match(sliceOf(left), /Deck 规则：<b id="statDeckRules">/);
+  assert.doesNotMatch(html, /statPromptLink|statDeckLink|statDeckSummary/);
+  assert.deepEqual([...sliceOf(right).matchAll(/id="([^"]*)"/g)].map(m => m[1]), ['optFooterRight', 'cancelBtn'], '状态行右侧只保留取消');
+  for (const id of ['builderMdBtn', 'builderJsonBtn', 'deckBtn', 'deckPreviewConfirm', 'deckPreviewExport']) assert.ok(!html.slice(footer.start).includes('id="' + id + '"'), id + ' 不在状态行');
 
   assert.match(html, /id="optTabPromptBtn"[\s\S]*id="optTabDeckBtn"/);
   assert.match(html, /id="deckPrimaryResults"/);
@@ -246,19 +242,24 @@ test('布局B：底栏紧跟双列（Library 在后），生成按钮回到各�
     assert.match(html, new RegExp('id="' + id + '"'), id);
   }
   assert.doesNotMatch(html, /id="deckModuleMode"/, '旧二选一下拉已被逐模块设置替换');
-  assert.ok(html.indexOf('id="deckFragViewerOverlay"') > html.indexOf('id="deckOpsBar"'), '片段原文查看器独立于 Deck 操作条');
+  assert.ok(html.indexOf('id="deckFragViewerOverlay"') > html.indexOf('id="deckPreviewOverlay"'), '片段原文查看器独立于预览块');
 
   const css = fs.readFileSync(path.join(__dirname, '../styles/prompt-optimization.css'), 'utf8');
   const layout = css.slice(css.lastIndexOf('/* 布局A'));
-  const footerRule = (layout.match(/\.opt-footer\s*\{([^}]*)\}/) || [,''])[1];
-  assert.match(footerRule, /position\s*:\s*sticky/);
+  const rules = [...layout.matchAll(/\.opt-footer\s*\{([^}]*)\}/g)].map(m => m[1]).filter(r => /position/.test(r));
+  const footerRule = rules[rules.length - 1] || '';
+  assert.match(footerRule, /position\s*:\s*fixed/, '状态行固定在页面底部');
   assert.match(footerRule, /bottom\s*:\s*0/);
-  assert.match(footerRule, /flex\s*:\s*0\s+0\s+auto/);
-  assert.match(footerRule, /width\s*:\s*100%/);
+  assert.match(footerRule, /left\s*:\s*0/);
+  assert.match(footerRule, /right\s*:\s*0/);
   const containerRule = (layout.match(/\.opt-container\s*\{([^}]*)\}/) || [,''])[1];
   assert.doesNotMatch(containerRule, /min-height\s*:\s*100vh/);
   assert.match(containerRule, /min-height\s*:\s*0/);
+  assert.match(containerRule, /padding\s*:[^;]*calc\([^)]*\)/, '容器底部预留状态行高度，末尾内容不被遮挡');
   assert.doesNotMatch(layout, /padding-bottom\s*:\s*52px/);
+  const blockRule = (layout.match(/\.deck-preview-block\s*\{([^}]*)\}/) || [,''])[1];
+  assert.match(blockRule, /position\s*:\s*relative/, '预览块不再覆盖页面');
+  assert.match(blockRule, /display\s*:\s*block/);
   assert.match(layout, /#workspaceSection\s*\{[^}]*flex\s*:\s*2\s+1\s+0/, '工作目录固定 40');
   assert.match(layout, /#librarySection\s*\{[^}]*flex\s*:\s*3\s+1\s+0/, 'Library 固定 60');
   assert.doesNotMatch(layout, /@media\s*\(max-width\s*:\s*(860|700)px\)/, '不设窄区/宽区断点');
@@ -266,5 +267,5 @@ test('布局B：底栏紧跟双列（Library 在后），生成按钮回到各�
   const opsRule = (layout.match(/\.opt-ops-bar\s*\{([^}]*)\}/) || [,''])[1];
   assert.match(opsRule, /position\s*:\s*sticky/);
   assert.match(opsRule, /bottom\s*:\s*0/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122317/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122318/);
 });

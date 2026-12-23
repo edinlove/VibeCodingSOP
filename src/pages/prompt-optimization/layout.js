@@ -6,20 +6,6 @@ export const OPT_LAYOUT_SECTIONS = [
   // D2-A：模板配置与 Deck 规则来源合并为一个区域，内部两个子页签（各自独立状态）。
   { id: 'librarySection', headerId: 'libraryHeader', bodyId: 'libraryBody', name: 'Library 模板与 Deck 规则', defaultExpanded: false }
 ];
-// 模块级引用：底栏统计链接可切到 Library 子页签并展开区域（只改显示）。
-let libraryTabShow = null;
-const sectionAppliers = new Map();
-export function showLibraryTab(which) {
-  if (!libraryTabShow) return 0;
-  libraryTabShow(which === 'deck' ? 'deck' : 'prompt');
-  return 1;
-}
-export function expandSection(id) {
-  const apply = sectionAppliers.get(id);
-  if (!apply) return 0;
-  apply(true);
-  return 1;
-}
 // 子页签只切换显示，不修改 selectedTemplates / deckSelection；打开 iframe 默认 Prompt 包页签。
 export function initLibraryTabs(doc = globalThis.document) {
   if (!doc || typeof doc.getElementById !== 'function') return 0;
@@ -48,7 +34,6 @@ export function initLibraryTabs(doc = globalThis.document) {
     });
   }
   show('prompt');
-  libraryTabShow = show;
   return 1;
 }
 
@@ -92,7 +77,6 @@ export function initOptimizationLayout(doc = globalThis.document) {
     });
     apply(defaultExpanded);
     section.classList.add('layout-ready');
-    sectionAppliers.set(item.id, apply);
     count++;
   }
   return count;

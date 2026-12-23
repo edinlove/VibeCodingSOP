@@ -682,14 +682,16 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 /* 布局A（2026-12-19）：正常流滚动 + 底栏 sticky 占位，不覆盖 Deck 末项。 */
 html, body { height:auto; min-height:100%; }
 body { min-height:100vh; overflow-y:auto; }
-.opt-container { height:auto; min-height:0; padding:3px; }
+/* L 阶段（2026-12-23 13:56 用户修正）：第五块状态行固定在页面底部（无按钮），容器预留同高内边距，
+   使第四块 Deck 预览（含“生成交付包/取消/确认成对保存”行）滚动到末尾时不被状态行遮挡。 */
+.opt-container { height:auto; min-height:0; padding:3px 3px calc(var(--opt-footer-h, 30px) + 8px); }
 #metadataSection { flex:0 0 auto; max-height:none; overflow:visible; }
 #metadataSection > .opt-section-body { max-height:55vh; overflow-y:auto; }
 .opt-bottom-row { flex:0 0 auto; min-height:0; align-items:flex-start; }
-/* 短内容紧跟 Deck；长内容滚动时底栏保持可见，且参与流布局而非覆盖末项。 */
+/* 状态行固定到页面底部；高度由内容决定（约 30px），容器底部内边距与之匹配。 */
 .opt-footer {
-  position:sticky; top:auto; bottom:0; left:auto; right:auto;
-  flex:0 0 auto; width:100%; margin-top:3px;
+  position:fixed; top:auto; bottom:0; left:0; right:0;
+  flex:0 0 auto; width:auto; margin-top:0;
 }
 .opt-half { flex:1 1 0; min-width:0; }
 .opt-half > .opt-section-body { flex:0 0 auto; min-height:0; height:clamp(320px, 52vh, 460px); overflow-y:auto; }
@@ -738,13 +740,17 @@ body { min-height:100vh; overflow-y:auto; }
 .opt-ops-note { flex:1 1 140px; min-width:0; font-size:11px; color:#aaa; line-height:1.4; }
 .opt-ops-bar .opt-btn[hidden] { display:none !important; }
 .opt-ops-bar .opt-btn:disabled { opacity:.45; cursor:not-allowed; }
-.deck-inline-preview { margin-top:8px; border:1px solid #555; border-radius:4px; background:#232323; }
-.deck-inline-preview[hidden] { display:none !important; }
-.deck-inline-preview-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; padding:5px 8px; background:#333; color:#ddd; font-size:12px; }
-.deck-inline-preview-body { padding:6px 8px; }
-.opt-stat-link { background:none; border:1px solid transparent; border-radius:3px; padding:0 4px; font:inherit; font-size:11px; color:#aaa; cursor:pointer; text-align:left; }
-.opt-stat-link:hover { border-color:#555; background:#222; color:#ddd; }
-.opt-stat-link:focus-visible { outline:2px solid #9ecbff; outline-offset:0; }
+/* 第四块：Deck 预览块（原弹窗标记保持不动；本页未加载 main.css，按正常流块渲染，标题/状态行/按钮位置不变） */
+.deck-preview-block { position:relative; inset:auto; z-index:auto; display:block; margin-top:3px; padding:0; background:none; }
+.deck-preview-block > .framework-modal { width:auto; height:auto; max-height:none; display:flex; flex-direction:column; background:#232323; color:#ddd; border:1px solid #555; border-radius:4px; }
+.deck-preview-block .framework-modal-header { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:5px 8px; border-bottom:1px solid #555; background:#333; color:#ddd; font-weight:600; font-size:12px; }
+.deck-preview-block .framework-modal-header button { background:none; border:none; color:#bbb; font-size:18px; line-height:1; cursor:pointer; }
+.deck-preview-block .framework-modal-body { display:block; padding:6px 8px; min-height:0; }
+.deck-preview-block .framework-modal-footer { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; padding:5px 8px; border-top:1px solid #555; background:#2b2b2b; font-size:12px; }
+.deck-preview-block .framework-modal-footer .fm-muted { flex:1 1 200px; min-width:0; font-size:11px; }
+.deck-preview-block .framework-modal-footer button { background:#222; border:1px solid #777; color:#ddd; border-radius:3px; padding:3px 8px; font-size:12px; cursor:pointer; }
+.deck-preview-block .framework-modal-footer button.primary { background:#2c3a4a; border-color:#6c9; color:#fff; }
+.deck-preview-block .framework-modal-footer button:disabled { opacity:.45; cursor:not-allowed; }
 /* Deck 始终双列：主指令 / 规则列表完整展示，不随窗口宽度折叠。 */
 .deck-rule-grid { grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr); }
 
