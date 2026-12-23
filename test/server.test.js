@@ -284,6 +284,15 @@ test('save/read 拒绝非法文件名；files/tree 越界被拒绝', async () =>
 });
 
 test('L：Optimization 工作目录路径——默认 WORK_DIR；绝对/相对路径；非法路径 400；恢复默认', async (t) => {
+  // 2026-12-23：设置页标题后显示版本号——/api/config 返回宿主版本（package.json / Obsidian manifest.json）
+  {
+    const vr = await fetch(base + '/api/config');
+    const vj = await vr.json();
+    assert.strictEqual(vr.status, 200);
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    assert.strictEqual(vj.version, pkg.version);
+    assert.match(vj.version, /^\d+\.\d+\.\d+/);
+  }
   const cfgPath = process.env.MD2MIND_CONFIG_FILE;
   const orig = fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, 'utf8') : null;
   t.after(() => { if (orig === null) { if (fs.existsSync(cfgPath)) fs.unlinkSync(cfgPath); } else fs.writeFileSync(cfgPath, orig); });

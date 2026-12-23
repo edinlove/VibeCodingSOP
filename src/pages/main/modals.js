@@ -518,7 +518,7 @@ function loadSettings() {
           envStatusEl.className = 'settings-env-status dev';
         }
         var promptDirEl = document.getElementById('settingsPromptDir');
-        if (promptDirEl) promptDirEl.textContent = cfg.workDir ? (cfg.workDir + '/prompt/') : '未知';
+        if (promptDirEl) promptDirEl.textContent = cfg.libraryDir || (cfg.workDir ? (cfg.workDir + '/library') : '未知');
         var dbgEl = document.getElementById('settingsDebugLog');
         if (dbgEl) dbgEl.checked = !!cfg.debugLog;
         var logDirEl = document.getElementById('settingsLogDir');

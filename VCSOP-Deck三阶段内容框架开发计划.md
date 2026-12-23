@@ -827,3 +827,5 @@ VibeCodingSOP/
 > **18:02 追加（未 commit）：** 三个区域全部折叠时，Deck 预览块去掉 60vh 上限、独占剩余高度，下边界紧贴状态行上沿（实测预览 96–836、状态行 837–860）；Library 同时展开时仍按 2:1 分配。布局测试 20/20；14 文件全量 **175/175、退出 0**（`tmp/P4f-full-test.log`）；Vite build 退出 0；CSS 版本 2026121803。未 commit、未发布。
 
 **25.7 补充（2026-12-23 18:09）**：交付目录 ID 改为本地时间 `deck-YYYYMMDD-HHMMSS-xxxx`（`bundleIdFor`）；旧 exports 目录不改名。全量测试 176/176。
+
+> **22:19 P4 三宿主代码路径验收：** 1.0.26 已重新打包（VSIX 1022.3 KB；Obsidian 包 163 文件、34 项资产）；全量 176/176；dist 与 Obsidian 包各 16 项 HTTP 冒烟 + 无头 Chromium 5 页 0 错误；已安装 VSIX 1.0.26，模拟宿主驱动 extension.js / 打包 main.js 全部通过（start/stop/默认库补齐）。真实 VS Code / Obsidian UI 手动验收仍待用户；发现默认库含测试模板、包内 debugLog=true，记入 P5。详见 tmp/P4-验收记录.md。未 commit、未发布。

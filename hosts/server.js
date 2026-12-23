@@ -36,6 +36,21 @@ function applyDebugLogFromConfig() {
   const cfg = readProjectConfig();
   logLevel = cfg.debugLog === true ? 'debug' : 'info';
 }
+// 2026-12-23 23:13（用户需求）：设置页标题后显示版本号。
+// VS Code 包根有 package.json；Obsidian 包根只有 manifest.json；开发模式用项目 package.json。缺失时返回空串，界面不显示。
+let appVersionCache = null;
+function readAppVersion() {
+  if (appVersionCache !== null) return appVersionCache;
+  appVersionCache = '';
+  const candidates = ['package.json', 'manifest.json', path.join('..', 'package.json')];
+  for (const file of candidates) {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(BASE_DIR, file), 'utf-8'));
+      if (j && typeof j.version === 'string' && j.version) { appVersionCache = j.version; break; }
+    } catch (_) { /* 下一个候选 */ }
+  }
+  return appVersionCache;
+}
 applyDebugLogFromConfig();
 // 日志方案 A：<WORK_DIR>/logs/ 下双文件 JSON Lines。
 // server.log：服务端事件（info/warn/error 始终写；debug 仅在 debugLog 开启时写）
@@ -1492,8 +1507,15 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify({
         ...config,
         debugLog: config.debugLog === true,
+        version: readAppVersion(),
         workDir: WORK_DIR,
         localTodoDir: TODO_DIR,
+        // 2026-12-23：设置页显示真实目录（旧界面把 Prompt 目录写成 WORK_DIR/prompt/，已过期）
+        todosDir: TODO_DIR,
+        libraryDir: PROMPT_DIR,
+        historyDir: HISTORY_DIR,
+        exportsDir: EXPORTS_DIR,
+        backupsDir: BACKUP_ROOT,
         maxBackups: maxBackups,
         optimizationTreeDir: optimizationTreeRoot().configured,
         optimizationTreeRoot: optimizationTreeRoot().root,
@@ -2038,6 +2060,7 @@ module.exports = {
     cleanupOldBackups,
     MAX_BODY_SIZE,
     readProjectConfig,
+    readAppVersion,
     configJsonPath,
     writeLogLine,
     readLogTail,

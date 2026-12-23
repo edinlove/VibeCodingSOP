@@ -17,9 +17,12 @@ fetch('/api/config')
       if (cfg && cfg.workDir) {
         S.appConfig.workDir = cfg.workDir;
       }
+      // 2026-12-23：设置页标题后显示版本号（由宿主 package.json / Obsidian manifest.json 提供）
+      var verEl = document.getElementById('settingsVersion');
+      if (verEl && cfg && cfg.version) verEl.textContent = 'v' + cfg.version;
       var promptPathValue = document.getElementById('logPromptPathValue');
-      if (promptPathValue && cfg && cfg.workDir) {
-        promptPathValue.textContent = cfg.workDir + '/prompt/';
+      if (promptPathValue && cfg && (cfg.libraryDir || cfg.workDir)) {
+        promptPathValue.textContent = cfg.libraryDir || (cfg.workDir + '/library');
       }
     })
     .catch(function() { /* 静默失败 */ });
