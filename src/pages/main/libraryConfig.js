@@ -1,6 +1,6 @@
 // 2026-12-18 Q1：设置 → 外观 → Library分组&标签（页内嵌列表，不使用嵌套弹窗）。
 // 配置项：模板类型（分组）、模板标签、模板作用域、模板支持模型；均支持新增、删除、↑↓排序。
-// 保存写回 prompt/promptTemplateConfig.json（POST /api/prompt/config，服务端自动备份）；
+// 保存写回 vcsop/library/promptTemplateConfig.json（POST /api/prompt/config，服务端自动备份）；
 // 删除/改名会同步到模板库（类型被删 → 归入未分类；标签/作用域/模型被删或改名 → 模板同步更新）。
 //
 // 21:58 删除方案 A（用户 2026-12-18 21:54 选定）：
@@ -27,7 +27,7 @@ const DEFAULT_SOURCES = [
   { id: 'builtin', name: '内置' }, { id: 'builtin-modified', name: '内置·已修改' },
   { id: 'custom', name: '自定义' }, { id: 'missing', name: '文件缺失' }
 ];
-const NOTE_DEFAULT = '保存后写入 prompt/promptTemplateConfig.json（自动备份）；删除或改名会同步到模板库。';
+const NOTE_DEFAULT = '保存后写入 vcsop/library/promptTemplateConfig.json（自动备份）；删除或改名会同步到模板库。';
 const NOTE_SOURCE = '模板来源按文件自动推断：ID 在内置种子库且标题/类型/Deck 用途/正文未改 = 内置；有改动 = 内置·已修改；种子库中没有 = 自定义。这里只能改名与排序，保存后写入 promptTemplateConfig.json 的 promptTemplateSources。';
 const NOTE_DIRTY = '有未保存的修改（新增/改名/排序），点击“保存配置”写入文件；删除会立即写入。';
 

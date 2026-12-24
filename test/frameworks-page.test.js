@@ -35,6 +35,8 @@ test('框架页脚本：配置驱动分组/标签/来源/显示；收藏、停�
   assert.match(src, /FRAMEWORK_CONFIG_UPDATED/);
   assert.match(src, /'vcsop\/frameworks\/' \+ \(it\.dir \|\| it\.id\) \+ '\/'/);
   assert.doesNotMatch(src, /index\.json 中没有框架/, '空列表文案不再引用手写 index.json');
+  assert.doesNotMatch(read('frameworks.html'), /fwTabPreview|fwDownload|md-panel-tabs/, '预览头部不再有预览/下载按钮');
+  assert.doesNotMatch(src, /downloadBtn|getFileName/, '不再绑定预览头部下载');
   assert.match(src, /自定义框架不能停用/);
   assert.doesNotMatch(src, /data-act="(delete|new)"|createFrameworkFile/, '不做框架新建/删除文件（骨架只读，F2）');
   const html = read('frameworks.html');
@@ -64,6 +66,11 @@ test('主页面框架按钮：浮层内嵌 frameworks.html；旧“框架管理�
   assert.doesNotMatch(mgr, /showFrameworkManager|frameworkManageDetail/);
   assert.match(mgr, /defaultVariant/);
   assert.match(read('styles/main.css'), /\.frameworks-page-overlay/);
+  // 2026-12-24：从框架新建不关闭框架页；子弹窗可见时 Esc 不关框架页
+  const branch = panel.slice(panel.indexOf("event.data.type === 'FRAMEWORK_CREATE'"));
+  assert.doesNotMatch(branch.slice(0, branch.indexOf('});')), /hideFrameworksPage\(\)/, '打开新建弹窗时框架页保持显示');
+  assert.match(panel, /if \(dialogOpen\(\)\)/, '子弹窗打开时 Esc 只关子弹窗');
+  assert.match(html, /<button type="button" class="prompt-close-btn" id="frameworkCreateClose"/, '新建弹窗关闭按钮与框架页同款');
 });
 
 test('设置 → 配置：框架分组&标签在 Library 上方，四子页签；Library 增加“模板来源”子页签（模板标签之后）', () => {
@@ -78,6 +85,7 @@ test('设置 → 配置：框架分组&标签在 Library 上方，四子页签�
   const fc = read('src/pages/main/frameworkConfig.js');
   assert.match(fc, /\/api\/frameworks\/config/);
   assert.match(fc, /splitList/);
+  assert.match(read('styles/main.css'), /\.fwcfg-row \{[^}]*flex-wrap: nowrap;/, '框架分组每行单行不换行');
   assert.match(read('src/pages/main/settings.js'), /initFrameworkConfig\(\);/);
   assert.match(read('src/pages/main/settings.js'), /reloadFrameworkConfig\(\)/);
   const lc = read('src/pages/main/libraryConfig.js');

@@ -17,7 +17,8 @@ function close(id) { const el = $(id); if (el) el.style.display = 'none'; }
 function open(id) { const el = $(id); if (el) el.style.display = 'flex'; }
 function disableCreate(disabled) { const btn = $('frameworkCreateConfirm'); if (btn) btn.disabled = disabled; }
 function API() { return globalThis.VCSOPFrameworkInstantiate; }
-function count(f) { return f && f.countNodes ? f.countNodes(f.skeleton || {}) : { nodes: 0, chapters: 0 }; }
+// 2026-12-24：原来误取框架对象自身的 countNodes（不存在）导致显示“共 0 个任务节点”；改为调用 VCSOPFrameworkInstantiate.countNodes
+function count(f) { const A = API(); return f && A && A.countNodes ? A.countNodes(f.skeleton || {}) : { nodes: 0, chapters: 0 }; }
 function copy(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => showToastMsg('已复制：' + text), () => fallback(text));
   return Promise.resolve(fallback(text));
@@ -132,7 +133,8 @@ function refreshCreate() {
   const v = variantById(f, createState.variantId);
   let chosen;
   try { chosen = API().selectVariantSkeleton(f, createState.variantId); } catch (e) { $('frameworkCreateSummary').textContent = e.message; return; }
-  const c = count(chosen.skeleton);
+  // count() 读取 f.skeleton；selectVariantSkeleton 返回 { skeleton, variant }，传 chosen 本身
+  const c = count(chosen);
   $('frameworkCreateSummary').innerHTML = '<strong>当前节点：' + c.nodes + ' 个，' + ((chosen.skeleton.children || []).length) + ' 章</strong>' +
     (v ? '<div class="fm-muted">保留章：' + escapeHtml((chosen.skeleton.children || []).map(x => x.title).join('、')) + '</div>' : '');
   const input = $('frameworkCreateName');

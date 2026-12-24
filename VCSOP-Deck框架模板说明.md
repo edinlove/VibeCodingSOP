@@ -1,5 +1,7 @@
 # VCSOP Deck 框架模板说明（思维导图体系模板）
 
+> **2026-12-24 过时提示**：本文为 2026-12-18/19 历史记录。文中 `templates/frameworks/`、根目录 `prompt/`、`todo/`、`frameworks/index.json` 作索引、“B1 读取 index.json，不扫目录”等路径与索引说明均已过时。现行位置为内置种子 `seeds/frameworks/`（只读）与用户数据 `vcsop/frameworks/`，目录扫描由 `buildFrameworkCatalog()` 完成，`/api/frameworks/index.json` 运行时生成不落盘；以 [框架与模板配置来源维护说明](./docs/VCSOP-框架与模板配置来源维护说明.md) 和 README「文件系统与系统服务分离」为准。框架内容资产（outline.md 语义、变体、hint/example 规则）部分仍有效。
+
 日期：2026-12-18 17:45；2026-12-19 更新。状态：**框架模板内容资产已生成并校验通过（Windows 静态校验，未在 Mac 运行）**。**A1 已确认：框架改为思维导图画布入口，B1 实现“从框架新建导图”，不再作为 Deck 规则**；B1 为用户已确认的 Deck 功能开发，实例化后经 Mac 验证，再进入 D4/D5。新建界面已确认：文件面板“从框架新建”、根 R/其余继承、hint/example+根质量检查、文件名可编辑且不覆盖/不自动加序号；集中管理已确认 M2 只读（列表/骨架/变体/质量检查/打开源文件/刷新），不提供应用内编辑/导入。VS Code 与 Obsidian 包都必须自带 Library 配置/库/模板和 frameworks 全部资产。三阶段计划见 [VCSOP-Deck三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md)：阶段 A 只生成中性内容框架，阶段 B 才选择受众/意图/叙事/阅读密度/页数，阶段 C 才选择视觉与渲染；本文件旧 P0 时序和 `vcsop-deck` 节点注解提案以该计划为准。
 
 ## 1. 你的决定与本轮交付

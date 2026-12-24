@@ -1,10 +1,42 @@
 # VibeCodingSOP — Markdown 思维导图编辑器
-> **2026-12-23 P1 结构迁移（已实施，测试 134/134）**：宿主入口在 `hosts/`（server.js、extension.js、obsidian/）；Library 在 `library/`（promptTemplateConfig.json、promptTemplateLibrary.json，正文按 Deck 用途分 `llm-instructions/ rules/ general/ snippets/`）；待办 `todos/`；HistoryLog `historylog/`；备份 `backups/{todos,library}/`（文件名 `<原名>.<时间戳>.<原因>.bak`）；交付包 `exports/`（P2 使用）；框架 `frameworks/`（URL /frameworks/）。下文旧路径（server.js 根目录、prompt/、todo/、templates/frameworks/）仅作历史参考，以《VCSOP-Deck三阶段内容框架开发计划》第 25 节为准。
+> **2026-12-24 文件系统/系统服务分离（已实施，测试 193/193）**：代码在项目根（宿主入口 `hosts/`：server.js、extension.js、obsidian/）；**内置种子只读放在 `seeds/`**（`seeds/library/`、`seeds/frameworks/`，随 Git 与插件包发布）；**用户数据全部放在 `<数据目录>/vcsop/`**（`todos/ library/ frameworks/ historylog/ exports/ backups/ logs/ seed.json`，三端统一，不进 Git）。数据根布局、每个配置值存在哪个文件（seed.json / meta.json / framework.json / framework-config.json / promptTemplateConfig.json / promptTemplateLibrary.json）以及来源徽标判定，见 [框架与模板配置来源维护说明](./docs/VCSOP-框架与模板配置来源维护说明.md)。下文凡出现 `prompt/`、`todo/`、`templates/frameworks/`、根目录 `library/` 等旧路径，均为历史记录，现行为准以本文「文件系统与系统服务分离」节为准。
 
 > 本文是构建、打包、部署与数据存储的**唯一维护入口**。以后凡改动构建命令、端口、数据目录、备份策略，都请同步更新本文。英文版 [README-EN.md](./README-EN.md) 可能滞后，以本文为准。
 当前开发进度、数据复制判断和后续路线见 [VCSOP当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md)。2026-12-22 本机 Node26 十文件真实测试为133/133、退出码0；Mac B1尚未全部通过，文档归档延后到该验收通过后。
 
-一个面向Vibe Coding工作流的思维导图编辑器，支持 Markdown 导入导出、节点元数据管理、Prompt 模板库。同时支持三种运行模式：独立服务端、VS Code 插件、Obsidian 插件。
+
+## 文件系统与系统服务分离（2026-12-24 起）
+
+**系统服务**（代码：页面、`hosts/server.js`、`seeds/`）与**文件系统**（用户数据：导图、模板库、框架、覆盖信息、备份、日志）完全分开。升级插件只替换代码与 `seeds/`，不会改动 `vcsop/`；备份或迁移时复制整个 `vcsop/` 目录即可（**必须包含 `vcsop/seed.json`**，来源判定依赖它）。
+
+数据根 `WORK_DIR` 恒为 **`<数据目录>/vcsop`**：
+
+| 端 | 数据目录 | 实际数据根示例 |
+|---|---|---|
+| 网页（`node hosts/server.js`） | 默认项目根；`config.json` 的 `dataDir` 可改（相对按项目根，绝对原样） | `D:\github-code\vcsop\VibeCodingSOP\vcsop\` |
+| VS Code 插件 | 设置 `md2mind.dataDir`（相对按第一个工作区）或侧边栏“选择…”（绝对路径） | `<数据目录>/vcsop/` |
+| Obsidian 插件 | 插件设置“数据目录”（默认 `EdPau3`，相对 Vault；`.` = Vault 根） | `Vault/EdPau3/vcsop/` |
+
+```text
+VibeCodingSOP/                       # 系统服务（代码，进 Git）
+├── hosts/                           # server.js（HTTP 服务）、extension.js（VS Code）、obsidian/（Obsidian）
+├── index.html, *.html, src/, styles/, assets/, js/
+├── seeds/                           # 内置种子（只读，随包发布）
+│   ├── library/                     # 内置 Library 模板：promptTemplateConfig.json、promptTemplateLibrary.json、正文 md
+│   └── frameworks/                  # 内置框架：framework-config.json、framework.schema.json、<id>/framework.json 等
+├── vcsop/                           # 用户数据（不进 Git；自我忽略，vcsop/.gitignore 内容为 "*"）
+│   ├── seed.json                    # 内置文件台账（相对路径 → 首次复制时 sha256、版本、时间）
+│   ├── todos/                       # 导图（schema 2）
+│   ├── library/                     # 用户模板库（config、library、general/rules/llm-instructions/snippets/*.md）
+│   ├── frameworks/                  # framework-config.json + <id>/{framework.json, meta.json, outline.md}
+│   ├── historylog/                  # Builder / Deck 生成文件
+│   ├── exports/                     # Deck 交付包（可重建）
+│   ├── backups/{todos,library,historylog}/   # <原名>.<yyyyMMdd-HHmmss-SSS>.<原因>.bak
+│   └── logs/                        # server.log、client.log
+└── scripts/, test/, docs/           # 构建脚本、测试、文档（不进插件包）
+```
+
+启动时把 `seeds/library/`、`seeds/frameworks/` 中 `vcsop/` 缺失的文件复制过去并记入 `seed.json`，**已存在的文件绝不覆盖**；数据根若在插件安装目录内则拒绝启动；数据根在 Git 仓库内时自动写入 `vcsop/.gitignore`。发现旧位置数据（数据目录本身下的 `todos/`、`library/` 等）只提示、不搬迁。每个配置值存在哪个文件（seed.json / meta.json / framework.json / framework-config.json / promptTemplateConfig.json / promptTemplateLibrary.json）与来源徽标判定，详见 [框架与模板配置来源维护说明](./docs/VCSOP-框架与模板配置来源维护说明.md)。
 
 ## 功能特性
 
@@ -24,7 +56,7 @@
 - **版本控制**：模板支持版本号管理，自动备份历史版本
 - **Builder 功能（C1）**：按选中顺序输出真实 v2 节点与模板数据包，journal 追加到元数据数组，不写入正文
 - **History Log**：记录 Builder 生成文件，路径为工作目录相对的 `prompt/.historylog/<文件名>`；切换选项卡或 Builder 生成后自动刷新（保持当前页与选中文件，仅 Toast“新增 N 个文件”，新文件带“新”标记）；搜索项：文件名 / 节点标题 / 最近5个 / 最近1天 / 最近1周，筛选项 md / json；每页条数按列表区可见高度自动计算，翻页条常驻“第 x 页 ｜ 共 y 页 ｜ 上一页 ｜ 下一页”
-- **Library 配置（2026-12-18）**：设置 → 外观 → “Library分组&标签”，页内直接编辑模板类型（分组）、标签、作用域、支持模型，支持新增/删除/↑↓排序；保存写入 `prompt/promptTemplateConfig.json`（自动备份）。删除使用中的类型时相关模板归入“未分类”；删除标签/作用域/模型时从相关模板中移除。Library 工具栏提供搜索框（名称/ID）+ 类型/标签/作用域/模型 4 个下拉（AND）；模板名称与类型为必填；组内卡片可拖拽排序，常用（收藏/“常用”标签）置顶且不可拖，排序号 1..N 自动生成并持久化到 `promptTemplateTypeOrder`
+- **Library 配置（2026-12-18）**：设置 → 外观 → “Library分组&标签”，页内直接编辑模板类型（分组）、标签、作用域、支持模型，支持新增/删除/↑↓排序；保存写入 `<数据目录>/vcsop/library/promptTemplateConfig.json`（自动备份）。删除使用中的类型时相关模板归入“未分类”；删除标签/作用域/模型时从相关模板中移除。Library 工具栏提供搜索框（名称/ID）+ 类型/标签/作用域/模型 4 个下拉（AND）；模板名称与类型为必填；组内卡片可拖拽排序，常用（收藏/“常用”标签）置顶且不可拖，排序号 1..N 自动生成并持久化到 `promptTemplateTypeOrder`
 - **模板选择（Optimization 页）**：顶部按“类型 / 标签 / 关键词 / 仅常用”筛选，筛选结果直接列出并带复选框，勾选即加入“已选模板”；“常用模板”包括标签含“常用”或已收藏的生效模板，换行展示，超过 2 行显示“展开/收起”。标签“常用”与收藏任一开启即计入；两者都关闭才移除。Library 与 Optimization 使用同一判断，保存标签或收藏后自动重新加载，见 [常用标签同步修复记录](./VCSOP-Prompt常用标签同步修复.md)
 
 ### Builder 输出文件
@@ -36,7 +68,7 @@
 
 **第二轮测试入口修复（2026-12-19）：** Mac 附件 `npm test` 为125/125、fail0，实际脚本仍只有8文件，遗漏 `optimization-layout.test.js`；唯一 `ENOENT x-not-exist.zip` 是CLI预期失败负例，不是测试失败。已把 `package.json.scripts.test` 改为9文件，负例输出捕获后断言ENOENT/usage和退出码，再恢复console，不新增测试项、不改正式CLI行为。Windows按真实npm入口执行参数复测 **129/129、fail0、退出0、142841.9572ms**，日志 `tmp/vcsop-exitcode-fix-full-test.log`。退出码查看方法与Mac重跑命令见验证2.0/2.8；V-01～V-05已改为tmp重定向+立刻`rc=$?`+`printf`+最后`test ... || exit 1`，终端提示符`%`和测试项数都不是进程退出码。Mac仍需同步两个修改文件并重跑本轮9文件测试及R-A/H。
 
-- 文件存放在 `WORK_DIR/prompt/.historylog/`，服务端会保留 `.md` 与 `.json` 扩展名（只对文件名基名做净化），不会出现 `.json.md`。
+- 文件存放在 `<数据目录>/vcsop/historylog/`（旧写法 `WORK_DIR/prompt/.historylog/`），服务端会保留 `.md` 与 `.json` 扩展名（只对文件名基名做净化），不会出现 `.json.md`。
 - 同一秒内同名文件已存在时**不覆盖、不自动加序号**：服务端返回 409，页面 Toast 提示“文件冲突：prompt/.historylog/<文件名> 已存在（同一秒内已生成同名文件），本次未保存，原文件未被覆盖。请等待 1 秒后重试（单节点可修改节点标题）”。此时不追加节点 journal。
 - 节点 journal 中记录的链接使用服务端返回的实际文件名，点击可直接打开。
 - 若生成文件里出现 `{"error":"Invalid file name"}`，说明模板内容读取失败（模板库 `file` 字段带 `prompt/template/` 前缀，接口已兼容，2026-12-16 修复）。请重启 `node server.js`，删除旧的错误文件后重新 Builder；修复后模板读取失败时 Builder 会提示“模板内容加载失败”，不会再生成文件。
@@ -49,7 +81,7 @@
 ### 其他功能
 - **Table 视图**：独立页面展示节点表格（Tabulator.js，**只读**：编辑统一在画布/右侧信息栏；面板打开时节点数据变化自动同步）
 - **自动保存**：定时自动保存到文件
-- **本地备份**：保存前自动备份到 `todo/.bak/`
+- **本地备份**：保存前自动备份到 `<数据目录>/vcsop/backups/{todos,library,historylog}/`
 - **主题切换**：支持增强主题（通过设置开关控制）
 
 ## 安装与使用
@@ -74,9 +106,9 @@
 
 手动启动验收与“本机开发源码 + NAS 数据备份”迁移评估见 [VCSOP-Obsidian手动启动与本地开发评估](./VCSOP-Obsidian手动启动与本地开发评估.md)；本次未迁移源码或用户数据。
 
-**数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 5501 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
+**数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录；实际数据根为 `<数据目录>/vcsop/`）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 5501 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
 
-**更新已安装插件**：先停止服务并备份 Vault 数据，在项目根运行 `npm run build:obsidian`，再在 Obsidian 中重新加载插件。Obsidian 插件目录必须包含 `server.js`、`index.html`、`main.js`、`styles.css`、`manifest.json`，以及 `assets/`、`styles/`、`js/`、`src/`、`prompt/`、`templates/frameworks/` 等构建资源（`src/` 为 D1/D2 起的主页面 ES modules，缺失会白屏；`templates/frameworks/` 为“从框架新建导图”资产，B1 起加入 Obsidian 构建复制）；**不能只复制 main.js 和 styles.css**。新安装或旧目录不完整时，复制完整构建内容（不要复制到已存在的插件目录里面再套一层）：
+**更新已安装插件**：先停止服务并备份 Vault 数据，在项目根运行 `npm run build:obsidian`，再在 Obsidian 中重新加载插件。Obsidian 插件目录必须包含 `server.js`、`index.html`、`main.js`、`styles.css`、`manifest.json`，以及 `assets/`、`styles/`、`js/`、`seeds/` 等构建资源（D4 起加载 Vite 产物，`src/` 不再发布；`seeds/library/`、`seeds/frameworks/` 为内置模板与框架种子，Obsidian 构建已复制）；**不能只复制 main.js 和 styles.css**。新安装或旧目录不完整时，复制完整构建内容（不要复制到已存在的插件目录里面再套一层）：
 
 ```bash
 # 替换为真实 Vault 路径，先停止插件并备份数据
@@ -185,61 +217,37 @@ release/
 
 ## 目录结构
 
-```
-.
-├── index.html                  # 主页面
-├── table-viewer.html           # Table 视图
-├── prompt-library.html         # Prompt 模板库
-├── prompt-optimization.html    # Prompt Optimization
-├── prompt-historylog.html      # Prompt History Log
-├── server.js                   # HTTP 服务（三平台复用）
-├── extension.js                # VS Code 插件入口
-├── package.json                # VS Code扩展配置/版本号唯一来源；files为运行时白名单
-├── config.json                 # 运行时配置
-├── styles/                     # 样式文件
-├── assets/                     # 图标资源；assets/vendor/ 为可选第三方本地文件（Tabulator）
-├── src/                        # 前端 ES modules（D1/D2）
-│   ├── core/                   # 共享层：config、utils、toc、format（parser 适配）、store、logger、api/client、ui/toast、ui/confirm
-│   └── pages/main/             # 主页面 19 个模块：state、storage、tree、history、layout、selection、panel、nodeops、md、files、table、logs、todolist、prompt、modals、settings、init、index、shortcuts
-├── js/                         # parser.js（经典脚本）；config.js/utils.js/toc.js 仅作参考，页面不再加载
-├── prompt/                     # Prompt 模板库数据
-│   ├── promptTemplateConfig.json
-│   ├── promptTemplateLibrary.json
-│   └── template/               # 模板 MD 文件
-├── obsidian/                   # Obsidian 插件源码
-│   ├── manifest.json
-│   ├── main.js
-│   └── styles.css
-├── scripts/                    # 构建脚本
-│   ├── build-release.js        # 统一构建脚本
-│   ├── build-vscode.js         # VS Code 构建
-│   ├── build-obsidian.js       # Obsidian 构建
-│   └── vcsop-data.js           # 数据迁移工具（export/verify/import/doctor/rollback，零依赖）
-├── test/                       # 自动测试（parser.test.js、server.test.js、vcsop-data.test.js）
-├── js/parser.js                # schema 2 共享解析/校验/序列化，经典脚本 + CommonJS
-├── release/                    # 构建产物（自动生成，不入 git）
-├── data/                       # 运行时数据（自动生成）
-│   └── todo/
-│       └── .bak/               # 自动备份
-└── todo/                       # Markdown 文件存储
+```text
+VibeCodingSOP/                    # 系统服务（代码）
+├── index.html                    # 主页面（模块入口 src/pages/main/index.js）
+├── table-viewer.html             # Table 视图
+├── prompt-library.html           # Prompt 模板库（Library）
+├── prompt-optimization.html      # Prompt Optimization
+├── prompt-historylog.html        # Prompt History Log
+├── frameworks.html               # 框架管理页（工具栏“框架”，iframe 嵌入）
+├── src/                          # 前端 ES modules（core/ + pages/main、table-viewer、prompt-library、prompt-optimization、prompt-historylog、frameworks）
+├── styles/                       # 样式文件
+├── assets/                       # 图标；assets/vendor/ 本地 Tabulator
+├── js/                           # parser.js、deck-framework.js、framework-instantiate.js、library-defaults.js（经典脚本/CommonJS）
+├── hosts/                        # 宿主入口
+│   ├── server.js                 # HTTP 服务（三端复用；startServer(port, workDir)）
+│   ├── extension.js              # VS Code 插件入口
+│   └── obsidian/                 # Obsidian 插件源码（manifest.json、main.js、styles.css）
+├── seeds/                        # 内置种子（只读，进 Git 与插件包）
+│   ├── library/                  # promptTemplateConfig.json、promptTemplateLibrary.json、general/ rules/ llm-instructions/ snippets/
+│   └── frameworks/               # framework-config.json、framework.schema.json、generic/ academic-research/ paper-reading/ book-reading/
+├── scripts/                      # 构建脚本（build-frontend/vscode/obsidian/release、check-package-assets、vcsop-data 迁移工具）
+├── test/                         # node --test 自动测试
+├── docs/                         # 文档（含《框架与模板配置来源维护说明》）
+├── config.json                   # 运行时配置（debugLog、网页端 dataDir）
+├── package.json                  # 版本号唯一来源；files 为 VS Code 运行时白名单
+└── vcsop/                        # 用户数据（不进 Git，见「文件系统与系统服务分离」）
+    ├── seed.json                 # 内置文件台账
+    ├── todos/ library/ frameworks/ historylog/ exports/ backups/ logs/
 ```
 
-## 节点元数据字段说明
-
-| 字段 | 说明 | 示例值 |
-|------|------|--------|
-| id / uuid | 唯一 UUID，小写规范；不再使用 n1 编号 | `11111111-1111-4111-8111-111111111111` |
-| meta.type | R/F/P | R=requirement，F=feature，P=prompt |
-| meta.status | 状态 | N=new, O=ongoing, D=done, U=update, C=cancel |
-| meta.priority | 优先级 | 1️⃣~5️⃣，默认 2️⃣ |
-| meta.mainline | 主线标记 | 🔴/🟢，默认 🟢 |
-| meta.module / estDays / created | 模块、预估天数、创建时间 | 创建时间为日期，可保留原 `YYYY-MM-DD HH:mm`。2026-12-17 起 meta 不再包含 `tags`：旧文件中的 `tags` 读取时忽略，保存时不再写出 |
-| journal | 任务日志相对引用数组 | `prompt/.historylog/prompt-20261216.json` |
-| body | 节点正文 | 围栏外正文；request/description 是运行时别名 |
-
-## 数据格式 v2（C1，2026-12-17 起）
-
-每个节点由标题行、紧邻的 ` ```vcsop ` JSON 块与可选正文组成；子节点标题层级由 `#` 推导，根为 `#`，最深 6 级。JSON 核心字段固定为 `schema,id,title,meta,journal,body`，`body` 供 Builder 结构化读取；文件正文在围栏之外，journal 不会追加到正文。不兼容旧格式，不维护旧 `UUID::`、`AITaskJournal::` 或 `nodeInfo` 文件（Q6B）。迁移工具中的旧行识别只保留为引用检查兼容路径，不执行旧格式转换。
+构建产物：`dist/`（`npm run build`）、`release/`（`npm run build:release`：VSIX 与 Obsidian 插件目录，均为 Vite 产物平铺，包内含 `seeds/`、不含 `vcsop/` 与 `src/`）。
+vcsop ` JSON 块与可选正文组成；子节点标题层级由 `#` 推导，根为 `#`，最深 6 级。JSON 核心字段固定为 `schema,id,title,meta,journal,body`，`body` 供 Builder 结构化读取；文件正文在围栏之外，journal 不会追加到正文。不兼容旧格式，不维护旧 `UUID::`、`AITaskJournal::` 或 `nodeInfo` 文件（Q6B）。迁移工具中的旧行识别只保留为引用检查兼容路径，不执行旧格式转换。
 
 元数据文本框与“节点信息全文”弹窗只读，不反向解析文本；标题仍可在画布、右侧 Title 中编辑，正文通过右侧“正文（Markdown）”编辑。保存/导出共用 `js/parser.js`。标题须为单行且非空，首尾空格会清理；为避免 Markdown 封闭标题歧义，不允许以空格加 `#` 结尾。正文可用裸 ATX 标题（2026-12-18 起；节点标题必须后跟 `vcsop` 块）；正文中裸 `vcsop` 围栏名仍保留，需放进代码围栏；`***`、表格、嵌套列表保留为正文。JSON 缺失/无效、缺 uuid 不可修复、重复 uuid、深度溢出、非法字段或类型错误会阻止保存并保留原文，自动保存与 journal 追加也拒绝写坏文件。MD 面板显示原始全文，可修复 JSON 后重新解析。代码围栏内伪 vcsop 不参与扫描；vcsop 围栏名称在正文中保留。
 
@@ -250,8 +258,8 @@ release/
 | 特性 | 独立运行 | VS Code 插件 | Obsidian 插件 |
 |------|---------|-------------|--------------|
 | 启动方式 | `node server.js`（固定端口 5501） | 点击 Activity Bar 图标 | 点击 Ribbon Icon |
-| 工作目录 | 当前目录 | 通过文件夹选择器配置 | Vault 根目录 + 配置项 |
-| 数据存储 | `./todo/` / `./prompt/` | 工作目录下的 `todo/` / `prompt/` | `Vault/{dataDir}/todo/` / `prompt/` |
+| 数据目录 | 项目根（`config.json` 的 `dataDir` 可改） | 设置 `md2mind.dataDir` 或侧边栏“选择…” | 插件设置“数据目录”（默认 `EdPau3`） |
+| 数据存储 | 项目根 `vcsop/` | `<数据目录>/vcsop/` | `Vault/<dataDir>/vcsop/` |
 | 前端代码 | 完全相同 | 完全相同（iframe 嵌入） | 完全相同（iframe 嵌入） |
 | 后端代码 | server.js | server.js（复用） | server.js（复用） |
 | 服务控制 | 终端停止进程 | Activity Bar 状态/停止 | 原生设置页状态/启动/停止/重启；关闭视图不停服务 |
@@ -295,7 +303,7 @@ release/
 
 ## 打包配置
 
-VS Code 使用 `package.json.files` **白名单**，不再使用 `.vscodeignore`。暂存目录内容来自 Vite 产物：5 个页面HTML、`server.js`、`extension.js`、`config.json`、`README.md`、`assets/**`、`js/**`、`styles/**`、`library/**`、`frameworks/**`；`package.json` 自动包含。源码 `src/**`、开发文档/脚本/测试、todo/data/logs、.coze/.manus/.mcp-results/tmp、historylog、备份、node_modules、release/dist 等不进入包。
+VS Code 使用 `package.json.files` **白名单**，不再使用 `.vscodeignore`。暂存目录内容来自 Vite 产物：5 个页面HTML、`server.js`、`extension.js`、`config.json`、`README.md`、`assets/**`、`js/**`、`styles/**`、`seeds/**`；`package.json` 自动包含。源码 `src/**`、开发文档/脚本/测试、todo/data/logs、.coze/.manus/.mcp-results/tmp、historylog、备份、node_modules、release/dist 等不进入包。
 
 `scripts/build-vscode.js` 先核对33项源资产，再复制上述运行时文件到 `tmp/vscode-package-staging` 调用本地 vsce bin，输出 `release/vibecodingsop-<version>.vsix`；最后验证实际ZIP并清理暂存。`files` 单独并不能阻止 vsce 2.x 先 glob 整个根目录，所以暂存隔离是必要步骤。无 shell/npx 调用，Mac/Windows 使用同一 Node 实现。**文件缺失、用户数据、重复条目、CRC 错误均使构建失败，旧包会被替换为本次新包；验证失败不能引用旧包。**
 
@@ -309,38 +317,38 @@ Obsidian 构建（`scripts/build-obsidian.js`）与 Vite 静态目录复制（`v
 
 | 运行方式 | WORK_DIR | 数据位置 |
 |---|---|---|
-| 独立运行 | 项目根目录（或环境变量 `MD2MIND_WORK_DIR`） | `todo/`、`prompt/` |
-| VS Code 插件 | 侧边栏中选择的工作目录 | `todo/`、`prompt/` |
-| Obsidian 插件 | Vault 根目录 + `dataDir`（默认 `EdPau3`） | `todo/`、`prompt/` |
+| 独立运行 | 项目根目录（`config.json` 的 `dataDir` 可改） | `<数据目录>/vcsop/` |
+| VS Code 插件 | 设置 `md2mind.dataDir` 或侧边栏选择的目录 | `<数据目录>/vcsop/` |
+| Obsidian 插件 | Vault 根目录 + `dataDir`（默认 `EdPau3`） | `Vault/<dataDir>/vcsop/` |
 
 **插件后端启动接口（2026-12-17 修正）**：`server.js` 导出 `startServer(port, workDir)`，目录在启动前显式切换并重置文件索引，返回 HTTP Server。Obsidian 的宿主 `require` 不支持 `require.resolve` / `require.cache`，插件不得依赖它们；VS Code 与 Obsidian 均只加载代码一次，停止/重启/切换目录再次调用 `startServer`，工作目录通过第二参数传入。停止必须等待 close 回调完成后再重新监听同一端口。此接口只改变代码与数据目录的绑定方式，不改存储格式，不迁移或删除旧目录。独立运行 `node server.js` 仍使用默认目录或 `MD2MIND_WORK_DIR`。回归测试见 [B 阶段验证清单](./VCSOP-B阶段验证清单.md)。
 
 **文件与格式：**
 
-- 文档：`todo/*.md`；模板库：`prompt/promptTemplateLibrary.json`、`prompt/promptTemplateConfig.json`、`prompt/template/*.md`。
+- 2026-12-24 起实际路径（以下旧写法均已迁移到 `vcsop/`）：导图 `<数据目录>/vcsop/todos/*.md`；模板库 `vcsop/library/promptTemplateLibrary.json`、`vcsop/library/promptTemplateConfig.json`、`vcsop/library/<general|rules|llm-instructions|snippets>/*.md`；框架 `vcsop/frameworks/`；HistoryLog `vcsop/historylog/`；备份 `vcsop/backups/{todos,library,historylog}/`；日志 `vcsop/logs/`。接口名仍为 `/api/todo/*`、`/api/prompt/*`。
 - 所有写入均为**原子写**（同目录临时文件 → fsync → rename），保存失败不会留下半截文件，原文件不动。
-- 备份：`todo/.bak/`。每次保存前备份原文件，命名 `<原文件名>.<yyyyMMdd-HHmmss-SSS>.bak`（毫秒，同一分钟内多次保存不会互相覆盖）；内容与最新备份相同时跳过；**按文件各保留最近 N 份**（默认 50，日志面板“保存日志数”可调）；旧版分钟级命名仍可读取。
+- 备份：`vcsop/backups/todos/`（旧写法 `todo/.bak/`）。每次保存前备份原文件，命名 `<原文件名>.<yyyyMMdd-HHmmss-SSS>.bak`（毫秒，同一分钟内多次保存不会互相覆盖）；内容与最新备份相同时跳过；**按文件各保留最近 N 份**（默认 50，日志面板“保存日志数”可调）；旧版分钟级命名仍可读取。
 - 恢复：Markdown 面板 → 日志 Tab → “备份恢复”，选择备份后点击“恢复”；恢复前会自动备份当前文件，并清除该文件的节点暂存，避免下一次保存把旧暂存合并回来。
-- 暂存（工具栏、节点信息栏的“暂存”按钮及 `Ctrl+S`；Markdown 面板的“暂存”按钮已移除）：节点草稿保存为 `{schema:2,node:<v2节点对象>,time}` 写入**浏览器 localStorage**，打开文件时只按 uuid 合并合法的 body/meta/journal 字段。暂存**不写 `todo/*.md`、不生成 `.bak`、不产生保存日志**；只有“保存”或自动保存才落盘并备份。格式错误文件的原文保护和暂存是两回事，坏原文仍禁止保存。
+- 暂存（工具栏、节点信息栏的“暂存”按钮及 `Ctrl+S`；Markdown 面板的“暂存”按钮已移除）：节点草稿保存为 `{schema:2,node:<v2节点对象>,time}` 写入**浏览器 localStorage**，打开文件时只按 uuid 合并合法的 body/meta/journal 字段。暂存**不写 `vcsop/todos/*.md`、不生成备份、不产生保存日志**；只有“保存”或自动保存才落盘并备份。格式错误文件的原文保护和暂存是两回事，坏原文仍禁止保存。
   - 暂存键：节点暂存键 `vcsop.temp.node.<文件名>.<uuid>`，MD 面板旧暂存键 `vcsop.temp.md.*` 已停用，启动时清除；节点 id 即 uuid，节点增删或重新打开文件后暂存不会串到别的节点。旧版 `tempSave_*` 键启动时清除（不迁移）。暂存与设置**不随迁移带走**。
 - 暂存不会覆盖画布上的修改：只有用户在 MD 编辑器里手动改过内容，点“暂存”才会把编辑器内容解析回画布；否则只保存画布当前状态（2026-12-16 修复，此前会用旧编辑器文本回退画布修改）。
   - 自 2026-12-17（B6）起，编辑过程中不再把暂存快照回灌节点；只有打开文件时合并草稿。**工具栏保存、备份保存、自动保存成功后清理该文件暂存**，避免旧草稿下次打开时覆盖新文件。打开文件本身不再生成新的暂存。
-- 模板：读写统一使用 `WORK_DIR/prompt/template/`（插件模式下不再读插件代码目录）。读取接口（`GET /api/prompt/template/:file`）兼容库中 `file` 字段的写法（`./prompt/template/<名>.md`、`prompt/template/<名>.md`）与裸文件名，路径穿越一律拒绝。编辑模板时，若标题/版本/日期改变导致文件名变化，先重命名文件再写库，失败则不改库。
+- 模板：读写统一使用 `<数据目录>/vcsop/library/<general|rules|llm-instructions|snippets>/`（按 Deck 用途分目录；插件模式下不读插件代码目录）。读取接口（`GET /api/prompt/template/:file`）兼容库中 `file` 字段的写法（`./library/general/<名>.md`，以及旧的 `./prompt/template/<名>.md`）与裸文件名，路径穿越一律拒绝。内置模板与框架只读存放在代码包 `seeds/`，首次启动补缺失文件、不覆盖，见 [维护说明](./docs/VCSOP-框架与模板配置来源维护说明.md)。编辑模板时，若标题/版本/日期改变导致文件名变化，先重命名文件再写库，失败则不改库。
 - 文件名：用户输入的标题/文件名先净化（非法字符 `/\:*?"<>|` 替换为 `-`，去首尾点和空格，Windows 保留名加 `_`，超长截断，空名给默认值）；改名为已存在文件时返回 409，默认不覆盖。
 
 ## 数据迁移工具（B1/B2，2026-12-16 起）
 
-迁移只处理**数据目录**（`todo/` 与 `prompt/`），不含前端代码、插件安装目录、暂存与设置（localStorage 不导出）。工具零依赖，只用 Node 内置模块，不需要安装 npm 包。
+迁移只处理**文件系统**（`<数据目录>/vcsop/`），不含前端代码、插件安装目录、暂存与设置（localStorage 不导出）。`--work-dir` / `--target` 请直接指向 `<数据目录>/vcsop`。2026-12-24 导出已包含 `todos/ historylog/ library/ frameworks/ exports/ logs/ seed.json`（旧 `todo/ prompt/` 兼容保留）；**doctor 与链接重写的路径判断尚未适配新目录（仍按旧 `todo/`、`prompt/promptTemplateLibrary.json`），迁移工具重写前不要对 vcsop 目录依赖 doctor 结论**。工具零依赖，只用 Node 内置模块，不需要安装 npm 包。
 
 ```bash
-# 导出（项目根目录下生成 zip；默认不带 todo/.bak，--with-backups 才带）
-node scripts/vcsop-data.js export --work-dir . --out ./tmp/vcsop-export.zip
+# 导出（--work-dir 指向 vcsop 数据根；含 backups/；旧 .bak 目录需 --with-backups）
+node scripts/vcsop-data.js export --work-dir ./vcsop --out ./tmp/vcsop-export.zip
 
 # 校验包（sha256 + CRC + manifest）
 node scripts/vcsop-data.js verify ./tmp/vcsop-export.zip
 
 # 体检当前数据目录（悬空库引用、孤儿模板、缺失/重复 uuid、非法文件名、失效 journal 链接、v2 块字段）
-node scripts/vcsop-data.js doctor --work-dir .
+node scripts/vcsop-data.js doctor --work-dir ./vcsop   # 注意：doctor 尚未适配新目录，结论不可靠
 echo "doctor exit: $?"   # 有 error 退出码 1；warn/info 不失败
 
 # 导入（目标目录须为空，或加 --merge；先 --dry-run 看计划）
@@ -351,7 +359,7 @@ node scripts/vcsop-data.js import ./tmp/vcsop-export.zip --target ./tmp/new-work
 node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时间戳> --target <目标目录>
 ```
 
-- 包格式：`manifest.json`（`package: vcsop-package`、`version: 2`、`schema: vcsop/2`、`createdAt`、`appVersion`、`platform`、`files[{path,size,mtime,sha256}]`、`counts`、`tool`，最后写入）+ `data/todo/**`、`data/prompt/**`。默认排除 `todo/.bak`、`.DS_Store`、`*.tmp`、`.git`、`node_modules`。store-only zip，UTF-8 文件名（macOS 归档实用工具可打开，但**请用本工具导入**，不要直接解压覆盖）。
+- 包格式：`manifest.json`（`package: vcsop-package`、`version: 2`、`schema: vcsop/2`、`createdAt`、`appVersion`、`platform`、`files[{path,size,mtime,sha256}]`、`counts`、`tool`，最后写入）+ `data/<相对 vcsop 的路径>`（`todos/`、`library/`、`frameworks/`、`historylog/`、`seed.json` 等；旧 `todo/`、`prompt/` 兼容）。默认排除 `.DS_Store`、`*.tmp`、`.git`、`node_modules`，旧 `.bak` 目录需 `--with-backups`。store-only zip，UTF-8 文件名（macOS 归档实用工具可打开，但**请用本工具导入**，不要直接解压覆盖）。
 - 导入 11 步：校验包 → 目标非空需 `--merge` → 备份 `.migrate-backup-<ts>/` → 解压到内存/临时目录 → NFC 与文件名净化 → 大小写冲突改名 `<名>-1.<ext>` → 原子写入 → 链接重写 → 校验（数量、sha256、悬空引用、重复 uuid、schema 字段）→ 整体替换 → JSON 报告（默认写 `./tmp/migrate-report-<ts>.json`，`--report` 可指定；含总数、成功/失败、重命名、冲突、悬空链接、耗时、回滚命令）。`--merge` 遇到目标同名文件**保留目标文件并记入冲突**，不覆盖。
 - doctor 的 `ok` 仅取决于 **error**：悬空 journal/模板库引用、缺失/重复 uuid、非法文件名、schema/JSON 错误为 error；孤儿模板、缺 title 为 warn，备份统计为 info，warn/info 不使 doctor 或 CLI 失败。`--merge` 冲突路径按工作目录相对路径报告（如 `todo/A.md`）；大小写冲突改名后，导入报告校验实际新路径，包内 manifest 与 sha256 不改。详见 [B 阶段自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。
 - 链接重写（幂等，`--no-links` 可关闭）：只改 `todo/*.md` 的 vcsop 块 `journal` 数组与旧版 `AITaskJournal::` 行里的 `[[...]]`/`](...)`、以及模板库 `file` 字段；反斜杠转 `/`、去 `../` 与 `./`、绝对路径截取 `prompt/` 起、`%20` 解码、NFC。正文、代码块、URL 不改。
@@ -438,7 +446,7 @@ set +o pipefail
 
 ## 日志（方案 A：server.log + client.log，2026-12-17 起）
 
-目的：出问题时能按文件、按功能快速定位，同时不把节点正文写进日志。日志目录是**运行时数据**，位于工作目录下：独立运行/VS Code 为项目根 `./logs/`，Obsidian 为 `Vault/<dataDir>/logs/`（默认 `EdPau3/logs/`）；`.gitignore` 已含 `logs/`，VS Code `files` 白名单、`build-obsidian.js`、`vite.config.mjs` 均排除 `logs/`，迁移工具只导出 `todo/` 与 `prompt/`，不含日志。
+目的：出问题时能按文件、按功能快速定位，同时不把节点正文写进日志。日志目录是**运行时数据**，位于工作目录下：独立运行/VS Code 为项目根 `vcsop/logs/`，Obsidian 为 `Vault/<dataDir>/vcsop/logs/`（默认 `EdPau3/vcsop/logs/`）；`.gitignore` 已含 `logs/`，VS Code `files` 白名单、`build-obsidian.js`、`vite.config.mjs` 均排除 `logs/`，迁移工具导出整个 `vcsop/`（含 `logs/`、`backups/` 仅在 `--with-backups` 时），不会碰到代码目录。
 
 | 文件 | 写入方 | 记录内容 |
 |---|---|---|

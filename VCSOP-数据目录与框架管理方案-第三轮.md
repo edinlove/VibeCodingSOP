@@ -149,16 +149,41 @@ VibeCodingSOP/
 
 | 决策 | 实现 |
 |---|---|
-| D1-A 卡片编辑 | 框架卡片操作条新增“编辑”（icon-edit-node-info.png，最左）；rameworks.html#fwEditOverlay：只读区（框架 ID、来源徽标、目录、骨架统计“framework.json 只读，骨架请用外部编辑器修改”）+ 名称/描述/标签（下拉补全设置里的框架标签）/适用场景（逗号分隔）/默认变体；placeholder 显示 framework.json 原值；空 = 不覆盖。“恢复默认信息”= POST /api/frameworks/meta {reset:true}（保留收藏/停用）。覆盖后标题旁显示“·已编辑”。 |
-| D2-A meta.json 覆盖 | 只写 csop/frameworks/<id>/meta.json（name/description/tags/useCases/defaultVariant），framework.json 不动、自动备份；来源徽标仍按 seed.json 哈希判定（内置·已修改 = framework.json 被改，不是卡片信息被改）。 |
-| D3-A 运行时目录 | 删除手写 seeds/frameworks/index.json；uildFrameworkCatalog() 扫描 csop/frameworks/<dir>/framework.json（meta.json 覆盖、来源、nodeCount/maxDepth、变体列表、dirPath），/api/frameworks/index.json 即时生成（generated:true，兼容旧客户端）；src/core/frameworks.js 改读该接口。资产检查改为扫描目录并要求 framework.json 的 id = 目录名。 |
+| D1-A 卡片编辑 | 框架卡片操作条新增“编辑”（icon-edit-node-info.png，最左）；frameworks.html#fwEditOverlay：只读区（框架 ID、来源徽标、目录、骨架统计“framework.json 只读，骨架请用外部编辑器修改”）+ 名称/描述/标签（下拉补全设置里的框架标签）/适用场景（逗号分隔）/默认变体；placeholder 显示 framework.json 原值；空 = 不覆盖。“恢复默认信息”= POST /api/frameworks/meta {reset:true}（保留收藏/停用）。覆盖后标题旁显示“·已编辑”。 |
+| D2-A meta.json 覆盖 | 只写 vcsop/frameworks/<id>/meta.json（name/description/tags/useCases/defaultVariant），framework.json 不动、自动备份；来源徽标仍按 seed.json 哈希判定（内置·已修改 = framework.json 被改，不是卡片信息被改）。 |
+| D3-A 运行时目录 | 删除手写 seeds/frameworks/index.json；buildFrameworkCatalog() 扫描 vcsop/frameworks/<dir>/framework.json（meta.json 覆盖、来源、nodeCount/maxDepth、变体列表、dirPath），/api/frameworks/index.json 即时生成（generated:true，兼容旧客户端）；src/core/frameworks.js 改读该接口。资产检查改为扫描目录并要求 framework.json 的 id = 目录名。 |
 | D4-A Library 模板来源 | GET /api/library/sources：ID 在 seeds/library/promptTemplateLibrary.json 且标题/类型/Deck 用途/片段类型/启用、正文文件（seed.json 哈希）未改 = 内置；有改动 = 内置·已修改；种子库无 = 自定义。Library 筛选新增“全部模板来源”（内置/内置·已修改/自定义）；卡片 .card-deck-role.card-source 紧跟“一般模板”右侧同款样式（绿/黄/蓝）；编辑弹窗新增“模板来源（只读）”与说明；设置 Library 区在“模板标签”后新增“模板来源”子页签（固定 4 个 id，只改名/排序，显示使用数，新增/删除隐藏）。保存/恢复内置内容后自动重新推断。 |
-| D5-A 设置“框架分组&标签” | 位于“Library分组&标签”上方，同款样式，四子页签：框架分组（名称 + 标签关键字 + 框架 ID，显示命中数）、框架标签、框架来源（固定 builtin/builtin-modified/custom/missing，只改名/排序）、卡片显示（默认显示已停用、每行 2/3/4 列、预览区宽度 25–60%）；保存写 csop/frameworks/framework-config.json（备份 + writeAtomic），框架页若已打开即时刷新；种子 seeds/frameworks/framework-config.json 默认 = 通用与汇报（通用/汇报/演示/方案/generic）、研究（研究/学术/论文/文献/阅读/科研/学术三框架）。新模块 src/pages/main/frameworkConfig.js。 |
+| D5-A 设置“框架分组&标签” | 位于“Library分组&标签”上方，同款样式，四子页签：框架分组（名称 + 标签关键字 + 框架 ID，显示命中数）、框架标签、框架来源（固定 builtin/builtin-modified/custom/missing，只改名/排序）、卡片显示（默认显示已停用、每行 2/3/4 列、预览区宽度 25–60%）；保存写 vcsop/frameworks/framework-config.json（备份 + writeAtomic），框架页若已打开即时刷新；种子 seeds/frameworks/framework-config.json 默认 = 通用与汇报（通用/汇报/演示/方案/generic）、研究（研究/学术/论文/文献/阅读/科研/学术三框架）。新模块 src/pages/main/frameworkConfig.js。 |
 | D6-A 分组规则 | 常用（收藏）→ 配置分组按顺序（框架 ID 命中或标签含任一关键字）→ 其他；分组名/来源名称全部来自配置。 |
-| D7-B 停用/恢复图标 | 新增单色像素“隐藏（眼睛加斜线）/显示（眼睛）”图标 ssets/icon-framework-disable.png、icon-framework-enable.png（200×200 白色透明底，与 icon-preview-node-info 同风格），替换文字/旧图标。 |
-| 旧弹窗 | 删除 index.html#frameworkManageBtn 与 #frameworkManageOverlay，rameworkManager.js 删除 showFrameworkManager/管理详情代码与绑定；“打开”对话框仅保留“从框架新建”；/api/frameworks/meta 增加 defaultVariant，从框架新建自动预选“默认变体”；保存确认弹窗选“不保存”后继续打开新建弹窗（原来无反应）。 |
-| 测试 | 	est/data-dir.test.js 新增“框架运行时目录/来源/覆盖/配置”与“/api/library/sources”；ramework-instantiate/package-assets 改按目录扫描；rameworks-page.test.js 改为编辑/配置/设置/Library 来源共 8 项；p3-contracts 样式版本断言改为通用模式。 |
+| D7-B 停用/恢复图标 | 新增单色像素“隐藏（眼睛加斜线）/显示（眼睛）”图标 assets/icon-framework-disable.png、icon-framework-enable.png（200×200 白色透明底，与 icon-preview-node-info 同风格），替换文字/旧图标。 |
+| 旧弹窗 | 删除 index.html#frameworkManageBtn 与 #frameworkManageOverlay，frameworkManager.js 删除 showFrameworkManager/管理详情代码与绑定；“打开”对话框仅保留“从框架新建”；/api/frameworks/meta 增加 defaultVariant，从框架新建自动预选“默认变体”；保存确认弹窗选“不保存”后继续打开新建弹窗（原来无反应）。 |
+| 测试 | 	est/data-dir.test.js 新增“框架运行时目录/来源/覆盖/配置”与“/api/library/sources”；framework-instantiate/package-assets 改按目录扫描；frameworks-page.test.js 改为编辑/配置/设置/Library 来源共 8 项；p3-contracts 样式版本断言改为通用模式。 |
 | 证据 | 全量 16 文件 **193/193、fail 0、退出码 0**（	mp/vcsop-full-test-0224e.log）；
 pm run build 6 页面 + 8 静态文件通过；
 pm run build:release 退出 0（1.0.27，VSIX 1094505 字节 / Obsidian 169 文件）；资产检查 34 个种子文件、框架 4。无头浏览器 	mp/verify-fw2.js（结果 	mp/verify-fw2-*/result.json，截图 01–11）：旧弹窗不存在；编辑保存写 meta.json、framework.json 字节不变、卡片显示“·已编辑”；恢复默认清除覆盖（收藏/停用保留）；默认变体预选“proposal | 开题报告”；停用/恢复新图标；设置改分组名/加标签/4 列/预览 50% 保存后框架页即时应用；Library 17 张卡片均显示“内置”来源徽标、按来源筛选、编辑弹窗只读来源；页面错误 0。 |
 | 未做 | 不 commit、不发布；Mac 实机待验收。 |
+
+### 5.3 第三轮反馈修复（2026-12-24 11:00）
+
+| 反馈 | 实现 |
+|---|---|
+| 设置 → 配置 → 框架分组每行内容换行、图标掉到第二行 | .fwcfg-row 改 flex-wrap: nowrap；名称框 flex: 0 1 130px; min-width: 70px，两个输入框 min-width: 50px 可收缩；使用数列单行省略号。实测 1440/1100/900 宽均为 1 行（行高 28px）。 |
+| 框架页右侧 Markdown 预览右上角“预览 / 下载 outline.md”两个按钮去掉 | frameworks.html 删除 .md-panel-tabs；frameworks/index.js 不再给 createMdPreviewPanel 传 downloadBtn/getFileName。卡片上的下载按钮保留。 |
+| 新建弹窗“关闭”按钮样式 | #frameworkCreateClose 改用 prompt-close-btn（与框架页 ✕ 同款 18×18、灰底、悬停红色），头部通用按钮样式加覆盖规则；main.css 版本 2026122402。 |
+| 新建弹窗关闭/取消后框架页消失 | frameworksPanel.js 收到 FRAMEWORK_CREATE 不再 hideFrameworksPage()；Esc 改为捕获阶段处理：新建/保存确认弹窗打开时只关子弹窗并 stopImmediatePropagation，否则关闭框架页。实测：取消、✕、Esc 后框架页均仍在；框架页 ✕ 正常关闭。 |
+| 顺带修复 | 新建弹窗“共 0 个任务节点 / 当前节点：1 个”：count() 误读框架对象自身的 countNodes、efreshCreate 误传 chosen.skeleton；改为调用 VCSOPFrameworkInstantiate.countNodes 并传 chosen，现显示 46 个节点、10 章。 |
+| 证据 | 全量 193/193、fail 0、退出码 0（	mp/vcsop-full-test-1224d.log）；
+pm run build 通过；无头浏览器 	mp/verify-fw3.js（结果 	mp/verify-fw3-2026-12-24T03-00-16-262Z/result.json，截图 01–03）全部符合，errors=[]。 |
+| 未做 | 未 commit、未发布、未重新打包 VSIX（需时在 hosts 下 
+pm run build:release）。 |
+### 5.4 文档化（2026-12-24 11:10，用户要求补充 README 与配置来源说明）
+
+| 项 | 内容 |
+|---|---|
+| README.md | 顶部说明改为 2026-12-24 分离版；新增「文件系统与系统服务分离」节（三端数据根表、seeds/vcsop 目录树、种子补齐与保护规则）；「目录结构」代码块替换为当前结构；三平台对比、WORK_DIR 表、文件与格式、模板路径、日志路径、迁移工具（注明 doctor/链接重写尚未适配新目录）、打包 files 白名单改为 seeds/** |
+| 新文档 | docs/VCSOP-框架与模板配置来源维护说明.md：seeds/vcsop 两层数据、三端数据目录解析、vcsop 与 seeds 目录、每个值在 seed.json / meta.json / framework.json / framework-config.json / promptTemplateConfig.json / promptTemplateLibrary.json 中的位置（框架 4.1、Library 4.3）、种子补齐流程、来源徽标判定与设计初衷（框架 4.1“内置·已修改”、两套标签两段介绍 4.2、Library 模板来源 4.3）、维护操作 7.1–7.6、排查速查 |
+| 文案 | 设置 → Library 配置提示改为 vcsop/library/promptTemplateConfig.json；设置 → 备份提示改为 vcsop/backups/todos/；libraryConfig.js 头部注释同步 |
+| 旧文档 | VCSOP-Deck框架模板说明.md 顶部加过时提示（templates/frameworks/、index.json 索引等已过时） |
+| 发现（未改代码） | scripts/vcsop-data.js 的 export 已含新目录与 seed.json，但 doctor 与链接重写仍按旧 todo/、prompt/ 路径判断；文档中已标注，待迁移工具重写时修复 |
+| 证据 | 全量 193/193、fail 0、退出码 0（tmp/vcsop-full-test-1224e.log）；npm run build 退出 0（tmp/vcsop-build-1224e.log） |
+| 未做 | 未 commit、未发布 |

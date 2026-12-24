@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>思维导图</title>
     <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="/styles/main.css?v=2026122401" />
+<link rel="stylesheet" href="/styles/main.css?v=2026122402" />
     <link rel="stylesheet" href="/styles/table-viewer.css?v=2026053102" />
     <link rel="stylesheet" href="/styles/theme-enhanced.css?v=2026053103" id="themeEnhancedLink" />
     <link rel="stylesheet" href="/styles/light-theme.css?v=2026121701" />
@@ -119,7 +119,7 @@
       <!-- B1/A1：框架新建（源资产只读） -->
       <div class="framework-modal-overlay" id="frameworkCreateOverlay" style="display:none;">
         <div class="framework-modal" role="dialog" aria-label="从框架新建导图">
-          <div class="framework-modal-header"><span>从框架新建思维导图</span><button type="button" id="frameworkCreateClose" aria-label="关闭">&times;</button></div>
+          <div class="framework-modal-header"><span>从框架新建思维导图</span><button type="button" class="prompt-close-btn" id="frameworkCreateClose" title="关闭（Esc）" aria-label="关闭">&#x2715;</button></div>
           <div class="framework-modal-body"><div id="frameworkCreateList" class="fm-list"></div><div id="frameworkCreateDetail" class="fm-detail"></div></div>
           <div class="framework-modal-footer"><span class="fm-muted">只新建 todo 文件；不修改框架源资产。</span><button type="button" id="frameworkCreateCancel">取消</button><button type="button" class="primary" id="frameworkCreateConfirm" disabled>创建并打开</button></div>
         </div>
@@ -583,7 +583,7 @@
             <label>立即备份当前文件</label>
             <button class="settings-btn" id="settingsBackupNowBtn">立即备份</button>
           </div>
-          <div class="settings-note">备份保存在 todo/.bak/，每个文件保留最近 N 份；内容未变化时不重复备份。</div>
+          <div class="settings-note">备份保存在数据目录 vcsop/backups/todos/，每个文件保留最近 N 份；内容未变化时不重复备份。</div>
         </div>
         <!-- 备份恢复 -->
         <div class="settings-group">

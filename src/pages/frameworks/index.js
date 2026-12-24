@@ -395,10 +395,7 @@ function bind() {
   if (!IN_FRAME) $('fwClose').style.display = 'none';
   preview = createMdPreviewPanel({
     title: $('fwPreviewTitle'), panel: $('fwPreviewContainer'), content: $('fwPreviewContent'), toc: $('fwToc'),
-    toggleBtn: $('fwTocToggle'), tocWrapper: $('fwTocWrapper'), resizeHandle: document.querySelector('#fwPreviewContainer .md-preview-resize-handle'),
-    downloadBtn: $('fwDownload'),
-    getMarkdown: () => { const it = state.items.find(x => x.id === state.selectedId); return it ? (state.outlines.get(it.id) || '') : ''; },
-    getFileName: () => (state.selectedId || 'framework') + '-outline.md'
+    toggleBtn: $('fwTocToggle'), tocWrapper: $('fwTocWrapper'), resizeHandle: document.querySelector('#fwPreviewContainer .md-preview-resize-handle')
   });
 }
 
