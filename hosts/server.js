@@ -1156,6 +1156,7 @@ const server = http.createServer((req, res) => {
   // POST /api/todo/save — save content to a file in todo directory
   if (urlPath === '/api/todo/save' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let bodySize = 0;
     req.on('data', chunk => {
       bodySize += chunk.length;
@@ -1224,6 +1225,7 @@ const server = http.createServer((req, res) => {
   // POST /api/todo/rename — 重命名文件（备份原文件+创建新文件）
   if (urlPath === '/api/todo/rename' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
       let backupInfo = null;
@@ -1288,6 +1290,7 @@ const server = http.createServer((req, res) => {
   // POST /api/todo/backup — 备份暂存文件到.bak目录
   if (urlPath === '/api/todo/backup' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
       let responseSent = false;
@@ -1341,6 +1344,7 @@ const server = http.createServer((req, res) => {
   // POST /api/todo/restore — 从备份恢复：先备份当前文件，再原子写回
   if (urlPath === '/api/todo/restore' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
       try {
@@ -1483,6 +1487,7 @@ const server = http.createServer((req, res) => {
   // POST /api/todo/archive — archive and backup a file in local todo
   if (urlPath === '/api/todo/archive' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let bodySize = 0;
     req.on('data', chunk => { 
       bodySize += chunk.length;
@@ -1582,6 +1587,7 @@ const server = http.createServer((req, res) => {
   // POST /api/prompt/config — 保存 Library 分组/标签/作用域/模型配置（2026-12-18 Q1，自动备份）
   if (urlPath === '/api/prompt/config' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let bodySize = 0;
     req.on('data', chunk => {
       bodySize += chunk.length;
@@ -1633,6 +1639,7 @@ const server = http.createServer((req, res) => {
   // POST /api/prompt/library — save prompt template library
   if (urlPath === '/api/prompt/library' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let bodySize = 0;
     req.on('data', chunk => {
       bodySize += chunk.length;
@@ -1663,6 +1670,7 @@ const server = http.createServer((req, res) => {
   // POST /api/prompt/template — save a prompt template md file
   if (urlPath === '/api/prompt/template' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let bodySize = 0;
     req.on('data', chunk => {
       bodySize += chunk.length;
@@ -1708,6 +1716,7 @@ const server = http.createServer((req, res) => {
   // POST /api/prompt/template/rename — 模板文件改名（标题/版本/日期变化时使用，A5 D-04）
   if (urlPath === '/api/prompt/template/rename' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
       try {
@@ -1793,6 +1802,7 @@ const server = http.createServer((req, res) => {
   // POST /api/prompt/backup — backup a prompt file before modification
   if (urlPath === '/api/prompt/backup' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let bodySize = 0;
     req.on('data', chunk => {
       bodySize += chunk.length;
@@ -1852,6 +1862,7 @@ const server = http.createServer((req, res) => {
   // POST /api/log — 前端上报（client.log），上限 64KB；只记摘要，不记节点正文
   if (urlPath === '/api/log' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let size = 0;
     req.on('data', chunk => { size += chunk.length; if (size <= CLIENT_LOG_MAX_BODY) body += chunk; });
     req.on('end', () => {
@@ -1924,6 +1935,7 @@ const server = http.createServer((req, res) => {
   // /api/config/debug — 6C：诊断开关，写入 config.json 的 debugLog（保留其他键，原子写）
   if (urlPath === '/api/config/debug' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let size = 0;
     req.on('data', chunk => { size += chunk.length; if (size <= 64 * 1024) body += chunk; });
     req.on('end', () => {
@@ -1948,6 +1960,7 @@ const server = http.createServer((req, res) => {
   // /api/config/max-backups - Update max backups count
   if (urlPath === '/api/config/max-backups' && req.method === 'POST') {
     let body = '';
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
       try {
@@ -1990,6 +2003,7 @@ const server = http.createServer((req, res) => {
     }
     if (req.method === 'POST') {
       let body = '', size = 0;
+      req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
       req.on('data', chunk => { size += chunk.length; if (size <= 8 * 1024) body += chunk; });
       req.on('end', () => {
         try {
@@ -2092,6 +2106,7 @@ const server = http.createServer((req, res) => {
   // D9-A 交付包：由归档 JSON 重新渲染 md → exports/<bundle>/（不修改归档、不写 journal、不备份）
   if (urlPath === '/api/prompt/export' && req.method === 'POST') {
     let body = '', bodySize = 0, tooLarge = false;
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     req.on('data', chunk => {
       bodySize += chunk.length;
       if (bodySize > MAX_BODY_SIZE) {
@@ -2118,6 +2133,7 @@ const server = http.createServer((req, res) => {
   }
   if (urlPath === '/api/prompt/export/reveal' && req.method === 'POST') {
     let body = '', bodySize = 0, tooLarge = false;
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     req.on('data', chunk => {
       bodySize += chunk.length;
       if (bodySize > 64 * 1024) {
@@ -2157,6 +2173,7 @@ const server = http.createServer((req, res) => {
   // B1/F1：成对保存，放在 historylog/:file 通用 GET 路由之前。
   if (urlPath === '/api/prompt/historylog/pair' && req.method === 'POST') {
     let body = '', bodySize = 0, tooLarge = false;
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     req.on('data', chunk => {
       bodySize += chunk.length;
       if (bodySize > MAX_BODY_SIZE) {
@@ -2246,6 +2263,7 @@ const server = http.createServer((req, res) => {
     if (req.method === 'POST') {
       try {
         let body = '';
+        req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
         req.on('data', chunk => body += chunk);
         req.on('end', () => {
           try {
@@ -2325,6 +2343,7 @@ const server = http.createServer((req, res) => {
     }
     if (req.method === 'POST') {
       let body = '', size = 0;
+      req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
       req.on('data', chunk => { size += chunk.length; if (size <= 64 * 1024) body += chunk; });
       req.on('end', () => {
         try {
@@ -2376,6 +2395,7 @@ const server = http.createServer((req, res) => {
     }
     if (req.method === 'POST') {
       let body = '', size = 0;
+      req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
       req.on('data', chunk => { size += chunk.length; if (size <= 256 * 1024) body += chunk; });
       req.on('end', () => {
         try {

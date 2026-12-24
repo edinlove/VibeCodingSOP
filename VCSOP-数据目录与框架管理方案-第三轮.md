@@ -187,3 +187,16 @@ pm run build:release）。 |
 | 发现（未改代码） | scripts/vcsop-data.js 的 export 已含新目录与 seed.json，但 doctor 与链接重写仍按旧 todo/、prompt/ 路径判断；文档中已标注，待迁移工具重写时修复 |
 | 证据 | 全量 193/193、fail 0、退出码 0（tmp/vcsop-full-test-1224e.log）；npm run build 退出 0（tmp/vcsop-build-1224e.log） |
 | 未做 | 未 commit、未发布 |
+
+### 5.5 修复：打开框架新建导图告警“body JSON 与文件正文不一致”（2026-12-24 14:00）
+
+| 项 | 内容 |
+|---|---|
+| 现象 | 框架新建的 2.md / 3.md 在创建或重新打开时 parseMD 告警“第 N 行：body JSON 与文件正文不一致，以文件正文为准” |
+| 根因 | hosts/server.js 多处用 `body += chunk` 读取 POST 请求体：Buffer 逐块隐式 toString("utf8")，约 64KB 网络块边界落在 3 字节汉字中间时，该字变成 U+FFFD 乱码并原样落盘；大文件多次保存会累积。对照实验：旧写法读 30000 个“判”出现 2 个 U+FFFD |
+| 修复 | 20 处 `let body = ''` 请求体读取加 `req.setEncoding("utf8")`（StringDecoder 跨块保留半个字符）；multipart 上传本就用 Buffer 拼接，未改；客户端 fetch 无此问题 |
+| 回归测试 | test/server.test.js 新增：约 120KB 中文导图 save→读回逐字一致、无 U+FFFD、parseDocument 无告警；中文模板 POST→GET 逐字一致 |
+| 用户文件修复 | 2.md、3.md 的 14 处乱码按 seeds/framework.json、js/framework-instantiate.js 原文上下文唯一匹配恢复（判、删、。、容、明、方、假、级）；原文件备份为 vcsop/backups/todos/<名>.<时间戳>.repair.bak；修复后两文件 0 告警、0 乱码 |
+| 生效条件 | 5501 上正在运行的旧服务需重启（VS Code 重新加载窗口 / Obsidian 停止→启动）才加载新 server.js |
+| 证据 | 全量 194/194、fail 0、退出码 0（tmp/vcsop-full-test-1224f.log）；npm run build 退出 0（tmp/vcsop-build-1224f.log） |
+| 未做 | 未 commit、未发布 |

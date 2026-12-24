@@ -238,6 +238,28 @@ test('A1：模板 POST 后 GET 能读到同一内容；路径穿越被拒绝', a
   assert.ok(bad.status >= 400 && bad.status < 500, 'status ' + bad.status);
 });
 
+test('2026-12-24：大于 64KB 的中文请求体跨 chunk 不被拆坏（不再出现 U+FFFD，导图 JSON body 与正文一致）', async () => {
+  const P = require('../js/parser.js');
+  // 3 字节字符重复 40000 次约 120KB，至少跨两个 64KB 网络块；边界必然落在字符中间
+  const longBody = ('批判性评价必须有理由。\n'.repeat(9000)) + '判'.repeat(30000);
+  const root = P.normalizeNodeV2({ id: '00000000-0000-4000-8000-00000000abcd', title: '大文件', body: longBody, journal: [], meta: {} }).node;
+  const doc = P.serializeDocument(root);
+  const r = await post('/api/todo/save', { file: 'LargeCJK.md', content: doc });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  const disk = fs.readFileSync(path.join(TODO, 'LargeCJK.md'), 'utf8');
+  assert.strictEqual(disk, doc, '落盘内容与发送内容逐字一致');
+  assert.ok(disk.indexOf('\uFFFD') === -1, '不含替换字符 U+FFFD');
+  const parsed = P.parseDocument(disk);
+  assert.deepStrictEqual(parsed.warnings, [], '重新解析无 body 不一致告警');
+  assert.strictEqual(parsed.root.body, longBody);
+
+  const tpl = '# 模板\n' + '规则：说明为什么。\n'.repeat(9000);
+  const t = await post('/api/prompt/template', { fileName: 'BigCJK.md', content: tpl });
+  assert.strictEqual(t.status, 200, JSON.stringify(t.json));
+  const g = await fetch(base + '/api/prompt/template/BigCJK.md');
+  assert.strictEqual(await g.text(), tpl, '模板内容逐字一致');
+});
+
 test('A1 回归：模板 GET 接受库中 file 字段的完整相对路径（Builder 不再写入 {"error":"Invalid file name"}）', async () => {
   await post('/api/prompt/template', { fileName: 'P.md', content: 'p-content' });
   for (const p of ['library/general/P.md', './library/general/P.md', 'P.md']) {
