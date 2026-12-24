@@ -1,4 +1,5 @@
 # AGENTS.md
+> **2026-12-24 节点挂载（已实施，全量 205/205、build 0；三宿主实机验收待做）**：节点 v2 块新增 `links`（journal 与 body 之间，空不输出；map/file/url，每节点 ≤50）；入口为右侧“节点配置信息”标题行“挂载”按钮 → 覆盖画布的“挂载编辑”（`src/pages/main/links.js`，三列 + 状态行）；画布挂载层独立于 `S.data.children`（`.link-layer`），导图只读投影不落盘；`POST /api/links/check`、`POST /api/dialog/open-file`（Origin + `x-vcsop-dialog: 1`）；挂载全部进入 Deck 快照（LINK_* 不阻断，md 文末“挂载资料”）；doctor 新增 bad/dangling/cycle/missing-link。详见《VCSOP-节点挂载参考文件与思维导图方案》第 12 节。
 > **2026-12-23 P1 结构迁移（已实施，测试 134/134）**：宿主入口在 `hosts/`（server.js、extension.js、obsidian/）；Library 在 `library/`（promptTemplateConfig.json、promptTemplateLibrary.json，正文按 Deck 用途分 `llm-instructions/ rules/ general/ snippets/`）；待办 `todos/`；HistoryLog `historylog/`；备份 `backups/{todos,library}/`（文件名 `<原名>.<时间戳>.<原因>.bak`）；交付包 `exports/`（P2 使用）；框架 `frameworks/`（URL /frameworks/）。下文旧路径（server.js 根目录、prompt/、todo/、templates/frameworks/）仅作历史参考，以《VCSOP-Deck三阶段内容框架开发计划》第 25 节为准。
 
 ## 项目概述

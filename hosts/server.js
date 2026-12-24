@@ -2097,6 +2097,136 @@ const server = http.createServer((req, res) => {
       return;
     }
   }
+  // ===== 2026-12-24 节点挂载：有效性检测 + 本机文件对话框 =====
+  // 只读检测：map 读根标题；file 只 stat 不读内容；url 只校验格式。路径穿越一律拒绝。
+  function linkInside(base, rel) {
+    if (typeof rel !== 'string' || !rel || path.isAbsolute(rel) || /^[a-zA-Z]:/.test(rel)) return null;
+    const abs = path.resolve(base, ...rel.split('/'));
+    const r = path.relative(base, abs);
+    if (!r || r.startsWith('..') || path.isAbsolute(r)) return null;
+    return abs;
+  }
+  function linkRootTitle(text) {
+    const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/);
+    for (const line of lines) { const m = line.match(/^#\s+(.+)$/); if (m) return m[1].trim().slice(0, 120); if (line.trim()) break; }
+    return '';
+  }
+  function checkOneLink(entry) {
+    const out = { state: 'ok', exists: false };
+    const type = entry && entry.type;
+    if (type === 'url') {
+      const u = String(entry.url || '');
+      out.exists = true;
+      if (!/^https?:\/\/[^\s]+$/i.test(u)) out.state = 'invalid';
+      return out;
+    }
+    if (type !== 'map' && type !== 'file') { out.state = 'invalid'; return out; }
+    const base = type === 'map' ? 'workdir' : (entry.base === 'absolute' ? 'absolute' : 'workdir');
+    let abs = null;
+    if (base === 'absolute') {
+      if (!path.isAbsolute(String(entry.path || '')) || String(entry.path || '').split(/[\\/]/).includes('..')) { out.state = 'invalid'; return out; }
+      abs = path.normalize(String(entry.path)); out.external = true;
+    } else {
+      abs = linkInside(WORK_DIR, String(entry.path || ''));
+      if (!abs) { out.state = 'invalid'; return out; }
+      if (type === 'map' && !abs.startsWith(TODO_DIR + path.sep)) { out.state = 'invalid'; return out; }
+    }
+    out.path = abs;
+    try {
+      const st = fs.statSync(abs);
+      out.exists = true; out.size = st.size; out.mtime = st.mtime.toISOString(); out.kind = st.isFile() ? 'file' : (st.isDirectory() ? 'directory' : 'other');
+      if (type === 'map' || out.kind !== 'file') {
+        if (type === 'map' && (!st.isFile() || !/\.md$/i.test(abs))) out.state = 'type-mismatch';
+        else if (type === 'map' && st.isFile()) {
+          try { out.title = linkRootTitle(fs.readFileSync(abs, 'utf-8')); } catch (_) {}
+        }
+      }
+    } catch (e) { out.state = 'missing'; }
+    return out;
+  }
+  if (urlPath === '/api/links/check' && req.method === 'POST') {
+    let body = '', bodySize = 0, tooLarge = false;
+    req.setEncoding('utf8');
+    req.on('data', chunk => { bodySize += chunk.length; if (bodySize > 1024 * 1024) tooLarge = true; else body += chunk; });
+    req.on('end', () => {
+      const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+      if (tooLarge) return send(413, { error: 'Request too large' });
+      let data; try { data = JSON.parse(body || '{}'); } catch (e) { return send(400, { error: 'Invalid JSON' }); }
+      const list = Array.isArray(data.links) ? data.links.slice(0, 200) : null;
+      if (!list) return send(400, { error: 'links 必须是数组' });
+      const results = list.map(x => { try { return checkOneLink(x); } catch (e) { return { state: 'invalid', exists: false, error: e.message }; } });
+      try { writeLogLine('server', 'info', '[links] check', { count: list.length, missing: results.filter(r => r.state === 'missing').length }); } catch (_) {}
+      send(200, { results });
+    });
+    return;
+  }
+  // 本机系统文件对话框（只选单个文件，不校验格式，只返回绝对路径，不读内容）。三端共用同一实现。
+  function dialogScript() {
+    const os = require('os');
+    const dir = path.join(os.tmpdir(), 'vcsop-dialog');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = Date.now() + '-' + process.pid;
+    if (process.platform === 'win32') {
+      const ps1 = path.join(dir, 'open-' + stamp + '.ps1');
+      const out = path.join(dir, 'open-' + stamp + '.txt');
+      fs.writeFileSync(ps1, [
+        'param([string]$OutFile)',
+        'Add-Type -AssemblyName System.Windows.Forms',
+        '$d = New-Object System.Windows.Forms.OpenFileDialog',
+        '$d.Title = "选择参考文件"',
+        '$d.CheckFileExists = $true',
+        '$d.Multiselect = $false',
+        '$w = New-Object System.Windows.Forms.Form',
+        '$w.TopMost = $true; $w.ShowInTaskbar = $false; $w.WindowState = "Minimized"',
+        '$w.Show(); $w.Activate() | Out-Null',
+        '$r = $d.ShowDialog($w)',
+        '$w.Close()',
+        'if ($r -eq "OK") { [IO.File]::WriteAllText($OutFile, $d.FileName, (New-Object Text.UTF8Encoding($false))) } else { exit 2 }'
+      ].join('\r\n'), 'utf8');
+      return { cmd: 'powershell', args: ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', ps1, out], out, cleanup: [ps1, out] };
+    }
+    if (process.platform === 'darwin') {
+      return { cmd: 'osascript', args: ['-e', 'POSIX path of (choose file with prompt "选择参考文件")'], stdout: true };
+    }
+    return { cmd: 'zenity', args: ['--file-selection', '--title=选择参考文件'] , stdout: true };
+  }
+  if (urlPath === '/api/dialog/open-file' && req.method === 'POST') {
+    const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const origin = req.headers.origin || '';
+    if (origin && origin !== 'http://' + req.headers.host) return send(403, { error: 'Forbidden origin' });
+    if (req.headers['x-vcsop-dialog'] !== '1') return send(403, { error: 'Forbidden' });
+    let spec;
+    try { spec = dialogScript(); } catch (e) { return send(500, { error: e.message }); }
+    const started = Date.now();
+    try { writeLogLine('server', 'info', '[attach] dialog.open', { platform: process.platform }); } catch (_) {}
+    const done = (obj) => {
+      for (const p of spec.cleanup || []) { try { fs.unlinkSync(p); } catch (_) {} }
+      try { writeLogLine('server', obj.error ? 'warn' : 'info', '[attach] dialog.result', { cancelled: !!obj.cancelled, error: obj.error || '', ms: Date.now() - started }); } catch (_) {}
+      send(200, obj);
+    };
+    let child;
+    try { child = require('child_process').spawn(spec.cmd, spec.args, { windowsHide: true }); }
+    catch (e) { return done({ cancelled: false, error: '无法启动系统对话框：' + e.message }); }
+    let stdout = '', stderr = '';
+    child.stdout.on('data', d => { stdout += d.toString(); });
+    child.stderr.on('data', d => { stderr += d.toString(); });
+    const timer = setTimeout(() => { try { child.kill(); } catch (_) {} done({ cancelled: false, error: '对话框超时（120 秒），请重试或使用“粘贴路径”' }); }, 120000);
+    child.on('error', e => { clearTimeout(timer); done({ cancelled: false, error: '系统对话框不可用：' + e.message }); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      if (code === 2 || (process.platform === 'darwin' && /User canceled|-128/.test(stderr))) return done({ cancelled: true });
+      if (code !== 0) return done({ cancelled: false, error: '系统对话框失败（退出码 ' + code + '）：' + (stderr || '').trim().slice(0, 200) });
+      let picked = stdout;
+      if (spec.out) { try { picked = fs.readFileSync(spec.out, 'utf8'); } catch (_) { picked = ''; } }
+      picked = String(picked || '').replace(/[\r\n]+$/, '');
+      if (!picked) return done({ cancelled: true });
+      try { if (!fs.statSync(picked).isFile()) return done({ cancelled: false, error: '选择的不是文件' }); }
+      catch (e) { return done({ cancelled: false, error: '选择的文件不可访问：' + e.message }); }
+      done({ cancelled: false, path: path.resolve(picked).replace(/\\/g, '/') });
+    });
+    return;
+  }
+
   if (urlPath === '/api/files/tree' && req.method === 'GET') {
     try {
       const configPath = PROMPT_CONFIG_PATH;

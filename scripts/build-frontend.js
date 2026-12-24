@@ -18,6 +18,8 @@ const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt
 const REQUIRED_STATIC = [
   'js/parser.js', 'js/deck-framework.js', 'js/library-defaults.js', 'js/framework-instantiate.js',
   'assets/marked.min.js', 'assets/icon-logo.png',
+  // 2026-12-24 节点挂载：入口与画布图标
+  'assets/icon-attach.png', 'assets/icon-referencefile.png', 'assets/icon-hyperlink.png', 'assets/icon-mindmap-open.png', 'assets/icon-mindmap-close.png',
   'styles/scrollbars.css', 'styles/prompt-optimization.css'
 ];
 function runVite() {

@@ -91,6 +91,7 @@ function serializeTreeForOptimization(node) {
       meta: VCSOPParser.serializeNodeV2(node),
       request: node.request || '',
       journal: node.journal || [],
+      links: Array.isArray(node.links) ? node.links.map(function(l) { return Object.assign({}, l); }) : [],
       aiTaskJournal: node.aiTaskJournal || '',
       description: node.description || '',
       status: node.status || 'N',
@@ -106,6 +107,7 @@ function serializeTreeForOptimization(node) {
     };
   }
 
+var optSendToken = 0;
 function sendOptimizationNodeData() {
     var optFrame = document.getElementById('promptOptimizationFrame');
     if (!optFrame || !optFrame.contentWindow) return;
@@ -116,13 +118,20 @@ function sendOptimizationNodeData() {
       selectedNodeIdsArray.push(S.selectedId);
     }
     if (selectedNodeIdsArray.length > 0 && S.data) {
-      optFrame.contentWindow.postMessage({
-        type: 'SELECTED_NODES_DATA',
-        selectedIds: selectedNodeIdsArray,
-        tree: serializeTreeForOptimization(S.data),
-        fileName: S.currentFileName || null // Q7：Builder 文件名前缀
-      }, '*');
-      console.debug('[Optimization-Sync] sent SELECTED_NODES_DATA', selectedNodeIdsArray);
+      // 2026-12-24 挂载（D5=C）：生成前读取被挂导图全文到 node._linkDocs，再发送；token 防止过期发送。
+      optSendToken++;
+      var token = optSendToken;
+      var pre = (S.linkHooks && typeof S.linkHooks.preloadLinkDocs === 'function') ? S.linkHooks.preloadLinkDocs(S.data, selectedNodeIdsArray) : Promise.resolve();
+      Promise.resolve(pre).catch(function(e) { console.warn('[Optimization-Sync] 挂载预载失败', e); }).then(function() {
+        if (token !== optSendToken) return;
+        optFrame.contentWindow.postMessage({
+          type: 'SELECTED_NODES_DATA',
+          selectedIds: selectedNodeIdsArray,
+          tree: serializeTreeForOptimization(S.data),
+          fileName: S.currentFileName || null // Q7：Builder 文件名前缀
+        }, '*');
+        console.debug('[Optimization-Sync] sent SELECTED_NODES_DATA', selectedNodeIdsArray);
+      });
     }
   }
 

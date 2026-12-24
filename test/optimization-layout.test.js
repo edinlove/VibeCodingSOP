@@ -757,7 +757,7 @@ test('L10：主指令/补充规则结果逐行排列；预览块带折叠/展开
   assert.equal(sandbox.setDeckPreviewExpanded(false, doc), 1);
   assert.ok(block.classList.contains('is-collapsed'));
 });
-test('L9：Deck 检查清单——按 7 组归类；全部通过显示绿色“检查通过”；有问题时列出检查项与逐条问题', () => {
+test('L9：Deck 检查清单——按 8 组归类（含节点挂载）；全部通过显示绿色“检查通过”；有问题时列出检查项与逐条问题', () => {
   const { sandbox } = baseSandbox([]);
   const extra = { getCheckedWorkspaceFiles: () => [], escapeHtml: t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), S: sandbox.S, document: sandbox.document, globalThis: sandbox, CustomEvent: sandbox.CustomEvent };
   Object.assign(sandbox, extra);
@@ -765,7 +765,7 @@ test('L9：Deck 检查清单——按 7 组归类；全部通过显示绿色“�
   const scope = { selectedIds: ['a'], total: 3, contextCount: 1, cancelledCount: 0 };
   let html = sandbox.diagnosticsHtml({ diagnostics: [], snapshot: { scope }, json: null });
   assert.match(html, /deck-check-ok deck-check-head/);
-  assert.match(html, /✔ 检查通过：7 项检查未发现阻断或提示/);
+  assert.match(html, /✔ 检查通过：8 项检查未发现阻断或提示/);
   assert.match(html, /已选 1 个节点；范围 3 个；祖先上下文 1 个/);
   assert.match(html, /主指令（恰好 1 个/);
   assert.match(html, /知识库清单/);
@@ -776,7 +776,7 @@ test('L9：Deck 检查清单——按 7 组归类；全部通过显示绿色“�
     { code: 'NO_RULES_HINT', severity: 'info', blocking: false, message: '未选择 Library 补充规则' }
   ];
   html = sandbox.diagnosticsHtml({ diagnostics: diags, snapshot: { scope }, json: null });
-  assert.match(html, /✖ 检查发现 1 个阻断、1 个提示（共检查 7 项）/);
+  assert.match(html, /✖ 检查发现 1 个阻断、1 个提示（共检查 8 项）/);
   assert.match(html, /<li class="deck-error">✖ 主指令[^<]*（阻断 1）/);
   assert.match(html, /<li class="fm-hint">⚠ Library 补充规则[^<]*（提示 1；说明 1）/);
   assert.match(html, /发现的问题（逐条）：/);
@@ -784,6 +784,7 @@ test('L9：Deck 检查清单——按 7 组归类；全部通过显示绿色“�
   assert.match(html, /\[warning\] \[RULES_LARGE\]/);
   assert.doesNotMatch(html, /\[info\] \[NO_RULES_HINT\]/, 'info 不计入问题');
   const groups = sandbox.groupDeckDiagnostics(diags.concat([{ code: 'X_UNKNOWN', severity: 'info' }]));
-  assert.equal(groups.length, 8, '未知码归入“其他检查”');
-  assert.equal(groups[7].label, '其他检查');
+  assert.equal(groups.length, 9, '未知码归入“其他检查”');
+  assert.equal(groups[2].label, '节点挂载（被挂导图可读、无循环、层级不超限；参考文件只带路径；超链接只带地址）');
+  assert.equal(groups[8].label, '其他检查');
 });

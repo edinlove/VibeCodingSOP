@@ -647,6 +647,8 @@ function doctor(workDir) {
   const todoDir = path.join(root, 'todos');
   const seenIds = new Map();
   const seenNames = new Map();
+  // 2026-12-24 节点挂载：map 链接图（小写 key），用于悬空与循环检查；file 仅路径（外部路径只提示）。
+  const linkGraph = new Map();
   const files = exists(todoDir) ? fs.readdirSync(todoDir).filter(f => f.endsWith('.md')) : [];
   if (!files.length) add('warn', 'todos', 'empty-todos', '没有导图文件');
   for (const f of files) {
@@ -685,11 +687,43 @@ function doctor(workDir) {
       }
       if (!o.title) add('warn', 'todos/' + f, 'missing-title', '节点缺少 title');
       if (o.journal !== undefined && !Array.isArray(o.journal)) add('error', 'todos/' + f, 'bad-journal', 'journal 不是数组');
+      if (o.links !== undefined && !Array.isArray(o.links)) add('error', 'todos/' + f, 'bad-links', 'links 不是数组');
+      const selfKey = 'todos/' + key;
+      for (const l of Array.isArray(o.links) ? o.links : []) {
+        const label = l && typeof l === 'object' ? (l.type || '?') : String(l);
+        if (!l || typeof l !== 'object') { add('error', 'todos/' + f, 'bad-links', 'links 条目不是对象：' + label); continue; }
+        if (l.type === 'map') {
+          const n = typeof l.path === 'string' ? rewriteRef(l.path) : '';
+          if (!n || !/^todos\/[^/]+\.md$/i.test(n)) { add('error', 'todos/' + f, 'bad-link', '挂载导图路径非法（须为 todos/ 下的 .md）：' + l.path); continue; }
+          if (!linkGraph.has(selfKey)) linkGraph.set(selfKey, { file: 'todos/' + f, to: [] });
+          linkGraph.get(selfKey).to.push(n);
+        } else if (l.type === 'file') {
+          const p = typeof l.path === 'string' ? l.path : '';
+          if (!p) { add('error', 'todos/' + f, 'bad-link', '参考文件缺少 path'); continue; }
+          if (l.base === 'absolute' || /^([a-z]:[\\/]|\\\\|\/)/i.test(p)) add('info', 'todos/' + f, 'link-external', '参考文件为本机外部路径（只保存链接）：' + p);
+          else { const n = rewriteRef(p); if (!n || !exists(path.join(root, n))) add('warn', 'todos/' + f, 'link-missing', '参考文件不存在：' + p); }
+        } else if (l.type === 'url') {
+          if (!/^https?:\/\/[^\s]+$/i.test(String(l.url || ''))) add('error', 'todos/' + f, 'bad-link', '超链接必须以 http:// 或 https:// 开头：' + l.url);
+        } else add('error', 'todos/' + f, 'bad-link', '未知挂载类型：' + l.type);
+      }
       for (const r of collectRefs(text)) {
         const n = rewriteRef(r);
         if (n && !exists(path.join(root, n)) && !reportedRefs.has(n)) { reportedRefs.add(n); add('error', 'todos/' + f, 'dangling-link', 'journal 引用不存在：' + n); }
       }
     }
+  }
+  // 挂载导图：目标不存在为 error；循环引用为 warn（生成 Deck 时跳过重复内容）。
+  for (const [, g] of linkGraph) for (const t of g.to) if (!exists(path.join(root, t))) add('error', g.file, 'dangling-link', '挂载导图不存在：' + t);
+  {
+    const mark = new Map();
+    const visit = (n, stack) => {
+      if (mark.get(n) === 1) { const i = stack.indexOf(n); add('warn', linkGraph.get(n).file, 'link-cycle', '挂载导图循环引用：' + stack.slice(i).concat(n).join(' → ')); return; }
+      if (mark.get(n) === 2 || !linkGraph.has(n)) return;
+      mark.set(n, 1);
+      for (const t of linkGraph.get(n).to) visit(t.toLowerCase(), stack.concat(n));
+      mark.set(n, 2);
+    };
+    for (const n of linkGraph.keys()) visit(n, []);
   }
 
   // ---------- Library ----------

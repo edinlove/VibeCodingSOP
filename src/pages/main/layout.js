@@ -291,6 +291,10 @@ function renderNodeR(node) {
 function renderConnections() {
     S.svg.innerHTML = '';
     drawConns(S.data);
+    // 2026-12-24 挂载：挂载图标节点/投影/连线由 links.js 渲染（S.linkLayerRender 由 links.js 注册，避免循环依赖）
+    if (typeof S.linkLayerRender === 'function') {
+      try { S.linkLayerRender(); } catch (e) { console.error('挂载层渲染失败', e); }
+    }
   }
 
 function getNodeW(node) { return node._customWidth || S.NODE_W; }

@@ -135,7 +135,7 @@ function isEditableTarget() {
 
 function isBlockingUiOpen() {
   if (document.querySelector('.modal-overlay.active')) return true;
-  var ids = ['saveConfirmOverlay', 'confirmOverlay', 'filePickerOverlay'];
+  var ids = ['saveConfirmOverlay', 'confirmOverlay', 'filePickerOverlay', 'attachOverlay'];
   for (var i = 0; i < ids.length; i++) {
     var el = document.getElementById(ids[i]);
     if (el && el.style.display === 'flex') return true;

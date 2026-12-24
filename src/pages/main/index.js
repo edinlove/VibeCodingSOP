@@ -9,6 +9,7 @@ import './panel.js';
 import './nodeops.js';
 import './md.js';
 import './files.js';
+import './links.js'; // 2026-12-24 节点挂载（依赖 files.js/layout.js/panel.js）
 import './frameworkManager.js';
 import './table.js';
 import './logs.js';

@@ -82,6 +82,9 @@ export const DECK_CHECKS = [
     codes: ['PARSE_ERROR', 'BAD_SCHEMA', 'NO_TREE', 'EMPTY_TITLE', 'NO_BODY', 'DUPLICATE_ID', 'MISSING_FIELD', 'MISSING_NODE', 'BAD_FILE_NAME', 'DECK_LARGE', 'DECK_TOO_LARGE', 'BAD_BUNDLE', 'PHASE_B_LEAK', 'P_CHAPTER'] },
   { key: 'scope', label: '选中范围（G2 至少 1 个节点；全树/分支声明；取消整子树排除）',
     codes: ['NO_SELECTION', 'NO_NODES', 'CONTEXT_BODY', 'CANCELLED', 'EXCLUDED_CONTENT', 'BAD_CANCELLED_BY'] },
+  // 2026-12-24 节点挂载（D5=C）：被挂导图、参考文件路径、超链接全部进入结构快照。
+  { key: 'links', label: '节点挂载（被挂导图可读、无循环、层级不超限；参考文件只带路径；超链接只带地址）',
+    codes: ['LINK_MISSING', 'LINK_CYCLE', 'LINK_DEPTH', 'LINK_PARSE_ERROR'] },
   { key: 'primary', label: '主指令（恰好 1 个 LLM 指令模板，正文可读）',
     codes: ['NO_PRIMARY', 'BAD_PRIMARY', 'BAD_PRIMARY_ROLE', 'BAD_PRIMARY_TITLE', 'MISSING_PRIMARY_FILE', 'MISSING_PRIMARY_REF', 'PRIMARY_UNREADABLE'] },
   { key: 'rules', label: 'Library 补充规则（0..N，按顺序读取，体积上限）',
@@ -115,6 +118,12 @@ function checkDetail(key, preview) {
     if (key === 'modules') return '：' + (((json && json.summaries && json.summaries.modules) || []).length) + ' 页';
     if (key === 'workdays') { const D = globalThis.VCSOPDeck; return json && json.asOf && D && D.asOfText ? '：生成时间 ' + D.asOfText(json.asOf) : ''; }
     if (key === 'knowledge') return '：' + getCheckedWorkspaceFiles().length + ' 个已勾选文件';
+    if (key === 'links') {
+      const nodes = (json && json.structure && json.structure.nodes) || [];
+      let map = 0, file = 0, url = 0, loaded = 0;
+      nodes.forEach(n => (n.links || []).forEach(l => { if (l.kind === 'mindmap') { map++; if (l.nodes && l.nodes.length) loaded++; } else if (l.kind === 'file') file++; else url++; }));
+      return '：' + map + ' 个导图（已带入 ' + loaded + '）、' + file + ' 个参考文件（仅路径）、' + url + ' 个超链接';
+    }
     if (key === 'structure') return '：' + (scope.total || 0) + ' 个节点';
   } catch (_) { return ''; }
   return '';

@@ -226,6 +226,15 @@ seeds/
 
 Library 内置模板（种子库中有同 ID）在编辑弹窗显示“内置对照”：**一致**（与内置默认相同）/ **有新版可用**（本机副本仍是首次补入的旧版，内置已升级）/ **本地修改**（你改过；若基于旧版修改且内置已升级，同时提示“有新版可用”）。卡片上出现“有新版”徽标；只有片段模板（`library/snippets/` 中的 snip-1、snip-2）提供“查看内置原文 / 查看差异 / 恢复内置内容”，恢复前自动备份，**不会静默覆盖**。判断依据：`/api/library/sources` 返回的 `updates`（`seed.json.versions` 记录补入时版本，`seed.json.files` 记录补入时校验值，与当前 `seeds/` 对比）。
 
+### 7.8 节点挂载（2026-12-24）
+
+- 存储：每个节点的 v2 元数据块内 `links` 数组，位于 `journal` 与 `body` 之间，为空不输出（旧文件读取后不受影响，往返逐字节一致）。
+- 条目：`{id, type:"map"|"file"|"url", base?, path?, url?, title?}`。`map`/`file` 用 `base`（`workdir` 或 `absolute`）+ `path`；`url` 只接受 http/https。同一节点按类型+路径/网址去重，上限 50 条。
+- 不落盘的东西：画布上被挂导图的“投影”只是内存展示（`_projected`），不写进当前文件；参考文件只存路径，不复制、不读取内容。
+- Deck：生成 Deck（内容框架）时，选中节点及其整棵子树的挂载全部进入结构快照（与画布是否展开无关）；被挂导图全文作为“附属资料”输出到 md 文末“## 挂载资料”，JSON 在 `structure.nodes[].links`；检查清单“节点挂载”组列出 `LINK_MISSING / LINK_CYCLE / LINK_DEPTH / LINK_PARSE_ERROR`（均不阻断）。
+- 体检：`node scripts/vcsop-data.js doctor` 新增 `bad-link`（格式非法）、`dangling-link`（挂载导图不存在，error）、`link-cycle`（warn）、`link-missing`（数据目录内相对参考文件不存在，warn）、`info link-external`（绝对/UNC 路径，迁移后可能失效）。
+- 备份/迁移：挂载就是节点元数据的一部分，随 `vcsop/todos/*.md` 一起备份与迁移；绝对路径在 Mac/Windows 之间不会自动改写，迁移后由 doctor 提示。
+
 ---
 
 ## 8. 排查速查
@@ -238,3 +247,6 @@ Library 内置模板（种子库中有同 ID）在编辑弹窗显示“内置对
 | 框架页找不到手写 index.json 的修改 | D3-A 起不再读取 index.json | 把信息写进 framework.json 或 meta.json |
 | Library 模板显示“内置·已修改” | 标题/类型/Deck 用途/片段类型/启用或正文被改 | 编辑弹窗“恢复内置内容”只恢复正文；字段需手动改回 |
 | 启动提示“发现旧位置数据” | 数据目录本身下有旧版 `todos/library/...` | 只提示，不搬迁；手动确认后处理 |
+| 挂载图标带红点 / “文件缺失” | 被挂导图被删除、改名或移动 | 重新打开“挂载编辑”改为新路径或删除该条；`doctor` 的 `dangling-link` 可列出 |
+| 点导图图标提示“循环引用” | 被挂导图链回到了当前文件（或 A↔B 互挂） | 设计如此（来源路径栈防死循环），删除其中一条挂载 |
+| 参考文件“打开”没有弹出系统对话框 | 远程/无 GUI 会话，或 macOS 首次询问“控制系统事件”权限被拒绝，或 120 秒超时 | 按提示用“粘贴路径”添加；macOS 在“系统设置 → 隐私与安全性 → 辅助功能/自动化”允许后重试 |

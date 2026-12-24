@@ -23,8 +23,22 @@ function saveErrorMessage(err) {
 }
 
 
-function showFilePicker() {
+// 2026-12-24 挂载：mode='attach-map' 为“选择模式”——隐藏下载/归档与上传，点击文件名即加入挂载列表、弹窗不关闭。
+var filePickerMode = null;
+function setFilePickerMode(mode) {
+  filePickerMode = mode || null;
+  var hint = document.getElementById('filePickerSelectHint');
+  var up = document.getElementById('filePickerUploadSection');
+  var fw = document.getElementById('frameworkNewBtn');
+  var title = document.querySelector('#filePickerPanel .file-picker-header > span');
+  if (hint) hint.style.display = filePickerMode ? '' : 'none';
+  if (up) up.style.display = filePickerMode ? 'none' : '';
+  if (fw) fw.style.display = filePickerMode ? 'none' : '';
+  if (title) title.textContent = filePickerMode ? '选择要挂载的思维导图' : '打开文件';
+}
+function showFilePicker(mode) {
 	    S.pendingFrameworkCreate = false;
+	    setFilePickerMode(mode);
 	    document.getElementById('filePickerOverlay').style.display = 'flex';
 	    loadFileList();
 	  }
@@ -54,6 +68,12 @@ function loadFileList() {
 	          var item = document.createElement('div');
 	          item.className = 'file-picker-item';
 	          var modifiedTime = formatFileTime(f.modified);
+	          if (filePickerMode) {
+	            if (f.name === S.currentFileName) {
+	              item.classList.add('is-current');
+	              item.title = '当前文件，不能挂载';
+	            }
+	          }
 	          item.innerHTML =
 	            '<div class="file-picker-item-icon"><img src="assets/icon-mdfileicon.png" alt="md" /></div>' +
 	            '<span class="file-picker-item-name" title="' + f.name + '">' + f.name + '</span>' +
@@ -63,9 +83,15 @@ function loadFileList() {
 	            '<button class="fp-action-btn" data-filename="' + f.name + '" data-action="download" data-tooltip="下载文件"><img src="assets/icon-download-md.png" alt="下载" /></button>' +
 	            '<button class="fp-action-btn" data-filename="' + f.name + '" data-action="archive" data-tooltip="归档备份"><img src="assets/icon-archivebak.png" alt="归档" /></button>' +
 	            '</div>';
-	          // 点击文件名打开文件
+	          // 点击文件名打开文件（选择模式：加入挂载列表，不关闭弹窗）
 	          item.querySelector('.file-picker-item-name').addEventListener('click', function(e) {
 	            e.stopPropagation();
+	            if (filePickerMode === 'attach-map') {
+	              if (f.name === S.currentFileName) { showToastMsg('不能挂载当前文件：' + f.name); return; }
+	              if (typeof S.attachPickMap === 'function') S.attachPickMap(f.name);
+	              item.classList.add('picked');
+	              return;
+	            }
 	            openFileFromPicker(f.name);
 	          });
 	          // 下载按钮事件
@@ -78,6 +104,10 @@ function loadFileList() {
 	            e.stopPropagation();
 	            archiveFile(f.name);
 	          });
+	          if (filePickerMode === 'attach-map') {
+	            var acts = item.querySelector('.file-picker-item-actions');
+	            if (acts) acts.style.display = 'none';
+	          }
 	          listEl.appendChild(item);
 	        });
 	      })
@@ -273,6 +303,8 @@ function loadTodoFile(fname) {
 	          // 保存数据快照，用于后续未保存检测
           saveDataSnapshot();
           onFileOpened(fname);
+          // 2026-12-24 挂载：通知 links.js（返回路径面包屑 / 清除返回栈）
+          try { window.dispatchEvent(new CustomEvent('vcsop:file-opened', { detail: { file: fname } })); } catch (ev) {}
 	        } catch(e) {
 	          console.error('parseMD error:', e);
 	          showToastMsg('解析文件失败: ' + e.message);
@@ -577,8 +609,9 @@ function uploadFile() {
 	  }
 
 function hideFilePicker() {
-	    document.getElementById('filePickerOverlay').style.display = 'none';
-	  }
+    document.getElementById('filePickerOverlay').style.display = 'none';
+    setFilePickerMode(null);
+  }
 
 function formatFileSize(bytes) {
 	    if (bytes < 1024) return bytes + ' B';
@@ -885,4 +918,4 @@ function fallbackCopy(text) {
     document.body.removeChild(ta);
   }
 
-export { archiveFile, computeRenamePlan, copyToClipboard, doArchiveFile, doCreateNewFile, downloadFile, expandAncestors, fallbackCopy, findUniqueFileName, focusNode, formatFileSize, formatFileSizeSimple, formatFileTime, getDataSnapshot, hasFormatErrors, hasUnsavedChanges, hideFilePicker, loadFileList, loadTodoFile, looksLikeBodyLine, mdFileNameFromTitle, openFile, openFileFromPicker, removeNodeFromParent, sanitizeNameClient, saveDataSnapshot, saveFile, saveFileWithBackup, showFilePicker, uploadFile };
+export { archiveFile, setFilePickerMode, computeRenamePlan, copyToClipboard, doArchiveFile, doCreateNewFile, downloadFile, expandAncestors, fallbackCopy, findUniqueFileName, focusNode, formatFileSize, formatFileSizeSimple, formatFileTime, getDataSnapshot, hasFormatErrors, hasUnsavedChanges, hideFilePicker, loadFileList, loadTodoFile, looksLikeBodyLine, mdFileNameFromTitle, openFile, openFileFromPicker, removeNodeFromParent, sanitizeNameClient, saveDataSnapshot, saveFile, saveFileWithBackup, showFilePicker, uploadFile };

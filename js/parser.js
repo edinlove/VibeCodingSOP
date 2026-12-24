@@ -84,6 +84,70 @@
   }
   // Derived file view of an already-normalized node. It never calls
   // normalizeNodeV2, so setting meta/nodeInfo here cannot recurse.
+  // 2026-12-24 节点挂载：links 与 journal 同层，只存链接不存内容。
+  // map=todos/*.md 导图；file=参考文件（workdir 相对 / absolute 本机绝对）；url=http(s) 超链接。
+  var LINK_TYPES = { map: true, file: true, url: true };
+  var LINK_LIMIT = 50;
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function linkTitle(v) { return typeof v === 'string' ? text(v).trim().slice(0, 200) : ''; }
+  function linkAbsPath(value) {
+    var p = text(value).trim().replace(/\\/g, '/');
+    if (!p || p.length > 4096 || /[\u0000-\u001f]/.test(p)) return null;
+    if (!/^[a-zA-Z]:\//.test(p) && p.charAt(0) !== '/') return null;
+    var parts = p.split('/');
+    for (var i = 0; i < parts.length; i++) { if (parts[i] === '..') return null; }
+    return p;
+  }
+  function linkUrl(value) {
+    var u = text(value).trim();
+    if (!u || u.length > 2048 || /[\s\u0000-\u001f]/.test(u)) return null;
+    if (!/^https?:\/\//i.test(u)) return null;
+    return u;
+  }
+  function linkKey(l) {
+    if (!l || typeof l !== 'object') return '';
+    if (l.type === 'url') return 'url:' + String(l.url || '').toLowerCase();
+    return l.type + ':' + (l.base || 'workdir') + ':' + String(l.path || '').toLowerCase();
+  }
+  function normalizeLink(item, warnings, strict, generateId) {
+    if (!object(item)) { if (strict) throw error('links 每一项必须是对象'); warnings.push('已忽略非对象 links 条目'); return null; }
+    var type = text(item.type).trim().toLowerCase();
+    if (!LINK_TYPES[type]) { if (strict) throw error('links.type 必须是 map/file/url'); warnings.push('已忽略未知 links 类型'); return null; }
+    var out = { id: '' };
+    var id = text(item.id || '').trim().toLowerCase();
+    out.id = UUID_RE.test(id) ? id : String(generateId ? generateId() : defaultId()).toLowerCase();
+    out.type = type;
+    if (type === 'url') {
+      var u = linkUrl(item.url);
+      if (!u) { if (strict) throw error('超链接必须以 http:// 或 https:// 开头'); warnings.push('已忽略非法超链接'); return null; }
+      out.url = u;
+    } else {
+      var base = type === 'map' ? 'workdir' : text(item.base || 'workdir').trim().toLowerCase();
+      if (base !== 'workdir' && base !== 'absolute') { if (strict) throw error('links.base 必须是 workdir 或 absolute'); warnings.push('已忽略非法 links.base'); return null; }
+      var p = base === 'absolute' ? linkAbsPath(item.path) : journalRef(item.path);
+      if (!p) { if (strict) throw error('links.path 非法：' + String(item.path || '')); warnings.push('已忽略非法 links.path'); return null; }
+      if (type === 'map' && (base !== 'workdir' || p.indexOf('todos/') !== 0 || !/\.md$/i.test(p))) { if (strict) throw error('挂载导图必须是 todos/ 下的 .md：' + p); warnings.push('已忽略非法导图挂载'); return null; }
+      out.base = base; out.path = p;
+    }
+    var title = linkTitle(item.title);
+    if (title) out.title = title;
+    return out;
+  }
+  function linkList(value, warnings, strict, generateId) {
+    if (value == null || value === '') return [];
+    if (!array(value)) { if (strict) throw error('links 必须是数组'); warnings.push('links 已忽略非数组内容'); return []; }
+    if (strict && value.length > LINK_LIMIT) throw error('links 不能超过 ' + LINK_LIMIT + ' 条');
+    var result = [], seen = Object.create(null);
+    for (var i = 0; i < value.length; i++) {
+      var l = normalizeLink(value[i], warnings, strict, generateId);
+      if (!l) continue;
+      var k = linkKey(l);
+      if (seen[k]) { warnings.push('links 重复条目已合并：' + (l.path || l.url)); continue; }
+      if (result.length >= LINK_LIMIT) { if (strict) throw error('links 不能超过 ' + LINK_LIMIT + ' 条'); warnings.push('links 超过 ' + LINK_LIMIT + ' 条，多余条目已忽略'); break; }
+      seen[k] = true; result.push(l);
+    }
+    return result;
+  }
   function metaFromNode(node) {
     var meta = {};
     META_KEYS.forEach(function (k) { if (has(node, k)) meta[k] = node[k]; });
@@ -91,14 +155,20 @@
   }
   function fileView(node) {
     var journal = has(node, 'journal') ? node.journal : node.aiTaskJournal;
-    return {
-      schema: SCHEMA,
-      id: node.id || node.uuid,
-      title: node.title,
-      meta: metaFromNode(node),
-      journal: array(journal) ? journal.slice() : [],
-      body: has(node, 'body') ? node.body : (has(node, 'request') ? node.request : '')
-    };
+    var view = { schema: SCHEMA, id: node.id || node.uuid, title: node.title, meta: metaFromNode(node),
+      journal: array(journal) ? journal.slice() : [] };
+    // 2026-12-24 挂载：links 在 journal 与 body 之间；为空时不输出，已有文件序列化结果保持不变。
+    if (array(node.links) && node.links.length) view.links = fileLinks(node.links);
+    view.body = has(node, 'body') ? node.body : (has(node, 'request') ? node.request : '');
+    return view;
+  }
+  function fileLinks(list) {
+    return list.map(function (l) {
+      var o = { id: l.id, type: l.type };
+      if (l.type === 'url') o.url = l.url; else { o.base = l.base || 'workdir'; o.path = l.path; }
+      if (l.title) o.title = l.title;
+      return o;
+    });
   }
   function viewString(node) { return JSON.stringify(fileView(node), null, 2) + '\n'; }
   function normalizeNodeV2(input, options) {
@@ -124,6 +194,7 @@
     node.request = node.body;
     node.journal = journalList(input.journal, warnings, !!opts.strictMeta);
     node.aiTaskJournal = node.journal.join('\n');
+    node.links = linkList(input.links, warnings, !!opts.strictMeta, idFactory(opts));
     node.children = [];
     node.warnings = warnings;
     node.meta = viewString(node);
@@ -135,7 +206,7 @@
     if (array(input.parseError)) node.parseError = input.parseError.slice();
     else if (input.parseError) node.parseError = [String(input.parseError)];
     // Runtime-only fields survive round-trip inside the application, never in the file.
-    ['seq', 'collapsed', 'description', '_manualPos', '_x', '_y', '_customWidth', '_truncText'].forEach(function (k) { if (has(input, k)) node[k] = input[k]; });
+    ['seq', 'collapsed', 'description', '_manualPos', '_x', '_y', '_customWidth', '_truncText', '_linkState'].forEach(function (k) { if (has(input, k)) node[k] = input[k]; });
     if (opts.cloneChildren !== false && array(input.children)) {
       for (var i = 0; i < input.children.length; i++) node.children.push(normalizeNodeV2(input.children[i], opts).node);
     }
@@ -173,6 +244,7 @@
       try {
         var j = has(node, 'journal') && node.journal != null ? node.journal : node.aiTaskJournal;
         if (j != null && j !== '') journalList(j, warnings, true);
+        if (has(node, 'links') && array(node.links) && node.links.length) linkList(node.links, warnings, true);
         var effective = {};
         var runtimeMeta = META_KEYS.some(function (k) { return has(node, k); });
         if (runtimeMeta) META_KEYS.forEach(function (k) { if (has(node, k)) effective[k] = node[k]; });
@@ -198,7 +270,8 @@
   function fileNode(node) {
     var source = { schema: SCHEMA, id: node.id || node.uuid, title: node.title,
       body: has(node, 'body') ? node.body : (has(node, 'request') ? node.request : ''),
-      journal: has(node, 'journal') ? node.journal : (has(node, 'aiTaskJournal') ? node.aiTaskJournal : []) };
+      journal: has(node, 'journal') ? node.journal : (has(node, 'aiTaskJournal') ? node.aiTaskJournal : []),
+      links: array(node.links) ? node.links.slice() : [] };
     var hasRuntimeMeta = META_KEYS.some(function (k) { return has(node, k); });
     if (hasRuntimeMeta) {
       source.meta = metaFromNode(node);
@@ -375,7 +448,7 @@
     if (!object(parsed)) { warnings.push('第 ' + (start + 1) + ' 行：vcsop 必须是对象'); return invalidNode(lines, { line: start, end: end - start, title: title }, 'vcsop 必须是对象'); }
     if (parsed.schema !== SCHEMA) { warnings.push('第 ' + (start + 1) + ' 行：schema 非 2'); return invalidNode(lines, { line: start, end: end - start, title: title }, 'schema 非 2，需要 v2 元数据'); }
     try {
-      var result = normalizeNodeV2({ id: parsed.id, uuid: parsed.id, title: has(parsed, 'title') ? parsed.title : title, meta: parsed.meta, body: lines.slice(block.bodyStart, end).join('\n'), journal: parsed.journal, schema: SCHEMA }, { generateId: idFactory(opts), strictMeta: true });
+      var result = normalizeNodeV2({ id: parsed.id, uuid: parsed.id, title: has(parsed, 'title') ? parsed.title : title, meta: parsed.meta, body: lines.slice(block.bodyStart, end).join('\n'), journal: parsed.journal, links: parsed.links, schema: SCHEMA }, { generateId: idFactory(opts), strictMeta: true });
       if (typeof result.node.title !== 'string' || !result.node.title) throw error('title 不能为空');
       if (result.node.title !== title) result.warnings.push('第 ' + (start + 1) + ' 行：标题以 JSON 为准');
       if (!has(parsed, 'title')) result.warnings.push('第 ' + (start + 1) + ' 行：缺少 title，已使用标题行');
@@ -428,7 +501,15 @@
     }
     throw error('未找到 v2 元数据块，拒绝追加 journal');
   }
-  return { SCHEMA: SCHEMA, META_KEYS: META_KEYS, normalizeText: text, normalizeJournalRef: journalRef,
+  function setNodeLinks(node, list) {
+    if (!object(node)) throw error('缺少节点');
+    node.links = linkList(list, [], true);
+    node.meta = viewString(node);
+    node.nodeInfo = node.meta;
+    return node;
+  }
+  return { SCHEMA: SCHEMA, META_KEYS: META_KEYS, LINK_LIMIT: LINK_LIMIT, normalizeText: text, normalizeJournalRef: journalRef,
+    linkList: linkList, linkKey: linkKey, setNodeLinks: setNodeLinks,
     parseDocument: parseDocument, serializeDocument: serializeDocument, serializeNodeV2: serializeNodeV2,
     normalizeNodeV2: normalizeNodeV2, validateNodeV2: validateNodeV2, addJournal: addJournal,
     appendJournal: appendJournal, scanMetadataBlocks: scanMetadataBlocks };

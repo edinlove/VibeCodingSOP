@@ -226,6 +226,54 @@
     }
     return v && typeof v === 'object' ? v : {};
   }
+  // 2026-12-24 挂载资料（D5=C）：被挂导图/参考文件/超链接全部进入 Deck 结构快照。
+  // 被挂导图正文由主页面生成前预载到 node._linkDocs[key]（运行时字段，不写文件）。
+  var LINK_DEPTH_MAX = 20, LINK_NODES_MAX = 5000;
+  function linkKeyOf(l) {
+    if (!l || typeof l !== 'object') return '';
+    if (l.type === 'url') return 'url:' + String(l.url || '').toLowerCase();
+    return l.type + ':' + (l.base || 'workdir') + ':' + String(l.path || '').toLowerCase();
+  }
+  function snapshotNodeLinks(node, diagnostics, stack, depth, excluded) {
+    var links = Array.isArray(node && node.links) ? node.links : [];
+    if (!links.length) return [];
+    var docs = node._linkDocs && typeof node._linkDocs === 'object' ? node._linkDocs : {};
+    var states = node._linkState && typeof node._linkState === 'object' ? node._linkState : {};
+    var nid = String(node.id || '');
+    return links.map(function(l) {
+      if (!l || typeof l !== 'object') return null;
+      if (l.type === 'url') return { kind: 'url', url: String(l.url || ''), title: String(l.title || '') };
+      if (l.type === 'file') return { kind: 'file', base: l.base || 'workdir', path: String(l.path || ''), title: String(l.title || ''), state: excluded ? 'excluded' : (states[linkKeyOf(l)] && states[linkKeyOf(l)].state) || 'unchecked' };
+      var out = { kind: 'mindmap', path: String(l.path || ''), title: String(l.title || ''), state: 'ok', nodes: [] };
+      if (excluded) { out.state = 'excluded'; return out; }
+      var key = linkKeyOf(l), doc = docs[key], st = states[key], lower = String(l.path || '').toLowerCase();
+      if (st && st.state === 'cycle') { out.state = 'cycle'; diagnostics.push(diagnostic('LINK_CYCLE', '挂载导图循环引用，已跳过：' + stack.concat([lower]).join(' → '), nid, false)); return out; }
+      if (st && st.state === 'missing') { out.state = 'missing'; diagnostics.push(diagnostic('LINK_MISSING', '挂载导图文件缺失：' + l.path, nid, false)); return out; }
+      if (!doc) { out.state = 'unloaded'; diagnostics.push(diagnostic('LINK_MISSING', '挂载导图未读取（生成前由主页面读取），内容缺失：' + l.path, nid, false)); return out; }
+      if (doc.error) { out.state = 'parse-error'; out.error = String(doc.error).slice(0, 300); diagnostics.push(diagnostic('LINK_PARSE_ERROR', '挂载导图格式错误，未带入内容：' + l.path + '（' + out.error + '）', nid, false)); return out; }
+      if (stack.indexOf(lower) >= 0) { out.state = 'cycle'; diagnostics.push(diagnostic('LINK_CYCLE', '挂载导图循环引用，已跳过：' + stack.concat([lower]).join(' → '), nid, false)); return out; }
+      if (depth >= LINK_DEPTH_MAX) { out.state = 'depth'; diagnostics.push(diagnostic('LINK_DEPTH', '挂载导图超过 ' + LINK_DEPTH_MAX + ' 层，已截断：' + l.path, nid, false)); return out; }
+      var nextStack = stack.concat([lower]);
+      if (doc.root && !out.title) out.title = titleFor(doc.root);
+      (function walk(n, parentId, lvl, order, pathTitles) {
+        if (!n || typeof n !== 'object' || out.nodes.length >= LINK_NODES_MAX) return;
+        if (out.nodes.length === LINK_NODES_MAX - 1) diagnostics.push(diagnostic('LINK_DEPTH', '挂载导图节点超过 ' + LINK_NODES_MAX + ' 个，已截断：' + l.path, nid, false));
+        var titles = pathTitles.concat([titleFor(n)]);
+        var rec = { id: String(n.id || ''), title: titleFor(n), level: lvl, levelOrder: order, parentId: parentId ? String(parentId) : null,
+          path: titles, meta: metaFor(n), body: bodyFor(n), journal: Array.isArray(n.journal) ? n.journal.slice() : [], linked: true, source: out.path };
+        var sub = snapshotNodeLinks(n, diagnostics, nextStack, depth + 1, false);
+        if (sub.length) rec.links = sub;
+        out.nodes.push(rec);
+        var kids = Array.isArray(n.children) ? n.children : [];
+        for (var i = 0; i < kids.length; i++) walk(kids[i], n.id, lvl + 1, i + 1, titles);
+      })(doc.root, null, 0, 0, []);
+      return out;
+    }).filter(Boolean);
+  }
+  function linkStateText(l) {
+    var map = { missing: '文件缺失', unloaded: '未读取', 'parse-error': '格式错误', cycle: '循环引用已跳过', depth: '层级超限已截断', excluded: '已取消，未带入', unchecked: '未检测', ok: '正常' };
+    return map[l.state] || l.state || '正常';
+  }
   function metaFor(node) {
     var view = parseView(node);
     var derived = view.meta && typeof view.meta === 'object' ? view.meta : view;
@@ -334,6 +382,8 @@
     if (tree.parseError || tree.parseErrors) result.diagnostics.push(diagnostic('PARSE_ERROR', '导图存在格式错误，禁止生成；请先在外部编辑器修复', tree.id, true));
     var idx = buildIndex(tree);
     result.diagnostics = result.diagnostics.concat(idx.diagnostics);
+    // 挂载来源栈：主页面预载时写入当前文件名（todos/x.md），用于 A→B→A 循环检测。
+    var baseStack = tree._linkSource ? [String(tree._linkSource).toLowerCase()] : [];
     var ids = Array.isArray(selectedIds) ? Array.from(new Set(selectedIds.map(String))).sort(function(a, b) {
       var ra = idx.index[a], rb = idx.index[b];
       if (ra && rb) return ra.order - rb.order;
@@ -380,13 +430,16 @@
       var excludedFromContent = contextOnly || r.excludedFromContent;
       var body = excludedFromContent ? '' : bodyFor(node);
       var title = titleFor(node), cancelled = !contextOnly && r.cancelled;
-      result.nodes.push({
+      var nodeLinks = snapshotNodeLinks(node, result.diagnostics, baseStack, 0, excludedFromContent);
+      var entry = {
         id: String(node.id), title: title, level: r.level, levelOrder: r.levelOrder,
         parentId: r.parentId ? String(r.parentId) : null, path: r.path.slice(), role: roleFor(r.level, meta.type),
         meta: meta, body: body, journal: excludedFromContent ? [] : (Array.isArray(node.journal) ? node.journal.slice() : []),
         contextOnly: contextOnly, cancelled: cancelled, cancelledBy: r.cancelledBy,
         excludedFromContent: excludedFromContent, selected: !contextOnly
-      });
+      };
+      if (nodeLinks.length) entry.links = nodeLinks;
+      result.nodes.push(entry);
       if (!contextOnly) {
         result.scope.total++;
         if (cancelled) result.scope.cancelledCount++;
@@ -747,9 +800,36 @@
       else {
         if (n.body) out.push('', n.body);
         if (n.journal && n.journal.length) out.push('', 'Journal：' + n.journal.join(' '));
+        if (n.links && n.links.length) {
+          out.push('', '挂载资料（' + n.links.length + '）：');
+          n.links.forEach(function(l) {
+            if (l.kind === 'mindmap') out.push('- 导图：' + l.path + (l.title ? '（' + l.title + '）' : '') + ' — ' + linkStateText(l) + (l.nodes && l.nodes.length ? '；' + l.nodes.length + ' 个节点，见文末“挂载资料”' : ''));
+            else if (l.kind === 'file') out.push('- 参考文件（仅链接，未读取内容）：' + (l.base === 'absolute' ? '[本机外部] ' : '') + l.path + ' — ' + linkStateText(l));
+            else out.push('- 超链接：' + l.url + (l.title ? '（' + l.title + '）' : ''));
+          });
+        }
       }
       out.push('');
     });
+    var linkedAny = json.structure.nodes.some(function(n) { return n.links && n.links.some(function(l) { return l.kind === 'mindmap' && l.nodes && l.nodes.length; }); });
+    if (linkedAny) {
+      out.push('## 挂载资料（被挂导图全文，只读；属于对应节点的附属资料）', '');
+      json.structure.nodes.forEach(function(n) {
+        (n.links || []).forEach(function(l) {
+          if (l.kind !== 'mindmap' || !l.nodes || !l.nodes.length) return;
+          out.push('### 节点「' + n.title + '」挂载的导图：' + l.path + (l.title ? '（' + l.title + '）' : ''), '');
+          l.nodes.forEach(function(m) {
+            var h = '##' + '#'.repeat(Math.max(0, Math.min(3, m.level + 1)));
+            out.push(h + ' ' + m.title, '');
+            out.push('> 挂载导图 ' + l.path + '；L=' + m.level + '；LevelOrder=' + m.levelOrder + '；parentId=' + (m.parentId || '无'));
+            if (m.body) out.push('', m.body);
+            if (m.journal && m.journal.length) out.push('', 'Journal：' + m.journal.join(' '));
+            if (m.links && m.links.length) out.push('', '挂载：' + m.links.map(function(x) { return x.kind === 'url' ? x.url : (x.kind + ' ' + x.path); }).join('；'));
+            out.push('');
+          });
+        });
+      });
+    }
     var libRules = json.rules.library || [], ruleTotal = libRules.length;
     out.push('## Library 补充规则（按用户选择顺序，1 最优先）', '');
     if (!ruleTotal) out.push('（未选择补充规则：仅按主指令执行）');

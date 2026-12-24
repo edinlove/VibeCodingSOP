@@ -280,6 +280,7 @@ function applyAllTempSaves() {
             var normalized = VCSOPParser.normalizeNodeV2(saved.node).node;
             if (!VCSOPParser.validateNodeV2(normalized).ok) return;
             normalized.journal.forEach(function(ref) { VCSOPParser.addJournal(node, ref); });
+            if (Array.isArray(normalized.links)) { try { VCSOPParser.setNodeLinks(node, normalized.links); } catch (e) { console.warn('暂存中的挂载无效，已忽略:', e.message); } }
             node.body = normalized.body;
             node.request = node.description = normalized.body;
             node.type = normalized.type;

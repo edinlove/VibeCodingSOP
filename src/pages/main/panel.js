@@ -416,6 +416,7 @@ function updateBasicInfo() {
     document.getElementById('biSonsCount').textContent = node.children?node.children.length:0;
     var journalVal = Array.isArray(node.journal) ? node.journal : [];
     document.getElementById('biJournal').textContent = formatJournalDisplay(journalVal);
+    if (typeof S.linkPanelRefresh === 'function') { try { S.linkPanelRefresh(node); } catch (e) {} }
   }
 
 function formatJournalDisplay(journal) {
