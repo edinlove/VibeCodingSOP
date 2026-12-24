@@ -191,6 +191,82 @@ test('Deck：内容框架 md/json 输出“挂载资料”，交付重渲染幂�
   assert.ok(snap.diagnostics.some(d => d.code === 'LINK_MISSING' && /未读取/.test(d.message)));
 });
 
+// ---------- 2026-12-24 23:xx 第二轮修复（遮挡/按钮/对话框/输入框/连线/投影） ----------
+test('/api/dialog/browse：列目录（文件夹在前）、返回上级与快捷位置；不存在返回 404', async () => {
+  const dir = path.join(WORK, 'refs', 'browse-test');
+  fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'hello');
+  const r = await fetch(base + '/api/dialog/browse?path=' + encodeURIComponent(dir));
+  assert.strictEqual(r.status, 200);
+  const j = await r.json();
+  assert.strictEqual(j.path, dir.replace(/\\/g, '/'));
+  assert.deepStrictEqual(j.entries.map(x => x.name), ['sub', 'a.txt']);
+  assert.strictEqual(j.entries[0].dir, true);
+  assert.strictEqual(j.entries[1].dir, false);
+  assert.strictEqual(j.entries[1].size, 5);
+  assert.ok(j.parent && j.entries.every(x => path.isAbsolute(x.path)));
+  assert.ok(j.roots.some(x => x.label === '工作目录'));
+  assert.ok(!('content' in j.entries[1]), '只列目录，不返回文件内容');
+  const r2 = await fetch(base + '/api/dialog/browse?path=' + encodeURIComponent(path.join(WORK, 'no-such-dir')));
+  assert.strictEqual(r2.status, 404);
+  const r3 = await fetch(base + '/api/dialog/browse?path=' + encodeURIComponent(path.join(dir, 'a.txt')));
+  assert.strictEqual((await r3.json()).path, dir.replace(/\\/g, '/'), '传入文件时显示其所在目录');
+});
+
+test('第二轮修复：系统对话框 BOM、兜底浏览器、入口按钮类名、遮挡与输入、实线、投影复用节点样式', () => {
+  const R = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const sv = R('hosts/server.js');
+  assert.match(sv, /fs\.writeFileSync\(ps1, '\\uFEFF' \+ \[/, 'Windows PowerShell 5.1 需要 UTF-8 BOM');
+  assert.match(sv, /'\$ErrorActionPreference = "Stop"'/);
+  assert.match(sv, /spec\.err/);
+  assert.match(sv, /\/api\/dialog\/browse/);
+  const links = R('src/pages/main/links.js');
+  assert.match(links, /var ICON_SIZE = 33, ICON_GAP_X = 24, ROW_GAP = 12/);
+  assert.match(links, /function renderProjNode\(/);
+  assert.match(links, /function createProjNodeEl\(/);
+  assert.match(links, /'mindmap-node link-proj-node'/);
+  assert.match(links, /assignPositions\(root, rootLeft, cy, widths\)/);
+  assert.match(links, /attachDialogFallback\(/);
+  assert.match(links, /fileBrowserOverlay/);
+  assert.doesNotMatch(links, /renderProjNode\(layer, l, c\)/, '旧调用已改为带节点的统一渲染');
+  const html = R('index.html');
+  assert.match(html, /class="icon-btn expand-node-btn attach-entry-btn" id="attachBtn"/);
+  assert.doesNotMatch(html, /expand-node-btn attach-btn/);
+  assert.match(html, /id="fileBrowserOverlay"/);
+  assert.match(R('src/pages/main/selection.js'), /e\.target\.closest\('\.attach-overlay'\)/);
+  assert.match(R('src/pages/main/selection.js'), /e\.target\.closest\('\.link-layer'\)/);
+  assert.match(R('src/pages/main/shortcuts.js'), /'fileBrowserOverlay'/);
+  const css = R('styles/main.css');
+  assert.match(css, /\.attach-overlay \{[^}]*bottom: 34px/);
+  assert.match(css, /\.expand-node-btn\.attach-entry-btn/);
+  assert.doesNotMatch(css, /stroke-dasharray/, '挂载连线为实线');
+  assert.match(css, /white-space: pre-wrap; word-break: break-all/);
+});
+
+// ---------- 2026-12-25 第三轮修复（远程对话框/重复响应/投影连线/只读下拉/自动刷新） ----------
+test('第三轮修复：远程跳过系统对话框、done 只执行一次、投影连线清理与只读下拉复用、焦点复查', () => {
+  const R = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const sv = R('hosts/server.js').replace(/\r\n/g, '\n');
+  assert.match(sv, /clientIp === '::ffff:127\.0\.0\.1'/);
+  assert.match(sv, /remote: true, error: '远程访问/);
+  assert.match(sv, /let settled = false;/);
+  assert.match(sv, /const done = \(obj\) => \{\n\s+if \(settled\) return;/);
+  assert.match(sv, /child\.on\('close', code => \{\n\s+if \(settled\) return;/);
+  assert.match(sv, /attach\] dialog\.remote/);
+  const links = R('src/pages/main/links.js');
+  assert.match(links, /path\.link-path, path\.link-proj-path/);
+  assert.match(links, /oldPaths\[op\]\.remove\(\)/);
+  assert.match(links, /import \{ assignPositions, computeSubtreeH, createDropdown, createEmojiDropdown,/);
+  assert.match(links, /createDropdown\(node, 'status', S\.STATUS_MAP, node\.status\)/);
+  assert.match(links, /createEmojiDropdown\(node, 'mainline'/);
+  assert.match(links, /querySelector\('\.node-dropdown-arrow'\); if \(arrow\) arrow\.remove\(\)/);
+  assert.doesNotMatch(links, /projTrigger\(/, '旧合并触发器已移除');
+  assert.match(links, /function revalidateOpenMaps\(/);
+  assert.match(links, /addEventListener\('focus'/);
+  assert.match(links, /attach\.reload\.map/);
+  assert.match(links, /attachDialogFallback\(res\.json\.error, !!res\.json\.remote\)/);
+});
+
 // ---------- 前端接线（三端同一套 src/，防止后续重构漏接） ----------
 test('前端接线：links.js 加载、renderConnections 调挂载层、打开文件事件、暂存合并 links、Optimization 预载', () => {
   const R = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');

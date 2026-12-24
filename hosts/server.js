@@ -2169,8 +2169,13 @@ const server = http.createServer((req, res) => {
     if (process.platform === 'win32') {
       const ps1 = path.join(dir, 'open-' + stamp + '.ps1');
       const out = path.join(dir, 'open-' + stamp + '.txt');
-      fs.writeFileSync(ps1, [
+      const err = path.join(dir, 'open-' + stamp + '.err');
+      // 2026-12-24 修复：Windows PowerShell 5.1 按系统 ANSI 代码页读取 .ps1，UTF-8 无 BOM 的中文标题会被误解析（退出码 1）；
+      // 必须写 UTF-8 BOM。错误信息另写 UTF-8 的 .err 文件，避免 stderr 的 OEM 编码在 Node 中显示为乱码。
+      fs.writeFileSync(ps1, '\uFEFF' + [
         'param([string]$OutFile)',
+        '$ErrorActionPreference = "Stop"',
+        'try {',
         'Add-Type -AssemblyName System.Windows.Forms',
         '$d = New-Object System.Windows.Forms.OpenFileDialog',
         '$d.Title = "选择参考文件"',
@@ -2181,25 +2186,78 @@ const server = http.createServer((req, res) => {
         '$w.Show(); $w.Activate() | Out-Null',
         '$r = $d.ShowDialog($w)',
         '$w.Close()',
-        'if ($r -eq "OK") { [IO.File]::WriteAllText($OutFile, $d.FileName, (New-Object Text.UTF8Encoding($false))) } else { exit 2 }'
+        'if ($r -eq "OK") { [IO.File]::WriteAllText($OutFile, $d.FileName, (New-Object Text.UTF8Encoding($false))) } else { exit 2 }',
+        '} catch { [IO.File]::WriteAllText($OutFile + ".err", $_.Exception.Message, (New-Object Text.UTF8Encoding($false))); exit 1 }'
       ].join('\r\n'), 'utf8');
-      return { cmd: 'powershell', args: ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', ps1, out], out, cleanup: [ps1, out] };
+      return { cmd: 'powershell', args: ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', ps1, out], out, err, cleanup: [ps1, out, err] };
     }
     if (process.platform === 'darwin') {
       return { cmd: 'osascript', args: ['-e', 'POSIX path of (choose file with prompt "选择参考文件")'], stdout: true };
     }
     return { cmd: 'zenity', args: ['--file-selection', '--title=选择参考文件'] , stdout: true };
   }
+  // 内置本机文件浏览器（系统对话框在 macOS 权限/无 GUI 会话下可能不可用时兜底；只列目录，不读文件内容）
+  function browseRoots() {
+    const os = require('os');
+    const roots = [];
+    const home = os.homedir();
+    roots.push({ label: '工作目录', path: path.resolve(WORK_DIR).replace(/\\/g, '/') });
+    if (home) roots.push({ label: '用户主目录', path: home.replace(/\\/g, '/') });
+    if (process.platform === 'win32') {
+      for (let c = 65; c <= 90; c++) { const d = String.fromCharCode(c) + ':/'; try { if (fs.existsSync(d)) roots.push({ label: String.fromCharCode(c) + ' 盘', path: d }); } catch (_) {} }
+    } else {
+      roots.push({ label: '根目录', path: '/' });
+      if (process.platform === 'darwin') { try { for (const n of fs.readdirSync('/Volumes')) roots.push({ label: '宗卷', path: '/Volumes/' + n }); } catch (_) {} }
+      else { for (const p of ['/mnt', '/media']) { try { for (const n of fs.readdirSync(p)) roots.push({ label: p, path: p + '/' + n }); } catch (_) {} } }
+    }
+    return roots;
+  }
+  if (urlPath === '/api/dialog/browse' && req.method === 'GET') {
+    const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const os = require('os');
+    let p = String((req.url.split('?')[1] || '').split('&').map(x => x.split('=')).filter(x => x[0] === 'path').map(x => { try { return decodeURIComponent(x.slice(1).join('=')); } catch (_) { return ''; } })[0] || '').trim();
+    if (!p || p === '~') p = os.homedir();
+    else if (p.startsWith('~/') || p.startsWith('~\\')) p = path.join(os.homedir(), p.slice(2));
+    let abs = path.resolve(p);
+    try {
+      if (fs.statSync(abs).isFile()) abs = path.dirname(abs);
+      const names = fs.readdirSync(abs);
+      const truncated = names.length > 3000;
+      const entries = names.slice(0, 3000).map(n => {
+        const full = path.join(abs, n);
+        try { const st = fs.statSync(full); return { name: n, path: full.replace(/\\/g, '/'), dir: st.isDirectory(), size: st.isFile() ? st.size : 0, mtime: st.mtimeMs }; }
+        catch (_) { return null; }
+      }).filter(Boolean).sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, 'zh'));
+      const parent = path.dirname(abs);
+      try { writeLogLine('server', 'info', '[attach] dialog.browse', { path: abs, count: entries.length }); } catch (_) {}
+      send(200, { path: abs.replace(/\\/g, '/'), parent: parent === abs ? '' : parent.replace(/\\/g, '/'), entries, roots: browseRoots(), truncated });
+    } catch (e) { send(404, { error: e && e.code === 'EACCES' ? '没有权限读取该文件夹' : String(e && e.message || e).slice(0, 200) }); }
+    return;
+  }
   if (urlPath === '/api/dialog/open-file' && req.method === 'POST') {
     const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
     const origin = req.headers.origin || '';
     if (origin && origin !== 'http://' + req.headers.host) return send(403, { error: 'Forbidden origin' });
     if (req.headers['x-vcsop-dialog'] !== '1') return send(403, { error: 'Forbidden' });
+    // 2026-12-25：系统对话框只能出现在“运行服务的电脑”上。远程访问（如 Mac 通过局域网打开 Windows 上的服务）时跳过，
+    // 直接让前端用内置“选择本机文件”浏览服务器电脑的文件，避免对话框弹在另一台电脑上、120 秒超时。
+    const clientIp = String((req.socket && req.socket.remoteAddress) || '');
+    const isLoopback = !clientIp || clientIp === '127.0.0.1' || clientIp === '::1' || clientIp === '::ffff:127.0.0.1';
+    if (!isLoopback) {
+      const shown = clientIp.replace(/^::ffff:/, '');
+      try { writeLogLine('server', 'info', '[attach] dialog.remote', { client: shown }); } catch (_) {}
+      return send(200, { cancelled: false, remote: true, error: '远程访问（来自 ' + shown + '）：系统文件对话框只会在运行服务的电脑上弹出，已改用“选择本机文件”浏览服务器电脑上的文件' });
+    }
     let spec;
     try { spec = dialogScript(); } catch (e) { return send(500, { error: e.message }); }
     const started = Date.now();
     try { writeLogLine('server', 'info', '[attach] dialog.open', { platform: process.platform }); } catch (_) {}
+    // 2026-12-25 修复：超时/error/close 可能先后触发，done 必须只执行一次（否则 ERR_HTTP_HEADERS_SENT 会让整个服务崩溃）
+    let settled = false;
     const done = (obj) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       for (const p of spec.cleanup || []) { try { fs.unlinkSync(p); } catch (_) {} }
       try { writeLogLine('server', obj.error ? 'warn' : 'info', '[attach] dialog.result', { cancelled: !!obj.cancelled, error: obj.error || '', ms: Date.now() - started }); } catch (_) {}
       send(200, obj);
@@ -2210,12 +2268,18 @@ const server = http.createServer((req, res) => {
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d.toString(); });
     child.stderr.on('data', d => { stderr += d.toString(); });
-    const timer = setTimeout(() => { try { child.kill(); } catch (_) {} done({ cancelled: false, error: '对话框超时（120 秒），请重试或使用“粘贴路径”' }); }, 120000);
-    child.on('error', e => { clearTimeout(timer); done({ cancelled: false, error: '系统对话框不可用：' + e.message }); });
+    const timer = setTimeout(() => { done({ cancelled: false, error: '对话框超时（120 秒），请重试或使用“选择本机文件”或“粘贴路径”' }); try { child.kill(); } catch (_) {} }, 120000);
+    child.on('error', e => done({ cancelled: false, error: '系统对话框不可用：' + e.message }));
     child.on('close', code => {
+      if (settled) return;
       clearTimeout(timer);
-      if (code === 2 || (process.platform === 'darwin' && /User canceled|-128/.test(stderr))) return done({ cancelled: true });
-      if (code !== 0) return done({ cancelled: false, error: '系统对话框失败（退出码 ' + code + '）：' + (stderr || '').trim().slice(0, 200) });
+      if (code === 2 || (process.platform === 'darwin' && /User canceled|-128|-1743/.test(stderr))) return done({ cancelled: true });
+      if (code !== 0) {
+        let detail = (stderr || '').trim();
+        if (spec.err) { try { const t = fs.readFileSync(spec.err, 'utf8').trim(); if (t) detail = t; } catch (_) {} }
+        if (process.platform === 'darwin' && /-1743/.test(detail)) detail = 'macOS 未授权“自动化/控制其他应用”，请在“系统设置 → 隐私与安全性 → 自动化”中允许 Chrome 终端等宿主控制系统';
+        return done({ cancelled: false, error: '系统对话框失败（退出码 ' + code + '）：' + detail.slice(0, 300) });
+      }
       let picked = stdout;
       if (spec.out) { try { picked = fs.readFileSync(spec.out, 'utf8'); } catch (_) { picked = ''; } }
       picked = String(picked || '').replace(/[\r\n]+$/, '');

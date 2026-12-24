@@ -3809,7 +3809,8 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 .framework-modal-header button.prompt-close-btn:hover { background:#e04040; border-color:#e04040; color:#fff; }
 
 /* ===== 2026-12-24 节点挂载：入口按钮、数量行、画布挂载层、挂载编辑页面、返回路径 ===== */
-.expand-node-btn.attach-btn { position: relative; }
+/* 入口按钮不要用 .attach-btn（那是挂载编辑底部按钮样式），否则会撑高/覆盖图标 */
+.expand-node-btn.attach-entry-btn { position: relative; }
 .attach-badge {
   position: absolute;
   left: calc(100% + 2px);
@@ -3887,29 +3888,33 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
   user-select: text;
 }
 .link-addr.is-error { color: #f0a0a0; border-color: #7a3030; }
-#connectionsSvg path.link-path { stroke: #8a8a8a; stroke-dasharray: 4 3; }
-#connectionsSvg path.link-proj-path { stroke: #6a6a6a; stroke-dasharray: 2 3; }
-.link-proj-node {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  width: 140px;
-  box-sizing: border-box;
-  background: #252526;
-  border: 1px solid #4a4a4a;
-  border-radius: 5px;
-  padding: 3px 6px;
-  color: #d4d4d4;
-  font-size: 12px;
-  line-height: 1.3;
-  pointer-events: auto;
-  cursor: pointer;
-  user-select: none;
-}
-.link-proj-node:hover { border-color: #4a90d9; }
-.link-proj-root { border-color: #4a90d9; }
-.link-proj-head { display: flex; align-items: baseline; gap: 3px; }
-.link-proj-toggle { color: #9cc3ea; font-weight: 700; width: 9px; flex-shrink: 0; }
-.link-proj-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#connectionsSvg path.link-path { stroke: #8a8a8a; }
+#connectionsSvg path.link-proj-path { stroke: #ffffff; }
+/* 2026-12-24：投影节点与画布节点同一套样式（.mindmap-node），只读：不绑编辑事件 */
+.link-proj-node { pointer-events: auto; cursor: pointer; }
+.link-proj-node .node-name-area, .link-proj-node .node-options-area { pointer-events: none; }
+.link-proj-node .node-collapse-toggle { pointer-events: auto; }
+
+/* 本机文件选择窗口（系统对话框兜底） */
+.file-browser-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 34px; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+.file-browser { width: min(640px, calc(100% - 32px)); height: min(520px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--bg-module, #2d2d2d); border: 1px solid #4a4a4a; border-radius: 6px; box-shadow: 0 8px 32px rgba(0,0,0,.5); color: var(--text-editable, #d4d4d4); font-size: 12px; font-family: 'Noto Serif SC', 'Source Han Serif SC', '思源宋体', 'Songti SC', 'STSong', serif; }
+.fb-header { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.fb-path-row { display: flex; gap: 4px; flex-shrink: 0; }
+.fb-up { padding: 0 10px; }
+.fb-roots-row { display: flex; align-items: center; gap: 6px; flex-shrink: 0; color: #888; }
+.fb-roots { flex: 1; height: 24px; }
+.fb-msg { white-space: nowrap; }
+.fb-list { flex: 1; min-height: 0; overflow-y: auto; background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 4px; padding: 2px; }
+.fb-item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; cursor: pointer; border-radius: 3px; }
+.fb-item:hover { background: #2a2a2a; }
+.fb-item.selected { background: #26415e; }
+.fb-icon { width: 16px; height: 16px; object-fit: contain; flex-shrink: 0; }
+.fb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-item.is-dir .fb-name { color: #9cc3ea; }
+.fb-size { color: #777; font-size: 11px; }
+.fb-footer { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.fb-selected { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b0b0b0; }
+.attach-empty.is-err { color: #f0a0a0; }
 .link-proj-meta { color: #888; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-breadcrumb {
   position: absolute;
@@ -3933,7 +3938,8 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 .link-breadcrumb:hover { border-color: #4a90d9; color: #fff; }
 
 /* 挂载编辑（覆盖画布区域，右侧节点信息栏保持可见；字号与设置页一致 12px/13px） */
-.attach-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; background: rgba(15,15,15,.94); }
+/* 底部留出画布缩放工具栏（bottom:1px + 26px + 间隔），避免“保存/取消”被遮挡 */
+.attach-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 34px; z-index: 80; display: flex; background: rgba(15,15,15,.94); }
 .attach-panel {
   position: relative;
   flex: 1;
@@ -3983,7 +3989,7 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 .attach-empty { padding: 8px; text-align: center; color: #777; }
 .attach-footer { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--border-separator, #3a3a3a); flex-shrink: 0; }
 .attach-stats { color: #b0b0b0; white-space: nowrap; }
-.attach-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9cc3ea; }
+.attach-msg { flex: 1; min-width: 0; max-height: 3.4em; overflow-y: auto; white-space: pre-wrap; word-break: break-all; line-height: 1.3; color: #9cc3ea; }
 .attach-msg.is-err { color: #f0a0a0; }
 .attach-btn { height: 26px; padding: 0 14px; background: #3a3a3a; color: #e0e0e0; border: 1px solid #505050; border-radius: 4px; cursor: pointer; font-size: 12px; font-family: inherit; flex-shrink: 0; }
 .attach-btn:hover { background: #505050; }

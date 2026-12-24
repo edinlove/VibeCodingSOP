@@ -289,8 +289,31 @@
 | `[links] check` | `server.log` | 校验条数与各状态计数 |
 | `[attach] dialog.open / result / error` | `server.log` | 平台、是否取消、退出码、错误摘要 |
 
+### 12.3.1 第二轮修复（2026-12-24 23:xx，用户实测反馈 7 项）
+
+| # | 问题 | 修复 |
+|---|---|---|
+| 1 | 挂载编辑底部“保存”被画布缩放工具栏遮挡 | 覆盖层底部留出工具栏高度（`bottom: 34px`），不再覆盖缩放按钮 |
+| 2 | 右侧“挂载”按钮只有边框、没有图标 | 入口按钮误用了底部按钮的 `.attach-btn` 类（height 26px/padding 0 14px），改为 `attach-entry-btn` |
+| 3 | 参考文件“打开”失败（Mac Chrome 与 Windows 浏览器），错误信息被截断 | Windows：PowerShell 5.1 按 ANSI 读取无 BOM 的 UTF-8 `.ps1`，中文标题被误解析 → 写 UTF-8 BOM，错误另写 UTF-8 `.err` 文件；macOS：识别 -1743 权限错误；失败时自动切换到内置“选择本机文件”窗口（新接口 `GET /api/dialog/browse`，按目录浏览任意本机文件夹）；状态行改为可换行、完整显示 |
+| 4 | 超链接输入框点不动、“添加”无反应 | 画布 `mousedown` 把挂载编辑当空白画布（清空选择 + 框选 + preventDefault）；对 `.attach-overlay`、`.link-layer`、`.link-breadcrumb`、`.file-browser-overlay` 提前返回，并在覆盖层内阻止 mousedown 冒泡 |
+| 5 | 图标过小、图标间距过密、连线为虚线 | 图标 22→33px（×1.5），图标与父节点横向距离 16→24（×1.5），图标间距 6→12（×2）；连线改实线（灰色图标连线，白色投影连线） |
+| 6 | 被挂导图投影是文本框，覆盖图标，样式/间距不一致 | 投影节点改用画布节点的同一套 DOM 与 CSS（`.mindmap-node`：名称区、状态/类型图标、优先级/主线、折叠按钮），不绑定编辑事件（只读）；布局复用 `computeSubtreeH/assignPositions`，节点宽度、横向间距、纵向间距与画布一致 |
+| 7 | 展开导图报 `renderProjNode is not defined` | 补齐 `renderProjNode(layer, link, node)`，根节点与全部展开子节点统一渲染；补充源码断言测试 |
+
+### 12.3.2 第三轮修复（2026-12-25 00:xx，Mac 远程访问 Windows 服务实测）
+
+| # | 问题 | 原因与修复 |
+|---|---|---|
+| 远程 | Mac 浏览器打开 `http://<Windows IP>:5501/`，点“打开”后对话框弹在 Windows 上、Mac 等待 120 秒超时，随后服务崩溃（`ERR_HTTP_HEADERS_SENT`），内置浏览显示“Failed to fetch” | ① 系统对话框只能出现在运行服务的电脑上：服务端检测来源 IP，非本机（127.0.0.1/::1）直接返回 `remote:true`，前端立刻打开内置“选择本机文件”浏览服务器电脑的文件；② `done` 加 `settled` 标记，超时/error/close 只响应一次，不再二次写响应导致服务退出 |
+| 1 | 投影展开各层级后连线错位；点折叠按钮连线不消失 | 单独重绘挂载层（折叠/展开投影）时没有清掉旧的挂载连线，旧线叠加。`renderLinkLayer` 开头只移除 `path.link-path / path.link-proj-path`（不动真实节点连线）后重画 |
+| 2 | 样式尽量复用 | 投影节点直接调用 layout.js 的 `createDropdown / createEmojiDropdown` 生成状态/类型/优先级/主线，与普通节点同一套 DOM 与 CSS |
+| 3 | 被挂导图更新何时可见 | 画布使用缓存（按 mtime）。新增：窗口重新获得焦点时复查已展开导图，mtime 变化则重新读取并重绘（日志 `attach.reload.map`）；收起再展开图标、重新打开当前文件或刷新页面也会读取最新内容 |
+| 4 | 第二行图标挤在一起、末尾有多余“▾” | 之前把四项合并成一个触发器；改为四个独立触发器（与普通节点一致的 2px 间距），只读去掉菜单与“▾”三角 |
+| 5 | Markdown 预览 / TodoList / Table 视图不含被挂导图节点 | 设计如此：投影是“只读附属资料”，不属于当前文件。若纳入，会改变当前文件的节点计数/ID 集合，MD 导出会把别人的节点写进当前文件，TodoList/Table 统计失真，且被挂文件变化后当前文件视图跟着变。被挂导图全文已进入 Deck 输出（文末“挂载资料”），需要编辑用“打开此导图为当前文件” |
+
 ### 12.4 验证证据（Windows）
 
-- 挂载专项 `node --test test/attach.test.js`：10/10；全量 17 文件 **205/205、fail 0、退出码 0**，日志 `tmp/vcsop-attach-full-test.log`。
-- `npm run build`：退出码 0，`tmp/frontend-build.json` 6 个页面 ok、errors 空，日志 `tmp/vcsop-attach-build.log`。
+- 挂载专项 `node --test test/attach.test.js`：13/13（第二轮：目录浏览接口与修复项断言；第三轮：远程跳过、重复响应防护、连线清理、只读下拉复用、焦点复查）；全量 17 文件 **207/207、fail 0、退出码 0**，日志 `tmp/vcsop-attach-full-test.log`。
+- `npm run build`：退出码 0，`tmp/frontend-build.json` 6 个页面 ok、errors 空，日志 `tmp/vcsop-attach-build.log`、`tmp/vcsop-attach-r2-build.log`、`tmp/vcsop-attach-r3-build.log`。
 - 未做：三宿主（网页 / Obsidian / VS Code）实机 UI 验收与 Mac 系统文件对话框验证；未 commit、未打包发布。

@@ -6,7 +6,7 @@ import { clientLog } from '../../core/logger.js';
 import { showToastMsg } from '../../core/ui/toast.js';
 import { generateUUID } from '../../core/utils.js';
 import { saveState } from './history.js';
-import { fullRender, getNodeW } from './layout.js';
+import { assignPositions, computeSubtreeH, createDropdown, createEmojiDropdown, fullRender, getNodeW } from './layout.js';
 import { collectFormatErrors } from './md.js';
 import { getSelected } from './panel.js';
 import { findNode, generateMetadata } from './tree.js';
@@ -19,8 +19,8 @@ var ICONS = {
   mapClosed: 'assets/icon-mindmap-close.png',
   mapOpen: 'assets/icon-mindmap-open.png'
 };
-var ICON_SIZE = 22, ICON_GAP_X = 16, ROW_GAP = 6, ADDR_MAX_W = 220, ADDR_OFFSET = 8;
-var PROJ_ROW_H = 30, PROJ_V_GAP = 6, PROJ_GAP_X = 56, PROJ_W = 140;
+// 2026-12-24 23:xx 按用户反馈调整：图标 ×1.5（22→33），图标与父节点横向距离 ×1.5（16→24），图标间距 ×2（6→12）
+var ICON_SIZE = 33, ICON_GAP_X = 24, ROW_GAP = 12, ADDR_MAX_W = 220, ADDR_OFFSET = 8;
 var LINK_DEPTH_MAX = 20;
 var SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -31,9 +31,9 @@ var DOC_CACHE = {};                  // 小写 path -> { mtime, result }（展�
 var returnStack = [];                // “打开此导图为当前文件”的返回栈
 var openingForLink = null;           // 正在为挂载链接打开文件（用于保留返回栈）
 var attach = null;                   // 挂载编辑草稿
+var fb = { cwd: '', sel: null };     // 内置本机文件浏览器（系统对话框不可用时的兜底）
 
 function keyOf(l) { try { return VCSOPParser.linkKey(l); } catch (e) { return ''; } }
-function mapKey(path) { return 'map:workdir:' + String(path || '').toLowerCase(); }
 function nodeLinks(node) { return node && Array.isArray(node.links) ? node.links : []; }
 function mapBaseName(path) { return String(path || '').replace(/^todos\//i, ''); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -47,6 +47,7 @@ function truncMid(p, max) {
 function pathSep(p) { return String(p || '').replace(/\\/g, '/'); }
 function fileBaseName(p) { var parts = pathSep(p).split('/'); return parts[parts.length - 1] || p; }
 function isAbsPath(p) { p = pathSep(p); return /^[a-zA-Z]:\//.test(p) || p.charAt(0) === '/'; }
+function fmtSize(n) { n = +n || 0; if (n < 1024) return n + ' B'; if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'; return (n / 1024 / 1024).toFixed(1) + ' MB'; }
 
 function postJson(url, body) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
@@ -126,38 +127,83 @@ function linkStateLabel(state) {
 }
 function linkAddrText(link) {
   if (link.type === 'url') return link.url;
-  if (link.type === 'file' && link.base === 'absolute') return link.path;
   return link.path;
 }
 
-function addSvgPath(x1, y1, x2, y2, cls) {
+// 实线连线（2026-12-24：用户要求不再使用虚线）
+function addSvgPath(x1, y1, x2, y2, cls, stroke) {
   var midX = (x1 + x2) / 2;
   var path = document.createElementNS(SVG_NS, 'path');
   path.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' C ' + midX + ' ' + y1 + ', ' + midX + ' ' + y2 + ', ' + x2 + ' ' + y2);
   path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', stroke || '#8a8a8a');
   path.setAttribute('stroke-width', '1');
   path.setAttribute('class', cls || 'link-path');
   S.svg.appendChild(path);
 }
 
-function projSelfH(node) {
-  var kids = node.collapsed ? [] : (node.children || []);
-  if (!kids.length) return PROJ_ROW_H;
-  var t = 0;
-  kids.forEach(function(c, i) { t += projSelfH(c) + (i ? PROJ_V_GAP : 0); });
-  return Math.max(PROJ_ROW_H, t);
+// ---------- 只读投影：与画布节点同一套 DOM/CSS（不绑定编辑事件） ----------
+var PRIORITY_NUM = { '1️⃣': '1', '2️⃣': '2', '3️⃣': '3', '4️⃣': '4', '5️⃣': '5' };
+// 2026-12-25：第二行（状态/类型/优先级/主线）复用画布节点的 createDropdown/createEmojiDropdown 同一套 DOM 与样式；
+// 只读 → 去掉下拉菜单与“▾”三角，保留与普通节点一致的 2px 间距和独立方块。
+function projTriggers(node) {
+  var list = [];
+  if (node.status && S.STATUS_MAP[node.status]) list.push(createDropdown(node, 'status', S.STATUS_MAP, node.status));
+  if (node.type && S.TYPE_MAP[node.type]) list.push(createDropdown(node, 'type', S.TYPE_MAP, node.type));
+  if (node.priority) list.push(createEmojiDropdown(node, 'priority', ['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣'], node.priority));
+  if (node.mainline) list.push(createEmojiDropdown(node, 'mainline', ['🔴','🟢'], node.mainline));
+  list.forEach(function(dd) {
+    var menu = dd.querySelector('.node-dropdown-menu'); if (menu) menu.remove();
+    var arrow = dd.querySelector('.node-dropdown-arrow'); if (arrow) arrow.remove();
+    dd.removeAttribute('data-node-id');
+    dd.classList.add('is-readonly');
+    dd.title = '只读：编辑请用“打开此导图为当前文件”';
+  });
+  return list;
 }
-function layoutProj(node, left, cy) {
-  node._px = left; node._py = cy;
-  var kids = node.collapsed ? [] : (node.children || []);
-  if (!kids.length) return;
-  var total = 0;
-  kids.forEach(function(c, i) { total += projSelfH(c) + (i ? PROJ_V_GAP : 0); });
-  var y = cy - total / 2;
-  kids.forEach(function(c, i) {
-    var h = projSelfH(c);
-    layoutProj(c, left + PROJ_W + PROJ_GAP_X, y + h / 2);
-    y += h + (i < kids.length - 1 ? PROJ_V_GAP : 0);
+function createProjNodeEl(node, link) {
+  var e = el('div', 'mindmap-node link-proj-node');
+  e.setAttribute('data-link-id', link.id || '');
+  e.setAttribute('data-proj-id', node.id || '');
+  if (node.priority && PRIORITY_NUM[node.priority]) { e.setAttribute('data-priority', node.priority); e.setAttribute('data-priority-num', PRIORITY_NUM[node.priority]); e.classList.add('priority-' + PRIORITY_NUM[node.priority]); }
+  if (node.status) e.setAttribute('data-status', node.status);
+  if (node.mainline) e.setAttribute('data-mainline', node.mainline);
+  if (node.mainline === '🔴') e.classList.add('red-border');
+  if (node.status === 'O') e.classList.add('ongoing-bg');
+  if (node.status === 'D') e.classList.add('done-bg');
+  if (node.status === 'C') e.classList.add('cancel-bg');
+  e.style.left = node._x + 'px';
+  e.style.top = node._y + 'px';
+  e.style.transform = 'translate(-50%,-50%)';
+  e.style.width = getNodeW(node) + 'px';
+  var name = el('div', 'node-name-area' + ((!node.title || node.title === '新节点') ? ' is-placeholder' : ''));
+  name.appendChild(el('span', 'node-seq', (node.seq != null ? node.seq : '') + (node.seq != null ? '. ' : '')));
+  name.appendChild(el('span', 'node-title-text', node.title || '新节点'));
+  e.appendChild(name);
+  var opts = el('div', 'node-options-area');
+  projTriggers(node).forEach(function(t) { opts.appendChild(t); });
+  e.appendChild(opts);
+  if ((node.children || []).length) {
+    var ci = el('span', 'node-collapse-toggle', node.collapsed ? '+' : '−');
+    ci.title = node.collapsed ? '展开子节点' : '折叠子节点';
+    e.appendChild(ci);
+  }
+  e.title = '只读投影（来自 ' + link.path + '）：点击展开/折叠；编辑请用右侧“打开此导图为当前文件”';
+  return e;
+}
+function nodeWOf(n) { return getNodeW(n); }
+function drawProjConns(n) {
+  if (n.collapsed || !(n.children || []).length) return;
+  n.children.forEach(function(c) {
+    addSvgPath(n._x + nodeWOf(n) / 2, n._y, c._x - nodeWOf(c) / 2, c._y, 'link-proj-path normal-path', c.mainline === '🔴' ? '#e02020' : '#ffffff');
+    drawProjConns(c);
+  });
+}
+function renderProjNode(layer, link, n) {
+  if (n.collapsed) return;
+  (n.children || []).forEach(function(c) {
+    layer.appendChild(createProjNodeEl(c, link));
+    renderProjNode(layer, link, c);
   });
 }
 
@@ -166,13 +212,19 @@ function renderLinkLayer() {
   var t0 = performance.now();
   var old = S.content.querySelector('.link-layer');
   if (old) old.remove();
+  // 2026-12-25 修复：单独重绘挂载层时（点投影折叠/展开、刷新）必须清掉旧的挂载连线，
+  // 否则折叠后连线不消失、重复叠加导致与节点错位。
+  var oldPaths = S.svg.querySelectorAll('path.link-path, path.link-proj-path');
+  for (var op = 0; op < oldPaths.length; op++) oldPaths[op].remove();
+  S.subtreeHCacheVer++;
   var layer = el('div', 'link-layer');
   var count = 0;
   (function walk(node) {
     var links = nodeLinks(node).filter(function(l) { return l && (l.type === 'map' || l.type === 'file' || l.type === 'url'); });
     if (links.length) {
       var right = node._x + getNodeW(node) / 2;
-      var iconCx = right + ICON_GAP_X + ICON_SIZE / 2;
+      var iconLeft = right + ICON_GAP_X;
+      var iconCx = iconLeft + ICON_SIZE / 2;
       var rowH = ICON_SIZE + ROW_GAP;
       var top = node._y - (links.length * rowH - ROW_GAP) / 2 + ICON_SIZE / 2;
       links.forEach(function(l, i) {
@@ -195,11 +247,11 @@ function renderLinkLayer() {
         if (stl) { ic.classList.add('has-state'); ic.appendChild(el('span', 'link-dot')); }
         ic.title = tip + (stl ? '（' + stl + '）' : '');
         layer.appendChild(ic);
-        addSvgPath(right, node._y, iconCx - ICON_SIZE / 2, cy, 'link-path');
+        addSvgPath(right, node._y, iconLeft, cy, 'link-path', '#8a8a8a');
         count++;
         if (S.linkAddr[l.id] && (l.type === 'file' || l.type === 'url')) {
           var a = el('div', 'link-addr', stl && (st.state === 'missing' || st.state === 'invalid') ? stl + '：' + linkAddrText(l) : linkAddrText(l));
-          a.style.left = (iconCx + ICON_SIZE / 2 + ADDR_OFFSET) + 'px';
+          a.style.left = (iconLeft + ICON_SIZE + ADDR_OFFSET) + 'px';
           a.style.top = cy + 'px';
           a.style.maxWidth = ADDR_MAX_W + 'px';
           a.title = linkAddrText(l) + (st && st.external ? '\n（本机外部绝对路径，换电脑可能失效）' : '');
@@ -209,31 +261,17 @@ function renderLinkLayer() {
           var doc = S.linkDocs[keyOf(l)];
           var root = doc && doc.root;
           if (root) {
-            root._px = iconCx + ICON_SIZE / 2 + PROJ_GAP_X; root._py = cy;
-            projSelfH(root); layoutProj(root, root._px, root._py);
-            addSvgPath(iconCx + ICON_SIZE / 2, cy, root._px - PROJ_GAP_X, root._py, 'link-proj-path');
-            (function renderKids(n) {
-              if (n.collapsed) return;
-              (n.children || []).forEach(function(c) {
-                addSvgPath(n._px + PROJ_W, n._py, c._px - PROJ_GAP_X, c._py, 'link-proj-path');
-                renderProjNode(layer, l, c);
-                renderKids(c);
-              });
-            })(root);
-            var rn = el('div', 'link-proj-node link-proj-root' + (root.collapsed ? ' is-collapsed' : ''));
-            rn.style.left = root._px + 'px'; rn.style.top = root._py + 'px';
-            rn.setAttribute('data-link-id', l.id);
-            rn.setAttribute('data-proj-id', root.id || '');
-            var rh = el('div', 'link-proj-head');
-            if ((root.children || []).length) rh.appendChild(el('span', 'link-proj-toggle', root.collapsed ? '+' : '−'));
-            rh.appendChild(el('span', 'link-proj-title', root.title || '未命名节点'));
-            rn.appendChild(rh);
-            rn.appendChild(el('div', 'link-proj-meta', '只读投影 · ' + (doc.state === 'ok' ? linkStateLabel(node._linkState && node._linkState[keyOf(l)]) || '点击展开' : '加载失败')));
-            rn.title = '只读投影（来自 ' + l.path + '）：点击展开/折叠；编辑请用右侧“打开此导图为当前文件”';
-            layer.appendChild(rn);
+            var rootLeft = iconLeft + ICON_SIZE + S.H_GAP;
+            var widths = {};
+            computeSubtreeH(root, widths);
+            assignPositions(root, rootLeft, cy, widths);
+            addSvgPath(iconLeft + ICON_SIZE, cy, root._x - nodeWOf(root) / 2, root._y, 'link-proj-path normal-path', '#8a8a8a');
+            drawProjConns(root);
+            layer.appendChild(createProjNodeEl(root, l));
+            renderProjNode(layer, l, root);
           } else if (doc && (doc.state === 'parse-error' || doc.state === 'missing')) {
             var er = el('div', 'link-addr is-error', (doc.state === 'parse-error' ? '导图格式错误：' : '文件缺失：') + mapBaseName(l.path));
-            er.style.left = (iconCx + ICON_SIZE / 2 + ADDR_OFFSET) + 'px';
+            er.style.left = (iconLeft + ICON_SIZE + ADDR_OFFSET) + 'px';
             er.style.top = cy + 'px';
             er.title = doc.error || '';
             layer.appendChild(er);
@@ -344,7 +382,7 @@ function renderBreadcrumb() {
   if (!bc || !tx) return;
   if (!returnStack.length || !S.currentFileName) { bc.style.display = 'none'; return; }
   var top = returnStack[returnStack.length - 1];
-  tx.textContent = '← 返回 ' + returnStack[0].file + (top.ownerTitle ? ' › ' + top.ownerTitle : '') + (top.ownerId ? '' : '');
+  tx.textContent = '← 返回 ' + returnStack[0].file + (top.ownerTitle ? ' › ' + top.ownerTitle : '');
   bc.style.display = '';
 }
 function openLinkedMap(node, link) {
@@ -386,6 +424,7 @@ function attachSetMsg(msg, isErr) {
   if (!m) return;
   m.textContent = msg || '';
   m.className = 'attach-msg' + (isErr ? ' is-err' : '');
+  m.title = msg || '';
 }
 function attachStats(extra) {
   var s = '思维导图 ' + attach.map.length + ' · 参考文件 ' + attach.file.length + ' · 超链接 ' + attach.url.length;
@@ -455,7 +494,7 @@ function attachAddFile(p) {
   var path = pathSep(String(p || '').trim());
   if (!path) return;
   if (!isAbsPath(path)) { attachSetMsg('请使用绝对路径：' + p, true); clientLog('info', 'attach.add.invalid', { path: p }); showToastMsg('请使用绝对路径（如 D:\\资料\\a.pdf 或 /Users/me/a.pdf）'); return; }
-  if (path.indexOf('..') >= 0 && path.split('/').indexOf('..') >= 0) { attachSetMsg('路径不能包含 ..：' + p, true); return; }
+  if (path.split('/').indexOf('..') >= 0) { attachSetMsg('路径不能包含 ..：' + p, true); return; }
   if (attach.file.some(function(x) { return x.path.toLowerCase() === path.toLowerCase(); })) { attachSetMsg('已存在：' + path, true); clientLog('info', 'attach.add.dup', { path: path }); showToastMsg('已存在：' + path); return; }
   attach.file.push({ path: path, base: 'absolute' });
   clientLog('info', 'attach.pick.ref', { path: path, result: 'add' });
@@ -507,9 +546,10 @@ function openAttachEditor() {
 }
 function closeAttachEditor() {
   if (!attach) return;
+  hideFilePicker();
+  hideFileBrowser();
   $id('attachOverlay').style.display = 'none';
   $id('attachConfirm').style.display = 'none';
-  hideFilePicker();
   clientLog('info', 'attach.cancel', { node: attach.nodeId });
   attach = null;
 }
@@ -542,7 +582,6 @@ function saveAttachEditor() {
     return;
   }
   generateMetadata(node);
-  // 已展开导图按新 linkKey 保留展开状态；新增默认折叠
   var nid = node.id;
   closeAttachEditor();
   fullRender();
@@ -573,6 +612,7 @@ function refreshPanelLinkState(node) {
   });
 }
 
+// ---------- 本机文件选择：系统对话框 + 内置浏览器兜底 ----------
 function openSystemFileDialog() {
   var btn = $id('attachOpenFileBtn');
   if (btn.disabled) return;
@@ -583,20 +623,114 @@ function openSystemFileDialog() {
     .then(function(r) { return r.json().then(function(j) { return { status: r.status, json: j }; }); })
     .then(function(res) {
       btn.disabled = false;
-      if (res.status !== 200 || !res.json) { attachSetMsg('系统对话框不可用（HTTP ' + res.status + '），请用“粘贴路径”', true); $id('attachPasteRow').style.display = ''; return; }
+      if (res.status !== 200 || !res.json) { attachDialogFallback('系统对话框不可用（HTTP ' + res.status + '）'); return; }
       if (res.json.cancelled) { attachSetMsg('已取消选择'); return; }
-      if (res.json.error) { attachSetMsg('系统对话框不可用：' + res.json.error + '，请用“粘贴路径”', true); $id('attachPasteRow').style.display = ''; return; }
+      if (res.json.error) { attachDialogFallback(res.json.error, !!res.json.remote); return; }
       if (res.json.path) { attachAddFile(res.json.path); clientLog('info', 'attach.dialog.result', { ms: fmtMs(t0), ok: true }); }
     })
     .catch(function(e) {
       btn.disabled = false;
-      attachSetMsg('系统对话框调用失败：' + (e && e.message || e) + '，请用“粘贴路径”', true);
-      $id('attachPasteRow').style.display = '';
+      attachDialogFallback('系统对话框调用失败：' + (e && e.message || e));
     });
+}
+function attachDialogFallback(err, remote) {
+  var msg = (remote ? err : '系统对话框不可用：' + err) + '。已切换到“选择本机文件”窗口';
+  attachSetMsg(msg, true);
+  showToastMsg(remote ? '远程访问：已打开服务器电脑的文件选择窗口' : '系统对话框不可用，已打开内置文件选择窗口');
+  clientLog('warn', 'attach.dialog.fallback', { remote: !!remote, error: String(err || '').slice(0, 300) });
+  fb.cwd = fb.cwd || (attach && attach.lastDir) || '';
+  showFileBrowser(fb.cwd);
+}
+function showFileBrowser(path) {
+  $id('fileBrowserOverlay').style.display = 'flex';
+  fb.sel = null;
+  fbPickLabel();
+  fbLoad(path || fb.cwd || '');
+}
+function hideFileBrowser() {
+  var o = $id('fileBrowserOverlay');
+  if (o) o.style.display = 'none';
+}
+function fbPickLabel() {
+  var s = $id('fbSelected'), b = $id('fbPickBtn');
+  if (!s || !b) return;
+  if (fb.sel) { s.textContent = '已选：' + fb.sel; s.title = fb.sel; b.disabled = false; }
+  else { s.textContent = '单击选择文件（单击文件夹进入）'; s.title = ''; b.disabled = true; }
+}
+function fbLoad(p) {
+  var list = $id('fbList');
+  list.innerHTML = '';
+  list.appendChild(el('div', 'attach-empty', '正在读取…'));
+  fetch('/api/dialog/browse?path=' + encodeURIComponent(p || ''))
+    .then(function(r) { return r.json().then(function(j) { return { status: r.status, json: j }; }); })
+    .then(function(res) {
+      if (res.status !== 200 || !res.json || res.json.error) {
+        list.innerHTML = '';
+        list.appendChild(el('div', 'attach-empty is-err', '无法读取目录：' + ((res.json && res.json.error) || ('HTTP ' + res.status))));
+        return;
+      }
+      fbRender(res.json);
+    })
+    .catch(function(e) {
+      list.innerHTML = '';
+      list.appendChild(el('div', 'attach-empty is-err', '网络错误：' + (e && e.message || e)));
+    });
+}
+function fbRender(j) {
+  fb.cwd = j.path;
+  fb.parent = j.parent || '';
+  $id('fbPathInput').value = j.path;
+  $id('fbUpBtn').disabled = !j.parent;
+  var rs = $id('fbRoots');
+  rs.innerHTML = '';
+  (j.roots || []).forEach(function(r) {
+    var o = document.createElement('option');
+    o.value = r.path; o.textContent = r.label + '（' + r.path + '）';
+    rs.appendChild(o);
+  });
+  var list = $id('fbList');
+  list.innerHTML = '';
+  var entries = j.entries || [];
+  $id('fbMsg').textContent = entries.length + ' 项' + (j.truncated ? '（仅显示前 3000 项）' : '');
+  if (!entries.length) list.appendChild(el('div', 'attach-empty', '（空文件夹）'));
+  entries.forEach(function(x) {
+    var row = el('div', 'fb-item' + (x.dir ? ' is-dir' : ''));
+    var fi = document.createElement('img'); fi.className = 'fb-icon'; fi.src = x.dir ? 'assets/icon-folder.png' : 'assets/icon-file.png'; fi.alt = x.dir ? '文件夹' : '文件'; row.appendChild(fi);
+    row.appendChild(el('span', 'fb-name', x.name));
+    row.appendChild(el('span', 'fb-size', x.dir ? '' : fmtSize(x.size)));
+    row.title = x.path;
+    row.addEventListener('click', function() {
+      list.querySelectorAll('.fb-item.selected').forEach(function(e) { e.classList.remove('selected'); });
+      row.classList.add('selected');
+      fb.sel = x.dir ? null : x.path;
+      fbPickLabel();
+    });
+    row.addEventListener('dblclick', function() { if (x.dir) fbLoad(x.path); else fbPick(); });
+    list.appendChild(row);
+  });
+  clientLog('info', 'attach.dialog.browse', { path: j.path, count: entries.length });
+}
+function fbPick() {
+  if (!fb.sel) return;
+  if (attach) attach.lastDir = pathSep(fb.sel).replace(/\/[^/]*$/, '');
+  attachAddFile(fb.sel);
+  hideFileBrowser();
+  clientLog('info', 'attach.dialog.result', { ok: true, via: 'browse' });
+}
+function bindFileBrowser() {
+  $id('fbCloseBtn').addEventListener('click', hideFileBrowser);
+  $id('fbCancelBtn').addEventListener('click', hideFileBrowser);
+  $id('fbPickBtn').addEventListener('click', fbPick);
+  $id('fbUpBtn').addEventListener('click', function() { if (fb.parent) fbLoad(fb.parent); });
+  $id('fbGoBtn').addEventListener('click', function() { fbLoad($id('fbPathInput').value); });
+  $id('fbPathInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); fbLoad(this.value); } });
+  $id('fbRoots').addEventListener('change', function() { if (this.value) fbLoad(this.value); });
 }
 
 function bindAttachEvents() {
   $id('attachBtn').addEventListener('click', function(e) { e.stopPropagation(); openAttachEditor(); });
+  var ov = $id('attachOverlay');
+  ['mousedown', 'pointerdown'].forEach(function(ev) { ov.addEventListener(ev, function(e) { e.stopPropagation(); }); });
   $id('attachCloseBtn').addEventListener('click', requestCloseAttach);
   $id('attachCancelBtn').addEventListener('click', requestCloseAttach);
   $id('attachSaveBtn').addEventListener('click', saveAttachEditor);
@@ -614,6 +748,7 @@ function bindAttachEvents() {
   $id('attachUrlInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); attachAddUrl(this.value); } });
   $id('filePickerCloseBtn').addEventListener('click', function() { hideFilePicker(); });
   $id('linkBreadcrumb').addEventListener('click', returnToOriginal);
+  bindFileBrowser();
 }
 
 document.addEventListener('keydown', function(e) {
@@ -625,12 +760,46 @@ document.addEventListener('keydown', function(e) {
     return;
   }
   if (e.key === 'Escape') {
+    var fbOv = document.getElementById('fileBrowserOverlay');
+    if (fbOv && fbOv.style.display === 'flex') { e.preventDefault(); e.stopImmediatePropagation(); hideFileBrowser(); return; }
     var fp = document.getElementById('filePickerOverlay');
     if (fp && fp.style.display === 'flex') { e.stopPropagation(); hideFilePicker(); return; }
     e.preventDefault(); e.stopImmediatePropagation();
     requestCloseAttach();
   }
 }, true);
+
+// 2026-12-25：被挂导图文件更新后，窗口重新获得焦点时自动复查已展开的导图（按 mtime 判断，未变则复用缓存）
+function revalidateOpenMaps() {
+  if (!S.data) return;
+  var jobs = [];
+  (function walk(n) {
+    if (!n) return;
+    nodeLinks(n).forEach(function(l) {
+      if (!l || l.type !== 'map' || !S.linkOpen[l.id]) return;
+      var k = keyOf(l);
+      jobs.push(loadMapDoc(l.path).then(function(doc) {
+        n._linkState = n._linkState || {};
+        if (doc.state !== 'ok') { n._linkState[k] = { state: doc.state }; return; }
+        var old = S.linkDocs[k];
+        if (old && old.root === doc.root) { n._linkState[k] = { state: 'ok', title: doc.title || '' }; return; }
+        S.linkDocs[k] = doc;
+        n._linkState[k] = { state: 'ok', title: doc.title || '' };
+        clientLog('info', 'attach.reload.map', { path: l.path, nodes: (function c(x) { return x ? 1 + (x.children || []).reduce(function(a, y) { return a + c(y); }, 0) : 0; })(doc.root) });
+      }));
+    });
+    if (!n.collapsed) (n.children || []).forEach(walk);
+  })(S.data);
+  if (!jobs.length) return;
+  Promise.all(jobs).then(function() { renderLinkLayer(); }).catch(function() {});
+}
+var lastFocusCheck = 0;
+window.addEventListener('focus', function() {
+  var now = Date.now();
+  if (now - lastFocusCheck < 1500) return;
+  lastFocusCheck = now;
+  revalidateOpenMaps();
+});
 
 S.linkLayerRender = renderLinkLayer;
 S.linkPanelRefresh = refreshLinkPanel;

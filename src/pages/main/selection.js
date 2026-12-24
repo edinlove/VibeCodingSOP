@@ -267,7 +267,8 @@ function clearPanel() {
   }
 
 S.canvas.addEventListener('mousedown', function(e) {
-    if (e.target.closest('.mindmap-node') || e.target.closest('.zoom-controls') || e.target.closest('.shortcut-panel')) return;
+    if (e.target.closest('.mindmap-node') || e.target.closest('.zoom-controls') || e.target.closest('.shortcut-panel') ||
+        e.target.closest('.attach-overlay') || e.target.closest('.link-layer') || e.target.closest('.link-breadcrumb') || e.target.closest('.file-browser-overlay')) return;
     // Clear multi-select
     S.selectedIds.clear();
     S.selectedId = null;
