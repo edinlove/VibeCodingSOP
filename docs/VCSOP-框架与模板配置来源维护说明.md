@@ -219,8 +219,12 @@ seeds/
 
 - 查看：Library 筛选栏“全部模板来源”；卡片“一般模板”右侧徽标；编辑弹窗“模板来源（只读）”。
 - 改名：设置 → 配置 → Library分组&标签 → 模板来源（写入 `promptTemplateConfig.json` 的 `promptTemplateSources`）。
-- **迁移/备份必须包含 `vcsop/seed.json`**：它是“哪些文件是出厂内置、出厂内容是什么”的台账。丢失后，所有内置框架会变成“自定义”，内置模板会变成“自定义”。若怀疑台账损坏，可停止服务后删除 `vcsop/seed.json`，重启会重建（只记录缺失文件的校验值，已存在的文件不会补记，因此来源会偏保守地显示“自定义/内置·已修改”）。
-- **`scripts/vcsop-data.js` 迁移工具尚未完全适配**：`export` 已包含 `todos/ historylog/ library/ frameworks/ exports/ logs/ seed.json`，但 `doctor` 与链接重写的路径判断仍按旧 `todo/`、`prompt/promptTemplateLibrary.json`。在重写工具前，用“整体复制 `vcsop/`”做备份/迁移，不要依赖 doctor 结论。
+- **迁移/备份必须包含 `vcsop/seed.json`**：它是“哪些文件是出厂内置、出厂内容是什么、补入时的内置版本（`versions`）”的台账。丢失后，所有内置框架会变成“自定义”，内置模板会变成“自定义”；重启会重建台账，但只对与当前种子逐字一致的文件补记校验值与版本（内置来源保持正确），被改过或旧版的文件不补记（来源保守显示“内置·已修改”）。
+- **`scripts/vcsop-data.js` 已按 vcsop/ 布局重写（工具 v2 / 包 v3，2026-12-24）**：export/verify/import/doctor/rollback 都按 `todos/ library/ frameworks/ historylog/ exports/ seed.json`（+ 可选 `backups/ logs/`）处理；详见 README「数据迁移工具」。整目录复制 `vcsop/` 仍是最简单的备份方式，二者任选。
+
+### 7.7 内置片段新版提示（P2b 10.7，2026-12-24）
+
+Library 内置模板（种子库中有同 ID）在编辑弹窗显示“内置对照”：**一致**（与内置默认相同）/ **有新版可用**（本机副本仍是首次补入的旧版，内置已升级）/ **本地修改**（你改过；若基于旧版修改且内置已升级，同时提示“有新版可用”）。卡片上出现“有新版”徽标；只有片段模板（`library/snippets/` 中的 snip-1、snip-2）提供“查看内置原文 / 查看差异 / 恢复内置内容”，恢复前自动备份，**不会静默覆盖**。判断依据：`/api/library/sources` 返回的 `updates`（`seed.json.versions` 记录补入时版本，`seed.json.files` 记录补入时校验值，与当前 `seeds/` 对比）。
 
 ---
 

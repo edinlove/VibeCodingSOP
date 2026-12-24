@@ -336,19 +336,19 @@ Obsidian 构建（`scripts/build-obsidian.js`）与 Vite 静态目录复制（`v
 - 模板：读写统一使用 `<数据目录>/vcsop/library/<general|rules|llm-instructions|snippets>/`（按 Deck 用途分目录；插件模式下不读插件代码目录）。读取接口（`GET /api/prompt/template/:file`）兼容库中 `file` 字段的写法（`./library/general/<名>.md`，以及旧的 `./prompt/template/<名>.md`）与裸文件名，路径穿越一律拒绝。内置模板与框架只读存放在代码包 `seeds/`，首次启动补缺失文件、不覆盖，见 [维护说明](./docs/VCSOP-框架与模板配置来源维护说明.md)。编辑模板时，若标题/版本/日期改变导致文件名变化，先重命名文件再写库，失败则不改库。
 - 文件名：用户输入的标题/文件名先净化（非法字符 `/\:*?"<>|` 替换为 `-`，去首尾点和空格，Windows 保留名加 `_`，超长截断，空名给默认值）；改名为已存在文件时返回 409，默认不覆盖。
 
-## 数据迁移工具（B1/B2，2026-12-16 起）
+## 数据迁移工具（B1/B2 起；2026-12-24 按 vcsop/ 布局重写为 v2）
 
-迁移只处理**文件系统**（`<数据目录>/vcsop/`），不含前端代码、插件安装目录、暂存与设置（localStorage 不导出）。`--work-dir` / `--target` 请直接指向 `<数据目录>/vcsop`。2026-12-24 导出已包含 `todos/ historylog/ library/ frameworks/ exports/ logs/ seed.json`（旧 `todo/ prompt/` 兼容保留）；**doctor 与链接重写的路径判断尚未适配新目录（仍按旧 `todo/`、`prompt/promptTemplateLibrary.json`），迁移工具重写前不要对 vcsop 目录依赖 doctor 结论**。工具零依赖，只用 Node 内置模块，不需要安装 npm 包。
+迁移只处理**文件系统**（`<数据目录>/vcsop/`），不含前端代码、插件安装目录、暂存与设置（localStorage 不导出）。`--work-dir` / `--target` 请直接指向 `<数据目录>/vcsop`。工具零依赖，只用 Node 内置模块。包内 `data/` 下的路径就是 vcsop 数据根内的相对路径：`todos/ library/ frameworks/ historylog/ exports/ seed.json` 默认导出，`backups/` 需 `--with-backups`，`logs/` 需 `--with-logs`；Coze/prod 时期与 `AITaskJournal::` 旧格式处理已删除。
 
 ```bash
-# 导出（--work-dir 指向 vcsop 数据根；含 backups/；旧 .bak 目录需 --with-backups）
+# 导出（--work-dir 指向 vcsop 数据根；可选 --with-backups / --with-logs）
 node scripts/vcsop-data.js export --work-dir ./vcsop --out ./tmp/vcsop-export.zip
 
 # 校验包（sha256 + CRC + manifest）
 node scripts/vcsop-data.js verify ./tmp/vcsop-export.zip
 
-# 体检当前数据目录（悬空库引用、孤儿模板、缺失/重复 uuid、非法文件名、失效 journal 链接、v2 块字段）
-node scripts/vcsop-data.js doctor --work-dir ./vcsop   # 注意：doctor 尚未适配新目录，结论不可靠
+# 体检当前数据目录（只读）
+node scripts/vcsop-data.js doctor --work-dir ./vcsop
 echo "doctor exit: $?"   # 有 error 退出码 1；warn/info 不失败
 
 # 导入（目标目录须为空，或加 --merge；先 --dry-run 看计划）
@@ -359,11 +359,11 @@ node scripts/vcsop-data.js import ./tmp/vcsop-export.zip --target ./tmp/new-work
 node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时间戳> --target <目标目录>
 ```
 
-- 包格式：`manifest.json`（`package: vcsop-package`、`version: 2`、`schema: vcsop/2`、`createdAt`、`appVersion`、`platform`、`files[{path,size,mtime,sha256}]`、`counts`、`tool`，最后写入）+ `data/<相对 vcsop 的路径>`（`todos/`、`library/`、`frameworks/`、`historylog/`、`seed.json` 等；旧 `todo/`、`prompt/` 兼容）。默认排除 `.DS_Store`、`*.tmp`、`.git`、`node_modules`，旧 `.bak` 目录需 `--with-backups`。store-only zip，UTF-8 文件名（macOS 归档实用工具可打开，但**请用本工具导入**，不要直接解压覆盖）。
-- 导入 11 步：校验包 → 目标非空需 `--merge` → 备份 `.migrate-backup-<ts>/` → 解压到内存/临时目录 → NFC 与文件名净化 → 大小写冲突改名 `<名>-1.<ext>` → 原子写入 → 链接重写 → 校验（数量、sha256、悬空引用、重复 uuid、schema 字段）→ 整体替换 → JSON 报告（默认写 `./tmp/migrate-report-<ts>.json`，`--report` 可指定；含总数、成功/失败、重命名、冲突、悬空链接、耗时、回滚命令）。`--merge` 遇到目标同名文件**保留目标文件并记入冲突**，不覆盖。
-- doctor 的 `ok` 仅取决于 **error**：悬空 journal/模板库引用、缺失/重复 uuid、非法文件名、schema/JSON 错误为 error；孤儿模板、缺 title 为 warn，备份统计为 info，warn/info 不使 doctor 或 CLI 失败。`--merge` 冲突路径按工作目录相对路径报告（如 `todo/A.md`）；大小写冲突改名后，导入报告校验实际新路径，包内 manifest 与 sha256 不改。详见 [B 阶段自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。
-- 链接重写（幂等，`--no-links` 可关闭）：只改 `todo/*.md` 的 vcsop 块 `journal` 数组与旧版 `AITaskJournal::` 行里的 `[[...]]`/`](...)`、以及模板库 `file` 字段；反斜杠转 `/`、去 `../` 与 `./`、绝对路径截取 `prompt/` 起、`%20` 解码、NFC。正文、代码块、URL 不改。
-- 包版本只支持 2；不做旧格式转换（Q6B）。当前旧格式数据（`UUID::`/`AITaskJournal::`）doctor 与链接重写均兼容。
+- 包格式（v3）：`manifest.json`（`package: vcsop-package`、`version: 3`、`schema: vcsop/2`、`createdAt`、`appVersion`、`platform`、`files[{path,size,mtime,sha256}]`、`counts{todos,templates,frameworks,historylog}`、`tool`，最后写入）+ `data/<vcsop 内相对路径>`。默认排除 `.DS_Store`、`*.tmp`、`.git`、`node_modules`。store-only zip，UTF-8 文件名；**请用本工具导入**，不要直接解压覆盖。
+- 导入步骤：校验包 → 目标非空需 `--merge` → 按顶层项（todos、library、frameworks、historylog、exports、seed.json，以及存在的 backups/logs）备份到 `.migrate-backup-<ts>/` → 解压 → NFC 与文件名净化 → 大小写冲突改名 `<名>-1.<ext>` → 原子写入 → 链接重写 → 校验 → 逐项替换 → JSON 报告（默认 `./tmp/migrate-report-<ts>.json`）。`--merge` 遇到目标同名文件**保留目标文件并记入冲突**，不覆盖。
+- doctor 的 `ok` 仅取决于 **error**。error：悬空 journal 引用（同一文件内重复引用只报一次）、模板库悬空引用、缺失/重复 uuid、缺少 framework.json/skeleton、schema/JSON 错误、模板用途目录不匹配（warn）；warn：孤儿模板、`role-dir-mismatch`、缺少 title/name、没有框架目录；info：旧版 `frameworks/index.json`、`seed.json` 台账缺失、backups 统计。warn/info 不使 doctor 或 CLI 失败。
+- 链接重写（幂等，`--no-links` 可关闭）：只改 `todos/*.md` 的 vcsop 块 `journal` 与模板库 `file` 字段；以 `vcsop/` 为锚截取相对路径，兼容旧 `prompt/template/` → `library/general/`、旧 `.historylog/` → `historylog/`；反斜杠转 `/`、去 `../` 与 `./`、`%20` 解码、NFC。正文、代码块、URL 不改。
+- 包版本只支持 3；不做旧格式转换。
 - 失败时导入会在 staging 阶段停止，不替换目标；如已进入替换阶段出错，用报告中的 rollback 命令恢复。
 
 ## 性能与缓存（B3/B4/B5，2026-12-16 起）

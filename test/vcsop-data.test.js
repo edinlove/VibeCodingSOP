@@ -45,56 +45,58 @@ function makePkg(files) {
   const manifest = {
     package: D.PACKAGE_NAME, version: D.PACKAGE_VERSION, schema: D.SCHEMA,
     createdAt: new Date().toISOString(), appVersion: '1.0.0', platform: process.platform,
-    counts: { todo: 0, templates: 0, historylog: 0 }, files: manifestFiles, tool: D.TOOL
+    counts: { todos: 0, templates: 0, frameworks: 0, historylog: 0 }, files: manifestFiles, tool: D.TOOL
   };
   return D.buildZip(entries.concat([{ path: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2)), mtime: new Date() }]));
 }
 
-// 完整数据目录 fixture（兼容当前旧格式：UUID:: / AITaskJournal::）
-const LEGACY_MD = lines([
-  '# A',
-  '',
-  '```',
-  'requirementUUID::11111111-aaaa-bbbb-cccc-000000000001',
-  'requirementAITaskJournal::[[../prompt/.historylog/x.md]] | [打开文件](../prompt/.historylog/x.md)',
-  '```',
-  '',
-  '> goal',
-  '***',
-  '正文里的 [[../prompt/.historylog/x.md]] 与 https://example.com/a 不应改动',
-  ''
-]);
+// 完整数据根 fixture（<数据目录>/vcsop 布局；v2 格式）
 const V2_MD = lines([
   '# B',
   '',
   '```vcsop',
-  JSON.stringify({ schema: 2, id: '22222222-aaaa-bbbb-cccc-000000000002', title: 'B', meta: {}, journal: ['../prompt/.historylog/x.md'] }, null, 2),
+  JSON.stringify({ schema: 2, id: '22222222-aaaa-bbbb-cccc-000000000002', title: 'B', meta: {}, journal: ['../historylog/x.md'] }, null, 2),
   '```',
   '',
   '正文',
   ''
 ]);
+const V2_MD_C = lines([
+  '# C',
+  '',
+  '```vcsop',
+  JSON.stringify({ schema: 2, id: '33333333-aaaa-bbbb-cccc-000000000003', title: 'C', meta: {}, journal: ['exports/deck-1/Deck.md'] }, null, 2),
+  '```',
+  '',
+  '正文里的 ./historylog/x.md 与 https://example.com/a 不应改动',
+  ''
+]);
 const LIB = JSON.stringify({
   template: [
-    { promptTemplateID: 't1', promptTemplateTitle: 'T', promptTemplateContent: { file: './prompt/template/T.md' }, promptTemplateEnabled: true },
-    { promptTemplateID: 't2', promptTemplateTitle: 'U', promptTemplateContent: { file: 'prompt/template/U.md' }, promptTemplateEnabled: true }
+    { promptTemplateID: 't1', promptTemplateTitle: 'T', promptTemplateDeckRole: 'general', promptTemplateContent: { file: './library/general/T.md' }, promptTemplateEnabled: true },
+    { promptTemplateID: 't2', promptTemplateTitle: 'U', promptTemplateDeckRole: 'rule', promptTemplateContent: { file: 'library/rules/U.md' }, promptTemplateEnabled: true }
   ]
 }, null, 2);
 
 function makeWork() {
   const work = tmpDir('work');
   const w = (rel, c) => { const p = path.join(work, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, c); return p; };
-  w('todo/A.md', LEGACY_MD);
-  w('todo/B.md', V2_MD);
-  w('todo/.bak/A.20261216-101010-000.bak', 'old');
-  w('todo/.DS_Store', 'junk');
-  w('prompt/promptTemplateLibrary.json', LIB);
-  w('prompt/promptTemplateConfig.json', '{"promptTemplateType":["Development"]}');
-  w('prompt/template/T.md', '# T');
-  w('prompt/template/U.md', '# U');
-  w('prompt/template/orphan.md', '# orphan');
-  w('prompt/.historylog/x.md', 'log x');
-  w('prompt/.historylog/y.json', '{"a":1}');
+  w('todos/B.md', V2_MD);
+  w('todos/C.md', V2_MD_C);
+  w('todos/.DS_Store', 'junk');
+  w('library/promptTemplateLibrary.json', LIB);
+  w('library/promptTemplateConfig.json', '{"promptTemplateType":["Development"]}');
+  w('library/general/T.md', '# T');
+  w('library/general/orphan.md', '# orphan');
+  w('library/rules/U.md', '# U');
+  w('frameworks/generic/framework.json', JSON.stringify({ id: 'generic', title: '通用', skeleton: { title: '通用' } }));
+  w('frameworks/framework-config.json', '{"schema":"vcsop-framework-config/1"}');
+  w('historylog/x.md', 'log x');
+  w('historylog/y.json', '{"a":1}');
+  w('exports/deck-1/Deck.md', '# Deck');
+  w('seed.json', JSON.stringify({ version: '1.0.0', files: { 'frameworks/generic/framework.json': 'abc' } }));
+  w('backups/todos/B.md.20261216-101010-000.save.bak', 'old');
+  w('logs/server.log', 'log');
   return work;
 }
 
@@ -131,8 +133,8 @@ test('readZip：非 zip 数据返回错误而不是抛异常', () => {
 });
 
 test('readZip：数据字节被篡改时 CRC 校验失败', () => {
-  const zip = makePkg([{ rel: 'todo/A.md', data: 'abcdef' }]);
-  const name = Buffer.from('data/todo/A.md');
+  const zip = makePkg([{ rel: 'todos/B.md', data: 'abcdef' }]);
+  const name = Buffer.from('data/todos/B.md');
   const i = zip.indexOf(name);
   assert.ok(i > 0);
   zip[i + name.length + 1] ^= 0xFF;
@@ -143,25 +145,24 @@ test('readZip：数据字节被篡改时 CRC 校验失败', () => {
 // ---------- 文件名与链接 ----------
 
 test('sanitizeEntryName：非法字符、首尾点空格、CON、超长、NFC', () => {
-  assert.strictEqual(D.sanitizeEntryName('todo/a:b?.md'), 'todo/a-b-.md');
-  assert.strictEqual(D.sanitizeEntryName('todo/../x.md'), 'todo/x.md');
-  assert.strictEqual(D.sanitizeEntryName('todo/CON.md'), 'todo/CON_.md');
-  assert.strictEqual(D.sanitizeEntryName('prompt/.historylog/x.md'), 'prompt/.historylog/x.md', '保留隐藏目录');
-  assert.strictEqual(D.sanitizeEntryName('todo/.bak/A.20261216-101010-000.bak'), 'todo/.bak/A.20261216-101010-000.bak');
-  assert.ok(D.sanitizeEntryName('todo/' + 'x'.repeat(300) + '.md').length <= 125);
+  assert.strictEqual(D.sanitizeEntryName('todos/a:b?.md'), 'todos/a-b-.md');
+  assert.strictEqual(D.sanitizeEntryName('todos/../x.md'), 'todos/x.md');
+  assert.strictEqual(D.sanitizeEntryName('todos/CON.md'), 'todos/CON_.md');
+  assert.strictEqual(D.sanitizeEntryName('backups/todos/A.20261216-101010-000.save.bak'), 'backups/todos/A.20261216-101010-000.save.bak');
+  assert.ok(D.sanitizeEntryName('todos/' + 'x'.repeat(300) + '.md').length <= 125);
   const nfd = 'e\u0301.md';
-  assert.strictEqual(D.sanitizeEntryName('todo/' + nfd), 'todo/\u00e9.md');
+  assert.strictEqual(D.sanitizeEntryName('todos/' + nfd), 'todos/\u00e9.md');
 });
 
-test('rewriteRef：相对化、正斜杠、绝对路径、%20、NFC；幂等；URL 不变', () => {
+test('rewriteRef：相对 vcsop 数据根、正斜杠、绝对路径、%20、NFC；幂等；URL 不变', () => {
   const cases = [
-    ['../prompt/.historylog/x.md', 'prompt/.historylog/x.md'],
-    ['./prompt/template/T.md', 'prompt/template/T.md'],
-    ['prompt\\template\\T.md', 'prompt/template/T.md'],
-    ['/Users/ed/Documents/Vault/EdPau3/prompt/.historylog/a.md', 'prompt/.historylog/a.md'],
-    ['C:\\Users\\ed\\prompt\\.historylog\\a.md', 'prompt/.historylog/a.md'],
-    ['../prompt/.historylog/a%20b.md', 'prompt/.historylog/a b.md'],
-    ['a/../../prompt/template/T.md', 'prompt/template/T.md']
+    ['../historylog/x.md', 'historylog/x.md'],
+    ['./library/general/T.md', 'library/general/T.md'],
+    ['library\\rules\\U.md', 'library/rules/U.md'],
+    ['/Users/ed/Documents/Vault/EdPau3/vcsop/historylog/a.md', 'historylog/a.md'],
+    ['C:\\Users\\ed\\vcsop\\library\\rules\\a.md', 'library/rules/a.md'],
+    ['../historylog/a%20b.md', 'historylog/a b.md'],
+    ['a/../../library/general/T.md', 'library/general/T.md']
   ];
   for (const [from, want] of cases) {
     const got = D.rewriteRef(from);
@@ -172,56 +173,59 @@ test('rewriteRef：相对化、正斜杠、绝对路径、%20、NFC；幂等；U
   assert.strictEqual(D.rewriteRef('mailto:a@b.com'), 'mailto:a@b.com');
 });
 
-test('rewriteTodoText：只改 journal 与 AITaskJournal 行，正文与 URL 不变；二次调用无变化', () => {
-  const a = D.rewriteTodoText(LEGACY_MD);
-  assert.strictEqual(a.changed, true);
-  assert.ok(a.text.indexOf('AITaskJournal::[[prompt/.historylog/x.md]] | [打开文件](prompt/.historylog/x.md)') >= 0, a.text);
-  assert.ok(a.text.indexOf('正文里的 [[../prompt/.historylog/x.md]]') >= 0, '正文不改');
-  assert.ok(a.text.indexOf('https://example.com/a') >= 0);
-  const again = D.rewriteTodoText(a.text);
-  assert.strictEqual(again.changed, false);
-
+test('rewriteTodoText：只改 vcsop 块 journal，正文与 URL 不变；二次调用无变化', () => {
   const b = D.rewriteTodoText(V2_MD);
   assert.strictEqual(b.changed, true);
   const obj = JSON.parse(b.text.match(/```vcsop\n([\s\S]*?)\n```/)[1]);
-  assert.deepStrictEqual(obj.journal, ['prompt/.historylog/x.md']);
+  assert.deepStrictEqual(obj.journal, ['historylog/x.md']);
   assert.strictEqual(obj.id, '22222222-aaaa-bbbb-cccc-000000000002');
   assert.strictEqual(D.rewriteTodoText(b.text).changed, false);
+  const c = D.rewriteTodoText(V2_MD_C);
+  assert.strictEqual(c.changed, false, '已规范的引用不改');
+  assert.ok(c.text.indexOf('正文里的 ./historylog/x.md') >= 0, '正文不改');
+  assert.ok(c.text.indexOf('https://example.com/a') >= 0);
 });
 
-test('rewriteLibrary：file 字段统一为 prompt/template/ 前缀；非法 JSON 原样返回', () => {
+test('rewriteLibrary：file 字段统一为相对 vcsop 数据根；非法 JSON 原样返回', () => {
   const r = D.rewriteLibrary(LIB);
   assert.strictEqual(r.changed, true);
   const lib = JSON.parse(r.text);
-  assert.strictEqual(lib.template[0].promptTemplateContent.file, 'prompt/template/T.md');
-  assert.strictEqual(lib.template[1].promptTemplateContent.file, 'prompt/template/U.md');
+  assert.strictEqual(lib.template[0].promptTemplateContent.file, 'library/general/T.md');
+  assert.strictEqual(lib.template[1].promptTemplateContent.file, 'library/rules/U.md');
   assert.strictEqual(D.rewriteLibrary(r.text).changed, false);
   assert.strictEqual(D.rewriteLibrary('{bad').changed, false);
 });
 
 // ---------- 导出 / 校验 / 导入 ----------
 
-test('export：默认不带 .bak 与 .DS_Store；--with-backups 才带；manifest 含 sha256 与计数', () => {
+test('export：默认不带 backups/、logs/ 与 .DS_Store；--with-backups / --with-logs 才带；manifest 含 sha256 与计数', () => {
   const work = makeWork();
   const out = path.join(tmpDir('out'), 'a.zip');
   const r = D.exportPackage(work, out, {});
   assert.ok(fs.existsSync(out));
   const names = Array.from(D.readZip(fs.readFileSync(out)).entries.keys()).sort();
-  assert.ok(names.indexOf('data/todo/A.md') >= 0);
-  assert.ok(names.indexOf('data/todo/.bak/A.20261216-101010-000.bak') === -1);
-  assert.ok(names.indexOf('data/todo/.DS_Store') === -1);
+  assert.ok(names.indexOf('data/todos/B.md') >= 0);
+  assert.ok(names.indexOf('data/library/promptTemplateLibrary.json') >= 0);
+  assert.ok(names.indexOf('data/frameworks/generic/framework.json') >= 0);
+  assert.ok(names.indexOf('data/exports/deck-1/Deck.md') >= 0);
+  assert.ok(names.indexOf('data/seed.json') >= 0);
+  assert.ok(names.indexOf('data/backups/todos/B.md.20261216-101010-000.save.bak') === -1);
+  assert.ok(names.indexOf('data/logs/server.log') === -1);
+  assert.ok(names.indexOf('data/todos/.DS_Store') === -1);
   assert.strictEqual(names[names.length - 1], 'manifest.json', 'manifest last');
-  assert.strictEqual(r.manifest.version, 2);
-  assert.strictEqual(r.manifest.counts.todo, 2);
+  assert.strictEqual(r.manifest.version, 3);
+  assert.strictEqual(r.manifest.counts.todos, 2);
   assert.strictEqual(r.manifest.counts.templates, 3);
+  assert.strictEqual(r.manifest.counts.frameworks, 1);
   assert.strictEqual(r.manifest.counts.historylog, 2);
-  const m = r.manifest.files.find(f => f.path === 'data/todo/A.md');
+  const m = r.manifest.files.find(f => f.path === 'data/todos/B.md');
   assert.match(m.sha256, /^[0-9a-f]{64}$/);
 
   const out2 = path.join(tmpDir('out2'), 'b.zip');
-  const r2 = D.exportPackage(work, out2, { withBackups: true });
-  assert.ok(Array.from(D.readZip(fs.readFileSync(out2)).entries.keys()).some(n => n.indexOf('todo/.bak/') >= 0));
-  assert.ok(r2.manifest.counts.todo === 2);
+  D.exportPackage(work, out2, { withBackups: true, withLogs: true });
+  const names2 = Array.from(D.readZip(fs.readFileSync(out2)).entries.keys());
+  assert.ok(names2.some(n => n.indexOf('data/backups/todos/') === 0));
+  assert.ok(names2.some(n => n === 'data/logs/server.log'));
 });
 
 test('verify：合法包通过；篡改数据、manifest 缺失、非本包均失败', () => {
@@ -232,7 +236,7 @@ test('verify：合法包通过；篡改数据、manifest 缺失、非本包均�
   assert.strictEqual(v.ok, true, v.problems.join(';'));
 
   const buf = fs.readFileSync(out);
-  const name = Buffer.from('data/todo/A.md');
+  const name = Buffer.from('data/todos/B.md');
   const i = buf.indexOf(name);
   buf[i + name.length] ^= 0xFF;
   const bad = D.verifyPackage(buf);
@@ -251,21 +255,22 @@ test('import：空目标全链路——内容一致、库与 journal 链接重�
   const reportPath = path.join(ROOT, 'report-1.json');
   const r = D.importPackage(out, { target, report: reportPath });
   assert.strictEqual(r.verify.ok, true, JSON.stringify(r.verify));
-  assert.strictEqual(r.written, 9, 'written=' + r.written);
-  assert.ok(fs.existsSync(path.join(target, 'todo', 'A.md')));
-  assert.ok(fs.existsSync(path.join(target, 'prompt', '.historylog', 'x.md')), 'historylog 目录名不被净化');
-  const a = fs.readFileSync(path.join(target, 'todo', 'A.md'), 'utf8');
-  assert.ok(a.indexOf('AITaskJournal::[[prompt/.historylog/x.md]]') >= 0);
-  const b = fs.readFileSync(path.join(target, 'todo', 'B.md'), 'utf8');
-  assert.deepStrictEqual(JSON.parse(b.match(/```vcsop\n([\s\S]*?)\n```/)[1]).journal, ['prompt/.historylog/x.md']);
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(target, 'prompt', 'promptTemplateLibrary.json'), 'utf8')).template[0].promptTemplateContent.file, 'prompt/template/T.md');
+  assert.strictEqual(r.written, 13, 'written=' + r.written);
+  assert.ok(fs.existsSync(path.join(target, 'todos', 'B.md')));
+  assert.ok(fs.existsSync(path.join(target, 'historylog', 'x.md')));
+  assert.ok(fs.existsSync(path.join(target, 'seed.json')));
+  assert.ok(!fs.existsSync(path.join(target, 'backups')));
+  const b = fs.readFileSync(path.join(target, 'todos', 'B.md'), 'utf8');
+  assert.deepStrictEqual(JSON.parse(b.match(/```vcsop\n([\s\S]*?)\n```/)[1]).journal, ['historylog/x.md']);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(target, 'library', 'promptTemplateLibrary.json'), 'utf8')).template[0].promptTemplateContent.file, 'library/general/T.md');
   const rep = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
-  assert.strictEqual(rep.filesTotal, 9);
-  assert.strictEqual(rep.written, 9);
+  assert.strictEqual(rep.filesTotal, 13);
+  assert.strictEqual(rep.written, 13);
   assert.strictEqual(rep.verify.ok, true);
   assert.ok(rep.rollbackCommand === '');
   const d = D.doctor(target);
   assert.strictEqual(d.ok, true, JSON.stringify(d.issues));
+  assert.ok(d.issues.some(i => i.code === 'orphan-template'), '孤儿模板为警告');
   // 没有残留 staging 目录
   assert.ok(!fs.readdirSync(target).some(n => n.indexOf('.migrate-staging-') === 0));
 });
@@ -275,34 +280,35 @@ test('import：目标非空且无 --merge 拒绝；--merge 生成 .migrate-backu
   const out = path.join(tmpDir('imp2'), 'a.zip');
   D.exportPackage(work, out, {});
   const target = tmpDir('target2');
-  fs.mkdirSync(path.join(target, 'todo'), { recursive: true });
-  fs.writeFileSync(path.join(target, 'todo', 'A.md'), 'target-old');
-  fs.writeFileSync(path.join(target, 'todo', 'old.md'), 'keep-me');
+  fs.mkdirSync(path.join(target, 'todos'), { recursive: true });
+  fs.writeFileSync(path.join(target, 'todos', 'B.md'), 'target-old');
+  fs.writeFileSync(path.join(target, 'todos', 'old.md'), 'keep-me');
 
   assert.throws(() => D.importPackage(out, { target }), /not empty/);
   assert.throws(() => D.importPackage(out, { target }), e => e.code === 'TARGET_NOT_EMPTY');
 
   const r = D.importPackage(out, { target, merge: true, report: path.join(ROOT, 'report-2.json') });
   assert.ok(r.verify.ok, JSON.stringify(r.verify));
-  assert.strictEqual(fs.readFileSync(path.join(target, 'todo', 'A.md'), 'utf8'), 'target-old', '冲突保留目标');
-  assert.strictEqual(fs.readFileSync(path.join(target, 'todo', 'old.md'), 'utf8'), 'keep-me');
-  assert.ok(fs.existsSync(path.join(target, 'todo', 'B.md')));
+  assert.strictEqual(fs.readFileSync(path.join(target, 'todos', 'B.md'), 'utf8'), 'target-old', '冲突保留目标');
+  assert.strictEqual(fs.readFileSync(path.join(target, 'todos', 'old.md'), 'utf8'), 'keep-me');
+  assert.ok(fs.existsSync(path.join(target, 'todos', 'C.md')));
+  assert.ok(fs.existsSync(path.join(target, 'library', 'promptTemplateLibrary.json')));
   const backups = fs.readdirSync(target).filter(n => n.indexOf('.migrate-backup-') === 0);
   assert.strictEqual(backups.length, 1);
   assert.ok(r.rollbackCommand.indexOf('.migrate-backup-') > 0);
-  assert.ok(r.conflicts.some(c => c.path === 'todo/A.md'));
+  assert.ok(r.conflicts.some(c => c.path === 'todos/B.md'));
 
   const rb = D.rollback(path.join(target, backups[0]), target);
-  assert.deepStrictEqual(rb.restored, ['todo']);
-  assert.strictEqual(fs.readFileSync(path.join(target, 'todo', 'A.md'), 'utf8'), 'target-old');
-  assert.ok(!fs.existsSync(path.join(target, 'todo', 'B.md')));
-  assert.strictEqual(fs.readFileSync(path.join(target, 'todo', 'old.md'), 'utf8'), 'keep-me');
-  assert.ok(!fs.existsSync(path.join(target, 'prompt')));
+  assert.deepStrictEqual(rb.restored, ['todos']);
+  assert.strictEqual(fs.readFileSync(path.join(target, 'todos', 'B.md'), 'utf8'), 'target-old');
+  assert.ok(!fs.existsSync(path.join(target, 'todos', 'C.md')));
+  assert.strictEqual(fs.readFileSync(path.join(target, 'todos', 'old.md'), 'utf8'), 'keep-me');
+  assert.ok(!fs.existsSync(path.join(target, 'library')));
 });
 
 test('import：dry-run 不写任何文件；大小写冲突自动改名 -1', () => {
   const out = path.join(tmpDir('case'), 'c.zip');
-  fs.writeFileSync(out, makePkg([{ rel: 'todo/Foo.md', data: 'a' }, { rel: 'todo/foo.md', data: 'b' }]));
+  fs.writeFileSync(out, makePkg([{ rel: 'todos/Foo.md', data: 'a' }, { rel: 'todos/foo.md', data: 'b' }]));
   const target = tmpDir('target3');
   const dry = D.importPackage(out, { target, dryRun: true });
   assert.strictEqual(dry.dryRun, true);
@@ -311,28 +317,28 @@ test('import：dry-run 不写任何文件；大小写冲突自动改名 -1', () 
 
   const r = D.importPackage(out, { target, report: path.join(ROOT, 'report-3.json') });
   assert.strictEqual(r.verify.ok, true, JSON.stringify(r.verify));
-  const names = fs.readdirSync(path.join(target, 'todo')).sort();
+  const names = fs.readdirSync(path.join(target, 'todos')).sort();
   assert.deepStrictEqual(names, ['Foo.md', 'foo-1.md']);
-  assert.strictEqual(fs.readFileSync(path.join(target, 'todo', 'Foo.md'), 'utf8'), 'a');
-  assert.strictEqual(fs.readFileSync(path.join(target, 'todo', 'foo-1.md'), 'utf8'), 'b');
+  assert.strictEqual(fs.readFileSync(path.join(target, 'todos', 'Foo.md'), 'utf8'), 'a');
+  assert.strictEqual(fs.readFileSync(path.join(target, 'todos', 'foo-1.md'), 'utf8'), 'b');
 });
 
 test('import：非法文件名净化；NFC 规范化；--no-links 不重写', () => {
   const out = path.join(tmpDir('name'), 'n.zip');
   fs.writeFileSync(out, makePkg([
-    { rel: 'todo/a:b?.md', data: '# x' },
-    { rel: 'todo/' + 'e\u0301.md', data: '# y' }
+    { rel: 'todos/a:b?.md', data: '# x' },
+    { rel: 'todos/' + 'e\u0301.md', data: '# y' }
   ]));
   const target = tmpDir('target4');
   D.importPackage(out, { target, noLinks: true, report: path.join(ROOT, 'report-4.json') });
-  const names = fs.readdirSync(path.join(target, 'todo'));
+  const names = fs.readdirSync(path.join(target, 'todos'));
   assert.ok(names.indexOf('a-b-.md') >= 0, names.join(','));
   assert.ok(names.some(n => n === '\u00e9.md'), names.join(','));
 });
 
 // ---------- doctor ----------
 
-test('doctor：发现悬空引用、孤儿模板、缺 uuid、重复 uuid、重复文件名；正常目录通过', () => {
+test('doctor：发现悬空引用、孤儿模板、缺元数据、重复 uuid、坏 JSON、坏框架；正常目录通过', () => {
   const work = makeWork();
   const ok = D.doctor(work);
   assert.strictEqual(ok.ok, true, JSON.stringify(ok.issues));
@@ -341,19 +347,23 @@ test('doctor：发现悬空引用、孤儿模板、缺 uuid、重复 uuid、重�
 
   const bad = tmpDir('bad');
   const w = (rel, c) => { const p = path.join(bad, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, c); };
-  w('todo/noUuid.md', '# x\n正文\n');
-  w('todo/dup1.md', '```\nUUID::same-id\n```\n');
-  w('todo/dup2.md', '```\nUUID::same-id\n```\n');
-  w('todo/link.md', '```\nUUID::link-id\nAITaskJournal::[[../prompt/.historylog/missing.md]]\n```\n');
-  w('todo/badjson.md', '# B\n\n```vcsop\n{bad json\n```\n');
-  w('prompt/promptTemplateLibrary.json', '{"template":[{"promptTemplateID":"t1","promptTemplateContent":{"file":"./prompt/template/nope.md"}}]}');
-  w('prompt/template/orphan.md', '# o');
+  const v2 = (id, journal) => '# x\n\n```vcsop\n' + JSON.stringify({ schema: 2, id, title: 'x', meta: {}, journal: journal || [] }, null, 2) + '\n```\n正文\n';
+  w('todos/noMeta.md', '# x\n正文\n');
+  w('todos/dup1.md', v2('11111111-aaaa-bbbb-cccc-000000000001'));
+  w('todos/dup2.md', v2('11111111-aaaa-bbbb-cccc-000000000001'));
+  w('todos/link.md', v2('44444444-aaaa-bbbb-cccc-000000000004', ['../historylog/missing.md']));
+  w('todos/badjson.md', '# B\n\n```vcsop\n{bad json\n```\n');
+  w('library/promptTemplateLibrary.json', '{"template":[{"promptTemplateID":"t1","promptTemplateDeckRole":"general","promptTemplateContent":{"file":"./library/general/nope.md"}}]}');
+  w('library/promptTemplateConfig.json', '{}');
+  w('library/general/orphan.md', '# o');
+  w('frameworks/broken/framework.json', '{oops');
   const r = D.doctor(bad);
   assert.strictEqual(r.ok, false);
   const codes = r.issues.map(i => i.code);
-  for (const c of ['missing-uuid', 'duplicate-uuid', 'dangling-link', 'invalid-json', 'dangling-template-ref', 'orphan-template']) {
+  for (const c of ['missing-metadata', 'duplicate-uuid', 'dangling-link', 'invalid-json', 'dangling-template-ref', 'orphan-template']) {
     assert.ok(codes.indexOf(c) >= 0, c + ' in ' + codes.join(','));
   }
+  assert.ok(r.issues.some(i => i.file === 'frameworks/broken/framework.json' && i.code === 'invalid-json'));
 });
 
 // ---------- CLI ----------
@@ -384,6 +394,6 @@ test('CLI：export → verify → doctor → import → rollback 全流程退出
   assert.match(missing.stderr, /ENOENT/);
   assert.equal(missing.stdout, '');
   const unknown = runNegative(['unknown-cmd'], 2);
-  assert.match(unknown.stdout, /VCSOP 数据迁移工具 v1/);
+  assert.match(unknown.stdout, /VCSOP 数据迁移工具 v2/);
   assert.equal(unknown.stderr, '');
 });

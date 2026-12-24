@@ -884,3 +884,12 @@ body.card-sorting, body.card-sorting * { cursor: grabbing !important; user-selec
 .lib-modal-source{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .lib-source-hint{font-size:11px;color:#9a9a9a;line-height:1.4}
 
+/* 2026-12-24 P2b 10.7：内置新版提示（卡片“有新版”徽标；编辑弹窗内置对照状态与差异） */
+.card-deck-role.card-source.lib-builtin-new{border-color:#5aa9e6;color:#bfe1ff;background:#17324a}
+.lib-builtin-compare{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.lib-builtin-same{color:#8fd1a5}
+.lib-builtin-modified{color:#efd68a}
+.lib-builtin-outdated{color:#8fc8ff}
+.lib-builtin-preview .lib-diff-del{color:#ff9a9a;background:#3a1c1c;display:block}
+.lib-builtin-preview .lib-diff-add{color:#9be3a8;background:#173a20;display:block}
+.lib-builtin-preview .lib-diff-same{color:#bbb}

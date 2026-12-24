@@ -17,6 +17,7 @@ export function loadLibrary(initializeModalOptions, renderLibrary) {
     S.config = results[0];
     S.library = results[1];
     S.sources = (results[2] && results[2].sources) || {};
+    S.updates = (results[2] && results[2].updates) || {};
 
     // Build type/tag maps
     S.typeMap = {};
@@ -40,11 +41,11 @@ export function loadLibrary(initializeModalOptions, renderLibrary) {
   });
 }
 
-// 2026-12-24：保存/恢复模板后重新推断来源（只读，服务端按种子库比对）
+// 2026-12-24：保存/恢复模板后重新推断来源与内置新版状态（只读，服务端按种子库比对）
 export function loadSources() {
   return fetch('/api/library/sources?_=' + Date.now()).then(function(r) { return r.json(); })
-    .then(function(j) { S.sources = (j && j.sources) || {}; })
-    .catch(function() { S.sources = S.sources || {}; });
+    .then(function(j) { S.sources = (j && j.sources) || {}; S.updates = (j && j.updates) || {}; })
+    .catch(function() { S.sources = S.sources || {}; S.updates = S.updates || {}; });
 }
 
 export function saveLibrary(library) {

@@ -229,29 +229,40 @@ test('HTTP：/api/library/sources 推断 Library 模板来源（内置 / 内置�
   const base = dir('lib-src');
   const work = path.join(base, 'vcsop');
   const seeds = path.join(base, 'seeds');
-  const tpl = (id, title, file) => ({ promptTemplateID: id, promptTemplateTitle: title, promptTemplateType: 'Type-a', promptTemplateDeckRole: 'general', promptTemplateEnabled: true, promptTemplateContent: { file: file, inline: '' } });
+  const tpl = (id, title, file, ver) => ({ promptTemplateID: id, promptTemplateTitle: title, promptTemplateType: 'Type-a', promptTemplateDeckRole: 'general', promptTemplateEnabled: true, promptTemplateVersion: ver || { major: 1, minor: 0, patch: 0 }, promptTemplateContent: { file: file, inline: '' } });
   const seedBody = '# 内置主指令\n';
-  put(seeds, 'library/promptTemplateLibrary.json', JSON.stringify({ template: [tpl('p-15', '内置主指令', './library/llm-instructions/内置主指令.md'), tpl('p-7', '内置规则', './library/rules/内置规则.md')] }));
+  put(seeds, 'library/promptTemplateLibrary.json', JSON.stringify({ template: [tpl('p-15', '内置主指令', './library/llm-instructions/内置主指令.md'), tpl('p-7', '内置规则', './library/rules/内置规则.md'), tpl('p-8', '内置片段', './library/snippets/片段.md', { major: 1, minor: 1, patch: 0 })] }));
   put(seeds, 'library/llm-instructions/内置主指令.md', seedBody);
   put(seeds, 'library/rules/内置规则.md', '# 规则\n');
+  put(seeds, 'library/snippets/片段.md', '## 片段 v1.1\n');
   put(work, 'library/promptTemplateLibrary.json', JSON.stringify({ template: [
     tpl('p-15', '内置主指令', './library/llm-instructions/内置主指令.md'),
     tpl('p-7', '我改过的规则', './library/rules/内置规则.md'),
+    tpl('p-8', '内置片段', './library/snippets/片段.md'),
     tpl('p-99', '我自己的模板', './library/general/我的.md')
   ] }));
   put(work, 'library/llm-instructions/内置主指令.md', seedBody);
   put(work, 'library/rules/内置规则.md', '# 规则（用户改过）\n');
+  put(work, 'library/snippets/片段.md', '## 片段 v1.0\n');
   const sha = t => crypto.createHash('sha256').update(Buffer.from(t, 'utf8')).digest('hex');
   put(work, 'seed.json', JSON.stringify({ version: '1.0.27', files: {
-    'library/llm-instructions/内置主指令.md': sha(seedBody), 'library/rules/内置规则.md': sha('# 规则\n')
-  } }));
+    'library/llm-instructions/内置主指令.md': sha(seedBody), 'library/rules/内置规则.md': sha('# 规则\n'), 'library/snippets/片段.md': sha('## 片段 v1.0\n')
+  }, versions: { 'library/snippets/片段.md': '1.0.0' } }));
   process.env.MD2MIND_SEEDS_DIR = seeds;
   S.startServer(0, work, { seed: false });
   await new Promise((res, rej) => { if (S.server.listening) return res(); S.server.once('listening', res); S.server.once('error', rej); });
   const port = S.server.address().port;
   try {
     const body = await new Promise((res, rej) => http.get({ host: '127.0.0.1', port, path: '/api/library/sources' }, r => { const c = []; r.on('data', d => c.push(d)); r.on('end', () => res(Buffer.concat(c).toString())); }).on('error', rej));
-    assert.deepEqual(JSON.parse(body).sources, { 'p-15': 'builtin', 'p-7': 'builtin-modified', 'p-99': 'custom' });
+    const j = JSON.parse(body);
+    assert.deepEqual(j.sources, { 'p-15': 'builtin', 'p-7': 'builtin-modified', 'p-8': 'builtin', 'p-99': 'custom' });
+    // P2b 10.7：未改动的旧版=有新版可用（不静默覆盖）；用户修改=modified；一致=same
+    assert.equal(j.updates['p-8'].state, 'outdated');
+    assert.equal(j.updates['p-8'].shippedVersion, '1.1.0');
+    assert.equal(j.updates['p-8'].recordedVersion, '1.0.0');
+    assert.equal(j.updates['p-7'].state, 'modified');
+    assert.equal(j.updates['p-15'].state, 'same');
+    assert.ok(!j.updates['p-99']);
   } finally {
     await new Promise(r => S.server.close(r));
     delete process.env.MD2MIND_SEEDS_DIR;

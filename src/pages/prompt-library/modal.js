@@ -39,6 +39,7 @@ const mFragmentVars = document.getElementById('mFragmentVars');
 const mBuiltinCompare = document.getElementById('mBuiltinCompare');
 const mBuiltinState = document.getElementById('mBuiltinState');
 const mBuiltinView = document.getElementById('mBuiltinView');
+const mBuiltinDiff = document.getElementById('mBuiltinDiff');
 const mBuiltinRestore = document.getElementById('mBuiltinRestore');
 const mBuiltinPreview = document.getElementById('mBuiltinPreview');
 // 2026-12-24 D4-A：模板来源（只读，按文件推断）
@@ -64,23 +65,61 @@ function renderSource(template) {
 // P3-6：内置对照——同 ID 片段与内置默认比较（一致/本地修改/无内置），可查看内置原文、恢复内置内容。
 let previewToken = 0;
 let currentFragmentTemplate = null;
+let currentLocalText = '';
 function builtinFor(template) {
   const Dd = globalThis.VCSOPDeck;
   return template && Dd && Dd.fragmentBuiltinById ? Dd.fragmentBuiltinById(template.promptTemplateID) : null;
+}
+// 2026-12-24 P2b 10.7：逐行差异（简单 LCS；文件很小）。- 当前内容，+ 内置新版。
+function lineDiffHtml(a, b) {
+  const A = String(a || '').replace(/\r\n/g, '\n').replace(/\s+$/, '').split('\n');
+  const B = String(b || '').replace(/\r\n/g, '\n').replace(/\s+$/, '').split('\n');
+  const n = A.length, m = B.length;
+  if (n * m > 250000) return escapeHtml('（文件较大，不做逐行比较）\n- 当前内容\n' + A.join('\n') + '\n\n+ 内置新版\n' + B.join('\n'));
+  const dp = [];
+  for (let i = 0; i <= n; i++) dp.push(new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { out.push('<span class="lib-diff-same">  ' + escapeHtml(A[i]) + '</span>'); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push('<span class="lib-diff-del">- ' + escapeHtml(A[i]) + '</span>'); i++; }
+    else { out.push('<span class="lib-diff-add">+ ' + escapeHtml(B[j]) + '</span>'); j++; }
+  }
+  while (i < n) { out.push('<span class="lib-diff-del">- ' + escapeHtml(A[i++]) + '</span>'); }
+  while (j < m) { out.push('<span class="lib-diff-add">+ ' + escapeHtml(B[j++]) + '</span>'); }
+  return out.join('\n');
+}
+function hideBuiltinPreview() {
+  if (mBuiltinPreview) { mBuiltinPreview.hidden = true; mBuiltinPreview.textContent = ''; }
+  if (mBuiltinView) mBuiltinView.textContent = '查看内置原文';
+  if (mBuiltinDiff) mBuiltinDiff.textContent = '查看差异';
 }
 function renderBuiltinCompare(template, sourceText) {
   const Dd = globalThis.VCSOPDeck;
   const b = builtinFor(template);
   currentFragmentTemplate = b ? template : null;
-  if (mBuiltinPreview) { mBuiltinPreview.hidden = true; mBuiltinPreview.textContent = ''; }
+  currentLocalText = sourceText || '';
+  hideBuiltinPreview();
   if (!mBuiltinCompare) return;
-  if (!b) { mBuiltinState.textContent = '内置对照：无（用户自建片段，不会被内置升级覆盖）'; mBuiltinView.hidden = true; mBuiltinRestore.hidden = true; return; }
-  const state = Dd && Dd.fragmentBuiltinState ? Dd.fragmentBuiltinState({ id: b.id, content: sourceText || '' }) : '';
-  const modified = state === 'modified';
-  mBuiltinState.textContent = '内置对照：' + (modified ? '与内置默认不同（本地修改；生成时使用当前内容，不会被静默覆盖）' : '与内置默认一致') + '（内置 v' + (Dd.versionText(b.version) || '1.0.0') + '）';
-  mBuiltinState.className = modified ? 'lib-builtin-modified' : 'lib-builtin-same';
+  if (!b) { mBuiltinState.textContent = '内置对照：无（用户自建片段，不会被内置升级覆盖）'; mBuiltinView.hidden = true; if (mBuiltinDiff) mBuiltinDiff.hidden = true; mBuiltinRestore.hidden = true; return; }
+  // 服务端按 seed.json 台账判断：same 一致 / outdated 未改动的旧版=有新版可用 / modified 用户修改
+  const up = (S.updates && S.updates[template.promptTemplateID]) || null;
+  let state = up && up.state ? up.state : '';
+  if (!state) { const s = Dd && Dd.fragmentBuiltinState ? Dd.fragmentBuiltinState({ id: b.id, content: currentLocalText }) : ''; state = s === 'builtin' ? 'outdated' : (s || 'same'); }
+  const shippedV = (up && up.shippedVersion) || (Dd.versionText(b.version) || '1.0.0');
+  const oldV = (up && up.recordedVersion) || '';
+  const newerForModified = state === 'modified' && oldV && oldV !== shippedV;
+  const same = state === 'same';
+  let text = '内置对照：';
+  if (same) text += '与内置默认一致（内置 v' + shippedV + '）';
+  else if (state === 'outdated') text += '有新版可用（内置 v' + shippedV + '；本机仍为首次补入的' + (oldV ? ' v' + oldV : '旧版') + '，不会被静默覆盖）';
+  else text += '与内置默认不同（本地修改；生成时使用当前内容，不会被静默覆盖）' + (newerForModified ? '；内置有新版可用 v' + shippedV + '（本机基于 v' + oldV + '）' : '');
+  mBuiltinState.textContent = text;
+  mBuiltinState.className = state === 'outdated' ? 'lib-builtin-outdated' : same ? 'lib-builtin-same' : 'lib-builtin-modified';
   mBuiltinView.hidden = false;
-  mBuiltinRestore.hidden = !modified;
+  if (mBuiltinDiff) mBuiltinDiff.hidden = same;
+  mBuiltinRestore.hidden = same;
 }
 function renderFragmentFields(template) {
   const isFragment = mDeckRole && mDeckRole.value === 'fragment';
@@ -100,10 +139,22 @@ function renderFragmentFields(template) {
 mBuiltinView.addEventListener('click', function() {
   const b = builtinFor(currentFragmentTemplate);
   if (!b || !mBuiltinPreview) return;
-  const show = mBuiltinPreview.hidden;
-  mBuiltinPreview.textContent = show ? ('# 内置默认：' + b.title + '\n' + b.file + '\n\n' + b.content + '\n') : '';
-  mBuiltinPreview.hidden = !show;
-  mBuiltinView.textContent = show ? '隐藏内置原文' : '查看内置原文';
+  const wasView = mBuiltinView.textContent === '隐藏内置原文';
+  hideBuiltinPreview();
+  if (wasView) return;
+  mBuiltinPreview.textContent = '# 内置默认：' + b.title + '\n' + b.file + '\n\n' + b.content + '\n';
+  mBuiltinPreview.hidden = false;
+  mBuiltinView.textContent = '隐藏内置原文';
+});
+if (mBuiltinDiff) mBuiltinDiff.addEventListener('click', function() {
+  const b = builtinFor(currentFragmentTemplate);
+  if (!b || !mBuiltinPreview) return;
+  const wasDiff = mBuiltinDiff.textContent === '收起差异';
+  hideBuiltinPreview();
+  if (wasDiff) return;
+  mBuiltinPreview.innerHTML = '<b>- 当前内容 → + 内置新版（' + escapeHtml(b.title) + '）</b>\n' + lineDiffHtml(currentLocalText, b.content);
+  mBuiltinPreview.hidden = false;
+  mBuiltinDiff.textContent = '收起差异';
 });
 mBuiltinRestore.addEventListener('click', function() {
   const t = currentFragmentTemplate, b = builtinFor(t);

@@ -581,7 +581,8 @@ function readJsonSafe(file) {
 function frameworkRoot() { return path.join(WORK_DIR, 'frameworks'); }
 function seedInfo() {
   const seed = readJsonSafe(path.join(WORK_DIR, 'seed.json')) || {};
-  return { version: seed.version || '', files: seed.files && typeof seed.files === 'object' ? seed.files : {} };
+  return { version: seed.version || '', files: seed.files && typeof seed.files === 'object' ? seed.files : {},
+    versions: seed.versions && typeof seed.versions === 'object' ? seed.versions : {} };
 }
 function countSkeleton(n) {
   let nodes = 0, maxDepth = 0;
@@ -749,30 +750,62 @@ function saveFrameworkConfig(raw) {
 // 内置：ID 在 seeds/library/promptTemplateLibrary.json 中，且标题/类型/Deck 用途/正文文件（校验值）未改；
 // 内置·已修改：ID 在种子库中但上述内容有变化；自定义：种子库中没有该 ID。
 const LIB_SOURCE_FIELDS = ['promptTemplateTitle', 'promptTemplateType', 'promptTemplateDeckRole', 'promptTemplateFragmentKind', 'promptTemplateEnabled'];
+function libVersionText(v) {
+  if (v == null || v === '') return '';
+  if (typeof v === 'object') return [v.major, v.minor, v.patch].map(x => x == null ? 0 : x).join('.');
+  return String(v);
+}
+function sha256Text(t) { return crypto.createHash('sha256').update(Buffer.from(String(t), 'utf8')).digest('hex'); }
+// P2b 10.7：内置新版提示。对种子库中存在的模板 ID，按正文（或 inline）计算：
+//   updates.state = same     当前内容 = 当前内置；
+//                   outdated 内容 = 首次补入时的校验值（seed.json.files），但当前内置已变 → “有新版可用”，未静默覆盖；
+//                   modified 内容既不是当前内置、也不是首次补入值 → 用户修改（同样不覆盖，有新版时也提示）。
+// 来源徽标：内容与元数据字段都自补入后未变（含旧版未改动）→ 内置；否则 → 内置·已修改。
 function libraryTemplateSources() {
   const lib = readJsonSafe(PROMPT_LIBRARY_PATH) || {};
   const seedLib = readJsonSafe(path.join(seedsDir(), 'library', 'promptTemplateLibrary.json')) || {};
   const seed = seedInfo();
+  const recorded = seed.files && typeof seed.files === 'object' ? seed.files : {};
+  const recordedVersions = seed.versions && typeof seed.versions === 'object' ? seed.versions : {};
   const seedById = new Map((Array.isArray(seedLib.template) ? seedLib.template : []).filter(t => t && t.promptTemplateID).map(t => [t.promptTemplateID, t]));
-  const out = {};
+  const out = {}, updates = {};
   for (const t of (Array.isArray(lib.template) ? lib.template : [])) {
     if (!t || !t.promptTemplateID) continue;
-    const s = seedById.get(t.promptTemplateID);
-    if (!s) { out[t.promptTemplateID] = 'custom'; continue; }
-    let same = LIB_SOURCE_FIELDS.every(k => String(t[k] == null ? '' : t[k]) === String(s[k] == null ? '' : s[k]));
+    const id = t.promptTemplateID;
+    const s = seedById.get(id);
+    if (!s) { out[id] = 'custom'; continue; }
+    const fieldsSame = LIB_SOURCE_FIELDS.every(k => String(t[k] == null ? '' : t[k]) === String(s[k] == null ? '' : s[k]));
     const tf = String((t.promptTemplateContent && t.promptTemplateContent.file) || '');
     const sf = String((s.promptTemplateContent && s.promptTemplateContent.file) || '');
-    const inline = (t.promptTemplateContent && t.promptTemplateContent.inline) || '';
+    const inline = String((t.promptTemplateContent && t.promptTemplateContent.inline) || '');
+    let unchangedSinceSeed = false, state = '';
     if (tf) {
-      // 正文文件：引用与种子一致，且文件内容校验值与 seed.json 记录一致才算内置
-      const found = findTemplateFile(splitTemplateRef(tf).file);
-      const rel = found && found.dir ? 'library/' + found.dir + '/' + splitTemplateRef(tf).file : '';
-      const known = rel ? seed.files[rel] : undefined;
-      same = same && splitTemplateRef(tf).file === splitTemplateRef(sf).file && !!known && !!found && sha256File(found.path) === known;
-    } else same = same && inline === ((s.promptTemplateContent && s.promptTemplateContent.inline) || '');
-    out[t.promptTemplateID] = same ? 'builtin' : 'builtin-modified';
+      const base = splitTemplateRef(tf).file;
+      const found = findTemplateFile(base);
+      const rel = found && found.dir ? 'library/' + found.dir + '/' + base : '';
+      const known = rel ? recorded[rel] : undefined;
+      if (found) {
+        const userSha = sha256File(found.path);
+        const seedPath = path.join(seedsDir(), 'library', found.dir, base);
+        const shippedSha = fs.existsSync(seedPath) ? sha256File(seedPath) : '';
+        unchangedSinceSeed = splitTemplateRef(tf).file === splitTemplateRef(sf).file && (known ? userSha === known : userSha === shippedSha);
+        if (shippedSha && userSha === shippedSha) state = 'same';
+        else if (shippedSha && known && userSha === known) state = 'outdated';
+        else if (shippedSha) state = 'modified';
+        if (state) updates[id] = { state: state, shippedVersion: libVersionText(s.promptTemplateVersion), recordedVersion: recordedVersions[rel] || '' };
+      }
+    } else {
+      const seedInline = String((s.promptTemplateContent && s.promptTemplateContent.inline) || '');
+      const key = 'library/promptTemplateLibrary.json#' + id;
+      const known = recorded[key];
+      const userSha = sha256Text(inline);
+      unchangedSinceSeed = known ? userSha === known : inline === seedInline;
+      state = inline === seedInline ? 'same' : (known && userSha === known ? 'outdated' : 'modified');
+      updates[id] = { state: state, shippedVersion: libVersionText(s.promptTemplateVersion), recordedVersion: recordedVersions[key] || '' };
+    }
+    out[id] = unchangedSinceSeed && fieldsSame ? 'builtin' : 'builtin-modified';
   }
-  return out;
+  return { sources: out, updates: updates };
 }
 // R6（1.0 无旧用户）：旧版把数据直接放在“数据目录”本身（todos/library/…）；发现时只提示，不搬迁、不删除。
 function legacyDataDirs() {
@@ -790,6 +823,37 @@ function logWarnLegacyOnce(legacy) {
   if (legacyWarned) return;
   legacyWarned = true;
   console.warn('[VCSOP] 发现旧位置数据（不会自动搬动，请手动确认）：' + legacy.join('、') + '。新版数据统一保存在 ' + WORK_DIR);
+}
+// P2b 10.7：seed.json.versions 记录“补入时的内置版本”。只有用户当前内容与当前种子逐字一致时才刷新为当前版本，
+// 否则保留旧记录（用户修改或旧版未改动都保持原值），供 /api/library/sources 判断“有新版可用”。
+function recordSeedVersions(seedRoot, workDir, info) {
+  info.versions = info.versions && typeof info.versions === 'object' ? info.versions : {};
+  const seedLib = readJsonSafe(path.join(seedRoot, 'library', 'promptTemplateLibrary.json'));
+  const userLib = readJsonSafe(path.join(workDir, 'library', 'promptTemplateLibrary.json'));
+  if (!seedLib || !Array.isArray(seedLib.template)) return;
+  const userById = new Map((userLib && Array.isArray(userLib.template) ? userLib.template : []).filter(t => t && t.promptTemplateID).map(t => [t.promptTemplateID, t]));
+  for (const t of seedLib.template) {
+    const v = libVersionText(t && t.promptTemplateVersion);
+    if (!t || !t.promptTemplateID || !v) continue;
+    const content = t.promptTemplateContent || {};
+    const f = String(content.file || '').replace(/\\/g, '/').replace(/^\.\//, '');
+    const u = userById.get(t.promptTemplateID);
+    try {
+      if (f) {
+        const m = f.match(/^library\/([a-z-]+)\/(.+)$/);
+        if (!m) continue;
+        const parts = ['library', m[1], m[2]];
+        const src = path.join(seedRoot, ...parts), dest = path.join(workDir, ...parts);
+        if (fs.existsSync(src) && fs.existsSync(dest)) {
+          const sha = sha256File(dest);
+          if (sha === sha256File(src)) { info.versions[parts.join('/')] = v; info.files = info.files || {}; if (!info.files[parts.join('/')]) info.files[parts.join('/')] = sha; }
+        }
+      } else if (u) {
+        const seedInline = String(content.inline || ''), userInline = String((u.promptTemplateContent && u.promptTemplateContent.inline) || '');
+        if (seedInline === userInline) info.versions['library/promptTemplateLibrary.json#' + t.promptTemplateID] = v;
+      }
+    } catch (_) { /* 单个模板读失败不影响启动 */ }
+  }
 }
 // 内置种子只补缺失：seeds/<top>/ 下所有文件复制到 workDir/<top>/；已有文件不动。
 function seedUserData(seedRoot, workDir) {
@@ -827,6 +891,7 @@ function seedUserData(seedRoot, workDir) {
       if (!merged.ok) res.warn = merged.error;
       else if (merged.added && merged.added.length) res.copied.push('library/promptTemplateLibrary.json（补齐内置 LLM 指令 ' + merged.added.join(', ') + '）');
     }
+    recordSeedVersions(seedRoot, workDir, info);
     info.version = readAppVersion();
     info.seededAt = new Date().toISOString();
     fs.writeFileSync(seedJsonPath, JSON.stringify(info, null, 2) + '\n');
@@ -2412,11 +2477,12 @@ const server = http.createServer((req, res) => {
     }
   }
 
-  // /api/library/sources — Library 模板来源（D4-A 推断：内置 / 内置·已修改 / 自定义）
+  // /api/library/sources — Library 模板来源（D4-A 推断：内置 / 内置·已修改 / 自定义）+ 内置新版提示（P2b 10.7）
   if (urlPath === '/api/library/sources' && req.method === 'GET') {
     try {
+      const r = libraryTemplateSources();
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, sources: libraryTemplateSources() }));
+      res.end(JSON.stringify({ ok: true, sources: r.sources, updates: r.updates }));
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: err.message }));

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * VCSOP数据迁移工具 v1（B1、B2）
+ * VCSOP数据迁移工具 v2（2026-12-24 按 <数据目录>/vcsop 布局重写）
  *
- * 零依赖，只用 Node 内置模块。只处理本项目的“数据目录”（WORK_DIR）：
- *   todo/*.md、todo/.bak（可选）、prompt/promptTemplateConfig.json、
- *   prompt/promptTemplateLibrary.json、prompt/template/*.md、prompt/.historylog/*
+ * 零依赖，只用 Node 内置模块。只处理本项目的文件系统数据根（WORK_DIR = <数据目录>/vcsop）：
+ *   todos/*.md、library/（config、库、general|rules|llm-instructions|snippets）、
+ *   frameworks/、historylog/、exports/、seed.json；backups/、logs/ 默认不带
+ *   （--with-backups / --with-logs 才带）。
  * 不含暂存与设置（localStorage 不可导出），不含代码与安装目录。
  *
  * 命令：
@@ -14,9 +15,9 @@
  *   node scripts/vcsop-data.js doctor  --work-dir <dir>
  *   node scripts/vcsop-data.js rollback --backup <dir> --target <dir>
  *
- * 数据格式：包内 manifest.json 为 vcsop-package v2，只支持 v2（不做旧格式转换，Q6B）。
- * 链接重写只改 todo/*.md 中 ```vcsop 块的 journal 数组、旧版 AITaskJournal:: 行、
- * 以及模板库 file 字段；不改正文与 URL。规则幂等。
+ * 数据格式：包内 manifest.json 为 vcsop-package v3（包内路径 = 相对 vcsop 数据根的路径）。
+ * 1.0 无旧用户：不再识别旧 todo/、prompt/ 布局，也不处理旧版 UUID:: / AITaskJournal:: 行。
+ * 链接重写只改 todos/*.md 中 ```vcsop 块的 journal 数组与模板库 file 字段；不改正文与 URL。规则幂等。
  */
 'use strict';
 
@@ -26,12 +27,20 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { scanMetadataBlocks, validateNodeV2 } = require('../js/parser.js');
 
-const TOOL = { name: 'vcsop-data', version: '1.0' };
+const TOOL = { name: 'vcsop-data', version: '2.0' };
 const PACKAGE_NAME = 'vcsop-package';
-const PACKAGE_VERSION = 2;
+const PACKAGE_VERSION = 3;
 const SCHEMA = 'vcsop/2';
 const MAX_NAME_LEN = 120;
 const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+// 数据根下参与导出/导入/回滚的顶层项（正斜杠相对路径）
+const DATA_DIRS = ['todos', 'library', 'frameworks', 'historylog', 'exports', 'seed.json'];
+const OPTIONAL_DIRS = ['backups', 'logs'];
+// 模板正文角色目录（promptTemplateDeckRole → 目录）
+const ROLE_DIRS = { llmInstruction: 'llm-instructions', rule: 'rules', general: 'general', fragment: 'snippets' };
+const LIB_REL = 'library/promptTemplateLibrary.json';
+const LIB_CONFIG_REL = 'library/promptTemplateConfig.json';
+const FW_CONFIG_REL = 'frameworks/framework-config.json';
 
 // ---------- 基础工具 ----------
 
@@ -198,7 +207,7 @@ function sanitizeSegment(seg) {
 }
 function sanitizeEntryName(rel) {
   const parts = String(rel || '').replace(/\\/g, '/').split('/').filter(p => p && p !== '.' && p !== '..');
-  return parts.map(p => (/^\.(historylog|bak)$/.test(p) ? p : sanitizeSegment(p))).join('/');
+  return parts.map(sanitizeSegment).join('/');
 }
 function uniqueName(rel, used) {
   const ext = path.posix.extname(rel);
@@ -210,7 +219,7 @@ function uniqueName(rel, used) {
   throw new Error('cannot find unique name for ' + rel);
 }
 
-/** 引用路径规范化（幂等）：相对工作目录、正斜杠、无 ../、无绝对路径、NFC */
+/** 引用路径规范化（幂等）：相对数据根（vcsop/）、正斜杠、无 ../、无绝对路径、NFC */
 function rewriteRef(raw) {
   if (typeof raw !== 'string') return raw;
   let s = raw.trim();
@@ -219,9 +228,12 @@ function rewriteRef(raw) {
   try { s = decodeURIComponent(s); } catch (_) { /* 保留原样 */ }
   s = s.replace(/\\/g, '/');
   s = s.replace(/^file:\/*/i, '');
-  s = s.replace(/^[A-Za-z]:\//, '');
-  const m = s.match(/\/?(prompt\/(?:\.historylog|template)\/.*)$/i);
+  const m = s.match(/\/?(vcsop\/.*)$/i);
   if (m) s = m[1];
+  else s = s.replace(/^[A-Za-z]:\//, '');
+  s = s.replace(/^vcsop\//i, '');
+  // 兼容旧引用（1.0 无旧数据，只做无害映射）
+  s = s.replace(/^prompt\/\.historylog\//i, 'historylog/').replace(/^prompt\/template\//i, 'library/general/');
   s = s.replace(/^(?:\.\.?\/)+/, '');
   const stack = [];
   for (const part of s.split('/')) {
@@ -232,28 +244,9 @@ function rewriteRef(raw) {
   return stack.join('/').normalize('NFC');
 }
 
-function rewriteLegacyRefs(value) {
-  let changed = false;
-  const refs = [];
-  let v = value.replace(/\[\[([^\]]+)\]\]/g, (all, p) => {
-    const n = rewriteRef(p);
-    if (n !== p) { changed = true; refs.push({ from: p, to: n }); return '[[' + n + ']]'; }
-    return all;
-  });
-  v = v.replace(/\]\(([^)\s]+)\)/g, (all, p) => {
-    if (/^(https?|mailto|data):/i.test(p)) return all;
-    const n = rewriteRef(p);
-    if (n !== p) { changed = true; refs.push({ from: p, to: n }); return '](' + n + ')'; }
-    return all;
-  });
-  return { value: v, changed, refs };
-}
-
 /**
- * 重写单个 todo/*.md 文本：
- * - ```vcsop 块：journal 数组规范化（v2 格式）
- * - 旧版元数据行 AITaskJournal:: 中的 [[...]] 与 [打开文件](...)
- * 不改正文、URL、其他代码块。
+ * 重写单个 todos/*.md 文本：只规范化每个 ```vcsop 块的 journal 数组。
+ * 不改正文、URL、其他代码块；不处理旧版 UUID:: / AITaskJournal:: 行。
  */
 function rewriteTodoText(text) {
   const lines = text.split('\n');
@@ -265,19 +258,6 @@ function rewriteTodoText(text) {
   while (i < lines.length) {
     const line = lines[i];
     if (fence) {
-      // 旧版元数据（UUID:: / AITaskJournal::）写在普通 ``` 围栏内，
-      // 围栏内只改 AITaskJournal 行，其他内容原样保留。
-      const fm = line.match(/^(\s*\w*AITaskJournal)::(.*)$/);
-      if (fm) {
-        const r = rewriteLegacyRefs(fm[2]);
-        if (r.changed) {
-          out.push(fm[1] + '::' + r.value);
-          for (const x of r.refs) refs.push(x);
-          changed = true;
-          i++;
-          continue;
-        }
-      }
       out.push(line);
       const close = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
       if (close && close[1][0] === fence.char && close[1].length >= fence.length) fence = null;
@@ -319,24 +299,13 @@ function rewriteTodoText(text) {
       i = j + 1;
       continue;
     }
-    const m = line.match(/^(\s*\w*AITaskJournal)::(.*)$/);
-    if (m) {
-      const r = rewriteLegacyRefs(m[2]);
-      if (r.changed) {
-        out.push(m[1] + '::' + r.value);
-        for (const x of r.refs) refs.push(x);
-        changed = true;
-        i++;
-        continue;
-      }
-    }
     out.push(line);
     i++;
   }
   return { text: out.join('\n'), changed, refs };
 }
 
-/** 重写模板库 file 字段：./prompt/template/x.md → prompt/template/x.md */
+/** 重写模板库 file 字段：规范化为相对 vcsop 数据根的路径（如 ./library/general/x.md → library/general/x.md） */
 function rewriteLibrary(text) {
   let lib;
   try { lib = JSON.parse(text); } catch (_) { return { text, changed: false, refs: [] }; }
@@ -371,24 +340,18 @@ function walkFiles(root, relDir, out, opts) {
   return out;
 }
 
-function collectExportFiles(workDir, withBackups) {
+/** 导出清单：DATA_DIRS 全带；backups/ 需 withBackups，logs/ 需 withLogs */
+function collectExportFiles(workDir, opts) {
+  opts = opts || {};
   const out = [];
-  const todoDir = path.join(workDir, 'todo');
-  if (exists(todoDir)) {
-    for (const f of fs.readdirSync(todoDir).sort()) {
-      if (!f.endsWith('.md')) continue;
-      if (f.startsWith('.') || f.endsWith('.tmp')) continue;
-      out.push(nfc('todo/' + f));
-    }
-    if (withBackups && exists(path.join(todoDir, '.bak'))) walkFiles(workDir, 'todo/.bak', out, { withBackups: true });
+  const dirs = DATA_DIRS.concat(OPTIONAL_DIRS.filter(d => (d === 'backups' ? opts.withBackups : opts.withLogs)));
+  for (const d of dirs) {
+    const abs = path.join(workDir, d);
+    if (!exists(abs)) continue;
+    if (fs.statSync(abs).isFile()) out.push(d);
+    else walkFiles(workDir, d, out, { withBackups: true });
   }
-  if (exists(path.join(workDir, 'prompt'))) walkFiles(workDir, 'prompt', out, { withBackups: withBackups });
-  // 2026-12-24：新目录结构（<数据目录>/vcsop 下）；旧的 todo/prompt 兼容保留在 P5 重写迁移工具时移除。
-  for (const d of ['todos', 'historylog', 'library', 'frameworks', 'exports', 'logs']) {
-    if (exists(path.join(workDir, d))) walkFiles(workDir, d, out, { withBackups: withBackups });
-  }
-  if (exists(path.join(workDir, 'seed.json'))) out.push('seed.json');
-  return out.filter(p => !/(^|\/)\.migrate-(backup|staging|failed)-/.test(p));
+  return out.filter(p => !/(^|\/)\.migrate-(backup|staging|failed)-/.test(p) && p.indexOf('/.staging-') === -1);
 }
 
 // ---------- 包格式 ----------
@@ -403,7 +366,7 @@ function appVersion() {
 function exportPackage(workDir, outPath, opts) {
   opts = opts || {};
   const root = path.resolve(workDir || '.');
-  const rels = collectExportFiles(root, !!opts.withBackups);
+  const rels = collectExportFiles(root, opts);
   const files = [];
   const entries = [];
   for (const rel of rels) {
@@ -414,11 +377,12 @@ function exportPackage(workDir, outPath, opts) {
     files.push({ path: zipPath, size: data.length, mtime: st.mtime.toISOString(), sha256: sha256(data) });
     entries.push({ path: zipPath, data, mtime: st.mtime });
   }
-  const counts = { todo: 0, templates: 0, historylog: 0 };
+  const counts = { todos: 0, templates: 0, frameworks: 0, historylog: 0 };
   for (const rel of rels) {
-    if (/^todo\/[^/]+\.md$/.test(rel)) counts.todo++;
-    else if (rel.indexOf('prompt/template/') === 0) counts.templates++;
-    else if (rel.indexOf('prompt/.historylog/') === 0) counts.historylog++;
+    if (/^todos\/[^/]+\.md$/.test(rel)) counts.todos++;
+    else if (/^library\/(general|rules|llm-instructions|snippets)\/.+\.md$/.test(rel)) counts.templates++;
+    else if (/^frameworks\/[^/]+\/framework\.json$/.test(rel)) counts.frameworks++;
+    else if (/^historylog\/[^/]+$/.test(rel)) counts.historylog++;
   }
   const manifest = {
     package: PACKAGE_NAME,
@@ -473,46 +437,22 @@ function collectRefs(text) {
       if (obj && Array.isArray(obj.journal)) obj.journal.forEach(r => { if (typeof r === 'string' && r) refs.push(r); });
     } catch (_) { /* 解析错误由 doctor 报告 */ }
   }
-  // Legacy references are optional compatibility only (Q6B: no old data
-  // required). Legacy AITaskJournal:: lines also sit inside plain ``` fences,
-  // so scan every line; vcsop JSON lines never start with AITaskJournal::.
-  const scanLegacy = (line) => {
-    const lm = line.match(/^\s*\w*AITaskJournal::(.*)$/);
-    if (!lm) return;
-    const mm = lm[1].match(/\[\[([^\]]+)\]\]/g) || [];
-    mm.forEach(s => refs.push(s.slice(2, -2)));
-  };
-  let fence = null;
-  for (const line of String(text).split(/\r?\n/)) {
-    if (fence) {
-      const close = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
-      if (close && close[1][0] === fence.char && close[1].length >= fence.length) fence = null;
-      else scanLegacy(line);
-      continue;
-    }
-    const open = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-    if (open && (open[1][0] !== '`' || open[2].indexOf('`') === -1)) {
-      fence = { char: open[1][0], length: open[1].length };
-      continue;
-    }
-    scanLegacy(line);
-  }
   return refs;
 }
 
 function findDanglingLinks(root) {
   const out = [];
-  const todoDir = path.join(root, 'todo');
+  const todoDir = path.join(root, 'todos');
   if (exists(todoDir)) {
     for (const f of fs.readdirSync(todoDir).filter(n => n.endsWith('.md'))) {
       const refs = collectRefs(readText(path.join(todoDir, f)));
       for (const r of refs) {
         const n = rewriteRef(r);
-        if (n && !exists(path.join(root, n))) out.push({ file: 'todo/' + f, ref: n });
+        if (n && !exists(path.join(root, n))) out.push({ file: 'todos/' + f, ref: n });
       }
     }
   }
-  const libPath = path.join(root, 'prompt', 'promptTemplateLibrary.json');
+  const libPath = path.join(root, LIB_REL);
   if (exists(libPath)) {
     try {
       const lib = JSON.parse(readText(libPath));
@@ -520,7 +460,7 @@ function findDanglingLinks(root) {
         const f = t && t.promptTemplateContent && t.promptTemplateContent.file;
         if (typeof f === 'string' && f) {
           const n = rewriteRef(f);
-          if (!exists(path.join(root, n))) out.push({ file: 'prompt/promptTemplateLibrary.json', ref: n });
+          if (!exists(path.join(root, n))) out.push({ file: LIB_REL, ref: n });
         }
       });
     } catch (_) { /* doctor 报告 */ }
@@ -558,7 +498,13 @@ function importPackage(zipPath, opts) {
     if (name === 'manifest.json' || name.indexOf('data/') !== 0) continue;
     source.push({ rel: name.slice(5), data: e.data, mtime: e.mtime });
   }
-  const targetHas = ['todo', 'prompt'].some(d => exists(path.join(target, d)) && fs.readdirSync(path.join(target, d)).length > 0);
+  const present = [];
+  for (const d of DATA_DIRS.concat(OPTIONAL_DIRS)) {
+    const abs = path.join(target, d);
+    if (!exists(abs)) continue;
+    if (fs.statSync(abs).isFile() || fs.readdirSync(abs).length > 0) present.push(d);
+  }
+  const targetHas = present.length > 0;
   if (targetHas && !opts.merge) { const err = new Error('target is not empty: ' + target + ' (use --merge)'); err.code = 'TARGET_NOT_EMPTY'; throw err; }
 
   const used = new Map();
@@ -587,7 +533,7 @@ function importPackage(zipPath, opts) {
   let backupDir = null;
   if (targetHas) {
     backupDir = path.join(target, '.migrate-backup-' + ts);
-    for (const d of ['todo', 'prompt']) {
+    for (const d of present) {
       const src = path.join(target, d);
       if (exists(src)) fs.cpSync(src, path.join(backupDir, d), { recursive: true });
     }
@@ -601,12 +547,12 @@ function importPackage(zipPath, opts) {
     const linkRewrites = [];
     if (!opts.noLinks) {
       for (const p of planned) {
-        if (!/^todo\/.*\.md$/i.test(p.rel)) continue;
+        if (!/^todos\/.*\.md$/i.test(p.rel)) continue;
         const abs = path.join(staging, p.rel);
         const r = rewriteTodoText(readText(abs));
         if (r.changed) { writeFileAtomic(abs, r.text); linkRewrites.push({ file: p.rel, refs: r.refs }); }
       }
-      const libRel = 'prompt/promptTemplateLibrary.json';
+      const libRel = LIB_REL;
       const libAbs = path.join(staging, libRel);
       if (exists(libAbs)) {
         const r = rewriteLibrary(readText(libAbs));
@@ -616,10 +562,17 @@ function importPackage(zipPath, opts) {
 
     const conflicts = [];
     let written = 0;
-    for (const d of ['todo', 'prompt']) {
+    for (const d of DATA_DIRS.concat(OPTIONAL_DIRS)) {
       const sdir = path.join(staging, d);
       if (!exists(sdir)) continue;
       const tdir = path.join(target, d);
+      if (fs.statSync(sdir).isFile()) {
+        if (exists(tdir)) { conflicts.push({ path: d, reason: 'target file exists (kept target)' }); continue; }
+        fs.mkdirSync(target, { recursive: true });
+        fs.renameSync(sdir, tdir);
+        written++;
+        continue;
+      }
       const list = walkFiles(sdir, '', [], { withBackups: true });
       if (!exists(tdir)) {
         fs.mkdirSync(target, { recursive: true });
@@ -691,96 +644,144 @@ function doctor(workDir) {
   const root = path.resolve(workDir || '.');
   const issues = [];
   const add = (level, file, code, message) => issues.push({ level, file, code, message });
-  const todoDir = path.join(root, 'todo');
+  const todoDir = path.join(root, 'todos');
   const seenIds = new Map();
   const seenNames = new Map();
   const files = exists(todoDir) ? fs.readdirSync(todoDir).filter(f => f.endsWith('.md')) : [];
+  if (!files.length) add('warn', 'todos', 'empty-todos', '没有导图文件');
   for (const f of files) {
+    const reportedRefs = new Set();
     const key = nfc(f).toLowerCase();
-    if (seenNames.has(key)) add('error', 'todo/' + f, 'duplicate-name', '文件名重复（大小写/NFC）：' + seenNames.get(key));
+    if (seenNames.has(key)) add('error', 'todos/' + f, 'duplicate-name', '文件名重复（大小写/NFC）：' + seenNames.get(key));
     else seenNames.set(key, f);
-    if (/[\\/:*?"<>|\x00-\x1f]/.test(f)) add('error', 'todo/' + f, 'invalid-filename', '文件名含非法字符');
+    if (/[\\/:*?"<>|\x00-\x1f]/.test(f)) add('error', 'todos/' + f, 'invalid-filename', '文件名含非法字符');
     const text = readText(path.join(todoDir, f));
     const blocks = extractV2Blocks(text);
-    if (blocks.length) {
-      for (const b of blocks) {
-        if (b.error) { add('error', 'todo/' + f, 'invalid-json', 'vcsop 块不是合法 JSON：' + b.error); continue; }
-        const o = b.obj || {};
-        if (o.schema !== 2) add('error', 'todo/' + f, 'bad-schema', 'schema 缺失或不是 2');
-        // 先按迁移规则把 ../prompt、绝对路径等规范化为工作目录相对引用，
-        // 再严格校验；无法规范化的引用单独报 bad-journal。
-        const forCheck = Object.assign({}, o);
-        const badRefs = [];
-        if (Array.isArray(o.journal)) {
-          forCheck.journal = [];
-          for (const r of o.journal) {
-            if (typeof r !== 'string') { forCheck.journal.push(r); continue; }
-            const n = rewriteRef(r);
-            if (!n || n.charAt(0) === '/' || /^[a-z][a-z0-9+.-]*:/i.test(n)) { badRefs.push(r); continue; }
-            forCheck.journal.push(n);
-          }
-          if (badRefs.length) add('error', 'todo/' + f, 'bad-journal', 'journal 引用不是工作目录相对路径：' + badRefs.join(', '));
-        }
-        const checked = validateNodeV2(forCheck);
-        for (const problem of checked.errors) add('error', 'todo/' + f, 'invalid-v2', problem);
-        if (!o.id) add('error', 'todo/' + f, 'missing-uuid', '节点缺少 id（uuid）');
-        else {
-          const id = String(o.id).toLowerCase();
-          if (seenIds.has(id)) add('error', 'todo/' + f, 'duplicate-uuid', 'uuid 重复：' + id + '（另见 ' + seenIds.get(id) + '）');
-          else seenIds.set(id, 'todo/' + f);
-        }
-        if (!o.title) add('warn', 'todo/' + f, 'missing-title', '节点缺少 title');
-        if (o.journal !== undefined && !Array.isArray(o.journal)) add('error', 'todo/' + f, 'bad-journal', 'journal 不是数组');
-        for (const r of collectRefs(text)) {
+    if (!blocks.length) { add('error', 'todos/' + f, 'missing-metadata', '没有 ```vcsop 元数据块（1.0 只支持 v2）'); continue; }
+    for (const b of blocks) {
+      if (b.error) { add('error', 'todos/' + f, 'invalid-json', 'vcsop 块不是合法 JSON：' + b.error); continue; }
+      const o = b.obj || {};
+      if (o.schema !== 2) add('error', 'todos/' + f, 'bad-schema', 'schema 缺失或不是 2');
+      // 先按引用规则规范化（../、绝对路径等），再严格校验；无法规范化的引用单独报 bad-journal。
+      const forCheck = Object.assign({}, o);
+      const badRefs = [];
+      if (Array.isArray(o.journal)) {
+        forCheck.journal = [];
+        for (const r of o.journal) {
+          if (typeof r !== 'string') { forCheck.journal.push(r); continue; }
           const n = rewriteRef(r);
-          if (n && !exists(path.join(root, n))) add('error', 'todo/' + f, 'dangling-link', 'journal 引用不存在：' + n);
+          if (!n || n.charAt(0) === '/' || /^[a-z][a-z0-9+.-]*:/i.test(n)) { badRefs.push(r); continue; }
+          forCheck.journal.push(n);
         }
+        if (badRefs.length) add('error', 'todos/' + f, 'bad-journal', 'journal 引用不是相对数据根的路径：' + badRefs.join(', '));
       }
-    } else {
-      const m = text.match(/^\s*\w*UUID::(\S*)/m);
-      if (!m || !m[1]) add('error', 'todo/' + f, 'missing-uuid', '未找到 UUID::（旧版元数据行）');
+      const checked = validateNodeV2(forCheck);
+      for (const problem of checked.errors) add('error', 'todos/' + f, 'invalid-v2', problem);
+      if (!o.id) add('error', 'todos/' + f, 'missing-uuid', '节点缺少 id（uuid）');
       else {
-        if (seenIds.has(m[1])) add('error', 'todo/' + f, 'duplicate-uuid', 'uuid 重复：' + m[1]);
-        else seenIds.set(m[1], 'todo/' + f);
+        const id = String(o.id).toLowerCase();
+        if (seenIds.has(id)) add('error', 'todos/' + f, 'duplicate-uuid', 'uuid 重复：' + id + '（另见 ' + seenIds.get(id) + '）');
+        else seenIds.set(id, 'todos/' + f);
       }
+      if (!o.title) add('warn', 'todos/' + f, 'missing-title', '节点缺少 title');
+      if (o.journal !== undefined && !Array.isArray(o.journal)) add('error', 'todos/' + f, 'bad-journal', 'journal 不是数组');
       for (const r of collectRefs(text)) {
         const n = rewriteRef(r);
-        if (n && !exists(path.join(root, n))) add('error', 'todo/' + f, 'dangling-link', 'journal 引用不存在：' + n);
+        if (n && !exists(path.join(root, n)) && !reportedRefs.has(n)) { reportedRefs.add(n); add('error', 'todos/' + f, 'dangling-link', 'journal 引用不存在：' + n); }
       }
     }
   }
 
-  const libPath = path.join(root, 'prompt', 'promptTemplateLibrary.json');
+  // ---------- Library ----------
+  const libPath = path.join(root, LIB_REL);
   const referenced = new Set();
-  if (!exists(libPath)) add('error', 'prompt/promptTemplateLibrary.json', 'missing-library', '模板库文件不存在');
+  if (!exists(libPath)) add('error', LIB_REL, 'missing-library', '模板库文件不存在');
   else {
     try {
       const lib = JSON.parse(readText(libPath));
+      const ids = new Set();
       for (const t of Array.isArray(lib.template) ? lib.template : []) {
+        const id = t && t.promptTemplateID;
+        if (!id) { add('error', LIB_REL, 'missing-id', '模板缺少 promptTemplateID'); continue; }
+        if (ids.has(id)) add('error', LIB_REL, 'duplicate-template-id', '模板 ID 重复：' + id);
+        ids.add(id);
         const f = t && t.promptTemplateContent && t.promptTemplateContent.file;
-        if (typeof f !== 'string' || !f) { add('error', 'prompt/promptTemplateLibrary.json', 'missing-file', '模板缺少 file 字段：' + (t && t.promptTemplateID)); continue; }
+        if (typeof f !== 'string' || !f) { add('error', LIB_REL, 'missing-file', '模板缺少 file 字段：' + id); continue; }
         const n = rewriteRef(f);
         referenced.add(n);
         if (!exists(path.join(root, n))) add('error', n, 'dangling-template-ref', '模板库引用不存在：' + n);
+        const want = ROLE_DIRS[t.promptTemplateDeckRole || 'general'];
+        const m = /^library\/([^/]+)\//.exec(n);
+        if (want && m && m[1] !== want) add('warn', n, 'role-dir-mismatch', '模板用途 ' + t.promptTemplateDeckRole + ' 应在 library/' + want + '/' + '，实际在 library/' + m[1] + '/');
       }
-    } catch (e) { add('error', 'prompt/promptTemplateLibrary.json', 'invalid-json', '模板库 JSON 无效：' + e.message); }
+    } catch (e) { add('error', LIB_REL, 'invalid-json', '模板库 JSON 无效：' + e.message); }
   }
-  const tplDir = path.join(root, 'prompt', 'template');
-  if (exists(tplDir)) {
-    for (const f of fs.readdirSync(tplDir).filter(n => n.endsWith('.md'))) {
-      const rel = 'prompt/template/' + nfc(f);
-      if (!referenced.has(rel)) add('warn', rel, 'orphan-template', '模板文件未被模板库引用');
+  const libConfig = path.join(root, LIB_CONFIG_REL);
+  if (!exists(libConfig)) add('error', LIB_CONFIG_REL, 'missing-library-config', '模板库配置不存在');
+  else { try { JSON.parse(readText(libConfig)); } catch (e) { add('error', LIB_CONFIG_REL, 'invalid-json', '模板库配置 JSON 无效：' + e.message); } }
+  let orphanCount = 0;
+  for (const role of Object.keys(ROLE_DIRS)) {
+    const dir = path.join(root, 'library', ROLE_DIRS[role]);
+    if (!exists(dir)) continue;
+    for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.md'))) {
+      const rel = 'library/' + ROLE_DIRS[role] + '/' + nfc(f);
+      if (!referenced.has(rel)) { orphanCount++; add('warn', rel, 'orphan-template', '模板文件未被模板库引用'); }
     }
   }
-  const bak = path.join(todoDir, '.bak');
-  if (exists(bak)) {
+
+  // ---------- Frameworks ----------
+  const fwDir = path.join(root, 'frameworks');
+  if (!exists(fwDir)) add('warn', 'frameworks', 'missing-frameworks', '没有框架目录（首次启动会从 seeds/ 补齐）');
+  else {
+    const ids = new Map();
+    for (const e of fs.readdirSync(fwDir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (!e.isDirectory() || e.name.charAt(0) === '.' || e.name.charAt(0) === '_') continue;
+      const rel = 'frameworks/' + e.name + '/framework.json';
+      const abs = path.join(fwDir, e.name, 'framework.json');
+      if (!exists(abs)) { add('error', rel, 'missing-framework-json', '框架目录缺少 framework.json'); continue; }
+      try {
+        const fw = JSON.parse(readText(abs));
+        const id = fw.id || e.name;
+        if (id !== e.name) add('warn', rel, 'framework-id-mismatch', 'framework.json id（' + id + '）与目录名（' + e.name + '）不一致');
+        if (ids.has(id)) add('error', rel, 'duplicate-framework-id', '框架 id 重复：' + id + '（另见 ' + ids.get(id) + '）');
+        ids.set(id, rel);
+        if (!fw.title && !fw.name) add('warn', rel, 'framework-no-title', '框架缺少 title/name');
+        if (!fw.skeleton || typeof fw.skeleton !== 'object') add('error', rel, 'framework-no-skeleton', '框架缺少 skeleton 对象');
+        const metaRel = 'frameworks/' + e.name + '/meta.json';
+        if (exists(path.join(fwDir, e.name, 'meta.json'))) {
+          try { JSON.parse(readText(path.join(fwDir, e.name, 'meta.json'))); } catch (er) { add('error', metaRel, 'invalid-json', 'meta.json 无效：' + er.message); }
+        }
+      } catch (er) { add('error', rel, 'invalid-json', 'framework.json 无效：' + er.message); }
+    }
+    const fwCfg = path.join(root, FW_CONFIG_REL);
+    if (!exists(fwCfg)) add('warn', FW_CONFIG_REL, 'missing-framework-config', '框架配置不存在（首次启动会从 seeds/ 补齐）');
+    else { try { JSON.parse(readText(fwCfg)); } catch (er) { add('error', FW_CONFIG_REL, 'invalid-json', '框架配置 JSON 无效：' + er.message); } }
+    if (exists(path.join(fwDir, 'index.json'))) add('info', 'frameworks/index.json', 'legacy-index', '旧版索引文件，运行时不再读取，可删除');
+  }
+
+  // ---------- seed.json（来源台账） ----------
+  const seedPath = path.join(root, 'seed.json');
+  if (!exists(seedPath)) add('warn', 'seed.json', 'missing-seed', '没有内置文件台账：所有内置内容会显示为“自定义”');
+  else {
+    try {
+      const seed = JSON.parse(readText(seedPath));
+      let missing = 0;
+      for (const rel of Object.keys(seed.files || {})) if (!exists(path.join(root, rel))) missing++;
+      if (missing) add('info', 'seed.json', 'seed-files-missing', '台账中 ' + missing + ' 个文件已被删除或改名（来源显示为“自定义”）');
+    } catch (e) { add('error', 'seed.json', 'invalid-json', 'seed.json 无效：' + e.message); }
+  }
+
+  // ---------- 备份统计 ----------
+  for (const d of ['todos', 'library', 'historylog']) {
+    const bak = path.join(root, 'backups', d);
+    if (!exists(bak)) continue;
     let n = 0, bytes = 0;
     for (const f of fs.readdirSync(bak)) {
       try { const st = fs.statSync(path.join(bak, f)); if (st.isFile()) { n++; bytes += st.size; } } catch (_) {}
     }
-    issues.push({ level: 'info', file: 'todo/.bak', code: 'backups', message: '备份 ' + n + ' 份，' + (bytes / 1024).toFixed(1) + ' KB' });
+    issues.push({ level: 'info', file: 'backups/' + d, code: 'backups', message: '备份 ' + n + ' 份，' + (bytes / 1024).toFixed(1) + ' KB' });
   }
-  // 警告（孤儿模板、缺 title）和 info 不使 doctor 失败；悬空引用是 error。
+  // 警告（孤儿模板、缺 title 等）和 info 不使 doctor 失败；悬空引用、无效 JSON 是 error。
   return { ok: !issues.some(i => i.level === 'error'), issues, root };
 }
 
@@ -793,7 +794,7 @@ function rollback(backupDir, target) {
   const failed = path.join(t, '.migrate-failed-' + stamp());
   fs.mkdirSync(failed, { recursive: true });
   const restored = [];
-  for (const d of ['todo', 'prompt']) {
+  for (const d of DATA_DIRS.concat(OPTIONAL_DIRS)) {
     const cur = path.join(t, d);
     const bak = path.join(b, d);
     if (exists(cur)) fs.renameSync(cur, path.join(failed, d));
@@ -806,16 +807,16 @@ function rollback(backupDir, target) {
 
 function usage() {
   console.log([
-    'VCSOP 数据迁移工具 v1',
+    'VCSOP 数据迁移工具 v2（vcsop 数据根布局）',
     '',
-    '  node scripts/vcsop-data.js export  --work-dir <dir> --out <zip> [--with-backups]',
+    '  node scripts/vcsop-data.js export  --work-dir <vcsop 目录> --out <zip> [--with-backups] [--with-logs]',
     '  node scripts/vcsop-data.js verify  <zip>',
-    '  node scripts/vcsop-data.js import  <zip> --target <dir> [--merge] [--dry-run] [--no-links] [--report <path>]',
-    '  node scripts/vcsop-data.js doctor  --work-dir <dir>',
-    '  node scripts/vcsop-data.js rollback --backup <dir> --target <dir>',
+    '  node scripts/vcsop-data.js import  <zip> --target <vcsop 目录> [--merge] [--dry-run] [--no-links] [--report <path>]',
+    '  node scripts/vcsop-data.js doctor  --work-dir <vcsop 目录>',
+    '  node scripts/vcsop-data.js rollback --backup <dir> --target <vcsop 目录>',
     '',
-    '说明：只处理 todo/ 与 prompt/；默认不带 todo/.bak（--with-backups 才带）；',
-    '暂存与设置（localStorage）不导出；只支持 vcsop-package v2。'
+    '说明：work-dir/target 指向 <数据目录>/vcsop（含 todos/ library/ frameworks/ historylog/ exports/ seed.json）；',
+    'backups/ 需 --with-backups、logs/ 需 --with-logs；暂存与设置（localStorage）不导出；只支持 vcsop-package v3。'
   ].join('\n'));
 }
 
@@ -824,7 +825,7 @@ function parseArgs(argv) {
   const opt = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--with-backups' || a === '--merge' || a === '--dry-run' || a === '--no-links' || a === '--help') opt[a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = true;
+    if (a === '--with-backups' || a === '--with-logs' || a === '--merge' || a === '--dry-run' || a === '--no-links' || a === '--help') opt[a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = true;
     else if (a.startsWith('--')) { opt[a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = argv[++i]; }
     else pos.push(a);
   }
@@ -837,10 +838,10 @@ function main(argv) {
   if (!cmd || cmd === 'help' || opt.help) { usage(); return 0; }
   try {
     if (cmd === 'export') {
-      const r = exportPackage(opt.workDir || process.cwd(), opt.out, { withBackups: !!opt.withBackups });
+      const r = exportPackage(opt.workDir || process.cwd(), opt.out, { withBackups: !!opt.withBackups, withLogs: !!opt.withLogs });
       console.log('导出完成：' + r.out);
       console.log('文件数：' + r.fileCount + '，大小：' + r.bytes + ' 字节，包版本：' + r.manifest.version);
-      console.log('todo：' + r.manifest.counts.todo + '，模板：' + r.manifest.counts.templates + '，historylog：' + r.manifest.counts.historylog);
+      console.log('导图：' + r.manifest.counts.todos + '，模板：' + r.manifest.counts.templates + '，框架：' + r.manifest.counts.frameworks + '，historylog：' + r.manifest.counts.historylog);
       return 0;
     }
     if (cmd === 'verify') {

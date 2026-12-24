@@ -68,11 +68,12 @@ test('源码预检：配置/库/全部被引用模板/框架目录/schema/README
   assert.ok(report.required.includes('seeds/library/general/bare.md'), '裸文件名按 library/general/ 解析');
   assert.deepEqual(report.missing, []);
 });
-test('真实项目源码资产可发布（含 Library p-15 与四套框架）', () => {
+test('真实项目源码资产可发布（默认库 p-15 + 两个内置片段，四套框架）', () => {
   const report = A.scanSource(ROOT);
   assert.equal(report.ok, true, A.formatReport(report));
   assert.equal(report.frameworks.length, 4);
-  assert.ok(report.libraries >= 15);
+  // 2026-12-24：默认库剔除测试模板 p-1～p-14，只保留 p-15、snip-1、snip-2
+  assert.equal(report.libraries, 3);
 });
 test('缺模板/库/README 任一被检出，不能只凭“复制目录”判定通过', () => {
   const root = fixture();

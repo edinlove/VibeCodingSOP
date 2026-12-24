@@ -200,3 +200,26 @@ pm run build:release）。 |
 | 生效条件 | 5501 上正在运行的旧服务需重启（VS Code 重新加载窗口 / Obsidian 停止→启动）才加载新 server.js |
 | 证据 | 全量 194/194、fail 0、退出码 0（tmp/vcsop-full-test-1224f.log）；npm run build 退出 0（tmp/vcsop-build-1224f.log） |
 | 未做 | 未 commit、未发布 |
+
+### 5.6 用户逐条决策后的收尾（2026-12-24 19:00）
+
+| 项 | 内容 |
+|---|---|
+| 用户决定 | 默认库剔除测试模板=立即；vcsop-data.js 按 vcsop/ 重写，旧目录直接清理；文档归档无指令不做；LICENSE=MIT、补 CHANGELOG；P2b 10.7 内置新版差异提示=现在做；滚动条方案 B/C 取消；Mac 验收、三宿主 UI 验收推迟（验收顺序：网页 → Obsidian → VS Code）；阶段 B 先出整体方案；迁移工具问题重新整理后再问 |
+| 默认库剔除 | seeds/library 删除 p-1～p-14 及正文 md（tmp/prune-seed-lib.js），只保留 p-15（LLM 主指令）、snip-1、snip-2；运行库 vcsop/library 未动（其中 p-1～p-14 副本显示为“自定义”） |
+| 迁移工具 v2 | scripts/vcsop-data.js 重写：包 v3，data/ 映射 vcsop 数据根；DATA_DIRS=todos/library/frameworks/historylog/exports/seed.json，可选 backups/logs（--with-backups/--with-logs）；删除 rewriteLegacyRefs 与 AITaskJournal 旧格式处理；链接重写以 vcsop/ 为锚；doctor 重写（todos v2、library 库/config/孤儿/role-dir-mismatch、frameworks framework.json/meta/旧 index.json、seed.json 台账、backups 统计）；导入按顶层项备份与替换；doctor 悬空引用按文件去重、框架 title 兼容 name |
+| 内置新版提示 | /api/library/sources 增加 updates（same/outdated/modified + shippedVersion/recordedVersion）；seed.json 新增 versions 台账（recordSeedVersions，仅内容与当前种子一致时刷新）；Library 卡片“有新版”徽标（仅片段），编辑弹窗“有新版可用”、查看内置原文 / 查看差异（逐行 LCS）/ 恢复内置内容；不静默覆盖 |
+| LICENSE/CHANGELOG | LICENSE（MIT，2024-2026 EdPau）已存在；新增 CHANGELOG.md（1.0.4 起） |
+| 测试 | 全量 194/194、fail 0（tmp/full-1224.log）；vcsop-data 16/16（tmp/vcsop-data-test-1224.log）；npm run build 退出 0（tmp/build-1224.log）；真实 vcsop 目录 doctor：4 条真实悬空引用（用户 总研究.md，未改动）+ info |
+| 证据/冒烟 | tmp/smoke-sources.js：新数据目录补入后 sources 全为 builtin，versions 记录 1.0.0 |
+| 未做 | 未 commit、未发布；阶段 B 方案见 VCSOP-Deck阶段B汇报脚本方案.md |
+
+### 5.7 用户决策：迁移工具（2026-12-24 19:08）
+
+| 项 | 内容 |
+|---|---|
+| 问题（重新整理后） | scripts/vcsop-data.js 是项目根目录下用 node 运行的命令行工具，三端界面无入口；用途为换机/换 Vault 位置时打包带走 vcsop/，以及体检数据目录。现状已按 vcsop/ 布局重写（工具 v2 / 包 v3），16/16 测试通过 |
+| 选项 | A 保留 CLI 按现状维护；B 简化为整目录打包/解包；C 1.0 内做成界面功能；D 停用 |
+| 用户选择 | **A：保留命令行工具，按现状维护** |
+| 后续 | 不做界面入口；README「数据迁移工具」章节与维护说明 §7.6 保持现状；后续改数据目录布局时必须同步 doctor/链接重写/导入的顶层项（test/vcsop-data.test.js 夹具同步） |
+| 未做 | 未 commit、未发布 |

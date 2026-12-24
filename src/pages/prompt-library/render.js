@@ -393,6 +393,12 @@ function renderTemplateCard(t, draggable) {
     var srcTitle = src === 'builtin' ? '模板来源：与内置种子库一致（只读）' : src === 'builtin-modified' ? '模板来源：内置模板已修改（标题/类型/Deck 用途/正文与内置不同）' : '模板来源：自定义（内置种子库中没有该模板）';
     html += '<span class="card-deck-role card-source source-' + src + '" title="' + escapeHtml(srcTitle) + '">' + escapeHtml(libSourceLabel(src)) + '</span>';
   }
+  // 2026-12-24 P2b 10.7：内置新版提示（只提示，不覆盖；编辑弹窗可查看差异 / 恢复内置）
+  var up = S.updates && S.updates[t.promptTemplateID];
+  if (role === 'fragment' && up && (up.state === 'outdated' || (up.state === 'modified' && up.recordedVersion && up.recordedVersion !== up.shippedVersion))) {
+    var upTitle = '内置模板有新版可用' + (up.shippedVersion ? '（内置 v' + up.shippedVersion + '）' : '') + (up.recordedVersion ? '，本机为 v' + up.recordedVersion : '') + '；编辑可查看差异 / 恢复内置，不会静默覆盖。';
+    html += '<span class="card-deck-role card-source lib-builtin-new" title="' + escapeHtml(upTitle) + '">有新版</span>';
+  }
   html += '<button class="fav-btn ' + (isFav ? 'active' : '') + '" data-id="' + escapeHtml(t.promptTemplateID || '') + '" title="收藏（也计入常用模板）">';
   html += '<img src="assets/' + (isFav ? 'icon-like-done.png' : 'icon-like.png') + '" alt="收藏">';
   html += '</button>';
