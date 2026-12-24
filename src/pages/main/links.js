@@ -32,6 +32,8 @@ var returnStack = [];                // “打开此导图为当前文件”的�
 var openingForLink = null;           // 正在为挂载链接打开文件（用于保留返回栈）
 var attach = null;                   // 挂载编辑草稿
 var fb = { cwd: '', sel: null };     // 内置本机文件浏览器（系统对话框不可用时的兜底）
+S.linkPos = S.linkPos || {};         // link.id -> { idx, idy, rdx, rdy }：用户拖动的偏移（仅本次会话，不写入文件）
+function linkPos(id) { if (!S.linkPos[id]) S.linkPos[id] = { idx: 0, idy: 0, rdx: 0, rdy: 0 }; return S.linkPos[id]; }
 
 function keyOf(l) { try { return VCSOPParser.linkKey(l); } catch (e) { return ''; } }
 function nodeLinks(node) { return node && Array.isArray(node.links) ? node.links : []; }
@@ -207,6 +209,21 @@ function renderProjNode(layer, link, n) {
   });
 }
 
+// 2026-12-25：挂载图标放在“该节点整棵可见子树”的右侧，避免与子节点/子节点连线相互遮挡
+function subtreeRight(node) {
+  var r = node._x + getNodeW(node) / 2;
+  if (!node.collapsed) (node.children || []).forEach(function(c) { var cr = subtreeRight(c); if (cr > r) r = cr; });
+  return r;
+}
+function shiftProjY(n, dy) { n._y += dy; (n.collapsed ? [] : (n.children || [])).forEach(function(c) { shiftProjY(c, dy); }); }
+function projBounds(n, b) {
+  var h = n._subtreeH || S.EST_H;
+  if (n._y - h / 2 < b.minY) b.minY = n._y - h / 2;
+  if (n._y + h / 2 > b.maxY) b.maxY = n._y + h / 2;
+  if (!n.collapsed) (n.children || []).forEach(function(c) { projBounds(c, b); });
+  return b;
+}
+
 function renderLinkLayer() {
   if (!S.content || !S.data || !S.svg) return;
   var t0 = performance.now();
@@ -223,12 +240,15 @@ function renderLinkLayer() {
     var links = nodeLinks(node).filter(function(l) { return l && (l.type === 'map' || l.type === 'file' || l.type === 'url'); });
     if (links.length) {
       var right = node._x + getNodeW(node) / 2;
-      var iconLeft = right + ICON_GAP_X;
-      var iconCx = iconLeft + ICON_SIZE / 2;
+      var baseLeft = Math.max(right, subtreeRight(node)) + ICON_GAP_X;
       var rowH = ICON_SIZE + ROW_GAP;
       var top = node._y - (links.length * rowH - ROW_GAP) / 2 + ICON_SIZE / 2;
+      var lanes = []; // 同一节点上已展开的投影占用的纵向区间，后续投影自动下移避开
       links.forEach(function(l, i) {
-        var cy = top + i * rowH;
+        var p = linkPos(l.id);
+        var iconCx = baseLeft + ICON_SIZE / 2 + p.idx;
+        var cy = top + i * rowH + p.idy;
+        var iconLeft = iconCx - ICON_SIZE / 2;
         var st = node._linkState && node._linkState[keyOf(l)];
         var ic = el('div', 'link-node link-kind-' + l.type + linkBadgeClass(st));
         ic.style.left = iconCx + 'px';
@@ -247,7 +267,7 @@ function renderLinkLayer() {
         if (stl) { ic.classList.add('has-state'); ic.appendChild(el('span', 'link-dot')); }
         ic.title = tip + (stl ? '（' + stl + '）' : '');
         layer.appendChild(ic);
-        addSvgPath(right, node._y, iconLeft, cy, 'link-path', '#8a8a8a');
+        addSvgPath(node._x + getNodeW(node) / 2, node._y, iconLeft, cy, 'link-path', '#8a8a8a');
         count++;
         if (S.linkAddr[l.id] && (l.type === 'file' || l.type === 'url')) {
           var a = el('div', 'link-addr', stl && (st.state === 'missing' || st.state === 'invalid') ? stl + '：' + linkAddrText(l) : linkAddrText(l));
@@ -261,10 +281,17 @@ function renderLinkLayer() {
           var doc = S.linkDocs[keyOf(l)];
           var root = doc && doc.root;
           if (root) {
-            var rootLeft = iconLeft + ICON_SIZE + S.H_GAP;
+            var rootLeft = iconLeft + ICON_SIZE + S.H_GAP + p.rdx;
             var widths = {};
             computeSubtreeH(root, widths);
-            assignPositions(root, rootLeft, cy, widths);
+            assignPositions(root, rootLeft, cy + p.rdy, widths);
+            var bb = projBounds(root, { minY: Infinity, maxY: -Infinity });
+            lanes.forEach(function(ln) {
+              var b = projBounds(root, { minY: Infinity, maxY: -Infinity });
+              if (b.minY < ln.maxY + 16 && b.maxY > ln.minY - 16) shiftProjY(root, ln.maxY + 16 - b.minY);
+            });
+            bb = projBounds(root, { minY: Infinity, maxY: -Infinity });
+            lanes.push(bb);
             addSvgPath(iconLeft + ICON_SIZE, cy, root._x - nodeWOf(root) / 2, root._y, 'link-proj-path normal-path', '#8a8a8a');
             drawProjConns(root);
             layer.appendChild(createProjNodeEl(root, l));
@@ -281,8 +308,53 @@ function renderLinkLayer() {
     }
     if (!node.collapsed) (node.children || []).forEach(walk);
   })(S.data);
+  bindLayerDrag(layer);
   S.content.appendChild(layer);
   if (count) clientLog('info', 'attach.render', { icons: count, ms: fmtMs(t0) });
+}
+
+// 挂载图标/投影拖动（只移动显示位置与连线，不修改任何节点数据；偏移仅本次会话有效）
+var linkDrag = null, suppressLinkClick = false, dragRaf = 0;
+function scheduleLayerRender() {
+  if (dragRaf) return;
+  dragRaf = requestAnimationFrame(function() { dragRaf = 0; renderLinkLayer(); });
+}
+function bindLayerDrag(layer) {
+  layer.addEventListener('mousedown', function(e) {
+    if (e.button !== 0 || !e.target.closest) return;
+    var pj = e.target.closest('.link-proj-node');
+    var ic = e.target.closest('.link-node');
+    var t = pj || ic;
+    if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    linkDrag = { kind: pj ? 'proj' : 'icon', id: t.getAttribute('data-link-id'), x: e.clientX, y: e.clientY, moved: false };
+  });
+}
+document.addEventListener('mousemove', function(e) {
+  if (!linkDrag) return;
+  var s = S.scale || 1;
+  var dx = (e.clientX - linkDrag.x) / s, dy = (e.clientY - linkDrag.y) / s;
+  if (!linkDrag.moved && Math.abs(e.clientX - linkDrag.x) + Math.abs(e.clientY - linkDrag.y) < 3) return;
+  linkDrag.moved = true;
+  var p = linkPos(linkDrag.id);
+  if (linkDrag.kind === 'icon') { p.idx += dx; p.idy += dy; } else { p.rdx += dx; p.rdy += dy; }
+  linkDrag.x = e.clientX; linkDrag.y = e.clientY;
+  scheduleLayerRender();
+});
+document.addEventListener('mouseup', function() {
+  if (!linkDrag) return;
+  if (linkDrag.moved) {
+    suppressLinkClick = true;
+    setTimeout(function() { suppressLinkClick = false; }, 0);
+    clientLog('info', 'attach.drag', { kind: linkDrag.kind, link: linkDrag.id });
+  }
+  linkDrag = null;
+});
+function resetLinkDocs() {
+  DOC_CACHE = {};
+  S.linkDocs = {};
+  S.linkOpen = {};
+  S.linkPos = {};
 }
 
 function findOwner(linkId) {
@@ -303,6 +375,7 @@ function findProjNode(root, id) {
 }
 
 function onLayerClick(e) {
+  if (suppressLinkClick) { suppressLinkClick = false; e.stopPropagation(); return; }
   var t = e.target;
   if (!t || !t.closest) return;
   var pj = t.closest('.link-proj-node');
@@ -397,6 +470,10 @@ function openLinkedMap(node, link) {
   setTimeout(function() { if (openingForLink === target && S.currentFileName !== target) { openingForLink = null; renderBreadcrumb(); } }, 60000);
 }
 window.addEventListener('vcsop:file-opened', function(e) {
+  // 2026-12-25：打开/切换当前文件时清空被挂导图缓存与展开/拖动状态，
+  // 再展开挂载图标会重新读取（/api/links/check 取 mtime），因此能立即看到 B 导图的最新内容。
+  resetLinkDocs();
+  if (typeof S.linkLayerRender === 'function') S.linkLayerRender();
   var fname = e && e.detail ? e.detail.file : '';
   if (!openingForLink || fname !== openingForLink) {
     if (returnStack.length) returnStack = [];
@@ -679,6 +756,7 @@ function fbLoad(p) {
 function fbRender(j) {
   fb.cwd = j.path;
   fb.parent = j.parent || '';
+  $id('fbRemoteHint').textContent = j.remote ? ('远程访问：当前浏览的是运行服务电脑（' + (j.client || '服务器') + ' 所在电脑）的文件；浏览器安全限制无法获取 ' + (j.client ? '本机' : '客户端') + ' 文件的完整路径，挂载路径以服务器电脑为准') : '';
   $id('fbPathInput').value = j.path;
   $id('fbUpBtn').disabled = !j.parent;
   var rs = $id('fbRoots');
@@ -725,6 +803,9 @@ function bindFileBrowser() {
   $id('fbGoBtn').addEventListener('click', function() { fbLoad($id('fbPathInput').value); });
   $id('fbPathInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); fbLoad(this.value); } });
   $id('fbRoots').addEventListener('change', function() { if (this.value) fbLoad(this.value); });
+  var fl = $id('fbList');
+  // 列表自己滚动（滚轮/触控板），不冒泡到画布平移
+  fl.addEventListener('wheel', function(e) { e.stopPropagation(); }, { passive: true });
 }
 
 function bindAttachEvents() {

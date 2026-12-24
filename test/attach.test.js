@@ -225,7 +225,7 @@ test('第二轮修复：系统对话框 BOM、兜底浏览器、入口按钮类�
   assert.match(links, /function renderProjNode\(/);
   assert.match(links, /function createProjNodeEl\(/);
   assert.match(links, /'mindmap-node link-proj-node'/);
-  assert.match(links, /assignPositions\(root, rootLeft, cy, widths\)/);
+  assert.match(links, /assignPositions\(root, rootLeft, cy \+ p\.rdy, widths\)/);
   assert.match(links, /attachDialogFallback\(/);
   assert.match(links, /fileBrowserOverlay/);
   assert.doesNotMatch(links, /renderProjNode\(layer, l, c\)/, '旧调用已改为带节点的统一渲染');
@@ -265,6 +265,26 @@ test('第三轮修复：远程跳过系统对话框、done 只执行一次、投
   assert.match(links, /addEventListener\('focus'/);
   assert.match(links, /attach\.reload\.map/);
   assert.match(links, /attachDialogFallback\(res\.json\.error, !!res\.json\.remote\)/);
+});
+
+// ---------- 2026-12-25 第四轮（拖动/避让/缓存重置/滚轮/远程提示） ----------
+test('第四轮：挂载拖动与连线更新、子树避让、打开文件重置缓存、列表滚轮、浏览接口 remote 标记', async () => {
+  const R = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const links = R('src/pages/main/links.js').replace(/\r\n/g, '\n');
+  assert.match(links, /function subtreeRight\(/);
+  assert.match(links, /var baseLeft = Math.max\(right, subtreeRight\(node\)\) \+ ICON_GAP_X;/);
+  assert.match(links, /function bindLayerDrag\(/);
+  assert.match(links, /attach\.drag/);
+  assert.match(links, /function resetLinkDocs\(/);
+  assert.match(links, /resetLinkDocs\(\);\n\s+if \(typeof S\.linkLayerRender/);
+  assert.match(links, /shiftProjY\(root, ln\.maxY \+ 16 - b\.minY\)/);
+  assert.match(links, /fbRemoteHint/);
+  assert.match(R('src/pages/main/files.js'), /closest\('\.attach-overlay, \.file-browser-overlay'\)/);
+  assert.match(R('index.html'), /id="fbRemoteHint"/);
+  assert.match(R('styles/main.css'), /transition: none; \}/);
+  const dir = path.join(WORK, 'refs');
+  const j = await (await fetch(base + '/api/dialog/browse?path=' + encodeURIComponent(dir))).json();
+  assert.strictEqual(j.remote, false, '本机访问不标记 remote');
 });
 
 // ---------- 前端接线（三端同一套 src/，防止后续重构漏接） ----------

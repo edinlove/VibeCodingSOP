@@ -2229,8 +2229,10 @@ const server = http.createServer((req, res) => {
         catch (_) { return null; }
       }).filter(Boolean).sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, 'zh'));
       const parent = path.dirname(abs);
-      try { writeLogLine('server', 'info', '[attach] dialog.browse', { path: abs, count: entries.length }); } catch (_) {}
-      send(200, { path: abs.replace(/\\/g, '/'), parent: parent === abs ? '' : parent.replace(/\\/g, '/'), entries, roots: browseRoots(), truncated });
+      const cip = String((req.socket && req.socket.remoteAddress) || '');
+      const remote = !!cip && !(cip === '127.0.0.1' || cip === '::1' || cip === '::ffff:127.0.0.1');
+      try { writeLogLine('server', 'info', '[attach] dialog.browse', { path: abs, count: entries.length, remote }); } catch (_) {}
+      send(200, { path: abs.replace(/\\/g, '/'), parent: parent === abs ? '' : parent.replace(/\\/g, '/'), entries, roots: browseRoots(), truncated, remote, client: cip.replace(/^::ffff:/, '') });
     } catch (e) { send(404, { error: e && e.code === 'EACCES' ? '没有权限读取该文件夹' : String(e && e.message || e).slice(0, 200) }); }
     return;
   }

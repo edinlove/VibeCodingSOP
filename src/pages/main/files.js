@@ -754,6 +754,8 @@ function removeNodeFromParent(tree, nodeId) {
   }
 
 S.canvas.addEventListener('wheel', function(e) {
+    // 2026-12-25：挂载编辑/本机文件选择窗口内的列表自己滚动，滚轮不再平移画布（Mac 触控板同理）
+    if (e.target && e.target.closest && e.target.closest('.attach-overlay, .file-browser-overlay')) return;
     e.preventDefault();
     var dx = e.deltaX || 0;
     var dy = e.deltaY || 0;

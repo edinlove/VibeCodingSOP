@@ -3891,7 +3891,9 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 #connectionsSvg path.link-path { stroke: #8a8a8a; }
 #connectionsSvg path.link-proj-path { stroke: #ffffff; }
 /* 2026-12-24：投影节点与画布节点同一套样式（.mindmap-node），只读：不绑编辑事件 */
-.link-proj-node { pointer-events: auto; cursor: pointer; }
+.link-proj-node { pointer-events: auto; cursor: move; transition: none; }
+.link-node { cursor: grab; }
+.link-node:active, .link-proj-node:active { cursor: grabbing; }
 .link-proj-node .node-name-area, .link-proj-node .node-options-area { pointer-events: none; }
 .link-proj-node .node-collapse-toggle { pointer-events: auto; }
 
@@ -3904,6 +3906,8 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 .fb-roots-row { display: flex; align-items: center; gap: 6px; flex-shrink: 0; color: #888; }
 .fb-roots { flex: 1; height: 24px; }
 .fb-msg { white-space: nowrap; }
+.fb-remote-hint:empty { display: none; }
+.fb-remote-hint { flex-shrink: 0; padding: 4px 6px; border: 1px solid #5a4a20; background: #3a3218; color: #e0c070; border-radius: 3px; line-height: 1.4; }
 .fb-list { flex: 1; min-height: 0; overflow-y: auto; background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 4px; padding: 2px; }
 .fb-item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; cursor: pointer; border-radius: 3px; }
 .fb-item:hover { background: #2a2a2a; }

@@ -234,7 +234,7 @@ Library 内置模板（种子库中有同 ID）在编辑弹窗显示“内置对
 - Deck：生成 Deck（内容框架）时，选中节点及其整棵子树的挂载全部进入结构快照（与画布是否展开无关）；被挂导图全文作为“附属资料”输出到 md 文末“## 挂载资料”，JSON 在 `structure.nodes[].links`；检查清单“节点挂载”组列出 `LINK_MISSING / LINK_CYCLE / LINK_DEPTH / LINK_PARSE_ERROR`（均不阻断）。
 - 体检：`node scripts/vcsop-data.js doctor` 新增 `bad-link`（格式非法）、`dangling-link`（挂载导图不存在，error）、`link-cycle`（warn）、`link-missing`（数据目录内相对参考文件不存在，warn）、`info link-external`（绝对/UNC 路径，迁移后可能失效）。
 - 备份/迁移：挂载就是节点元数据的一部分，随 `vcsop/todos/*.md` 一起备份与迁移；绝对路径在 Mac/Windows 之间不会自动改写，迁移后由 doctor 提示。
-- 远程访问：通过局域网从 Mac 等电脑打开 Windows 上的服务时，系统对话框只会出现在 Windows 上，因此服务端对非本机来源直接返回 `remote:true`，页面改用内置“选择本机文件”（浏览的是运行服务那台电脑的磁盘）。挂载中的绝对路径按“服务器电脑的路径”解释。
+- 远程访问：浏览器无法提供 Mac 本机文件的绝对路径（File System Access API 只返回句柄），且挂载路径按服务器电脑解析，所以“打开”始终选择服务器电脑上的文件，窗口顶部会明确提示。通过局域网从 Mac 等电脑打开 Windows 上的服务时，系统对话框只会出现在 Windows 上，因此服务端对非本机来源直接返回 `remote:true`，页面改用内置“选择本机文件”（浏览的是运行服务那台电脑的磁盘）。挂载中的绝对路径按“服务器电脑的路径”解释。
 - 被挂导图更新：展开中的投影在窗口重新获得焦点时按 mtime 自动复查并重绘；收起后再展开、刷新页面也会读取最新文件。
 - 本机文件浏览接口：`GET /api/dialog/browse?path=<绝对路径>`（只列目录条目：名称、是否文件夹、大小；不返回文件内容），供内置“选择本机文件”窗口使用；系统对话框失败时自动打开。
 
