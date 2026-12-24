@@ -1,18 +1,18 @@
 # 文献阅读拆解框架（单篇论文）
 
-> 由 `framework.json` 自动渲染的骨架预览（只读）。编辑请改 `framework.json`，再运行 `python -X utf8 tmp/build_frameworks.py`。
+> 由 `framework.json` 自动渲染的骨架预览（只读）。编辑请改 `framework.json`，保存后由界面只读预览。
 
-叙事：instructional　阅读模式：text　页数预算：8–16　模板：vcsop-dark
+叙事：instructional　阅读模式：text　模板：vcsop-dark
 
 用于精读/快速拆解一篇学术论文（期刊、会议、学位论文）：信息、定位、方法、结果、讨论、批判性评价与个人启发。可直接作为文献汇报或综述写作素材。
 
 ## 变体
 
-- **快速阅读**（quick）：包含章 c1, c2, c4, c5, c8；页数 3–6
-- **深度拆解**（deep）：包含章 c1, c2, c3, c4, c5, c6, c7, c8；页数 8–16
-- **文献汇报（组会）**（report）：包含章 c1, c2, c3, c4, c5, c6, c7；页数 6–12
-- **综述写作素材**（review）：包含章 c1, c2, c3, c4, c6, c7；页数 2–5
-- **方法复现准备**（replicate）：包含章 c1, c3, c4, c8；页数 3–6
+- **快速阅读**（quick）：包含章 c1, c2, c4, c5, c8
+- **深度拆解**（deep）：包含章 c1, c2, c3, c4, c5, c6, c7, c8
+- **文献汇报（组会）**（report）：包含章 c1, c2, c3, c4, c5, c6, c7
+- **综述写作素材**（review）：包含章 c1, c2, c3, c4, c6, c7
+- **方法复现准备**（replicate）：包含章 c1, c3, c4, c8
 
 ## 骨架
 

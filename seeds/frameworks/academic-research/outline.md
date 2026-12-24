@@ -1,19 +1,19 @@
 # 学术研究框架（选题 → 设计 → 执行 → 成果）
 
-> 由 `framework.json` 自动渲染的骨架预览（只读）。编辑请改 `framework.json`，再运行 `python -X utf8 tmp/build_frameworks.py`。
+> 由 `framework.json` 自动渲染的骨架预览（只读）。编辑请改 `framework.json`，保存后由界面只读预览。
 
-叙事：pyramid　阅读模式：text　页数预算：15–30　模板：vcsop-dark
+叙事：pyramid　阅读模式：text　模板：vcsop-dark
 
 用于规划一项学术研究：从选题与文献综述，到研究设计、方法、数据分析、计划与预期成果。可作为开题、中期、答辩、投稿的底稿。
 
 ## 变体
 
-- **开题报告**（proposal）：包含章 c1, c2, c3, c4, c6, c8；页数 12–20
-- **中期检查**（midterm）：包含章 c1, c2, c3, c4, c5, c6；页数 10–16
-- **学位论文 / 答辩**（thesis）：包含章 c1, c2, c3, c4, c5, c7；页数 15–30
-- **期刊论文**（journal）：包含章 c1, c2, c3, c4, c5, c7；页数 8–16
-- **会议报告**（conference）：包含章 c1, c2, c3, c4, c5, c7；页数 6–12
-- **论文写作大纲**（writing）：包含章 c1, c2, c3, c4, c5, c7, c8, c9；页数 8–16
+- **开题报告**（proposal）：包含章 c1, c2, c3, c4, c6, c8
+- **中期检查**（midterm）：包含章 c1, c2, c3, c4, c5, c6
+- **学位论文 / 答辩**（thesis）：包含章 c1, c2, c3, c4, c5, c7
+- **期刊论文**（journal）：包含章 c1, c2, c3, c4, c5, c7
+- **会议报告**（conference）：包含章 c1, c2, c3, c4, c5, c7
+- **论文写作大纲**（writing）：包含章 c1, c2, c3, c4, c5, c7, c8, c9
 
 ## 骨架
 

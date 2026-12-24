@@ -1,16 +1,16 @@
 # 通用演示骨架（项目 / 方案汇报）
 
-> 由 `framework.json` 自动渲染的骨架预览（只读）。编辑请改 `framework.json`，再运行 `python -X utf8 tmp/build_frameworks.py`。
+> 由 `framework.json` 自动渲染的骨架预览（只读）。编辑请改 `framework.json`，保存后由界面只读预览。
 
-叙事：pyramid　阅读模式：balanced　页数预算：10–20　模板：vcsop-dark
+叙事：pyramid　阅读模式：balanced　模板：vcsop-dark
 
 适用于项目进展、方案汇报、需求评审、产品发布等通用演示；结论先行（pyramid），先给判断再给证据。
 
 ## 变体
 
-- **项目进展汇报**（progress）：包含章 c2, c3, c4, c5, c7, c8, c10；页数 8–14
-- **方案评审**（proposal）：包含章 c2, c3, c4, c5, c6, c7, c8, c9, c10；页数 12–20
-- **简报（一页结论）**（brief）：包含章 c2, c5, c10；页数 4–6
+- **项目进展汇报**（progress）：包含章 c2, c3, c4, c5, c7, c8, c10
+- **方案评审**（proposal）：包含章 c2, c3, c4, c5, c6, c7, c8, c9, c10
+- **简报（一页结论）**（brief）：包含章 c2, c5, c10
 
 ## 骨架
 

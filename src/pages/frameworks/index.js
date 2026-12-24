@@ -153,18 +153,14 @@ function matches(it) {
   }
   return true;
 }
-function budgetText(b) {
-  if (!b || (b.min == null && b.max == null)) return '';
-  return (b.min != null ? b.min : '?') + '–' + (b.max != null ? b.max : '?') + ' 页';
-}
+// 2026-12-24 方案 A：页数属于阶段 B 配置，阶段 A（框架、新建导图、Deck 生成）不涉及页数。
+// framework.json 里的 slideBudget 字段保留兼容，但不再读取或显示。
 function cardHtml(it) {
   const srcClass = it.disabled ? 'source-disabled' : 'source-' + it.source;
   const srcText = it.disabled ? '已停用' : sourceLabel(it.source);
   const stats = [];
   if (it.nodeCount != null) stats.push('节点 ' + it.nodeCount);
   if (it.maxDepth != null) stats.push('深度 ' + it.maxDepth);
-  const budget = budgetText(it.slideBudget);
-  if (budget) stats.push('页数 ' + budget);
   if (it.variantsList.length) stats.push('变体 ' + it.variantsList.length);
   const canDisable = it.source !== 'custom' && it.source !== 'missing';
   const dir = 'vcsop/frameworks/' + (it.dir || it.id) + '/';

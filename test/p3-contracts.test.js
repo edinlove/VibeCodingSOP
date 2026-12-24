@@ -156,6 +156,28 @@ test('P3-7 schema 兼容增量：仍为 content-framework/1，新增字段不触
   assert.match(src, /severity/);
 });
 
+test('2026-12-24 阶段 A 边界：B/C 专属字段（场景/页级结构/视觉/输出目标）任何层级都触发 PHASE_B_LEAK', () => {
+  const out = build();
+  // 真实输出不含任何 B/C 字段
+  assert.deepEqual(D.PHASE_BC_FIELDS.filter(k => k in out.json), []);
+  out.json.structure.nodes.forEach(n => assert.deepEqual(D.PHASE_BC_FIELDS.filter(k => k in n), []));
+  for (const k of ['audience', 'brief', 'narrative', 'readingMode', 'slideBudget', 'theme', 'colorRoles', 'outputFormat', 'aspectRatio', 'specLock']) {
+    const j = JSON.parse(JSON.stringify(out.json)); j[k] = 'x';
+    const d = D.validateContentFramework(j).filter(x => x.code === 'PHASE_B_LEAK');
+    assert.equal(d.length, 1, k);
+    assert.match(d[0].message, new RegExp(k));
+  }
+  for (const k of ['slideRole', 'layout', 'speakerNotes', 'visualIntent', 'keyMessage']) {
+    const j = JSON.parse(JSON.stringify(out.json)); j.structure.nodes[0][k] = 'x';
+    const d = D.validateContentFramework(j).filter(x => x.code === 'PHASE_B_LEAK');
+    assert.equal(d.length, 1, k);
+    assert.match(d[0].message, /structure\./);
+  }
+  const j = JSON.parse(JSON.stringify(out.json)); j.summaries.modules.forEach(m => { m.locked = true; });
+  const d = D.validateContentFramework(j).filter(x => x.code === 'PHASE_B_LEAK');
+  assert.equal(d.length, j.summaries.modules.length);
+});
+
 test('HTTP：files/tree 返回排除统计；交付包记录导出排除并写入 README', async () => {
   const S = require(path.join(ROOT, 'hosts/server.js'));
   const WORK = path.join(TMP, 'work');

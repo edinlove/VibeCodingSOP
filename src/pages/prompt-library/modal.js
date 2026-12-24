@@ -34,7 +34,6 @@ const mDeckRole = document.getElementById('mDeckRole');
 const mFragmentKindRow = document.getElementById('mFragmentKindRow');
 const mFragmentKind = document.getElementById('mFragmentKind');
 const mFragmentSourceRow = document.getElementById('mFragmentSourceRow');
-const mSourcePreview = document.getElementById('mSourcePreview');
 const mFragmentVars = document.getElementById('mFragmentVars');
 const mBuiltinCompare = document.getElementById('mBuiltinCompare');
 const mBuiltinState = document.getElementById('mBuiltinState');
@@ -61,9 +60,9 @@ function renderSource(template) {
   mSourceHint.textContent = SOURCE_HINT[src] || '来源按文件自动推断，不可手工编辑；可在 设置 → 配置 → Library分组&标签 → 模板来源 中改名与排序。';
 }
 
-// P2b：片段模板的“片段类型 + 只读原文 + 可用变量”。原文只读，不在 Library 内编辑正文。
+// P2b：片段模板的“片段类型 + 可用变量（折叠）+ 内置对照”。原文只读，不在 Library 内编辑正文；
+// 2026-12-24 起弹窗不再常驻显示片段原文（在 Optimization → Deck 的“片段原文查看器”查看）。
 // P3-6：内置对照——同 ID 片段与内置默认比较（一致/本地修改/无内置），可查看内置原文、恢复内置内容。
-let previewToken = 0;
 let currentFragmentTemplate = null;
 let currentLocalText = '';
 function builtinFor(template) {
@@ -95,23 +94,24 @@ function hideBuiltinPreview() {
   if (mBuiltinView) mBuiltinView.textContent = '查看内置原文';
   if (mBuiltinDiff) mBuiltinDiff.textContent = '查看差异';
 }
-function renderBuiltinCompare(template, sourceText) {
+// 2026-12-24 用户反馈：去掉常驻“片段原文”预览（不是配置项、撑高弹窗）；内置对照只用服务端 updates 判断，
+// “查看差异”点击时才读取当前正文。
+function renderBuiltinCompare(template) {
   const Dd = globalThis.VCSOPDeck;
   const b = builtinFor(template);
   currentFragmentTemplate = b ? template : null;
-  currentLocalText = sourceText || '';
   hideBuiltinPreview();
   if (!mBuiltinCompare) return;
-  if (!b) { mBuiltinState.textContent = '内置对照：无（用户自建片段，不会被内置升级覆盖）'; mBuiltinView.hidden = true; if (mBuiltinDiff) mBuiltinDiff.hidden = true; mBuiltinRestore.hidden = true; return; }
+  if (!b) { mBuiltinState.textContent = '无（用户自建片段，不会被内置升级覆盖）'; mBuiltinView.hidden = true; if (mBuiltinDiff) mBuiltinDiff.hidden = true; mBuiltinRestore.hidden = true; return; }
   // 服务端按 seed.json 台账判断：same 一致 / outdated 未改动的旧版=有新版可用 / modified 用户修改
   const up = (S.updates && S.updates[template.promptTemplateID]) || null;
-  let state = up && up.state ? up.state : '';
-  if (!state) { const s = Dd && Dd.fragmentBuiltinState ? Dd.fragmentBuiltinState({ id: b.id, content: currentLocalText }) : ''; state = s === 'builtin' ? 'outdated' : (s || 'same'); }
+  const state = up && up.state ? up.state : '';
+  if (!state) { mBuiltinState.textContent = '未检测（服务端未返回内置状态）'; mBuiltinView.hidden = false; if (mBuiltinDiff) mBuiltinDiff.hidden = false; mBuiltinRestore.hidden = false; return; }
   const shippedV = (up && up.shippedVersion) || (Dd.versionText(b.version) || '1.0.0');
   const oldV = (up && up.recordedVersion) || '';
   const newerForModified = state === 'modified' && oldV && oldV !== shippedV;
   const same = state === 'same';
-  let text = '内置对照：';
+  let text = '';
   if (same) text += '与内置默认一致（内置 v' + shippedV + '）';
   else if (state === 'outdated') text += '有新版可用（内置 v' + shippedV + '；本机仍为首次补入的' + (oldV ? ' v' + oldV : '旧版') + '，不会被静默覆盖）';
   else text += '与内置默认不同（本地修改；生成时使用当前内容，不会被静默覆盖）' + (newerForModified ? '；内置有新版可用 v' + shippedV + '（本机基于 v' + oldV + '）' : '');
@@ -125,16 +125,11 @@ function renderFragmentFields(template) {
   const isFragment = mDeckRole && mDeckRole.value === 'fragment';
   if (mFragmentKindRow) mFragmentKindRow.hidden = !isFragment;
   if (mFragmentSourceRow) mFragmentSourceRow.hidden = !isFragment;
-  const token = ++previewToken;
-  if (!isFragment) { if (mSourcePreview) mSourcePreview.textContent = ''; if (mFragmentVars) mFragmentVars.textContent = ''; currentFragmentTemplate = null; if (mBuiltinPreview) { mBuiltinPreview.hidden = true; } return; }
+  if (!isFragment) { if (mFragmentVars) mFragmentVars.textContent = ''; currentFragmentTemplate = null; if (mBuiltinPreview) { mBuiltinPreview.hidden = true; } return; }
   if (mFragmentKind) mFragmentKind.value = normalizeFragmentKind(template && template.promptTemplateFragmentKind);
   const help = globalThis.VCSOPDeck && globalThis.VCSOPDeck.fragmentVariableHelp ? globalThis.VCSOPDeck.fragmentVariableHelp() : [];
-  if (mFragmentVars) mFragmentVars.innerHTML = '<b>可用变量（Mustache 子集：变量 / #if / #each / 注释 / todo）：</b>' + help.map(h => '<div>' + escapeHtml(h) + '</div>').join('');
-  if (mSourcePreview) mSourcePreview.textContent = '（读取中…）';
-  const file = template && template.promptTemplateContent && template.promptTemplateContent.file;
-  if (!file) { if (mSourcePreview) mSourcePreview.textContent = '（没有正文文件）'; renderBuiltinCompare(template, ''); return; }
-  fetchTemplateText(file).then(text => { if (token === previewToken) { mSourcePreview.textContent = text; renderBuiltinCompare(template, text); } })
-    .catch(e => { if (token === previewToken) mSourcePreview.textContent = '（读取失败：' + e.message + '）'; });
+  if (mFragmentVars) mFragmentVars.innerHTML = help.map(h => '<div>' + escapeHtml(h) + '</div>').join('');
+  renderBuiltinCompare(template);
 }
 mBuiltinView.addEventListener('click', function() {
   const b = builtinFor(currentFragmentTemplate);
@@ -147,14 +142,22 @@ mBuiltinView.addEventListener('click', function() {
   mBuiltinView.textContent = '隐藏内置原文';
 });
 if (mBuiltinDiff) mBuiltinDiff.addEventListener('click', function() {
-  const b = builtinFor(currentFragmentTemplate);
-  if (!b || !mBuiltinPreview) return;
+  const t = currentFragmentTemplate, b = builtinFor(t);
+  if (!t || !b || !mBuiltinPreview) return;
   const wasDiff = mBuiltinDiff.textContent === '收起差异';
   hideBuiltinPreview();
   if (wasDiff) return;
-  mBuiltinPreview.innerHTML = '<b>- 当前内容 → + 内置新版（' + escapeHtml(b.title) + '）</b>\n' + lineDiffHtml(currentLocalText, b.content);
+  const file = t.promptTemplateContent && t.promptTemplateContent.file;
+  mBuiltinPreview.textContent = '（读取当前正文…）';
   mBuiltinPreview.hidden = false;
-  mBuiltinDiff.textContent = '收起差异';
+  (file ? fetchTemplateText(file) : Promise.resolve('')).then(function(text) {
+    if (currentFragmentTemplate !== t) return;
+    currentLocalText = text || '';
+    mBuiltinPreview.innerHTML = '<b>- 当前内容 → + 内置新版（' + escapeHtml(b.title) + '）</b>\n' + lineDiffHtml(currentLocalText, b.content);
+    mBuiltinDiff.textContent = '收起差异';
+  }).catch(function(e) {
+    mBuiltinPreview.textContent = '（读取当前正文失败：' + (e && e.message || e) + '）';
+  });
 });
 mBuiltinRestore.addEventListener('click', function() {
   const t = currentFragmentTemplate, b = builtinFor(t);

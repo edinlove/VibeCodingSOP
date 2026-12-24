@@ -85,7 +85,7 @@ function populateFilterSelects() {
     { id: 'libFilterTag', list: (S.config && S.config.promptTemplateTags) || [], nameKey: 'promptTemplateTagName', all: '全部标签' },
     { id: 'libFilterScope', list: (S.config && Array.isArray(S.config.promptTemplateScope) && S.config.promptTemplateScope.length) ? S.config.promptTemplateScope : [{ id: 'Global', promptTemplateScopeName: 'Global' }, { id: 'Project', promptTemplateScopeName: 'Project' }, { id: 'Task', promptTemplateScopeName: 'Task' }], nameKey: 'promptTemplateScopeName', all: '全部作用域' },
     { id: 'libFilterModel', list: null, nameKey: 'promptTemplateModelName', all: '全部模型' },
-    { id: 'libFilterDeckRole', list: [{id:'general',name:'一般模板'},{id:'llmInstruction',name:'LLM 指令模板'},{id:'rule',name:'规则模板'}], nameKey: 'name', all: '全部 Deck 用途' },
+  { id: 'libFilterDeckRole', list: [{id:'general',name:'一般模板'},{id:'llmInstruction',name:'LLM 指令模板'},{id:'rule',name:'规则模板'},{id:'fragment',name:'片段模板'}], nameKey: 'name', all: '全部 Deck 用途' },
     { id: 'libFilterSource', list: libSourceList(), nameKey: 'promptTemplateSourceName', all: '全部模板来源' }
   ];
   // 模型：配置 + 库中已有值（去重）

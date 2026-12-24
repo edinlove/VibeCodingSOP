@@ -872,7 +872,10 @@ body.card-sorting, body.card-sorting * { cursor: grabbing !important; user-selec
 /* P2b：片段模板（library/snippets/）只读原文与变量说明 */
 .card-deck-role.role-fragment{border-color:#9bb4ff;color:#c9d6ff;background:#1c2440}
 .lib-source-preview{flex:1;max-height:260px;overflow:auto;margin:4px 0;padding:8px 10px;border:1px solid #444;border-radius:4px;background:#1a1a1a;color:#ddd;font-size:12px;white-space:pre-wrap;word-break:break-word}
-.lib-fragment-vars{font-size:12px;color:#aaa;line-height:1.6;padding-left:78px}
+/* 2026-12-24 用户反馈：去掉常驻“片段原文”；可用变量折叠在 <details> 内，放在片段类型行右侧 */
+.lib-fragment-vars{font-size:12px;color:#aaa;line-height:1.6;flex:1;min-width:0}
+.lib-fragment-vars summary{cursor:pointer;color:#bbb;user-select:none}
+.lib-fragment-vars summary:hover{color:#fff}
 .lib-fragment-vars b{color:#ccc}
 .form-row[hidden]{display:none}
 

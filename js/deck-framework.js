@@ -10,6 +10,18 @@
   var SCHEMA = 'vcsop-content-framework/1';
   var META_KEYS = ['type', 'priority', 'status', 'module', 'estDays', 'mainline', 'created'];
   var RULE_WARN = 256 * 1024, RULE_MAX = 1024 * 1024;
+  // 2026-12-24：阶段 B/C 专属字段（阶段 A 内容框架包任何层级不得出现）。
+  // B 场景配置与叙事密度：受众/意图/期望结果/场景/时长/语言/语气/主旨/叙事/阅读模式/页数；
+  // B 页级结构：页类型/一句话主旨/要点/备注/视觉意图/页间关系；C 视觉：主题/配色/字体/字号/版式/呈现锁定；
+  // C 输出目标：输出格式/画幅/页码/动画/导出选项；框架层：框架/变体/框架规则/质量检查。
+  var PHASE_BC_FIELDS = [
+    'frameworks', 'frameworkRules', 'variant', 'qualityChecks',
+    'brief', 'audience', 'intent', 'outcome', 'scenario', 'durationMin', 'language', 'tone', 'coreMessage',
+    'narrative', 'readingMode', 'slideBudget', 'slideCount', 'slides', 'sections', 'locked',
+    'slideRole', 'keyMessage', 'bullets', 'speakerNotes', 'visualIntent', 'rel',
+    'layout', 'theme', 'visualTheme', 'colorRoles', 'style', 'palette', 'fontFamily', 'fontSize', 'designSpec', 'deckSpec', 'specLock',
+    'outputTarget', 'outputFormat', 'exportFormat', 'aspectRatio', 'pageNumbers', 'animation'
+  ];
   var DECK_WARN = 1024 * 1024, DECK_MAX = 4 * 1024 * 1024;
 
   function normalizeDeckRole(value) {
@@ -806,7 +818,15 @@
       if (n.excludedFromContent && (n.body || (Array.isArray(n.journal) && n.journal.length))) diags.push(diagnostic('EXCLUDED_CONTENT', '取消子树不应携带正文或 Journal', n.id, true));
       if (n.cancelledBy && !n.excludedFromContent) diags.push(diagnostic('BAD_CANCELLED_BY', '取消来源节点与排除标记不一致', n.id, true));
     });
-    ['frameworks', 'frameworkRules', 'brief', 'narrative', 'readingMode', 'slideBudget', 'slideRole', 'layout', 'rel'].forEach(function(k) { if (json && k in json) diags.push(diagnostic('PHASE_B_LEAK', '阶段 A 不允许字段：' + k, '', true)); });
+    // 2026-12-24 用户决定：阶段 B（场景配置、叙事密度、页级结构）与阶段 C（视觉、输出目标）专属字段，
+    // 在阶段 A 内容框架包的任何层级都不得出现；框架相关字段只在“从框架新建导图”时使用。
+    function leak(obj, where) {
+      if (!obj || typeof obj !== 'object') return;
+      PHASE_BC_FIELDS.forEach(function(k) { if (Object.prototype.hasOwnProperty.call(obj, k)) diags.push(diagnostic('PHASE_B_LEAK', '阶段 A 不允许字段：' + (where ? where + '.' : '') + k, where || '', true)); });
+    }
+    leak(json, '');
+    (json && json.structure && json.structure.nodes || []).forEach(function(n) { leak(n, 'structure.' + (n && n.id || '')); });
+    (json && json.summaries && Array.isArray(json.summaries.modules) ? json.summaries.modules : []).forEach(function(m, i) { leak(m, 'summaries.modules[' + i + ']'); });
     return diags;
   }
   // D9-A 交付包 README：归档 JSON + 当前渲染器生成的 md + 可选 knowledge/ 副本。
@@ -853,5 +873,6 @@
     // P3：工期口径、生成时间/时区、范围声明、诊断分级、片段内置对照。
     estimateFor: estimateFor, asOfInfo: asOfInfo, asOfText: asOfText, scopeLabel: scopeLabel,
     fragmentBuiltinState: fragmentBuiltinState, fragmentBuiltinById: fragmentBuiltinById,
-    DIAGNOSTIC_INFO_CODES: DIAGNOSTIC_INFO_CODES, knowledgeTreeStats: knowledgeTreeStats };
+    DIAGNOSTIC_INFO_CODES: DIAGNOSTIC_INFO_CODES, knowledgeTreeStats: knowledgeTreeStats,
+    PHASE_BC_FIELDS: PHASE_BC_FIELDS };
 });

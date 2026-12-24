@@ -65,18 +65,21 @@
       <div class="form-row" id="mFragmentKindRow" hidden>
         <label title="片段类型：模块附录 / 模块专题章；Deck 区可按 Module 逐个选用">片段类型</label>
         <select id="mFragmentKind"><option value="moduleAppendix">模块附录</option><option value="moduleChapter">模块专题章</option></select>
+        <!-- 2026-12-24：去掉常驻片段原文预览（不是配置项，且会撑高弹窗）；原文在 Deck 页签的片段原文查看器查看，内置片段另可查看内置原文/查看差异。 -->
+        <details class="lib-fragment-vars">
+          <summary>可用变量（Mustache 子集：变量 / #if / #each / 注释 / todo）</summary>
+          <div id="mFragmentVars"></div>
+        </details>
       </div>
       <div class="form-row" id="mFragmentSourceRow" hidden>
-        <label>片段原文（只读）</label>
-        <pre id="mSourcePreview" class="lib-source-preview"></pre>
+        <label>内置对照</label>
         <div class="lib-builtin-compare" id="mBuiltinCompare">
-          <span id="mBuiltinState">内置对照：—</span>
+          <span id="mBuiltinState">—</span>
           <button type="button" id="mBuiltinView" hidden>查看内置原文</button>
           <button type="button" id="mBuiltinDiff" hidden title="与当前内置新版逐行比较（- 当前内容，+ 内置新版）">查看差异</button>
           <button type="button" id="mBuiltinRestore" hidden title="用内置默认内容覆盖当前片段正文文件（会先自动备份）">恢复内置内容</button>
         </div>
         <pre id="mBuiltinPreview" class="lib-source-preview lib-builtin-preview" hidden></pre>
-        <div id="mFragmentVars" class="lib-fragment-vars"></div>
       </div>
       <div class="form-row">
         <label title="选择“常用”标签也会计入 Optimization 的常用模板">模板标签</label>

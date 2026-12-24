@@ -1,18 +1,18 @@
 # 论著阅读拆解框架（专著 / 教材 / 学术著作）
 
-> 由 `framework.json` 自动渲染的骨架预览（只读）。编辑请改 `framework.json`，再运行 `python -X utf8 tmp/build_frameworks.py`。
+> 由 `framework.json` 自动渲染的骨架预览（只读）。编辑请改 `framework.json`，保存后由界面只读预览。
 
-叙事：instructional　阅读模式：text　页数预算：8–16　模板：vcsop-dark
+叙事：instructional　阅读模式：text　模板：vcsop-dark
 
 用于拆解一本学术著作（专著、教材、经典论著）：书籍信息、作者背景、全书结构、核心概念与理论、分章拆解、论证评价、摘录与术语、应用与延伸。适合精读、读书报告、课程教学、理论框架提炼。
 
 ## 变体
 
-- **精读一本**（close）：包含章 c1, c2, c3, c4, c5, c6, c7, c8；页数 8–16
-- **快速拆解**（quick）：包含章 c1, c3, c4, c6, c8；页数 3–6
-- **读书报告**（report）：包含章 c1, c3, c4, c6, c8；页数 6–10
-- **课程/教学使用**（teaching）：包含章 c1, c3, c5, c7；页数 6–12
-- **理论框架提炼**（theory）：包含章 c1, c4, c5, c6, c8；页数 4–8
+- **精读一本**（close）：包含章 c1, c2, c3, c4, c5, c6, c7, c8
+- **快速拆解**（quick）：包含章 c1, c3, c4, c6, c8
+- **读书报告**（report）：包含章 c1, c3, c4, c6, c8
+- **课程/教学使用**（teaching）：包含章 c1, c3, c5, c7
+- **理论框架提炼**（theory）：包含章 c1, c4, c5, c6, c8
 
 ## 骨架
 

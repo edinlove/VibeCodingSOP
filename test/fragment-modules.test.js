@@ -128,6 +128,8 @@ test('内容框架包：追加页写入 md/JSON、重渲染幂等、validate 通
 test('Library：片段用途归一化；默认片段文件与代码内置逐字一致；默认库含 snip-1/snip-2', () => {
   assert.equal(D.normalizeDeckRole('fragment'), 'fragment');
   assert.equal(D.deckRoleLabel('fragment'), '片段模板');
+  // 2026-12-24：Library 筛选栏“全部 Deck 用途”补上片段模板（与卡片上的 Deck 用途一致）
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src/pages/prompt-library/render.js'), 'utf8').includes("{id:'fragment',name:'片段模板'}"));
   assert.equal(D.normalizeFragmentKind('bad'), 'moduleAppendix');
   assert.equal(D.fragmentKindLabel('moduleChapter'), '模块专题章');
   const lib = JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds/library/promptTemplateLibrary.json'), 'utf8'));
@@ -145,7 +147,9 @@ test('Library：片段用途归一化；默认片段文件与代码内置逐字�
   const html = fs.readFileSync(path.join(ROOT, 'prompt-library.html'), 'utf8');
   assert.match(html, /<option value="fragment">片段模板（Deck Module 追加页）<\/option>/);
   assert.match(html, /id="mFragmentKind"/);
-  assert.match(html, /id="mSourcePreview"/);
+  // 2026-12-24 用户反馈：编辑弹窗不再常驻显示“片段原文”（原文在 Optimization → Deck 的片段原文查看器查看），保留内置对照。
+  assert.doesNotMatch(html, /mSourcePreview|片段原文（只读）/);
+  assert.match(html, /id="mBuiltinDiff"/);
   const modal = fs.readFileSync(path.join(ROOT, 'src/pages/prompt-library/modal.js'), 'utf8');
   assert.match(modal, /promptTemplateFragmentKind = normalizeFragmentKind/);
   const render = fs.readFileSync(path.join(ROOT, 'src/pages/prompt-library/render.js'), 'utf8');
