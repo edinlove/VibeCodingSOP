@@ -81,7 +81,7 @@ test('未启动时打开只提示设置页启动；手动启动后才允许打�
   plugin.startServer = async () => {
     starts += 1;
     plugin.serverState = 'running';
-    plugin.serverPort = 5501;
+    plugin.serverPort = 14729;
   };
   notices.length = 0;
   await plugin.openView();
@@ -101,7 +101,7 @@ test('启动失败不会因 Ribbon 点击自动重试，已有视图仅显示状
   let reveals = 0;
   const existing = {};
   plugin.serverState = 'error';
-  plugin.lastError = '端口 5501 已被占用';
+  plugin.lastError = '端口 14729 已被占用';
   plugin.app.workspace = {
     getLeavesOfType: () => [existing],
     revealLeaf: leaf => { assert.equal(leaf, existing); reveals += 1; },
@@ -113,7 +113,7 @@ test('启动失败不会因 Ribbon 点击自动重试，已有视图仅显示状
   assert.equal(starts, 0);
   assert.equal(reveals, 1);
   assert.match(notices[0], /服务尚未启动/);
-  assert.match(notices[0], /端口 5501 已被占用/);
+  assert.match(notices[0], /端口 14729 已被占用/);
 }));
 
 function fakeElement() {

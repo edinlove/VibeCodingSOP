@@ -1,6 +1,6 @@
 # VibeCodingSOP — Markdown Mind Map Editor
 
-> **Note (2026-12-16):** This English README may be out of date. The Chinese [README.md](./README.md) is the single source of truth for build, packaging, ports (fixed 5501), data directories, and backups. Run `node server.js` (port 5501), not `pnpm start`; Vite build is `npm run build`, plugin packaging is `npm run build:vscode`.
+> **Note (2026-12-16):** This English README may be out of date. The Chinese [README.md](./README.md) is the single source of truth for build, packaging, ports (fixed 14729), data directories, and backups. Run `node server.js` (port 14729), not `pnpm start`; Vite build is `npm run build`, plugin packaging is `npm run build:vscode`.
 
 
 [中文 Chinese](https://github.com/edinlove/VibeCodingSOP/blob/main/README.md) | [启动与安装 Chinese](https://github.com/edinlove/VibeCodingSOP/blob/main/README-Config.md)
@@ -53,9 +53,9 @@ A mind map editor tailored for the Vibe Coding workflow, supporting Markdown imp
 
 **Service Status and Controls**: Open the bottom-left `Settings → Community plugin options → VibeCodingSOP` to view the running/stopped/error state, port and working directory, copy the service URL, and start, stop or restart the service. Plugin loading and opening from the Ribbon still auto-start the service. Closing the mind-map view does **not** stop the background service. Save or stash work before stopping/restarting; restart reloads the iframe, and unsaved in-memory canvas changes are not guaranteed to survive.
 
-**Backend startup interface**: Both plugins load server.js once and call `startServer(port, workDir)` with an explicit data directory. Do not use Node-only `require.resolve` or `require.cache`; Obsidian's host require does not support them. Wait for the previous server to finish closing before starting again on port 5501. Switching the directory does not migrate or delete data. Standalone `node server.js` still uses the default directory or `MD2MIND_WORK_DIR`.
+**Backend startup interface**: Both plugins load server.js once and call `startServer(port, workDir)` with an explicit data directory. Do not use Node-only `require.resolve` or `require.cache`; Obsidian's host require does not support them. Wait for the previous server to finish closing before starting again on port 14729. Switching the directory does not migrate or delete data. Standalone `node server.js` still uses the default directory or `MD2MIND_WORK_DIR`.
 
-**Data Path Configuration**: The same settings tab changes the data directory (default: `EdPau3/`, relative to the Vault root). Click start/restart for the change to take effect; reloading the plugin is no longer required. No automatic migration, copy or deletion of the old directory is performed. A second instance on port 5501 receives an explicit `EADDRINUSE` error, retains access to settings for retry, and never terminates the other process.
+**Data Path Configuration**: The same settings tab changes the data directory (default: `EdPau3/`, relative to the Vault root). Click start/restart for the change to take effect; reloading the plugin is no longer required. No automatic migration, copy or deletion of the old directory is performed. A second instance on port 14729 receives an explicit `EADDRINUSE` error, retains access to settings for retry, and never terminates the other process.
 
 **Updating an Installed Plugin**: Stop the service, back up Vault data and run `npm run build:obsidian`. The installed plugin directory must contain `server.js`, `index.html`, `main.js`, `styles.css`, `manifest.json`, and the `assets/`, `styles/`, `js/`, `prompt/` resources. **Copying only main.js and styles.css is not a complete installation.** For a fresh installation or an incomplete existing directory, copy the complete build output, not into a nested directory:
 

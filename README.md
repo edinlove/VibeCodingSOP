@@ -107,7 +107,7 @@ VibeCodingSOP/                       # 系统服务（代码，进 Git）
 
 手动启动验收与“本机开发源码 + NAS 数据备份”迁移评估见 [VCSOP-Obsidian手动启动与本地开发评估](./VCSOP-Obsidian手动启动与本地开发评估.md)；本次未迁移源码或用户数据。
 
-**数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录；实际数据根为 `<数据目录>/vcsop/`）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 5501 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
+**数据路径配置**：设置页可修改数据目录（默认 `EdPau3/`，相对于 Vault 根目录；实际数据根为 `<数据目录>/vcsop/`）。保存后点“启动服务”或“重启服务”生效，不再要求重载插件/Obsidian；不自动迁移、复制或删除旧目录。第二个实例占用端口 14729 时，本插件显示 `EADDRINUSE` 原因并保留设置页供重试，不会结束另一个实例的进程。
 
 **更新已安装插件**：先停止服务并备份 Vault 数据，在项目根运行 `npm run build:obsidian`，再在 Obsidian 中重新加载插件。Obsidian 插件目录必须包含 `server.js`、`index.html`、`main.js`、`styles.css`、`manifest.json`，以及 `assets/`、`styles/`、`js/`、`seeds/` 等构建资源（D4 起加载 Vite 产物，`src/` 不再发布；`seeds/library/`、`seeds/frameworks/` 为内置模板与框架种子，Obsidian 构建已复制）；**不能只复制 main.js 和 styles.css**。新安装或旧目录不完整时，复制完整构建内容（不要复制到已存在的插件目录里面再套一层）：
 
@@ -141,10 +141,10 @@ ls -l "$PLUGIN_DIR/server.js" "$PLUGIN_DIR/main.js"
 
 ```bash
 npm ci            # 或 npm install；不要用 pnpm（pnpm 12 会因忽略构建脚本而报错）
-node server.js    # 启动本地服务，端口 5501
+node server.js    # 启动本地服务，端口 14729
 ```
 
-然后打开浏览器访问 `http://localhost:5501`（**不要用 127.0.0.1**：localStorage 按 origin 隔离，换主机名暂存会读不到）。
+然后打开浏览器访问 `http://localhost:14729`（**不要用 127.0.0.1**：localStorage 按 origin 隔离，换主机名暂存会读不到）。
 
 **单机离线测试与控制台噪音（2026-12-18）**：真实离线测试请关闭 Mac 的 Wi-Fi/以太网，**不要**勾开发者工具 Network 面板里的 `Offline`（它会连 localhost 一起拦截，页面无法加载）。浏览器扩展（`content.js`、`zotero.js` 等，如 `gator.volces.com` 请求）的报错与项目无关。`node server.js` 停止后，已打开页面里的自动保存/日志上报会失败（`ERR_CONNECTION_REFUSED`）：现在保存失败只提示“服务未运行或已停止，请重新启动 node server.js 后重试”，不再重试 3 次，`client.log` 也停止上报；重启服务后刷新页面即可。
 
@@ -154,10 +154,10 @@ node server.js    # 启动本地服务，端口 5501
 
 | 命令 | 作用 | 产物 |
 |---|---|---|
-| `node server.js` | 启动独立 HTTP 服务（固定端口 5501） | 无 |
-| `npm run dev` | Vite 开发服务器（127.0.0.1:5173，`/api` 代理到 5501，需另开终端运行 `node server.js`） | 无 |
+| `node server.js` | 启动独立 HTTP 服务（固定端口 14729） | 无 |
+| `npm run dev` | Vite 开发服务器（127.0.0.1:5173，`/api` 代理到 14729，需另开终端运行 `node server.js`） | 无 |
 | `npm run build` | **Vite 前端构建 + 产物自检**（`scripts/build-frontend.js`） | `dist/`（5 个 HTML 与打包后的 CSS/JS）；报告 `tmp/frontend-build.json` |
-| `npm run preview` | 预览 `dist/`（127.0.0.1:4173，`/api` 同样代理到 5501） | 无 |
+| `npm run preview` | 预览 `dist/`（127.0.0.1:4173，`/api` 同样代理到 14729） | 无 |
 | `npm run build:vscode` | **插件打包**：先自动构建前端，再把 `dist/` 平铺进 `.vsix` | `release/vibecodingsop-{version}.vsix` |
 | `npm run build:obsidian` | 插件打包：先自动构建前端，再生成 Obsidian 插件目录 | `release/vibecodingsop/` |
 | `npm run build:release` | 两个插件依次打包（各自自动构建前端） | 同上 |
@@ -172,7 +172,7 @@ node server.js    # 启动本地服务，端口 5501
 - **D1/D2（2026-12-18 起）**：主页面已改为 ES modules（`src/`），`index.html` 只剩 HTML 与模块入口 `<script type="module" src="./src/pages/main/index.js">`，`js/parser.js` 仍是模块之前的经典脚本。Obsidian 构建已同步复制 `src/`（`scripts/build-obsidian.js`），VS Code `files` 白名单包含 `src/**`。D1/D2 不要求运行 `npm run build`；Vite 多入口构建与三宿主接入在 D4 完成。验证步骤见 [VCSOP-D1D2主页面模块化验证](./VCSOP-D1D2主页面模块化验证.md)。
 - **D3（2026-12-18 起）**：其余 4 页（table-viewer、prompt-library、prompt-optimization、prompt-historylog）也已改为 ES modules，代码在 `src/pages/<页面>/`，对应 HTML 只剩 `<script type="module" src="./src/pages/<页面>/index.js">` 入口；`marked.min.js`、`js/parser.js` 仍是模块之前的经典脚本。Mac 验证步骤见 [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)；**D3 已 Mac 验证通过（2026-12-18 22:31，用户确认）**，仍需先完成B1验收才进入D4。
 - Vite 版本固定为 `8.4.4`（`package.json` 精确版本，`package-lock.json` 锁定）；Node 要求 ≥ 22，已在 Node 24.21、npm 11.19 验证。**Windows本机开发环境（2026-12-22起）：`D:\github-code\vcsop\VibeCodingSOP`，系统 Node26.15.1/npm11.21.3，npm ci、133项测试、Vite构建退出0**；已修测试加载器CRLF/Node26兼容，详见 [本机开发环境检查](./VCSOP-Obsidian手动启动与本地开发评估.md)。
-- Mac 测试服务地址：`http://192.168.0.212:5501`（Mac 端 `node server.js`；局域网 IP 会随网段变化，以实际为准）。Windows本机局域网服务：`http://192.168.0.37:5501`（WLAN，地址可能随网络变化）。
+- Mac 测试服务地址：`http://192.168.0.212:14729`（Mac 端 `node server.js`；局域网 IP 会随网段变化，以实际为准）。Windows本机局域网服务：`http://192.168.0.37:14729`（WLAN，地址可能随网络变化）。
 - 预览或开发模式连接的是项目根目录的 `server.js`，**保存会真实写盘**；测试请先复制一份 `todo/`，或测试后用 `git checkout -- todo prompt` 还原。
 - **离线运行（2026-12-18 起）**：单机离线使用不依赖外网。页面不再 `@import` Google Fonts（`styles/main.css`，离线时会阻塞渲染约 10 秒），改用系统字体回退（`Noto Serif SC → Source Han Serif SC → Songti SC/STSong → serif`）；5 个 HTML 均引用本地 `/assets/icon-logo.png` 作 favicon，`server.js` 也把 `/favicon.ico` 映射到该图标；Tabulator 本地优先（`assets/vendor/`，已含 5.5.2 的 js/css），缺失时才回退 CDN；`js/parser.js`、`marked.min.js` 均为本地文件。注意：浏览器扩展（如 `content.js`、`zotero.js`）自身的外网请求与本项目无关。
 - 验证日志与临时产物（测试日志、构建日志、测试前的 `todo/` 与 `prompt/` 备份）统一写到**项目根目录下的 `tmp/`**。不要写系统 `/tmp`。`tmp/` 已在 `.gitignore` 中忽略，可随时整体删除。`npm test` 的临时工作目录同样放在 `tmp/` 下，测试结束自动删除。退出码必须显式打印，不能只依赖 `tee` 或终端提示符 `%`：
@@ -258,7 +258,7 @@ vcsop ` JSON 块与可选正文组成；子节点标题层级由 `#` 推导，�
 
 | 特性 | 独立运行 | VS Code 插件 | Obsidian 插件 |
 |------|---------|-------------|--------------|
-| 启动方式 | `node server.js`（固定端口 5501） | 点击 Activity Bar 图标 | 点击 Ribbon Icon |
+| 启动方式 | `node server.js`（固定端口 14729） | 点击 Activity Bar 图标 | 点击 Ribbon Icon |
 | 数据目录 | 项目根（`config.json` 的 `dataDir` 可改） | 设置 `md2mind.dataDir` 或侧边栏“选择…” | 插件设置“数据目录”（默认 `EdPau3`） |
 | 数据存储 | 项目根 `vcsop/` | `<数据目录>/vcsop/` | `Vault/<dataDir>/vcsop/` |
 | 前端代码 | 完全相同 | 完全相同（iframe 嵌入） | 完全相同（iframe 嵌入） |
@@ -312,7 +312,7 @@ Obsidian 构建（`scripts/build-obsidian.js`）与 Vite 静态目录复制（`v
 
 ## 端口、数据目录与备份（2026-12-16 起）
 
-**端口：固定 5501。** 独立运行、VS Code 插件、Obsidian 插件统一使用 5501，以保证页面 origin 稳定，localStorage 中的暂存与设置在重启后仍可读。同一台电脑同时打开两个实例（如两个 Vault，或 VS Code 插件与 Obsidian 插件）时，第二个会因端口占用启动失败，并提示“端口 5501 已被占用，请关闭另一个 VibeCodingSOP 实例”。不自动换端口（换端口会改变 origin）。
+**端口：固定 14729。** 独立运行、VS Code 插件、Obsidian 插件统一使用 14729，以保证页面 origin 稳定，localStorage 中的暂存与设置在重启后仍可读。同一台电脑同时打开两个实例（如两个 Vault，或 VS Code 插件与 Obsidian 插件）时，第二个会因端口占用启动失败，并提示“端口 14729 已被占用，请关闭另一个 VibeCodingSOP 实例”。不自动换端口（换端口会改变 origin）。
 
 **数据目录（WORK_DIR）：**
 

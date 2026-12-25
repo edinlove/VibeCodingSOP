@@ -4,7 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-const PORT = parseInt(process.env.DEPLOY_RUN_PORT || '5501', 10);
+const PORT = parseInt(process.env.DEPLOY_RUN_PORT || '14729', 10);
 // 资源根：开发副本 hosts/server.js → 项目根；插件包内 server.js 位于扩展根（含 index.html）→ __dirname
 // P4（2026-12-23）：VCSOP_STATIC_DIR 可显式指定静态根（如项目 dist/），用于本地直接预览构建产物与自动测试；
 // 插件包内不带 dist 目录，内容已平铺到包根，因此仍走原规则，宿主无需改动。

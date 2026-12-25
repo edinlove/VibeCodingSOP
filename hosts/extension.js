@@ -13,7 +13,7 @@ let currentPanel = null;
 
 // 固定端口（1B）：端口不变 → 页面 origin 不变 → localStorage 中的暂存与设置在重启后仍可读。
 // 两个实例同时运行时，第二个会因 EADDRINUSE 失败，并给出明确提示。
-const VCSOP_PORT = 5501;
+const VCSOP_PORT = 14729;
 
 // ============ 数据目录管理（2026-12-24 文件系统/服务分离） ============
 // 三端统一：实际数据根 = <数据目录>/vcsop。VS Code 端数据目录来源优先级：

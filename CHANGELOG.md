@@ -6,7 +6,8 @@ VibeCodingSOP（VCSOP）版本变更记录。日期为开发备份日期；插�
 
 - 迁移工具 `scripts/vcsop-data.js` 按 `vcsop/` 数据目录布局重写：导出包 `data/` 直接映射数据目录（todos、library、frameworks、historylog、exports、seed.json，可选 backups、logs），导入/校验/回滚/体检全部按新布局；删除 Coze/prod 时期与 `AITaskJournal::` 旧格式处理。
 - 默认 Library 种子剔除测试模板（p-1～p-14），只保留内置主指令 p-15 与内置片段 snip-1、snip-2。
-- 内置片段/主指令升级提示（P2b 10.7）：内置内容有新版时只提示"有新版可用"，提供"查看差异 / 恢复内置"，不静默覆盖用户修改。
+- 内置片段/主指令升级提示（P2b 10.7）：内置内容有新版时只提示"有新版可用"，提供"查看差异 / 恢复内置"，不静默覆盖用户修改。
+- 系统服务端口由 5501 改为 14729（网页、VS Code、Obsidian 三宿主统一；localStorage 按 origin 隔离，旧地址下的暂存与设置不迁移）。
 
 ## 1.0.30（2026-12-24）
 

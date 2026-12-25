@@ -11,7 +11,7 @@ curl -L https://unpkg.com/tabulator-tables@5.5.2/dist/css/tabulator.min.css -o a
 ls -l assets/vendor/
 ```
 
-验证：浏览器打开 `http://localhost:5501/table-viewer.html`，Console 无 404（本地存在时）或 CDN 加载报错；打开思维导图的 Table 视图，表格正常显示、可编辑。
+验证：浏览器打开 `http://localhost:14729/table-viewer.html`，Console 无 404（本地存在时）或 CDN 加载报错；打开思维导图的 Table 视图，表格正常显示、可编辑。
 
 注意：
 - 版本固定 5.5.2，与 `table-viewer.html` 中 CDN 回退地址一致，不要随意升级（API 与列配置兼容性需回归）。

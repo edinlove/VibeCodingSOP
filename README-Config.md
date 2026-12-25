@@ -8,10 +8,10 @@ cd VibeCodingSOP/
 
 node server.js
 
-如果要指定端口号，则：node server.js 8889
+如果要指定端口号，则：DEPLOY_RUN_PORT=8889 node server.js（PowerShell：$env:DEPLOY_RUN_PORT=8889; node server.js）
 ```
 
-启动后访问 `http://localhost:5501/`。
+启动后访问 `http://localhost:14729/`。
 
 ---
 
@@ -126,4 +126,3 @@ node scripts/build-obsidian.js --install=/Users/ed/Documents/edwin/Edaily/.obsid
 | **Obsidian** | 设置面板 → `dataDir` | 默认 `EdPau3/`，可修改 |
 | **Obsidian** | 设置面板 → `dataDir` | 实际工作目录 = `Vault 根目录 + dataDir` |
 | **Standalone** | 环境变量 `MD2MIND_WORK_DIR` | 独立运行时手动设置 |
-Now I have all the information I need. Let me provide a clear, well-structured answer about:

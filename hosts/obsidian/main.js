@@ -3,8 +3,8 @@ const path = require('path');
 const fs = require('fs');
 
 const VIEW_TYPE = 'vibecodingsop-view';
-// 固定端口：保证 origin 稳定；同一台电脑只能有一个服务监听 5501。
-const VCSOP_PORT = 5501;
+// 固定端口：保证 origin 稳定；同一台电脑只能有一个服务监听 14729。
+const VCSOP_PORT = 14729;
 const START_TIMEOUT_MS = 10000;
 const STOP_GRACE_MS = 5000;
 const SERVICE_NOT_STARTED = 'VibeCodingSOP 服务尚未启动。请先保存未保存内容，再在“设置 → 社区插件选项 → VibeCodingSOP”中点击“启动服务”。';
