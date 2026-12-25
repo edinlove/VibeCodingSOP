@@ -1,0 +1,214 @@
+// 2026-12-25 阶段 C（Slide）：配置页签。解析 c（POST /api/slide/parse）→ 诊断 + 结构摘要；生成（POST /api/slide/compile）。
+import { S, $, esc, toast, setStatus, readJson, postJson, templateName } from './state.js';
+import { updateStats } from './tree.js';
+
+const PREFS_KEY = 'vcsop-slide-config';
+let onGenerated = null;
+export function initConfig(opts) { onGenerated = opts && opts.onGenerated; bindForm(); restorePrefs(); }
+
+function bindForm() {
+  $('slTemplate').addEventListener('change', () => { S.templateId = $('slTemplate').value; savePrefs(); renderTemplateInfo(); updateStats(); });
+  ['slAuthor', 'slOrg', 'slDate', 'slPkuSubtitle', 'slPkuMotto'].forEach(id => $(id).addEventListener('input', savePrefs));
+  ['slShowFooter', 'slShowPageNo', 'slShowNotes'].forEach(id => $(id).addEventListener('change', savePrefs));
+  $('slEditJson').addEventListener('click', toggleJsonEdit);
+  $('slResetJson').addEventListener('click', () => resetJson());
+  $('slValidateJson').addEventListener('click', validateJson);
+  $('slGenerate').addEventListener('click', generate);
+}
+function restorePrefs() {
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (_) { p = {}; }
+  if (p.template) S.templateId = String(p.template);
+  $('slAuthor').value = p.author || '';
+  $('slOrg').value = p.org || '';
+  $('slDate').value = p.date || '';
+  $('slPkuMotto').value = p.motto || '';
+  if (p.showFooter === false) $('slShowFooter').checked = false;
+  if (p.showPageNo === false) $('slShowPageNo').checked = false;
+  if (p.showNotes === false) $('slShowNotes').checked = false;
+}
+function savePrefs() {
+  const p = { template: S.templateId, author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
+    motto: $('slPkuMotto').value.trim(), showFooter: $('slShowFooter').checked, showPageNo: $('slShowPageNo').checked, showNotes: $('slShowNotes').checked };
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (_) {}
+}
+export async function loadTemplates() {
+  const sel = $('slTemplate'), libSel = $('slFilterTpl');
+  try {
+    const r = await readJson('/api/slide/templates');
+    S.templates = Array.isArray(r.templates) ? r.templates : [];
+  } catch (e) {
+    S.templates = [];
+    sel.innerHTML = '<option value="">模板加载失败</option>';
+    setStatus('模板加载失败：' + (e.message || e), true);
+    return;
+  }
+  const groups = {};
+  S.templates.forEach(t => { (groups[t.group] = groups[t.group] || []).push(t); });
+  sel.innerHTML = '';
+  Object.keys(groups).forEach(g => {
+    const og = document.createElement('optgroup');
+    og.label = g === '推荐' ? '推荐（专用渲染器）' : 'html-ppt 通用';
+    groups[g].forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name + '（' + t.id + '）'; og.appendChild(o); });
+    sel.appendChild(og);
+  });
+  libSel.innerHTML = '<option value="">全部模板</option>';
+  S.templates.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; libSel.appendChild(o); });
+  if (!S.templates.some(t => t.id === S.templateId)) S.templateId = (S.templates.find(t => t.id === 'pku-red') || S.templates[0] || {}).id || '';
+  sel.value = S.templateId;
+  renderTemplateInfo();
+  updateStats();
+}
+function currentTemplate() { return S.templates.find(t => t.id === S.templateId) || null; }
+function renderTemplateInfo() {
+  const t = currentTemplate();
+  $('slTemplateDesc').textContent = t ? ((t.renderer === 'generic' ? '通用渲染器' : t.renderer === 'pku-red' ? 'PKU 红编译（slides.json）' : '专用渲染器') + (t.description ? ' · ' + t.description : '')) : '';
+  const pku = !!t && t.id === 'pku-red';
+  $('slPkuMottoWrap').hidden = !pku;
+  $('slPkuSubtitleWrap').hidden = !pku;
+  const st = $('slStatTpl');
+  if (st) { st.textContent = t ? t.name : '-'; st.parentElement.title = t ? (t.id + (t.source ? ' · ' + t.source : '')) : ''; }
+}
+function demoOptions() {
+  return {
+    author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
+    showFooter: $('slShowFooter').checked, showPageNo: $('slShowPageNo').checked, showNotes: $('slShowNotes').checked,
+    motto: $('slPkuMotto').value.trim(), subtitle: $('slPkuSubtitle').value.trim()
+  };
+}
+export function hasEdited() { return !!S.edited; }
+export function clearEdited() { S.edited = null; if (S.jsonOpen) resetJson(); else renderStructure(); }
+
+export async function onScriptSelected() {
+  updateStats();
+  S.edited = null;
+  if (!S.selected) { S.parse = null; renderDiagnostics(); renderStructure(); return; }
+  await parseSelected();
+}
+async function parseSelected() {
+  if (!S.selected) return;
+  setStatus('正在解析脚本 c：' + S.selected.name + ' …');
+  try {
+    const r = await postJson('/api/slide/parse', { dir: S.selected.abs.replace(/[\\/][^\\/]+$/, ''), rel: S.selected.name });
+    S.parse = r;
+    setStatus(r.ok ? '解析完成：' + r.stats.chapters + ' 章 / ' + r.stats.pages + ' 页' : '脚本 c 有阻断问题，不能生成');
+    renderDiagnostics();
+    renderStructure();
+    updateStats();
+  } catch (e) {
+    S.parse = null;
+    setStatus('解析失败：' + (e.message || e), true);
+    $('slDiagnostics').innerHTML = '<div class="ds-diag is-err">' + esc('解析失败：' + (e.message || e)) + '</div>';
+    renderStructure();
+    updateStats();
+  }
+}
+export function renderDiagnostics() {
+  const box = $('slDiagnostics');
+  const p = S.parse;
+  if (!p) { box.innerHTML = '<div class="ds-muted">' + (S.selected ? '解析中…' : '尚未选择脚本') + '</div>'; renderStatDiag(); return; }
+  const bl = p.diagnostics.filter(d => d.level === 'blocking');
+  const hints = p.diagnostics.filter(d => d.level !== 'blocking');
+  const parts = [];
+  if (bl.length) {
+    parts.push('<div class="ds-diag-head is-err">阻断（' + bl.length + '）</div>');
+    bl.forEach(d => parts.push('<div class="ds-diag is-err">' + esc(d.message) + '</div>'));
+  } else parts.push('<div class="ds-diag-head is-ok">检查通过：未发现阻断问题</div>');
+  if (hints.length) {
+    parts.push('<div class="ds-diag-head is-warn">提示（' + hints.length + '）</div>');
+    hints.forEach(d => parts.push('<div class="ds-diag is-warn">' + esc(d.message) + '</div>'));
+  } else parts.push('<div class="ds-diag-head is-ok">无提示</div>');
+  const m = p.meta || {};
+  parts.push('<div class="ds-diag-head">检查了</div><div class="ds-diag">题目、章节（##）、页（###）、页类型、一句话主旨、要点、结构化素材（数据/对比/时间线/流程）、讲稿备注、JSON 附录（' + (m.appendix ? '有' : '无') + '）与正文一致性</div>');
+  if (p.stats) {
+    parts.push('<div class="ds-diag-head">结构</div><div class="ds-diag">章节 ' + p.stats.chapters + ' · 页 ' + p.stats.pages + '（内容页 ' + p.stats.contentPages + '）· 布局 ' + esc(Object.keys(p.stats.layouts).map(k => k + '×' + p.stats.layouts[k]).join('，') || '-') + '</div>');
+  }
+  box.innerHTML = parts.join('');
+  renderStatDiag();
+}
+function renderStatDiag() {
+  const el = $('slStatDiag');
+  if (!el) return;
+  const p = S.parse;
+  if (!p) { el.textContent = '0 / 0'; return; }
+  const b = p.diagnostics.filter(d => d.level === 'blocking').length;
+  const h = p.diagnostics.length - b;
+  el.textContent = b + ' / ' + h;
+  el.classList.toggle('is-err', b > 0);
+}
+function slideObj() { return S.edited || (S.parse && S.parse.slide) || null; }
+export function renderStructure() {
+  const box = $('slOutline');
+  const slide = slideObj();
+  const pages = slide ? (slide.slides || []) : [];
+  const pg = $('slStatPages');
+  if (pg) pg.textContent = String(pages.length);
+  $('slResetJson').disabled = !S.edited;
+  if (!pages.length) { box.innerHTML = '<div class="ds-muted">尚无幻灯片结构</div>'; if (S.jsonOpen) fillJson(); return; }
+  const rows = pages.map((s, i) => {
+    const kind = { cover: '封面', contents: '目录', section: '章节扉页', content: '内容', closing: '结束' }[s.type] || s.type;
+    const extra = s.type === 'content' ? ' · ' + esc(s.layout || '') : '';
+    const n = (s.type === 'content' && (s.bullets || []).length) ? ' · 要点 ' + s.bullets.length : (s.kpis ? ' · 数据 ' + s.kpis.length : '');
+    return '<div class="sl-outline-row sl-type-' + esc(s.type || 'content') + '"><span class="sl-outline-no">' + (i + 1) + '</span><span class="sl-outline-kind">' + kind + '</span><span class="sl-outline-title">' + esc(s.title || '（无标题）') + '</span><span class="sl-outline-meta">' + extra + n + '</span></div>';
+  });
+  box.innerHTML = rows.join('');
+  if (S.jsonOpen) fillJson();
+}
+function fillJson() {
+  const slide = slideObj();
+  $('slJsonText').value = slide ? JSON.stringify(slide, null, 2) : '';
+  $('slJsonMsg').textContent = S.edited ? '使用编辑后的 JSON 生成（点“重新解析 c”放弃编辑）' : '修改后点“校验 JSON”检查格式；生成时优先使用编辑结果';
+}
+function toggleJsonEdit() {
+  S.jsonOpen = !S.jsonOpen;
+  $('slJsonEdit').hidden = !S.jsonOpen;
+  $('slEditJson').textContent = S.jsonOpen ? '收起 JSON' : '编辑 JSON';
+  if (S.jsonOpen) fillJson();
+}
+function resetJson() {
+  S.edited = null;
+  $('slResetJson').disabled = true;
+  if (S.selected) parseSelected(); else { renderStructure(); }
+}
+function validateJson(silent) {
+  let v = null;
+  try { v = JSON.parse($('slJsonText').value); } catch (e) { $('slJsonMsg').textContent = '✗ JSON 语法错误：' + e.message; $('slJsonMsg').classList.add('is-err'); return null; }
+  const slides = v && Array.isArray(v.slides) ? v.slides : null;
+  if (!slides || !slides.length) { $('slJsonMsg').textContent = '✗ 缺少 slides 数组'; $('slJsonMsg').classList.add('is-err'); return null; }
+  const bad = slides.filter(x => !x || ['cover', 'contents', 'section', 'content', 'closing'].indexOf(x.type) < 0);
+  if (bad.length) { $('slJsonMsg').textContent = '✗ ' + bad.length + ' 页 type 无效（应为 cover/contents/section/content/closing）'; $('slJsonMsg').classList.add('is-err'); return null; }
+  v.schema = 'vcsop-slide-json/1';
+  S.edited = v;
+  $('slJsonMsg').textContent = '✓ JSON 格式正确（' + slides.length + ' 页），生成时使用这份 JSON';
+  $('slJsonMsg').classList.remove('is-err');
+  $('slResetJson').disabled = false;
+  if (!silent) { renderStructure(); }
+  return v;
+}
+export async function generate() {
+  if (!S.selected && !S.edited) { toast('请先在工作目录中选择脚本 c'); return; }
+  if (!S.templateId) { toast('请先选择模板'); return; }
+  if (S.jsonOpen && !S.edited) { const v = validateJson(true); if (!v) { toast('JSON 无效：请先点“校验 JSON”修正'); return; } }
+  const btn = $('slGenerate');
+  btn.disabled = true;
+  setStatus('正在编译交付物…');
+  try {
+    const body = { template: S.templateId, options: demoOptions() };
+    if (S.edited) { body.slideJson = S.edited; body.source = S.parse ? S.parse.source : null; }
+    else { body.dir = S.selected.abs.replace(/[\\/][^\\/]+$/, ''); body.rel = S.selected.name; }
+    const r = await postJson('/api/slide/compile', body);
+    const m = r.manifest;
+    S.lastGeneratedId = m.id;
+    setStatus('已生成：' + m.id + '（' + m.pages + ' 页）');
+    toast('已生成 Slide：' + m.title + '（' + m.template.name + '，' + m.pages + ' 页）');
+    if (onGenerated) onGenerated(r);
+  } catch (e) {
+    setStatus('生成失败：' + (e.message || e), true);
+    toast('生成失败：' + (e.message || e), 4000);
+    if (e.status === 422) renderDiagnostics();
+  } finally {
+    btn.disabled = false;
+    updateStats();
+  }
+}
+export { templateName };

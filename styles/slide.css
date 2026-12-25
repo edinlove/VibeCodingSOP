@@ -1,0 +1,84 @@
+/* 2026-12-25 阶段 C（Slide）页面样式（slide.html）。
+   复用：prompt-library.css（工具栏/筛选/toast/empty-state）、frameworks.css（fw-logo/fw-title/fw-btn/fw-spacer）、
+   prompt-optimization.css（opt-section/opt-file-tree/opt-tree-split/opt-selected-pane/opt-btn/opt-stat）、
+   deckscript.css（ds-container/ds-tabs/ds-page/ds-section/ds-path-row/ds-form-grid/ds-diagnostics/ds-btn/
+   ds-footer/ds-library-page/选择文件夹窗口 .file-browser）。
+   本文件只放 Slide 自己的部分：结构摘要、JSON 编辑、SlideLibrary 卡片、PKU 专用字段。 */
+
+.sl-container { font-size: 13px; }
+
+/* ---------- 区域一：输入脚本（c） ---------- */
+.sl-workdir .opt-tree-split { padding: 3px; }
+.sl-workdir .opt-file-tree:not(.opt-selected-tree) { max-height: clamp(220px, 38vh, 460px); overflow-y: auto; }
+.sl-remove { height: 20px; padding: 0 6px; font-size: 11px; }
+
+/* ---------- 区域二：演示配置 ---------- */
+.sl-pku-only[hidden] { display: none !important; }
+.sl-deck-config .ds-options-row { row-gap: 4px; }
+
+/* ---------- 区域三：幻灯片结构 ---------- */
+.sl-structure-body { display: flex; flex-direction: column; gap: 0; padding: 4px; }
+.sl-structure .ds-diagnostics { max-height: 200px; border: 1px solid #3a3a3a; border-radius: 4px; background: #222; }
+.ds-diag-head { margin-top: 3px; font-weight: 600; color: #bbb; }
+.ds-diag-head:first-child { margin-top: 0; }
+.ds-diag-head.is-ok { color: #8fd6a4; }
+.ds-diag-head.is-warn { color: #e6c35c; }
+.ds-diag-head.is-err { color: #f0a0a0; }
+.ds-diag.is-err { color: #f0a0a0; }
+.sl-outline { margin-top: 4px; display: flex; flex-direction: column; gap: 1px; }
+.sl-outline-row { display: flex; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 3px; background: #262626; font-size: 12px; color: #ddd; min-width: 0; }
+.sl-outline-row:hover { background: #2d2d2d; }
+.sl-outline-no { flex-shrink: 0; min-width: 26px; text-align: right; font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: 11px; color: #888; }
+.sl-outline-kind { flex-shrink: 0; width: 56px; font-size: 11px; color: #9cc3ea; }
+.sl-outline-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-outline-meta { flex-shrink: 0; font-size: 11px; color: #888; }
+.sl-outline-row.sl-type-cover, .sl-outline-row.sl-type-closing { background: #2a2a22; }
+.sl-outline-row.sl-type-section, .sl-outline-row.sl-type-contents { background: #23302a; }
+.sl-outline-row.sl-type-cover .sl-outline-title, .sl-outline-row.sl-type-section .sl-outline-title, .sl-outline-row.sl-type-closing .sl-outline-title { color: #e8d9a0; font-weight: 600; }
+.sl-outline-row.sl-type-contents .sl-outline-title { color: #9ed8ae; }
+.sl-outline-row.sl-type-content .sl-outline-kind { color: #b8b8b8; }
+
+.sl-json-edit { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+.sl-json-edit[hidden] { display: none !important; }
+.sl-json-edit textarea {
+  width: 100%; box-sizing: border-box; min-height: clamp(240px, 42vh, 560px); resize: vertical;
+  background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #d8e6f2; padding: 6px 8px;
+  font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: 12px; line-height: 1.5; outline: none; white-space: pre; overflow: auto;
+}
+.sl-json-edit textarea:focus { border-color: #4a90d9; }
+.sl-json-actions { display: flex; align-items: center; gap: 8px; }
+.sl-json-actions .is-err { color: #f0a0a0; }
+
+/* 状态行里的预览入口（生成后出现） */
+.sl-preview-link { display: inline-flex; align-items: center; height: 22px; text-decoration: none; color: #cfd; }
+.sl-preview-link[href] { border-color: #3f6b4d; }
+.ds-footer .opt-stat b.is-err, .sl-container b.is-err { color: #f0a0a0; }
+
+/* ---------- 页签 ②：SlideLibrary ---------- */
+.sl-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 6px; padding: 4px 0; }
+.sl-library .empty-state { grid-column: 1 / -1; }
+.sl-card { display: flex; flex-direction: column; gap: 4px; padding: 7px 9px; background: #2a2a2a; border: 1px solid #444; border-radius: 5px; min-width: 0; }
+.sl-card:hover { border-color: #666; }
+.sl-card.is-new { border-color: #6c9; box-shadow: 0 0 0 1px #6c9 inset; }
+.sl-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sl-card-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: #f0f0f0; }
+.sl-card-tpl { flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; padding: 0 6px; line-height: 16px; border-radius: 8px; border: 1px solid #6b5a2a; color: #e0c070; background: #2f2917; }
+.sl-card-sub { font-size: 11px; color: #a8a8a8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-card-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: #999; min-width: 0; }
+.sl-card-meta span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-card-flags { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+.sl-flag { font-size: 10px; padding: 0 5px; line-height: 15px; border-radius: 8px; border: 1px solid #555; color: #bbb; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-flag.is-warn { border-color: #7a5a20; color: #e0c070; }
+.sl-card-actions { display: flex; justify-content: flex-end; gap: 4px; flex-wrap: nowrap; margin-top: 2px; }
+.sl-card-actions .fw-btn { height: 22px; padding: 0 8px; font-size: 11px; flex-shrink: 0; }
+.sl-card-actions .fw-btn:disabled { opacity: .5; cursor: default; }
+
+/* 窄窗口：结构摘要两行显示 */
+@media (max-width: 900px) {
+  .sl-outline-row { flex-wrap: wrap; }
+  .sl-outline-meta { flex-basis: 100%; text-align: right; }
+  .sl-library { grid-template-columns: minmax(0, 1fr); }
+}
+/* 模板选择行：下拉框限宽，右侧说明文字占剩余宽度，过长省略（避免“PKU 红编译（slides.json） · 论文答辩 …”被截断） */
+.ds-select-row select { flex: 0 1 320px; min-width: 200px; }
+.ds-select-row .ds-muted { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

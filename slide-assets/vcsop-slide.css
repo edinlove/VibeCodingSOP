@@ -1,0 +1,6 @@
+/* 2026-12-25 VCSOP 阶段 C（Slide）：交付物显示开关（由 vcsop-slide.js 按配置给 body 加类） */
+body.vcsop-no-pageno .deck-footer > span:last-child { display: none !important; }
+body.vcsop-no-pageno .deck-footer > .deck-page { display: none !important; }
+body.vcsop-no-footer .deck-footer { display: none !important; }
+body.vcsop-no-notes .notes-overlay { display: none !important; }
+aside.notes[hidden] { display: none !important; }

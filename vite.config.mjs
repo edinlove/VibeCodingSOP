@@ -17,7 +17,8 @@ function copyStaticDirs() {
     apply: 'build',
     closeBundle() {
       // 2026-12-24：frameworks/library 属于用户数据（<数据目录>/vcsop/），不再作为前端静态资产打包。
-      const dirs = ['assets', 'styles', 'js'];
+      // 2026-12-25 阶段 C：vendor（第三方 pku-ppt 模板资源，服务端读取）与 slide-assets（交付物注入脚本）随包分发。
+      const dirs = ['assets', 'styles', 'js', 'vendor', 'slide-assets'];
       for (const dir of dirs) {
         const src = resolve(process.cwd(), dir);
         if (!existsSync(src)) continue;
@@ -54,6 +55,7 @@ export default defineConfig({
         tableViewer: page('table-viewer.html'),
         frameworks: page('frameworks.html'),
         deckscript: page('deckscript.html'),
+        slide: page('slide.html'),
       },
     },
   },

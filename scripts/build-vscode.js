@@ -24,7 +24,8 @@ const RUNTIME_FILES = [
   'package.json', 'config.json', 'README.md'
 ];
 // 2026-12-24：library/frameworks 改为内置种子 seeds/（随服务发布，安装后只补缺失到 <数据目录>/vcsop/）。
-const DIST_DIRS = ['assets', 'js', 'styles'];
+// 2026-12-25 阶段 C：vendor（pku-ppt 模板）与 slide-assets（交付物注入脚本）由服务端读取，必须随包分发。
+const DIST_DIRS = ['assets', 'js', 'styles', 'vendor', 'slide-assets'];
 const SEED_DIR = 'seeds';
 // 入口源码在 hosts/，包内放到扩展根（extension.js 以 __dirname/.. 为资源根）
 const HOST_ENTRIES = ['server.js', 'extension.js'];

@@ -125,6 +125,26 @@ function scanSource(root) {
     report.frameworks.push({ id, path: frel, ...counts });
   }
   if (!report.frameworks.length) report.errors.push('seeds/frameworks/ 下没有任何框架');
+  // 2026-12-25 阶段 C（Slide）：编译链（js/slide-*.js、js/slide-render/）、交付物注入脚本 slide-assets/、
+  // 第三方模板 vendor/pku-ppt/ 由 hosts/server.js 读取，页面与图标随 dist/ 平铺到包根，三端都必须完整。
+  const slideRequired = ['slide.html', 'styles/slide.css', 'assets/icon-slide.png',
+    'js/slide-layouts.js', 'js/slide-c.js', 'js/slide-json.js', 'js/slide-renderer.js', 'js/slide-deck.js', 'js/slide-zip.js', 'js/slide-store.js',
+    'vendor/pku-ppt/pku-red/index.html', 'vendor/pku-ppt/pku-red/deck-stage.js', 'vendor/pku-ppt/shared/assets/runtime.js'];
+  const slideDirs = ['js/slide-render', 'slide-assets', 'vendor/pku-ppt'];
+  // 单元测试夹具只模拟 Library/框架；真实项目根含 slide.html 或 js/slide-c.js 时强制检查 Slide 全套资产。
+  if (fileAt(root, 'slide.html') || fileAt(root, 'js/slide-c.js')) {
+    for (const rel of slideRequired) {
+      if (!report.required.includes(rel)) report.required.push(rel);
+      if (!fileAt(root, rel)) report.missing.push(rel);
+    }
+    const slideAssets = [];
+    for (const dir of slideDirs) walkFiles(root, dir, slideAssets);
+    for (const rel of slideAssets) {
+      if (/(^|\/)(\.DS_Store|\.bak|\.historylog|__pycache__)$/.test(rel) || /\.(tmp|log|pyc|swp)$/i.test(rel)) continue;
+      if (!report.required.includes(rel)) report.required.push(rel);
+      if (!fileAt(root, rel)) report.missing.push(rel);
+    }
+  }
   // 所有目录中的资产都应进入 Obsidian 包；忽略打包脚本同一套临时/缓存规则。
   const assets = [];
   walkFiles(root, 'seeds/frameworks', assets);

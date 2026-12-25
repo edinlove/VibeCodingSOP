@@ -17,6 +17,7 @@ import './todolist.js';
 import './prompt.js';
 import './frameworksPanel.js';
 import './deckscriptPanel.js';
+import './slidePanel.js'; // 2026-12-25 阶段 C：Slide 页（与 DeckScript 页互斥显示）
 import './modals.js';
 import './settings.js';
 import './init.js';

@@ -1,0 +1,25 @@
+{
+  "note": "2026-12-25 阶段 C：fixtures/slide/c-lecture.md 经 js/slide-c.js 解析后，按模板经 js/slide-deck.js buildDeck({id:'x', options:{}}) 生成的 index.html 的 sha256。渲染器移植时已与 pku_ppt_try（Python）的 previews 逐字节对照通过；此文件锁定 Node 实现，渲染器有意修改时需同步更新。",
+  "source": "c-lecture.md",
+  "build": "buildDeck({id:'x',templateId,slide,options:{}}).files['index.html']",
+  "html": {
+    "course-module": "54745e222ee74dfaf8315b94e466091f3170e612a1fa58a4c18e2358928ba1af",
+    "dir-key-nav-minimal": "699914eec7d79c2fc7084ebd198887dbb5fe12d0233b498040bb1fda56d08f98",
+    "editorial-monocle": "0d0e398200eb23255cd87e8acf72ce1d567478c201cdd254111da9d5ceb507a8",
+    "graphify-dark-graph": "a8023f0aa81282cdc4b6f270c4b087d03e152a07bb032a257952b0fb1e61eac2",
+    "hermes-cyber-terminal": "176444c397c7093077c6829c74239a7b024472a86121a46eb1860ac18920ef1a",
+    "knowledge-arch-blueprint": "49f5469b7ef2bc7617f42986d28ef53d6a227dcfcb4107da5935b9e6b480ada9",
+    "obsidian-claude-gradient": "0b9c4a65604fe7a6341d0d5b5e1f93d2af3dad1f53d29f4985ad2a250cbcede6",
+    "pitch-deck": "436d4f773764bf4a019d91f00d453d793e762541e93f73b3f1117a74f1ec7fa7",
+    "presenter-mode-reveal": "46478b760731df0e8ba1fb0fd5c06013cdda826f17c410fcc6a4e6a2ed574346",
+    "product-launch": "6ab69cefe3f8cfcf5b8f7eaa615d9beb1ebd8c60f307311f13e4df586d7ac6b7",
+    "swiss-grid": "21d2634957d6cc053147b0ec75df710af724cfda23fe384001ea10ca6b89c545",
+    "tech-sharing": "cc859ec2db134e53e0a509d84671b5a8152e74106e1c8f984a564129a0a7ce98",
+    "testing-safety-alert": "56beea5e347c374f6d1f8ecb97ff91dddf76ab5c77e5f4351ea69d34e2f62ee9",
+    "weekly-report": "196eb9484c98d780dda24661c669bd5956701623c789350b8c816491ad6d336a",
+    "xhs-pastel-card": "37b92e14fe16e98fe6cd61fbb40295877a0cbbf5d668bf0f734cba59872d0b53",
+    "xhs-post": "fd83820b3559d4cac32b3321559d0466a4970874f6d4178b486dc4288559c993",
+    "xhs-white-editorial": "aa0917f47ba41c6f9ec390e81b781a0175756c7135d65f5792be0686cc0403f7",
+    "pku-red": "7fefaf2539b338968af68515682acb79e6212eaf2e7b480603b9348f997c6128"
+  }
+}

@@ -53,6 +53,11 @@
           <img src="assets/icon-deck.png" alt="DeckScript" />
           <span class="toast">DeckScript</span>
         </div>
+        <!-- 2026-12-25 阶段 C：Slide（c → 套模板编译展示页） -->
+        <div class="toolbar-btn" id="slideBtn" data-tooltip="Slide">
+          <img src="assets/icon-slide.png" alt="Slide" />
+          <span class="toast">Slide</span>
+        </div>
         <div class="toolbar-btn" id="saveBtn" data-tooltip="保存">
           <img src="assets/icon-save.png" alt="保存" />
           <span class="toast">保存</span>
@@ -966,6 +971,10 @@
     <!-- 2026-12-25：DeckScript 页（工具栏“DeckScript”打开；布局参考 Prompt 页） -->
     <div class="frameworks-page-overlay" id="deckscriptOverlay" style="display:none;">
       <iframe id="deckscriptIframe" data-src="deckscript.html" frameborder="0"></iframe>
+    </div>
+    <!-- 2026-12-25：Slide 页（工具栏“Slide”打开；布局参考 DeckScript 页） -->
+    <div class="frameworks-page-overlay" id="slideOverlay" style="display:none;">
+      <iframe id="slideIframe" data-src="slide.html" frameborder="0"></iframe>
     </div>
         <script src="js/parser.js"></script>
         <script src="js/framework-instantiate.js"></script>

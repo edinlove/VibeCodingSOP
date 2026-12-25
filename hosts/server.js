@@ -21,6 +21,11 @@ const DeckScriptGen = require(path.join(BASE_DIR, 'js', 'deckscript-generate.js'
 // 2026-12-24 文件系统/服务分离：用户配置的是“数据目录”（父目录），全部数据放在其下 vcsop/ 子目录。
 // 网页端默认数据目录 = 项目根（VCSOP_STATIC_DIR 预览时为 dist 的上一级）；config.json 的 dataDir 可改。
 const DATA_BASE_DIR = process.env.VCSOP_STATIC_DIR ? path.dirname(BASE_DIR) : BASE_DIR;
+// 2026-12-25 阶段 C（Slide）：确定性编译器（c → vcsop-slide-json/1 → 模板渲染 → <数据目录>/vcsop/slides/）。不调用大模型。
+// dist 预览（VCSOP_STATIC_DIR）时从项目根取 js/vendor/slide-assets（与 seeds 同规则）；插件包内都在包根。
+const SLIDE_SRC_DIR = process.env.VCSOP_STATIC_DIR ? DATA_BASE_DIR : BASE_DIR;
+const SlideStore = require(path.join(SLIDE_SRC_DIR, 'js', 'slide-store.js'));
+function slideVendorOpts() { return { vendorDir: path.join(SLIDE_SRC_DIR, 'vendor', 'pku-ppt'), assetsDir: path.join(SLIDE_SRC_DIR, 'slide-assets') }; }
 // 内置种子（系统服务自带，只读）：插件包/项目根下的 seeds/；MD2MIND_SEEDS_DIR 仅供测试覆盖。
 function seedsDir() {
   if (process.env.MD2MIND_SEEDS_DIR) return path.resolve(process.env.MD2MIND_SEEDS_DIR);
@@ -3042,6 +3047,75 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // ===== 2026-12-25 阶段 C（Slide）：确定性编译（c.md → vcsop-slide-json/1 → 模板渲染），不调用大模型 =====
+  // 数据：<数据目录>/vcsop/slides/<id>/{manifest.json,data/slide.json,data/edits.json,deck/,deck.zip}；删除移到 backups/slides/。
+  if (urlPath === '/api/slide/templates' && req.method === 'GET') {
+    sendJson(res, { ok: true, templates: SlideStore.templates(slideVendorOpts()) });
+    return;
+  }
+  if (urlPath === '/api/slide/parse' && req.method === 'POST') {
+    readBodyJson(req, res, 64 * 1024, data => {
+      const r = SlideStore.parseScript(data.dir, data.rel, {});
+      sendJson(res, { ok: r.ok, diagnostics: r.diagnostics, slide: r.slide, meta: r.meta, stats: r.stats, source: r.source });
+    });
+    return;
+  }
+  if (urlPath === '/api/slide/compile' && req.method === 'POST') {
+    readBodyJson(req, res, 8 * 1024 * 1024, data => {
+      const input = Object.assign({ workDir: WORK_DIR, backupRoot: BACKUP_ROOT, templateId: String(data.template || '') }, slideVendorOpts());
+      input.options = data.options && typeof data.options === 'object' ? data.options : {};
+      if (data.slideJson && typeof data.slideJson === 'object') { input.slide = data.slideJson; input.source = data.source && typeof data.source === 'object' ? data.source : null; }
+      else { input.dir = data.dir; input.rel = data.rel; }
+      const m = SlideStore.compile(input);
+      try { writeLogLine('server', 'info', '[slide] compile', { id: m.id, template: m.template.id, pages: m.pages }); } catch (_) {}
+      sendJson(res, { ok: true, manifest: m, url: '/slides/' + m.id + '/index.html' });
+    });
+    return;
+  }
+  if (urlPath === '/api/slides' && req.method === 'GET') {
+    sendJson(res, { ok: true, root: 'vcsop/slides/', dir: SlideStore.slideRoot(WORK_DIR).replace(/\\/g, '/'), slides: SlideStore.list(WORK_DIR) });
+    return;
+  }
+  // 字段修改（交付物内 vcsop-bridge.js 调用）：只接受带 x-vcsop-slide: <id> 头的请求，保存到该交付物的 data/edits.json
+  if (urlPath === '/api/slide/edits' && req.method === 'POST') {
+    readBodyJson(req, res, 4 * 1024 * 1024, data => {
+      const id = String(data.id || '');
+      if (String(req.headers['x-vcsop-slide'] || '') !== id) { const e = new Error('缺少 x-vcsop-slide 头'); e.status = 403; throw e; }
+      const r = SlideStore.saveEdits({ workDir: WORK_DIR, backupRoot: BACKUP_ROOT, id: id, action: data.action, ops: data.ops, pathname: data.pathname });
+      sendJson(res, Object.assign({ ok: true, id: id }, r));
+    });
+    return;
+  }
+  if (urlPath === '/api/slide/delete' && req.method === 'POST') {
+    readBodyJson(req, res, 8 * 1024, data => {
+      const r = SlideStore.remove({ workDir: WORK_DIR, backupRoot: BACKUP_ROOT, id: String(data.id || '') });
+      try { writeLogLine('server', 'info', '[slide] delete', r); } catch (_) {}
+      sendJson(res, Object.assign({ ok: true }, r));
+    });
+    return;
+  }
+  if (urlPath === '/api/slide/export-zip' && req.method === 'POST') {
+    readBodyJson(req, res, 8 * 1024, data => {
+      const r = SlideStore.exportZip({ workDir: WORK_DIR, id: String(data.id || '') });
+      sendJson(res, Object.assign({ ok: true, zip: '/slides/' + r.id + '/deck.zip' }, r));
+    });
+    return;
+  }
+  if (urlPath === '/api/slide/reveal' && req.method === 'POST') {
+    readBodyJson(req, res, 8 * 1024, data => {
+      const m = SlideStore.get(WORK_DIR, String(data.id || ''));
+      const p = SlideStore.deliverableDir(WORK_DIR, m.id);
+      const cmd = process.platform === 'win32' ? 'explorer' : (process.platform === 'darwin' ? 'open' : 'xdg-open');
+      const child = require('child_process').spawn(cmd, [p], { detached: true, stdio: 'ignore', windowsHide: false });
+      child.on('error', () => {});
+      child.unref();
+      const cip = String((req.socket && req.socket.remoteAddress) || '');
+      const remote = !!cip && !(cip === '127.0.0.1' || cip === '::1' || cip === '::ffff:127.0.0.1');
+      sendJson(res, { ok: true, path: p.replace(/\\/g, '/'), remote, message: remote ? '已在运行服务的电脑上打开：' + p : '' });
+    });
+    return;
+  }
+
   // /api/frameworks/<相对路径> — 2026-12-24：框架数据随用户数据（WORK_DIR/frameworks），三端统一。
   // 只读；拒绝 ..、绝对路径与目录穿越；缺失目录（如旧包未种子化）返回 404。
   if (urlPath.startsWith('/api/frameworks/') && req.method === 'GET') {
@@ -3069,6 +3143,33 @@ const server = http.createServer((req, res) => {
     res.end(fs.readFileSync(target));
     return;
   }
+
+  // 2026-12-25 阶段 C（Slide）：交付物只读预览 /slides/<id>/<file>（纯静态，禁止写入；CSP 只允许同目录资源）
+  if (urlPath.startsWith('/slides/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    let r;
+    try { r = SlideStore.staticFile(WORK_DIR, urlPath.slice('/slides/'.length)); }
+    catch (e) { res.writeHead(e.status || 500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(String(e.message || e)); return; }
+    if (r.redirect) { res.writeHead(302, { 'Location': '/slides/' + r.redirect, 'Cache-Control': 'no-store' }); res.end(); return; }
+    const sExt = path.extname(r.abs).toLowerCase();
+    const sHeaders = {
+      'Content-Type': MIME[sExt] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+      'ETag': 'W/"' + r.stat.mtimeMs.toString(36) + '-' + r.stat.size.toString(36) + '"',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+    };
+    const sInm = String(req.headers['if-none-match'] || '');
+    if (sInm && sInm.split(',').map(x => x.trim()).indexOf(sHeaders.ETag) >= 0) { res.writeHead(304, sHeaders); res.end(); return; }
+    if (req.method === 'HEAD') { res.writeHead(200, sHeaders); res.end(); return; }
+    let sData; try { sData = fs.readFileSync(r.abs); } catch (_) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not Found'); return; }
+    const sGz = GZIP_TYPES.has(sExt) && sData.length > GZIP_MIN_BYTES && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+    if (sGz) { sHeaders['Content-Encoding'] = 'gzip'; sHeaders['Vary'] = 'Accept-Encoding'; sData = zlib.gzipSync(sData); }
+    res.writeHead(200, sHeaders);
+    res.end(sData);
+    return;
+  }
+  if (urlPath.startsWith('/slides/')) { res.writeHead(405, { 'Content-Type': 'text/plain', 'Allow': 'GET, HEAD' }); res.end('Method Not Allowed'); return; }
 
   if (urlPath === '/') urlPath = '/index.html';
   // 单机离线：浏览器默认请求 /favicon.ico，映射到本地图标，避免 404 噪音
@@ -3245,6 +3346,9 @@ module.exports = {
     defaultScenarioConfig,
     readDeckSource,
     seedScenarioText,
+    // 2026-12-25 阶段 C（Slide）
+    SlideStore,
+    slideVendorOpts,
     libraryTemplateSources,
     updateFrameworkMeta,
     writeLogLine,

@@ -16,15 +16,21 @@ const WORK = fs.mkdtempSync(path.join(TMPROOT, 'p4-'));
 const PKG = path.join(WORK, 'pkg');
 const DIST = path.join(ROOT, 'dist');
 const build = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-frontend.js')], { cwd: ROOT, encoding: 'utf8' });
-test('P4：build-frontend 退出 0，7 页面（含 frameworks.html、deckscript.html）引用哈希脚本，产物不含 src/', () => {
+test('P4：build-frontend 退出 0，8 页面（含 frameworks.html、deckscript.html、slide.html）引用哈希脚本，产物不含 src/', () => {
   assert.equal(build.status, 0, build.stdout + build.stderr);
   fs.cpSync(DIST, PKG, { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'hosts', 'server.js'), path.join(PKG, 'server.js'));
   // 2026-12-24：server.js 位于 hosts/，仍 require 经典脚本 js/deck-framework.js 等；模拟包根时一并复制。
   fs.cpSync(path.join(ROOT, 'js'), path.join(PKG, 'js'), { recursive: true });
+  // 2026-12-25 阶段 C：VCSOP_STATIC_DIR 预览时，server.js 从 dist 的上一级（数据根）读取 js/vendor/slide-assets
+  fs.cpSync(path.join(ROOT, 'vendor'), path.join(WORK, 'vendor'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'js'), path.join(WORK, 'js'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'slide-assets'), path.join(WORK, 'slide-assets'), { recursive: true });
   const report = JSON.parse(fs.readFileSync(path.join(TMPROOT, 'frontend-build.json'), 'utf8'));
   assert.ok(report.ok, report.errors.join('\n'));
-  assert.deepEqual(Object.keys(report.pages).sort(), ['deckscript.html', 'frameworks.html', 'index.html', 'prompt-historylog.html', 'prompt-library.html', 'prompt-optimization.html', 'table-viewer.html']);
+  assert.deepEqual(Object.keys(report.pages).sort(), ['deckscript.html', 'frameworks.html', 'index.html', 'prompt-historylog.html', 'prompt-library.html', 'prompt-optimization.html', 'slide.html', 'table-viewer.html']);
+  // 2026-12-25 阶段 C：Slide 编译链需要的第三方模板与注入脚本随 dist 平铺到包根
+  for (const rel of ['vendor/pku-ppt/pku-red/index.html', 'vendor/pku-ppt/templates/tech-sharing/style.css', 'slide-assets/vcsop-bridge.js', 'js/slide-store.js', 'js/slide-render/generic.js']) assert.ok(fs.existsSync(path.join(PKG, ...rel.split('/'))), 'dist 含 ' + rel);
   for (const [page, scripts] of Object.entries(report.pages)) {
     assert.ok(scripts.length, page);
     for (const s of scripts) assert.match(s, /^\/?assets\/.+\.js$/, page + ' ' + s);
@@ -74,12 +80,12 @@ test('P4：server.js VCSOP_STATIC_DIR 提供构建产物（页面 / 哈希脚本
 test('P4：打包脚本从 dist 复制，运行时白名单不含 src', () => {
   const vscode = fs.readFileSync(path.join(ROOT, 'scripts', 'build-vscode.js'), 'utf8');
   assert.match(vscode, /build-frontend\.js/);
-  assert.match(vscode, /const DIST_DIRS = \['assets', 'js', 'styles'\]/);
+  assert.match(vscode, /const DIST_DIRS = \['assets', 'js', 'styles', 'vendor', 'slide-assets'\]/);
   assert.doesNotMatch(vscode, /'src'/);
   const obsidian = fs.readFileSync(path.join(ROOT, 'scripts', 'build-obsidian.js'), 'utf8');
   assert.match(obsidian, /build-frontend\.js/);
   assert.doesNotMatch(obsidian, /dirsToCopy/);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.ok(!pkg.files.includes('src/**'), 'package.json files 不含 src/**');
-  for (const f of ['assets/**', 'js/**', 'styles/**', 'seeds/**']) assert.ok(pkg.files.includes(f), f);
+  for (const f of ['assets/**', 'js/**', 'styles/**', 'seeds/**', 'slide.html', 'vendor/**', 'slide-assets/**']) assert.ok(pkg.files.includes(f), f);
 });

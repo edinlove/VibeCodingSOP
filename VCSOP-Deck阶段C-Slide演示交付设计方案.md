@@ -1,4 +1,6 @@
-# VCSOP-Deck 阶段 C（Slide 演示交付）设计方案 v2（待确认，未实施）
+# VCSOP-Deck 阶段 C（Slide 演示交付）设计方案 v2（已实施）
+
+> **状态：已实施（2026-12-25）**。按本文 v2 与用户确认（“其余按推荐，开始实施吧”；Q1-B、Q4-A PKU 红一期且去校徽照片、大模型功能全部移交阶段 D）完成一期。验证：全量测试 248/248、`node scripts/build-frontend.js` 通过、Edge（CDP）实机检查 slide.html / 主页面浮层 / 技术分享与 PKU 红交付物页无控制台报错。实机中发现并修复：`slPkuSubtitleWrap` 元素 id 拼写不一致；PKU 红交付物被 html-ppt `shared/assets/runtime.js` 覆盖导致只显示 LOADING 骨架；PKU 的作者/机构/日期/箴言未写入 slides.json。已知限制：PPTX 与多模板对比留 C-2；三宿主（网页/Obsidian/VS Code）实机验收待做；未提交、未发布。实施笔记见 `tmp/slide-impl-notes.md`。
 
 > 2026-12-25 17:30 修订（v2）。相对 v1 的变化：按你的确认，**大模型相关功能（DeepSeek API 设置页签、调用、Key 存储、用量、生成模式）全部移交阶段 D**；阶段 C 只做确定性编译：读 c（md，页级结构 + 文末 JSON 附录）→ 解析成幻灯片 JSON → 套模板编译 HTML → 交付物进 SlideLibrary。Slide 按钮位置按 Q1-B（Table 视图 → DeckScript → Slide → 保存）；PKU 红答辩模板一期做，去掉校徽与校园照片。阶段 A、B 的剩余工作全部推迟。本方案未移动文件、未改代码、未改数据。
 

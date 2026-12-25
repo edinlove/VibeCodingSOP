@@ -1,0 +1,2 @@
+/* VCSOP vendor 改写（2026-12-25）：上游 fonts.css 用 8 个 Google Fonts @import，已全部移除，保证交付物离线可用。
+ * base.css 的 --font-sans / --font-serif / --font-mono 自带系统回退（PingFang SC、Microsoft YaHei、Songti SC、Menlo 等），模板无需改动。 */

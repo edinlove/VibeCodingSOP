@@ -11,8 +11,11 @@ __pycache__/
 *.pyc
 .venv/*
 *.o
+# 2026-12-25 阶段 C：根目录 vendor/<项目>/ 是 Slide 编译必需的第三方模板与运行时（vendor/pku-ppt，含 LICENSE），必须随仓库分发；
+# 原 `/vendor` 规则会让新克隆的仓库丢失模板（build-frontend 复制 vendor/、编译交付物都会失败）。
+!/vendor/
+!/vendor/**
 *.a
-/vendor
 *.egg-info/
 /.env
 .env

@@ -14,7 +14,8 @@ const path = require('path');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(PROJECT_ROOT, 'dist');
 // 2026-12-25 阶段 B：deckscript.html（DeckScript：面向对象内容提示词 b）
-const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html', 'frameworks.html', 'deckscript.html'];
+// 2026-12-25 阶段 C：slide.html（Slide：c → 套模板编译展示页）
+const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html', 'frameworks.html', 'deckscript.html', 'slide.html'];
 // 运行时静态文件（不进 Vite 模块图，由复制插件带入；宿主在包根相对路径读取）
 const REQUIRED_STATIC = [
   'js/parser.js', 'js/deck-framework.js', 'js/library-defaults.js', 'js/framework-instantiate.js',
@@ -22,7 +23,16 @@ const REQUIRED_STATIC = [
   'assets/marked.min.js', 'assets/icon-logo.png',
   // 2026-12-24 节点挂载：入口与画布图标
   'assets/icon-attach.png', 'assets/icon-referencefile.png', 'assets/icon-hyperlink.png', 'assets/icon-mindmap-open.png', 'assets/icon-mindmap-close.png',
-  'styles/scrollbars.css', 'styles/prompt-optimization.css'
+  'assets/icon-slide.png',
+  'styles/scrollbars.css', 'styles/prompt-optimization.css', 'styles/slide.css',
+  // 2026-12-25 阶段 C：Slide 编译链（服务端 require，不进 Vite 模块图）
+  'js/slide-layouts.js', 'js/slide-c.js', 'js/slide-json.js', 'js/slide-renderer.js', 'js/slide-deck.js', 'js/slide-zip.js', 'js/slide-store.js',
+  'js/slide-render/generic.js', 'js/slide-render/pku-red.js',
+  'slide-assets/vcsop-bridge.js', 'slide-assets/vcsop-slide.js', 'slide-assets/vcsop-slide.css',
+  'vendor/pku-ppt/README.md', 'vendor/pku-ppt/LICENSE-html-ppt.txt',
+  'vendor/pku-ppt/shared/assets/base.css', 'vendor/pku-ppt/shared/assets/fonts.css', 'vendor/pku-ppt/shared/assets/runtime.js', 'vendor/pku-ppt/shared/assets/jszip.min.js',
+  'vendor/pku-ppt/pku-red/index.html', 'vendor/pku-ppt/pku-red/deck-stage.js', 'vendor/pku-ppt/pku-red/assets/theme-pku-red.css',
+  'vendor/pku-ppt/templates/tech-sharing/style.css', 'vendor/pku-ppt/templates/tech-sharing/manifest.json',
 ];
 function runVite() {
   const viteCli = path.join(PROJECT_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');

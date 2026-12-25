@@ -202,6 +202,9 @@ function saveDeckScriptDirPath(p) {
         showToastMsg('面向对象脚本工作目录已保存');
         var fr = document.getElementById('deckscriptIframe');
         if (fr && fr.getAttribute('src') && fr.contentWindow) { try { fr.contentWindow.postMessage({ type: 'RELOAD_DECKSCRIPT_DIR' }, '*'); } catch (_) {} }
+        // 2026-12-25 阶段 C：Slide 页默认输入目录也是 vcsop/deckscript，已打开时同样重新读取
+        var sl = document.getElementById('slideIframe');
+        if (sl && sl.getAttribute('src') && sl.contentWindow) { try { sl.contentWindow.postMessage({ type: 'RELOAD_DECKSCRIPT_DIR' }, '*'); } catch (_) {} }
         if (S.currentFileName) addLog(S.currentFileName, 'success', '面向对象脚本工作目录已更新：' + res.j.root);
       })
       .catch(function() { showToastMsg('保存失败：网络错误'); });

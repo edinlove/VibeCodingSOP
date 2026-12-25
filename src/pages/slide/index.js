@@ -1,0 +1,76 @@
+// 2026-12-25 阶段 C（Slide）页面入口（slide.html → ./src/pages/slide/index.js）。
+// 页签 ① 配置（输入脚本 c + 演示配置 + 幻灯片结构）；页签 ② SlideLibrary（交付物清单：预览 / 编辑 / 重新打包 / 打开目录 / 删除）。
+// 主页面通过 #slideOverlay 内嵌本页；本页只发消息（SLIDE_CLOSE），数据全部经 /api/slide* 读写。
+import { S, $, toast, postToParent, readJson } from './state.js';
+import { loadDirInfo, loadTree, updateStats } from './tree.js';
+import { initBrowser, openFolderDialog, showBrowser, hideBrowser, isBrowserOpen } from './browser.js';
+import { initConfig, loadTemplates, renderDiagnostics, renderStructure } from './config.js';
+import { initLibrary, loadLibrary, renderLibrary } from './library.js';
+
+function showTab(tab) {
+  S.tab = tab === 'library' ? 'library' : 'config';
+  $('slPageConfig').hidden = S.tab !== 'config';
+  $('slPageLibrary').hidden = S.tab !== 'library';
+  $('slTabConfig').classList.toggle('is-active', S.tab === 'config');
+  $('slTabLibrary').classList.toggle('is-active', S.tab === 'library');
+  $('slTabConfig').setAttribute('aria-selected', String(S.tab === 'config'));
+  $('slTabLibrary').setAttribute('aria-selected', String(S.tab === 'library'));
+}
+async function refreshAll() {
+  await Promise.all([loadDirInfo().then(() => loadTree()), loadTemplates(), loadLibrary()]);
+  updateStats();
+}
+function closePage() {
+  postToParent({ type: 'SLIDE_CLOSE' });
+  if (window.self === window.top) window.close();
+}
+function onKeydown(e) {
+  if (e.key !== 'Escape') return;
+  if (isBrowserOpen()) { e.preventDefault(); e.stopPropagation(); hideBrowser(); return; }
+  e.preventDefault();
+  closePage();
+}
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'RELOAD_DECKSCRIPT_DIR') refreshAll();
+  if (d.type === 'RELOAD_SLIDES') loadLibrary();
+});
+function init() {
+  showTab('config');
+  $('slTabConfig').addEventListener('click', () => showTab('config'));
+  $('slTabLibrary').addEventListener('click', () => { showTab('library'); loadLibrary(); });
+  $('slClose').addEventListener('click', closePage);
+  $('slCancel').addEventListener('click', closePage);
+  $('slRefresh').addEventListener('click', refreshAll);
+  $('slRefreshTree').addEventListener('click', () => loadTree());
+  $('slOpen').addEventListener('click', openFolderDialog);
+  document.addEventListener('keydown', onKeydown, true);
+  initConfig({ onGenerated: r => {
+    S.lastGeneratedId = r.manifest.id;
+    const url = r.url;
+    // 生成后：在状态行给出预览入口（不强制新开标签页，避免弹窗拦截）
+    let a = $('slPreviewLink');
+    if (!a) {
+      a = document.createElement('a');
+      a.id = 'slPreviewLink';
+      a.className = 'ds-btn sl-preview-link';
+      a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = '在新标签页预览';
+      a.addEventListener('click', ev => { if (!a.href) { ev.preventDefault(); toast('还没有生成的交付物'); } });
+      $('slStatus').appendChild(a);
+    }
+    a.href = url;
+    a.title = '打开刚生成的交付物：' + url;
+    loadLibrary().then(() => showTab('library'));
+  } });
+  initLibrary();
+  initBrowser();
+  refreshAll();
+  renderDiagnostics();
+  renderStructure();
+  // 排查入口（只暴露页面内部动作，不改数据）
+  window.__vcsopSlide = { refreshAll, showBrowser, hideBrowser, loadTree, showTab };
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slide</title>
+<link rel="icon" href="/assets/icon-logo.png" type="image/png" />
+<link rel="stylesheet" href="styles/prompt-library.css?v=2026122501">
+<link rel="stylesheet" href="styles/frameworks.css?v=2026122501">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122501">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122501">
+<link rel="stylesheet" href="styles/slide.css?v=2026122501">
+<link rel="stylesheet" href="styles/scrollbars.css?v=2026122501">
+</head>
+<body>
+<div class="library-container ds-container sl-container">
+  <div class="library-toolbar">
+    <img class="fw-logo" src="assets/icon-slide.png" alt="Slide">
+    <span class="fw-title">Slide</span>
+    <span class="fw-summary" id="slSummary">阶段 C · 面向对象内容脚本 c → 套模板编译展示页（不调用大模型）</span>
+    <div class="ds-tabs" id="slTabs" role="tablist">
+      <button type="button" class="ds-tab is-active" id="slTabConfig" data-tab="config" role="tab" aria-selected="true">① 配置</button>
+      <button type="button" class="ds-tab" id="slTabLibrary" data-tab="library" role="tab" aria-selected="false">② SlideLibrary</button>
+    </div>
+    <span class="fw-spacer"></span>
+    <button class="opt-icon-btn" id="slRefresh" type="button" title="刷新（重新读取工作目录与交付物清单）"><img src="assets/icon-refresh.png" alt="刷新"></button>
+    <button class="prompt-close-btn" id="slClose" type="button" title="关闭（Esc）" aria-label="关闭">&#x2715;</button>
+  </div>
+
+  <!-- ========== 页签 ①：配置（工作台） ========== -->
+  <div class="ds-page ds-editor sl-config-page" id="slPageConfig">
+    <!-- 区域一：输入脚本（c） -->
+    <div class="opt-section ds-section sl-workdir" id="slWorkdirSection">
+      <div class="opt-section-header">
+        <span class="opt-section-title">输入脚本（c）</span>
+        <span class="ds-head-note" id="slWorkdirNote">选择 AI 按阶段 B 提示词生成的面向对象内容脚本 c（Markdown，页级结构 + 可选 JSON 附录）</span>
+        <div class="opt-header-actions">
+          <button type="button" class="ds-btn" id="slOpen" title="选择电脑上的文件夹（本机弹系统文件夹对话框；远程访问改用页内“选择文件夹”窗口）">打开</button>
+          <button type="button" class="opt-icon-btn" id="slRefreshTree" title="刷新文件树"><img src="assets/icon-refresh.png" alt="刷新"></button>
+        </div>
+      </div>
+      <div class="ds-path-row">
+        <span class="ds-path-label">当前目录</span>
+        <span class="ds-path" id="slPath" title="">加载中…</span>
+        <span class="ds-path-flag" id="slPathFlag"></span>
+      </div>
+      <div class="opt-tree-split sl-tree-split">
+        <div class="opt-file-tree" id="slTree">加载中...</div>
+        <div class="opt-selected-pane">
+          <div class="opt-selected-head" id="slSelectedHead">已选脚本 c（0）</div>
+          <div class="opt-file-tree opt-selected-tree" id="slSelectedList"><div class="opt-placeholder">未选择</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 区域二：演示配置 -->
+    <div class="opt-section ds-section sl-deck-config" id="slDeckSection">
+      <div class="opt-section-header">
+        <span class="opt-section-title">演示配置</span>
+        <span class="ds-head-note" id="slTplNote">模板、页脚与备注只影响本交付物；源 c 不改</span>
+      </div>
+      <div class="ds-config-body">
+        <div class="ds-form-grid">
+          <label class="ds-field ds-field-full">模板
+            <span class="ds-select-row">
+              <select id="slTemplate"><option value="">加载中…</option></select>
+              <span class="ds-muted" id="slTemplateDesc"></span>
+            </span>
+          </label>
+          <label class="ds-field">作者<input type="text" id="slAuthor" autocomplete="off" maxlength="60" placeholder="页脚左侧（可空）"></label>
+          <label class="ds-field">机构<input type="text" id="slOrg" autocomplete="off" maxlength="80" placeholder="可空"></label>
+          <label class="ds-field">日期<input type="text" id="slDate" autocomplete="off" maxlength="40" placeholder="可空，如 2026-12"></label>
+          <label class="ds-field ds-field-full sl-pku-only" id="slPkuSubtitleWrap">封面副标题（PKU 红）<input type="text" id="slPkuSubtitle" autocomplete="off" maxlength="120" placeholder="默认取 c 的“主线”；可空"></label>
+          <label class="ds-field ds-field-full sl-pku-only" id="slPkuMottoWrap">箴言（PKU 红）<input type="text" id="slPkuMotto" autocomplete="off" maxlength="60" placeholder="默认留空；需要时填写，如“爱国·进步·民主·科学”"></label>
+        </div>
+        <div class="ds-options-row">
+          <label class="ds-check"><input type="checkbox" id="slShowFooter" checked> 显示页脚（作者 / 机构 / 日期）</label>
+          <label class="ds-check"><input type="checkbox" id="slShowPageNo" checked> 显示页码</label>
+          <label class="ds-check"><input type="checkbox" id="slShowNotes" checked> 写入演讲备注（预览页按 S 打开演示者模式查看；N 为备注浮层）</label>
+        </div>
+      </div>
+    </div>
+
+    <!-- 区域三：幻灯片结构（vcsop-slide-json/1） -->
+    <div class="opt-section ds-section sl-structure" id="slStructureSection">
+      <div class="opt-section-header">
+        <span class="opt-section-title">幻灯片结构</span>
+        <span class="ds-head-note" id="slStructureNote">解析得到的 vcsop-slide-json/1：默认只读摘要；展开后可编辑 JSON，生成时直接使用编辑结果（不再重新解析 c）</span>
+        <div class="opt-header-actions">
+          <button type="button" class="ds-btn" id="slEditJson" title="展开 / 收起 JSON 编辑">编辑 JSON</button>
+          <button type="button" class="ds-btn" id="slResetJson" title="放弃编辑，按当前脚本 c 重新解析" disabled>重新解析 c</button>
+        </div>
+      </div>
+      <div class="sl-structure-body">
+        <div class="ds-diagnostics" id="slDiagnostics"><div class="ds-muted">尚未选择脚本</div></div>
+        <div class="sl-outline" id="slOutline"></div>
+        <div class="sl-json-edit" id="slJsonEdit" hidden>
+          <textarea id="slJsonText" spellcheck="false" aria-label="幻灯片 JSON"></textarea>
+          <div class="sl-json-actions"><span class="ds-muted" id="slJsonMsg">修改后点“校验 JSON”检查格式</span><span class="fw-spacer"></span><button type="button" class="ds-btn" id="slValidateJson">校验 JSON</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 页签 ②：SlideLibrary ========== -->
+  <div class="ds-page ds-library-page" id="slPageLibrary" hidden>
+    <div class="library-filters" id="slFilters">
+      <input type="text" class="lib-filter-input" id="slSearch" placeholder="搜索标题 / 副标题 / 来源脚本 / 模板">
+      <select class="lib-filter-select" id="slFilterTpl"><option value="">全部模板</option></select>
+      <button type="button" class="lib-filter-clear" id="slClearFilter">清空</button>
+      <button type="button" class="ds-btn" id="slRefreshLib" title="重新读取交付物清单">刷新</button>
+      <span class="lib-filter-count" id="slFilterCount"></span>
+      <span class="fw-spacer"></span>
+      <span class="ds-muted" id="slLibRoot" title=""></span>
+    </div>
+    <div class="sl-library" id="slLibrary"><div class="empty-state">正在加载交付物…</div></div>
+  </div>
+
+  <!-- ========== 底部状态行（固定，始终可见） ========== -->
+  <div class="opt-footer ds-footer" id="slFooter">
+    <div class="opt-footer-left" id="slStatus">
+      <span class="opt-stat">工作目录：<b id="slStatDir">-</b></span>
+      <span class="opt-stat">脚本 c：<b id="slStatScript">未选择</b></span>
+      <span class="opt-stat">模板：<b id="slStatTpl">-</b></span>
+      <span class="opt-stat">页数：<b id="slStatPages">0</b></span>
+      <span class="opt-stat">诊断：<b id="slStatDiag">0 / 0</b></span>
+      <span class="opt-stat">输出：<b id="slStatOut">加载中…</b></span>
+      <span class="ds-status-msg" id="slStatusMsg"></span>
+    </div>
+    <div class="ds-footer-actions">
+      <button type="button" class="opt-btn opt-btn-secondary opt-cancel-btn" id="slCancel" title="关闭 Slide 页面">取消</button>
+      <button type="button" class="opt-btn opt-btn-primary" id="slGenerate" title="解析 c（或使用编辑后的 JSON），套模板编译成交付物，保存到 vcsop/slides/">生成 Slide</button>
+    </div>
+  </div>
+</div>
+
+<!-- 页内“选择文件夹”窗口（系统对话框不可用或远程访问时兜底；只列目录） -->
+<div class="ds-browser-overlay" id="slBrowserOverlay" style="display:none;">
+  <div class="file-browser" role="dialog" aria-label="选择文件夹">
+    <div class="fb-header"><span class="fb-title">选择文件夹</span><button type="button" class="prompt-close-btn" id="slbClose" title="关闭（Esc）" aria-label="关闭">&#x2715;</button></div>
+    <div class="fb-path-row">
+      <button type="button" class="attach-btn fb-up" id="slbUp" title="上一级">↑</button>
+      <input type="text" class="attach-input" id="slbPathInput" placeholder="输入文件夹绝对路径后回车">
+      <button type="button" class="attach-btn" id="slbGo">前往</button>
+    </div>
+    <div class="fb-remote-hint" id="slbHint"></div>
+    <div class="fb-roots-row"><span>快捷位置</span><select class="attach-input fb-roots" id="slbRoots"></select><span class="fb-msg" id="slbMsg"></span></div>
+    <div class="fb-list" id="slbList"></div>
+    <div class="fb-footer"><span class="fb-selected" id="slbSelected">单击文件夹进入</span><button type="button" class="attach-btn" id="slbCancel">取消</button><button type="button" class="attach-btn primary" id="slbPick">选择当前文件夹</button></div>
+  </div>
+</div>
+
+<div class="toast-msg" id="toastMsg"></div>
+<script type="module" src="./src/pages/slide/index.js"></script>
+</body>
+</html>

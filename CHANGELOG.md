@@ -3,6 +3,9 @@
 VibeCodingSOP（VCSOP）版本变更记录。日期为开发备份日期；插件包中的版本号以 `package.json` 为准。
 
 ## 未发布（1.0.31 开发中）
+- 阶段 C（Slide 演示交付）一期：工具栏新增“Slide”按钮（DeckScript 与保存之间）→ 选脚本 c（默认 `vcsop/deckscript/`）→ 18 套模板（html-ppt 17 套 + PKU 红答辩，已去校徽与校园照片）编译纯静态 HTML 交付物，保存到 `<数据目录>/vcsop/slides/`；SlideLibrary 页签支持预览（新标签页）、编辑（字段修改存 data/edits.json）、重新打包 zip、打开目录、删除（二次确认，移到 backups/slides/）。本项目不调用大模型。
+- Slide 编译：c（Markdown 页级结构 + 可选 JSON 附录）→ `vcsop-slide-json/1` → 专用/通用渲染器；诊断分阻断（无题目/无页/无章节）与提示；支持“编辑 JSON”后直接编译。
+- 第三方模板移到根目录 `vendor/pku-ppt/`（`vendor/<项目>/` 约定，含 LICENSE 与修改清单），`.gitignore` 取消对 `/vendor` 的忽略。
 
 - 迁移工具 `scripts/vcsop-data.js` 按 `vcsop/` 数据目录布局重写：导出包 `data/` 直接映射数据目录（todos、library、frameworks、historylog、exports、seed.json，可选 backups、logs），导入/校验/回滚/体检全部按新布局；删除 Coze/prod 时期与 `AITaskJournal::` 旧格式处理。
 - 默认 Library 种子剔除测试模板（p-1～p-14），只保留内置主指令 p-15 与内置片段 snip-1、snip-2。
