@@ -12,7 +12,7 @@
       "promptTemplateDeckRole": "llmInstruction",
       "promptTemplateTags": [],
       "promptTemplateScope": "Global",
-      "promptTemplateDescription": "将 Deck 内容框架整理为完整研究底稿/报告/方案/讲稿；不包含受众、页数、视觉决策，也不编造事实。",
+      "promptTemplateDescription": "将 Deck 内容框架整理为完整研究底稿/报告/方案/书面材料；不包含受众、页数、视觉决策，也不编造事实。",
       "promptTemplateModel": [],
       "promptTemplateContent": {
         "file": "./library/llm-instructions/内容框架→完整底稿-1.0.0-20261219.md"

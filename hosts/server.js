@@ -633,8 +633,6 @@ function buildFrameworkCatalog() {
       description: String(pick('description', f.description || '')).slice(0, 600),
       tags: strList(pick('tags', f.tags), 30),
       useCases: strList(pick('useCases', f.useCases), 20),
-      narrative: f.narrative || '', readingMode: f.readingMode || '', defaultTemplate: f.defaultTemplate || '',
-      slideBudget: f.slideBudget && typeof f.slideBudget === 'object' ? f.slideBudget : null,
       nodeCount: c.nodes, maxDepth: c.maxDepth, variants,
       defaultVariant: variants.some(v => v.id === meta.defaultVariant) ? meta.defaultVariant : '',
       hasOutline: fs.existsSync(path.join(root, name, 'outline.md')),
@@ -650,8 +648,8 @@ function frameworkIndexFromCatalog(catalog) {
   return {
     schema: 'vcsop-framework-index/1', generated: true, version: catalog.version,
     frameworks: catalog.frameworks.filter(f => f.kind === 'mindmap').map(f => ({
-      id: f.id, name: f.name, kind: f.kind, narrative: f.narrative, readingMode: f.readingMode,
-      nodeCount: f.nodeCount, maxDepth: f.maxDepth, slideBudget: f.slideBudget, defaultTemplate: f.defaultTemplate,
+      id: f.id, name: f.name, kind: f.kind,
+      nodeCount: f.nodeCount, maxDepth: f.maxDepth,
       tags: f.tags, path: f.path
     }))
   };

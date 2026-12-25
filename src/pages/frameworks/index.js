@@ -90,7 +90,7 @@ async function loadAll() {
       return {
         id: entry.id, dir: m.dir || entry.id, name: m.name || entry.name || entry.id, kind: entry.kind || 'mindmap', path: entry.path,
         nodeCount: m.nodeCount != null ? m.nodeCount : entry.nodeCount, maxDepth: m.maxDepth != null ? m.maxDepth : entry.maxDepth,
-        slideBudget: entry.slideBudget, defaultTemplate: entry.defaultTemplate || '', tags: Array.isArray(m.tags) ? m.tags.slice() : [],
+        tags: Array.isArray(m.tags) ? m.tags.slice() : [],
         useCases: Array.isArray(m.useCases) ? m.useCases.slice() : [], variantsList: Array.isArray(m.variants) ? m.variants : [],
         defaultVariant: m.defaultVariant || '', overridden: !!m.overridden,
         source: m.source || 'custom', disabled: !!m.disabled, favorite: !!m.favorite, seedVersion: m.seedVersion || ''
@@ -104,10 +104,7 @@ async function loadAll() {
       it.defaults = { name: f.name || it.id, description: f.description || '', tags: Array.isArray(f.tags) ? f.tags : [], useCases: Array.isArray(f.useCases) ? f.useCases : [] };
       it.description = typeof metaMap.get(it.id)?.description === 'string' ? metaMap.get(it.id).description : it.defaults.description;
       if (!it.variantsList.length && Array.isArray(f.variants)) it.variantsList = f.variants.map(v => ({ id: v.id, name: v.name || v.id }));
-      it.narrative = f.narrative || '';
-      it.readingMode = f.readingMode || '';
       it.skeletonChapters = ((f.skeleton && f.skeleton.children) || []).length;
-      if (!it.slideBudget && f.slideBudget) it.slideBudget = f.slideBudget;
     });
     state.items = items;
     state.outlines.clear();
@@ -153,8 +150,7 @@ function matches(it) {
   }
   return true;
 }
-// 2026-12-24 方案 A：页数属于阶段 B 配置，阶段 A（框架、新建导图、Deck 生成）不涉及页数。
-// framework.json 里的 slideBudget 字段保留兼容，但不再读取或显示。
+// 2026-12-25 阶段 A 清理：叙事/阅读模式/页数/视觉模板/页类型/版式等阶段 B/C 字段已从 framework.json 与 schema 移除，框架页不再读取或显示。
 function cardHtml(it) {
   const srcClass = it.disabled ? 'source-disabled' : 'source-' + it.source;
   const srcText = it.disabled ? '已停用' : sourceLabel(it.source);

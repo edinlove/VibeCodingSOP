@@ -17,69 +17,42 @@
     "写综述的素材",
     "方法复现准备"
   ],
-  "narrative": "instructional",
-  "readingMode": "text",
-  "defaultTemplate": "vcsop-dark",
-  "slideBudget": {
-    "min": 8,
-    "max": 16
-  },
-  "briefHints": {
-    "audience": "自己（读书笔记）/ 导师、组会成员 / 审稿人",
-    "intent": "理解论文、判断可信度、提炼可借鉴之处",
-    "outcome": "能用自己的话复述论文，并说出优点、局限与对我研究的意义",
-    "coreMessage": "这篇论文说了什么、靠什么证据、我能学到什么",
-    "deliveryContext": "个人阅读 / 组会汇报 / 综述写作",
-    "afterlife": "文献笔记库，后续引用与复现依据"
-  },
   "skeleton": {
     "title": "{{论文题目}}",
     "hint": "拆解对象：单篇论文；填写前先确认版本（预印本/正式发表）。",
     "type": "F",
-    "slideRole": "content",
     "children": [
       {
         "title": "文献信息",
         "hint": "基本信息与阅读目的，便于日后检索。",
         "type": "F",
-        "slideRole": "section",
         "key": "c1",
         "children": [
           {
             "title": "标题/作者/机构",
             "hint": "完整标题、全部作者与机构（注意通讯作者、共同一作）。",
-            "type": "F",
-            "slideRole": "content"
+            "type": "F"
           },
           {
             "title": "期刊/会议/年份",
             "hint": "期刊或会议全称、卷期、年份、DOI/链接。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "table"
+            "type": "F"
           },
           {
             "title": "质量指标",
             "hint": "分区、影响因子、引用量（注明查询日期与来源）；没有可省略。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "kpi-grid",
             "required": false
           },
           {
             "title": "阅读目的与状态",
             "hint": "为什么读（了解/复现/引用/综述/评审），读到哪一步、是否读完。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "process-steps",
-            "rel": "order"
+            "type": "F"
           },
           {
             "title": "阅读日期与优先级",
             "hint": "阅读日期；优先级（必读/重要/参考）；标签（主题）。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "table",
             "required": false
           }
         ]
@@ -88,47 +61,34 @@
         "title": "研究定位",
         "hint": "作者想解决什么问题、为什么重要。",
         "type": "F",
-        "slideRole": "section",
         "key": "c2",
         "children": [
           {
             "title": "研究问题 RQ",
             "hint": "用一两句话概括论文要回答的问题；注意与标题区分。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "prose",
             "example": "例：RQs：A 方法在低资源条件下是否优于 B？"
           },
           {
             "title": "研究动机",
             "hint": "为什么现在研究、解决什么问题（痛点）。",
-            "type": "F",
-            "slideRole": "content"
+            "type": "F"
           },
           {
             "title": "背景与研究空白",
             "hint": "已有研究到了哪一步、缺什么；论文的 Gap。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "comparison",
-            "rel": "contrast"
+            "type": "F"
           },
           {
             "title": "理论视角/框架",
             "hint": "作者用哪个理论/框架分析问题；概念界定。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "tree",
-            "rel": "parent",
             "required": false
           },
           {
             "title": "研究假设",
             "hint": "如果论文有假设，逐条列出（H1、H2…）及依据。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "bullets",
-            "rel": "order",
             "required": false
           }
         ]
@@ -137,46 +97,33 @@
         "title": "研究方法",
         "hint": "作者用什么方法、能否回答 RQ、是否可复现。",
         "type": "F",
-        "slideRole": "section",
         "key": "c3",
         "children": [
           {
             "title": "研究设计",
             "hint": "实验/调查/案例/模拟/理论推导；设计与 RQ 的匹配度。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "comparison",
-            "rel": "contrast"
+            "type": "F"
           },
           {
             "title": "样本与数据",
             "hint": "样本量、抽样方式、数据来源与时间；代表性。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "table"
+            "type": "F"
           },
           {
             "title": "变量与测量",
             "hint": "自变量、因变量、控制变量与测量方式（量表/指标）。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "table",
             "required": false
           },
           {
             "title": "分析策略/模型",
             "hint": "统计模型、编码方法、检验方法；模型假设是否满足。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "flow",
-            "rel": "link"
+            "type": "F"
           },
           {
             "title": "可复现性",
             "hint": "数据、代码、材料是否公开；环境与版本说明。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "bullets",
             "required": false
           }
         ]
@@ -185,36 +132,30 @@
         "title": "主要结果",
         "hint": "证据本身：结果是什么、有多强、是否支持假设。",
         "type": "F",
-        "slideRole": "section",
         "key": "c4",
         "children": [
           {
             "title": "主要发现",
             "hint": "逐条列发现（F1…Fn），每条写“结论 + 数据/统计量”。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "kpi-grid",
             "example": "例：F1 处理组比对照组高 12%（p<0.01，n=240）。",
             "children": [
               {
                 "title": "发现 1",
                 "hint": "结论 + 数据/统计量 + 对应 RQ；替换为实际内容。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               },
               {
                 "title": "发现 2",
                 "hint": "同上；与发现 1 的关系。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               },
               {
                 "title": "发现 3",
                 "hint": "同上；可删除多余项。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               }
             ]
@@ -223,33 +164,24 @@
             "title": "关键图表要点",
             "hint": "每张关键图表：横纵轴、主要趋势、一句话解读。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "image",
             "required": false
           },
           {
             "title": "效应量与显著性",
             "hint": "效应量、置信区间、p 值；区分“显著”与“重要”。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "table",
             "required": false
           },
           {
             "title": "假设检验结果",
             "hint": "每个假设是否支持；与预期不一致之处要标明。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "comparison",
-            "rel": "contrast",
             "required": false
           },
           {
             "title": "与已有研究对照",
             "hint": "与哪些研究一致/矛盾；可能原因。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "comparison",
             "required": false
           }
         ]
@@ -258,42 +190,34 @@
         "title": "讨论与结论",
         "hint": "作者的结论、贡献、局限与未来方向。",
         "type": "F",
-        "slideRole": "section",
         "key": "c5",
         "children": [
           {
             "title": "作者结论",
             "hint": "用你自己的话复述作者结论；标注原文位置。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "prose"
+            "type": "F"
           },
           {
             "title": "贡献",
             "hint": "理论贡献、方法贡献、实践贡献；作者自述 vs 你的判断。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "cards",
             "children": [
               {
                 "title": "理论贡献",
                 "hint": "补充/修正/挑战哪个理论。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               },
               {
                 "title": "方法贡献",
                 "hint": "新设计/新测量/新数据。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               },
               {
                 "title": "实践贡献",
                 "hint": "政策/管理/教育等场景。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               }
             ]
@@ -302,25 +226,18 @@
             "title": "局限（作者自述）",
             "hint": "作者承认的局限；是否说得充分。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "bullets",
             "required": false
           },
           {
             "title": "作者提出的未来方向",
             "hint": "后续可做的研究。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "flow",
-            "rel": "link",
             "required": false
           },
           {
             "title": "适用范围与边界",
             "hint": "结论适用到哪些情境/样本/条件；外推风险。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "matrix",
             "required": false
           }
         ]
@@ -329,49 +246,40 @@
         "title": "批判性评价",
         "hint": "不迷信论文：优点、缺陷与可信度。",
         "type": "F",
-        "slideRole": "section",
         "key": "c6",
         "children": [
           {
             "title": "优点",
             "hint": "设计、数据、分析、写作上的亮点。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "cards"
+            "type": "F"
           },
           {
             "title": "不足与质疑",
             "hint": "方法、样本、统计、因果推断等可疑之处；逐条附理由。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "bullets",
             "children": [
               {
                 "title": "方法质疑",
                 "hint": "设计是否能回答 RQ；对照是否合理。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               },
               {
                 "title": "样本质疑",
                 "hint": "样本量、代表性、选择偏差。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               },
               {
                 "title": "统计质疑",
                 "hint": "多重比较、假设检验、报告完整度。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               },
               {
                 "title": "因果质疑",
                 "hint": "相关性≠因果；混淆变量。",
                 "type": "F",
-                "slideRole": "content",
                 "required": false
               }
             ]
@@ -380,34 +288,24 @@
             "title": "内部效度威胁",
             "hint": "混淆变量、选择偏差、测量偏差、缺失数据。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "matrix",
-            "rel": "contrast",
             "required": false
           },
           {
             "title": "外部效度威胁",
             "hint": "样本代表性、环境变化、推广条件。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "matrix",
             "required": false
           },
           {
             "title": "方法可迁移性",
             "hint": "能否用于你的研究；需要哪些调整。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "flow",
-            "rel": "link",
             "required": false
           },
           {
             "title": "证据强度评级",
             "hint": "A 强 / B 中 / C 弱；说明评级依据（不凭感觉）。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "stat",
             "required": false
           }
         ]
@@ -416,44 +314,33 @@
         "title": "对我的启发",
         "hint": "这篇论文能为你做什么：方法、数据、论点、问题。",
         "type": "F",
-        "slideRole": "section",
         "key": "c7",
         "children": [
           {
             "title": "可借鉴的方法/工具",
             "hint": "研究设计、模型、测量、代码；可复用的部分。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "cards"
+            "type": "F"
           },
           {
             "title": "对我的研究问题的回答",
             "hint": "是否回答了你的 RQ；部分/间接/没有。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "prose"
+            "type": "F"
           },
           {
             "title": "可复用的量表/测量",
             "hint": "量表来源、题目、计分方式；引用要求。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "table",
             "required": false
           },
           {
             "title": "可引用的论点",
             "hint": "具体论点 + 页码/段落 + 原文；引用格式。",
-            "type": "F",
-            "slideRole": "content",
-            "layout": "quote"
+            "type": "F"
           },
           {
             "title": "待验证的推论",
             "hint": "论文没证实但你怀疑的结论；如何验证。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "bullets",
             "required": false
           }
         ]
@@ -462,40 +349,30 @@
         "title": "延伸与笔记",
         "hint": "引用链、术语与评分，便于检索与复盘。",
         "type": "F",
-        "slideRole": "section",
         "key": "c8",
         "children": [
           {
             "title": "关键引用原文",
             "hint": "重要的原文片段（页码/版本）；不要改写后当原文。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "quote",
             "required": false
           },
           {
             "title": "术语表",
             "hint": "术语/缩写/定义/出处。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "table",
             "required": false
           },
           {
             "title": "相关文献",
             "hint": "被引（前序工作）、引用（后续工作）、同作者；关系。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "tree",
-            "rel": "parent",
             "required": false
           },
           {
             "title": "评分与结论",
             "hint": "质量、相关性、新意、可信度（各 1–5）+ 一句话总结。",
             "type": "F",
-            "slideRole": "content",
-            "layout": "stat",
             "required": false
           }
         ]
@@ -504,8 +381,6 @@
         "title": "一句话总结",
         "hint": "用一句话告诉别人：这篇论文值不值得读、为什么。",
         "type": "F",
-        "slideRole": "closing",
-        "layout": "closing",
         "required": false
       }
     ]
@@ -513,22 +388,18 @@
   "variants": [
     {
       "id": "quick",
-      "name": "快速阅读",
+      "name": "速读版",
       "include": [
         "c1",
         "c2",
         "c4",
         "c5",
         "c8"
-      ],
-      "slideBudget": {
-        "min": 3,
-        "max": 6
-      }
+      ]
     },
     {
       "id": "deep",
-      "name": "深度拆解",
+      "name": "精读版",
       "include": [
         "c1",
         "c2",
@@ -538,15 +409,11 @@
         "c6",
         "c7",
         "c8"
-      ],
-      "slideBudget": {
-        "min": 8,
-        "max": 16
-      }
+      ]
     },
     {
       "id": "report",
-      "name": "文献汇报（组会）",
+      "name": "论文笔记版",
       "include": [
         "c1",
         "c2",
@@ -555,15 +422,11 @@
         "c5",
         "c6",
         "c7"
-      ],
-      "slideBudget": {
-        "min": 6,
-        "max": 12
-      }
+      ]
     },
     {
       "id": "review",
-      "name": "综述写作素材",
+      "name": "综述素材版",
       "include": [
         "c1",
         "c2",
@@ -571,25 +434,17 @@
         "c4",
         "c6",
         "c7"
-      ],
-      "slideBudget": {
-        "min": 2,
-        "max": 5
-      }
+      ]
     },
     {
       "id": "replicate",
-      "name": "方法复现准备",
+      "name": "方法复现版",
       "include": [
         "c1",
         "c3",
         "c4",
         "c8"
-      ],
-      "slideBudget": {
-        "min": 3,
-        "max": 6
-      }
+      ]
     }
   ],
   "qualityChecks": [

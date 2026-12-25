@@ -386,7 +386,7 @@ function renderTemplateCard(t, draggable) {
   html += '<span class="card-version">' + escapeHtml(version) + '</span>';
   var role = normalizeDeckRole(t);
   var roleText = deckRoleLabel(role) + (role === 'fragment' ? ' · ' + fragmentKindLabel(t.promptTemplateFragmentKind) : '');
-  html += '<span class="card-deck-role role-' + role + '" title="Deck 用途' + (role === 'fragment' ? '：只在 Deck Module 追加页中由用户选用，不进入主指令/规则栈' : '') + '">' + escapeHtml(roleText) + '</span>';
+  html += '<span class="card-deck-role role-' + role + '" title="Deck 用途' + (role === 'fragment' ? '：只在 Deck Module 附录中由用户选用，不进入主指令/规则栈' : '') + '">' + escapeHtml(roleText) + '</span>';
   // 2026-12-24 D4-A：模板来源徽标（放在“一般模板”右侧，同款样式；只读，按文件自动推断）
   var src = libSourceOf(t);
   if (src) {

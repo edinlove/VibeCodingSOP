@@ -996,3 +996,14 @@ body { min-height:100vh; overflow-y:auto; }
 
 /* 18:03：状态行实测高 23px，底部内边距由 27px 改为 24px，内容下边界与状态行上沿只留 1px。 */
 .opt-container { padding:3px 3px 24px; }
+
+/* 2026-12-25 10:38（用户反馈）：Prompt 包子页签底部“Builder-md”一行与状态行之间留有大间隙。
+   #templateBody 改为固定区内的纵向 flex：结果列表与已选模板按 3:1 分配多余高度（已选模板占多出来的 1/4）；
+   Builder 行是最后一个 flex 项，下边线紧贴 Library 内容框下沿（即状态行上边线）；内容过多时仍在框内滚动。 */
+#templateBody { display:flex; flex-direction:column; gap:2px; overflow-y:auto; overflow-x:hidden; }
+#templateBody > .opt-template-filter, #templateBody > .opt-pkg-hint, #templateBody > .opt-favorite-section { flex:0 0 auto; }
+#templateBody > #tmplResultSection { flex:3 1 70px; }
+#templateBody > .opt-selected-section { flex:1 1 44px; max-height:none; }
+#templateBody > .opt-ops-bar { flex:0 0 auto; margin-top:auto; position:sticky; }
+/* 子页签内容框去掉底部内边距，操作条下边线与内容框下边线（状态行上边线）重合。 */
+#libraryBody.opt-template-body { padding-bottom:0; }

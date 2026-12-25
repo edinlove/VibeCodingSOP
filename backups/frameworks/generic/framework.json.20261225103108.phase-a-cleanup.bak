@@ -1,0 +1,452 @@
+{
+  "schema": "vcsop-framework/1",
+  "id": "generic",
+  "name": "通用演示骨架（项目 / 方案汇报）",
+  "description": "适用于项目进展、方案汇报、需求评审、产品发布等通用演示；结论先行（pyramid），先给判断再给证据。",
+  "tags": [
+    "通用",
+    "汇报",
+    "项目",
+    "方案"
+  ],
+  "useCases": [
+    "项目进展汇报",
+    "方案评审",
+    "产品发布",
+    "季度/年度总结"
+  ],
+  "narrative": "pyramid",
+  "readingMode": "balanced",
+  "defaultTemplate": "vcsop-dark",
+  "slideBudget": {
+    "min": 10,
+    "max": 20
+  },
+  "briefHints": {
+    "audience": "谁来看：决策层 / 评审 / 客户 / 团队",
+    "intent": "要达成什么：知会 / 说服 / 决策 / 对齐",
+    "outcome": "希望对方做什么：批准 / 选方案 / 提供资源 / 继续推进",
+    "coreMessage": "一句话结论（标题句，不是主题词）",
+    "deliveryContext": "现场讲解 / 会后阅读 / 两者兼顾",
+    "afterlife": "审批记录 / 交接依据 / 归档"
+  },
+  "skeleton": {
+    "title": "{{演示题目}}",
+    "hint": "用一句话写出结论或请求，例如“Q3 方案 B 可在预算内守住上线日期”。",
+    "type": "F",
+    "slideRole": "content",
+    "children": [
+      {
+        "title": "背景与问题",
+        "hint": "为什么现在要做：现状、痛点、影响，用事实说话。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c2",
+        "children": [
+          {
+            "title": "现状",
+            "hint": "当前的情况：谁、什么、做到哪一步；用数据或事实描述。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "bullets"
+          },
+          {
+            "title": "痛点与影响",
+            "hint": "问题是什么、影响谁、损失/风险多大；有证据请附来源。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "bullets"
+          },
+          {
+            "title": "为什么是现在",
+            "hint": "触发原因：外部变化、截止日期、机会窗口。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "prose"
+          }
+        ]
+      },
+      {
+        "title": "目标与范围",
+        "hint": "要解决什么、不解决什么，成功的标准是什么。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c3",
+        "children": [
+          {
+            "title": "核心目标",
+            "hint": "1–2 个可衡量的目标（指标 + 目标值 + 时间）。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "kpi-grid",
+            "example": "例：三个月内把平均响应时间从 8s 降到 3s。"
+          },
+          {
+            "title": "成功标准",
+            "hint": "怎样算成功：验收条件、负责人、验收时间。",
+            "type": "F",
+            "slideRole": "content"
+          },
+          {
+            "title": "范围边界",
+            "hint": "做什么、不做什么（明确排除项，避免范围蔓延）。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "comparison"
+          },
+          {
+            "title": "受众与场景",
+            "hint": "谁会使用/关注，在什么场景下使用。",
+            "type": "F",
+            "slideRole": "content",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "现状分析",
+        "hint": "把事实摆出来：数据、洞察、已有尝试。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c4",
+        "children": [
+          {
+            "title": "关键事实与数据",
+            "hint": "3 个以上真实数字，每个都要能溯源；不得编造。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "kpi-grid"
+          },
+          {
+            "title": "关键洞察",
+            "hint": "数据说明了什么（结论句），与目标的关系。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "prose"
+          },
+          {
+            "title": "已有尝试与结果",
+            "hint": "做过什么、效果如何、为什么不够。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "timeline",
+            "rel": "order",
+            "required": false
+          },
+          {
+            "title": "约束条件",
+            "hint": "时间、预算、人力、技术、合规等限制。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "bullets",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "解决方案",
+        "hint": "针对问题给出的办法，先总后分。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c5",
+        "children": [
+          {
+            "title": "总体思路",
+            "hint": "一段话讲清方案：核心逻辑与关键取舍。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "prose"
+          },
+          {
+            "title": "关键举措",
+            "hint": "3–5 项具体举措，每项写清做什么、怎么做。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "cards",
+            "children": [
+              {
+                "title": "举措 1",
+                "hint": "具体做什么、怎么做、谁负责；替换为实际内容。",
+                "type": "F",
+                "slideRole": "content",
+                "required": false
+              },
+              {
+                "title": "举措 2",
+                "hint": "同上；与举措 1 的关系（并列/递进）。",
+                "type": "F",
+                "slideRole": "content",
+                "required": false
+              },
+              {
+                "title": "举措 3",
+                "hint": "同上；可删除多余项，不强行凑数。",
+                "type": "F",
+                "slideRole": "content",
+                "required": false
+              }
+            ]
+          },
+          {
+            "title": "方案对比",
+            "hint": "至少两个备选方案，按统一维度比较（成本/收益/风险）。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "comparison",
+            "required": false
+          },
+          {
+            "title": "架构或流程",
+            "hint": "必要的结构图/流程图；没有就不画。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "flow",
+            "rel": "link",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "关键数据与证据",
+        "hint": "用数据支撑方案可信度；没有数据可省略本章。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c6",
+        "required": false,
+        "children": [
+          {
+            "title": "核心指标",
+            "hint": "3+ 真实指标，含口径、来源、时间。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "kpi-grid",
+            "required": false
+          },
+          {
+            "title": "对比基准",
+            "hint": "与过去/竞品/目标的对比，不得虚构基准。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "comparison",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "实施计划",
+        "hint": "怎么落地：里程碑、依赖、负责人。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c7",
+        "children": [
+          {
+            "title": "里程碑",
+            "hint": "关键时间点与交付物，不得虚构日期。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "timeline",
+            "rel": "order",
+            "children": [
+              {
+                "title": "阶段 1",
+                "hint": "时间点 / 交付物 / 验收人。",
+                "type": "F",
+                "slideRole": "content",
+                "required": false
+              },
+              {
+                "title": "阶段 2",
+                "hint": "同上；阶段 1 的依赖。",
+                "type": "F",
+                "slideRole": "content",
+                "required": false
+              },
+              {
+                "title": "阶段 3",
+                "hint": "同上；收尾与复盘。",
+                "type": "F",
+                "slideRole": "content",
+                "required": false
+              }
+            ]
+          },
+          {
+            "title": "步骤与依赖",
+            "hint": "先后顺序与前置条件（依赖关系）。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "process-steps",
+            "rel": "order"
+          },
+          {
+            "title": "负责人",
+            "hint": "每项谁负责、谁配合。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "table"
+          },
+          {
+            "title": "资源与预算",
+            "hint": "人力、资金、工具，含数量与来源。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "table",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "风险与应对",
+        "hint": "主要风险与缓解措施，体现考虑周全。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c8",
+        "required": false,
+        "children": [
+          {
+            "title": "主要风险",
+            "hint": "每项写清：风险、概率、影响。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "matrix"
+          },
+          {
+            "title": "缓解措施",
+            "hint": "对应每个风险的应对与兜底方案。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "cards"
+          },
+          {
+            "title": "备选方案",
+            "hint": "主方案失败时的替代路径。",
+            "type": "F",
+            "slideRole": "content",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "预期收益",
+        "hint": "投入产出与价值，尽量量化。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c9",
+        "required": false,
+        "children": [
+          {
+            "title": "收益",
+            "hint": "定量收益优先；定性收益也要写清对象。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "kpi-grid",
+            "required": false
+          },
+          {
+            "title": "投入产出",
+            "hint": "成本 vs 收益，回收期。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "comparison",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "结论与下一步",
+        "hint": "收束全篇：结论、请求、下一步。",
+        "type": "F",
+        "slideRole": "section",
+        "key": "c10",
+        "children": [
+          {
+            "title": "核心结论",
+            "hint": "一句话重述最重要的判断。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "prose"
+          },
+          {
+            "title": "决策请求 / 待确认",
+            "hint": "需要对方拍板或确认的事项。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "cards"
+          },
+          {
+            "title": "下一步行动",
+            "hint": "最近 1–2 周要做什么、谁做、何时。",
+            "type": "F",
+            "slideRole": "content",
+            "layout": "timeline",
+            "rel": "order"
+          }
+        ]
+      },
+      {
+        "title": "问答与致谢",
+        "hint": "结束页：不要只写“谢谢”；放核心结论或联系方式。",
+        "type": "F",
+        "slideRole": "closing",
+        "layout": "closing"
+      }
+    ]
+  },
+  "variants": [
+    {
+      "id": "progress",
+      "name": "项目进展汇报",
+      "include": [
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c7",
+        "c8",
+        "c10"
+      ],
+      "slideBudget": {
+        "min": 8,
+        "max": 14
+      }
+    },
+    {
+      "id": "proposal",
+      "name": "方案评审",
+      "include": [
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6",
+        "c7",
+        "c8",
+        "c9",
+        "c10"
+      ],
+      "slideBudget": {
+        "min": 12,
+        "max": 20
+      }
+    },
+    {
+      "id": "brief",
+      "name": "简报（一页结论）",
+      "include": [
+        "c2",
+        "c5",
+        "c10"
+      ],
+      "slideBudget": {
+        "min": 4,
+        "max": 6
+      }
+    }
+  ],
+  "qualityChecks": [
+    "每个数字都能在来源中找到",
+    "标题写结论而非主题词",
+    "同一种版式不连续超过 2 页",
+    "没有数据的章节直接省略，不硬凑"
+  ]
+}

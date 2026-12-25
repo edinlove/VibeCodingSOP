@@ -105,7 +105,7 @@ seeds/
 
 | 内容 | 文件 | 谁能改 | 说明 |
 |---|---|---|---|
-| 框架 ID、骨架 skeleton、变体 variants、页数预算 slideBudget、叙事 narrative、阅读模式 readingMode、默认模板 defaultTemplate | `vcsop/frameworks/<id>/framework.json` | 外部编辑器（应用只读） | 编辑后来源徽标变为“内置·已修改”（内置框架） |
+| 框架 ID、骨架 skeleton（title/hint/type/required/example/key）、变体 variants（id/name/include） | `vcsop/frameworks/<id>/framework.json` | 外部编辑器（应用只读） | 编辑后来源徽标变为“内置·已修改”（内置框架）。2026-12-25 起阶段 B/C 字段（slideBudget、narrative、readingMode、defaultTemplate、briefHints、节点 slideRole/layout/rel）已删除；变体按内容范围命名 |
 | 卡片显示名称、描述、标签、适用场景、默认变体 | `vcsop/frameworks/<id>/meta.json` 的 `name/description/tags/useCases/defaultVariant` | 框架页卡片“编辑”按钮 | **覆盖值**；某项缺失 = 沿用 framework.json 原值 |
 | 收藏、停用 | `vcsop/frameworks/<id>/meta.json` 的 `favorite/disabled` | 卡片 ☆ 与停用/恢复按钮 | 与“编辑”无关，不改变来源 |
 | 分组名称、分组规则（标签关键字 + 框架 ID）、标签下拉列表、来源显示名、默认显示停用/每行列数/预览宽度 | `vcsop/frameworks/framework-config.json` | 设置 → 配置 → 框架分组&标签 | 只影响“框架”页的显示，不改任何框架文件 |
@@ -213,7 +213,7 @@ seeds/
 - **原值**：`framework.json` 的 `tags/description`（出厂或作者写的）。
 - **覆盖值**：`meta.json` 的 `tags/description`（你在框架页“编辑”里改的）。
 
-卡片、筛选、分组都使用**生效值**（有覆盖用覆盖，否则用原值）。两套同时保留，是为了让“恢复默认信息”随时可用，也能看出本地改了什么。`framework.json` 里的 `narrative/readingMode` 等字段用于 Deck 生成，不显示在卡片上。
+卡片、筛选、分组都使用**生效值**（有覆盖用覆盖，否则用原值）。两套同时保留，是为了让“恢复默认信息”随时可用，也能看出本地改了什么。`framework.json` 只描述内容骨架与变体；叙事、受众、页数、视觉等汇报配置属于阶段 B/C，不在框架中设置。
 
 ### 7.6 Library 模板来源（4.3）与备份/迁移
 

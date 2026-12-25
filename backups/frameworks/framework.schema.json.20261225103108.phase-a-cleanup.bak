@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vcsop://schemas/framework/1",
+  "title": "VCSOP framework template (vcsop-framework/1)",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "name",
+    "narrative",
+    "readingMode",
+    "skeleton",
+    "variants"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "vcsop-framework/1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "useCases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "narrative": {
+      "enum": [
+        "pyramid",
+        "narrative",
+        "instructional",
+        "showcase",
+        "briefing",
+        "custom"
+      ]
+    },
+    "readingMode": {
+      "enum": [
+        "text",
+        "balanced",
+        "presentation"
+      ]
+    },
+    "defaultTemplate": {
+      "type": "string"
+    },
+    "slideBudget": {
+      "type": "object",
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "briefHints": {
+      "type": "object"
+    },
+    "skeleton": {
+      "$ref": "#/$defs/node"
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "include"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slideBudget": {
+            "type": "object"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "qualityChecks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "$id": "#/$defs/node",
+      "type": "object",
+      "required": [
+        "title",
+        "hint",
+        "type",
+        "slideRole"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "hint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "type": {
+          "enum": [
+            "F",
+            "P",
+            "R"
+          ]
+        },
+        "slideRole": {
+          "enum": [
+            "closing",
+            "content",
+            "contents",
+            "cover",
+            "section"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^c[0-9]+$"
+        },
+        "layout": {
+          "enum": [
+            "bullets",
+            "cards",
+            "chart",
+            "closing",
+            "comparison",
+            "contents",
+            "cover",
+            "cycle",
+            "flow",
+            "funnel",
+            "image",
+            "kpi-grid",
+            "matrix",
+            "org",
+            "process-steps",
+            "prose",
+            "quote",
+            "section",
+            "stat",
+            "table",
+            "timeline",
+            "tree",
+            "venn"
+          ]
+        },
+        "rel": {
+          "enum": [
+            "contrast",
+            "link",
+            "membership",
+            "none",
+            "order",
+            "overlap",
+            "parent"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "example": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "notes": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      }
+    }
+  }
+}

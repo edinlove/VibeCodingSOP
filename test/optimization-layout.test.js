@@ -276,9 +276,9 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   assert.doesNotMatch(html, /deckAddRulesFromPrompt|deckGeneralBox|deckGeneralResults/);
   const deckBody = html.slice(html.indexOf('id="deckBody"'), html.indexOf('id="deckOpsBar"'));
   const secAt = ['deckPrimarySection', 'deckRuleSection', 'deckModuleSection'].map(id => { const i = deckBody.indexOf('id="' + id + '"'); assert.ok(i > -1, id); return i; });
-  assert.ok(secAt[0] < secAt[1] && secAt[1] < secAt[2], '主指令 → 补充规则 → Module 追加页');
+  assert.ok(secAt[0] < secAt[1] && secAt[1] < secAt[2], '主指令 → 补充规则 → Module 附录');
   // 17:30 用户澄清：只去掉折叠按钮，标题行保留（与前两段同款 deck-stack-head，含 Module 数量）
-  assert.match(deckBody, /id="deckModuleSection"[^>]*>[\s\n]*<div class="deck-stack-head"><span class="deck-subsection-heading">Module 追加页（<b id="deckModuleCount">/, 'Module 追加页标题行保留');
+  assert.match(deckBody, /id="deckModuleSection"[^>]*>[\s\n]*<div class="deck-stack-head"><span class="deck-subsection-heading">Module 附录（<b id="deckModuleCount">/, 'Module 附录标题行保留');
   const moduleBox = deckBody.slice(deckBody.indexOf('id="deckModuleSection"'), deckBody.indexOf('id="deckNodeScope"'));
   assert.doesNotMatch(moduleBox, /<details|<summary|SectionToggle|opt-section-toggle/, '无折叠按钮/折叠三角');
   assert.match(read('styles/prompt-optimization.css'), /#deckModuleSection \.deck-stack-head \{ border-left-color:#7aa7ff; \}/);
@@ -686,7 +686,7 @@ test('L8：节点预览未选择时显示占位文本；绑定事件后即出现
   assert.ok(!box.classList.contains('is-empty'), '选中后移除占位样式');
   assert.doesNotMatch(box.innerHTML, /meta-preview-empty/);
 });
-test('L8：Deck 三段标题醒目（底色/左侧色条/加粗），Module 追加页展开且无折叠按钮', () => {
+test('L8：Deck 三段标题醒目（底色/左侧色条/加粗），Module 附录展开且无折叠按钮', () => {
   const css = read('styles/prompt-optimization.css');
   const tail = css.slice(css.lastIndexOf('16:49（用户反馈）'));
   assert.match(tail, /\.deck-stack-head \{ padding:[^}]*background:#383838;[^}]*border-left:4px solid/);
@@ -787,4 +787,13 @@ test('L9：Deck 检查清单——按 8 组归类（含节点挂载）；全部�
   assert.equal(groups.length, 9, '未知码归入“其他检查”');
   assert.equal(groups[2].label, '节点挂载（被挂导图可读、无循环、层级不超限；参考文件只带路径；超链接只带地址）');
   assert.equal(groups[8].label, '其他检查');
+});
+
+test('2026-12-25：Prompt 包子页签 Builder 行紧贴状态行，多余高度按结果 3 : 已选 1 分配', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'styles', 'prompt-optimization.css'), 'utf8');
+  assert.match(css, /#templateBody \{ display:flex; flex-direction:column;/);
+  assert.match(css, /#templateBody > #tmplResultSection \{ flex:3 1 70px; \}/);
+  assert.match(css, /#templateBody > \.opt-selected-section \{ flex:1 1 44px; max-height:none; \}/);
+  assert.match(css, /#templateBody > \.opt-ops-bar \{ flex:0 0 auto; margin-top:auto;/);
+  assert.match(css, /#libraryBody\.opt-template-body \{ padding-bottom:0; \}/);
 });

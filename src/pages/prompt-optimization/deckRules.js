@@ -1,6 +1,6 @@
 // B1/D2-A：Deck 与旧 Builder 的 selectedTemplates 完全独立；默认不选任何模板。
 // 主指令（单选 llmInstruction）、规则（有序勾选 rule）、一般模板（折叠，不进入 Deck）。
-// P2b：片段模板（fragment）只被 Module 追加页引用；选择层逐 Module 配置方式/片段/标题/顺序。
+// P2b：片段模板（fragment）只被 Module 附录引用；选择层逐 Module 配置方式/片段/标题/顺序。
 import { S } from './state.js';
 import { getPromptConfig, getPromptLibrary, fetchTemplateText } from './api.js';
 import { showToast, deckRoleBadge, escapeHtml, isCommonTemplate, getTagName } from './utils.js';
@@ -357,7 +357,7 @@ export function bindDeckRuleEvents() {
   if ($('deckRuleFavToggle')) $('deckRuleFavToggle').addEventListener('click', () => { S.deckFavCollapsed = !S.deckFavCollapsed; renderDeckRuleSources(); });
 }
 
-// ---------- P2b：Module 追加页（选择层） ----------
+// ---------- P2b：Module 附录（选择层） ----------
 export function getDeckFragments(kind) {
   return (S.deckFragments || []).filter(f => !kind || f.kind === kind);
 }
@@ -424,7 +424,7 @@ export function renderModuleSettings() {
   names.forEach(n => { if (!ms.order.includes(n)) ms.order.push(n); });
   Object.keys(ms.overrides).forEach(n => { if (!names.includes(n)) delete ms.overrides[n]; });
   $('deckModuleCount').textContent = modules.length;
-  $('deckModuleScopeInfo').textContent = names.length ? ('当前范围发现 ' + names.length + ' 个 Module（按导图顺序；可用 ↑↓ 调整追加页顺序）') : '当前范围没有填写 Module（meta.module）的节点；Module 追加页为空。';
+  $('deckModuleScopeInfo').textContent = names.length ? ('当前范围发现 ' + names.length + ' 个 Module（按导图顺序；可用 ↑↓ 调整附录顺序）') : '当前范围没有填写 Module（meta.module）的节点；Module 附录为空。';
   const table = $('deckModuleTable'), body = $('deckModuleTableBody'), details = $('deckModuleDetails');
   body.innerHTML = ''; details.innerHTML = '';
   table.hidden = !names.length;

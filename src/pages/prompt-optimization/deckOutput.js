@@ -89,7 +89,7 @@ export const DECK_CHECKS = [
     codes: ['NO_PRIMARY', 'BAD_PRIMARY', 'BAD_PRIMARY_ROLE', 'BAD_PRIMARY_TITLE', 'MISSING_PRIMARY_FILE', 'MISSING_PRIMARY_REF', 'PRIMARY_UNREADABLE'] },
   { key: 'rules', label: 'Library 补充规则（0..N，按顺序读取，体积上限）',
     codes: ['RULE_UNREADABLE', 'RULE_MISSING', 'RULES_LARGE', 'RULES_TOO_LARGE', 'BAD_RULES', 'BAD_RULE_ROLE', 'MISSING_RULE_REF', 'EMPTY_RULE', 'NO_RULES_HINT'] },
-  { key: 'modules', label: 'Module 追加页片段（方式、片段存在可读、变量与大小）',
+  { key: 'modules', label: 'Module 附录片段（方式、片段存在可读、变量与大小）',
     codes: ['FRAGMENT_MISSING', 'FRAGMENT_UNREADABLE', 'FRAGMENT_EMPTY', 'FRAGMENT_KIND_MISMATCH', 'FRAGMENT_LARGE', 'FRAGMENT_MODIFIED', 'FRAGMENT_RENDER_FAILED', 'FRAGMENT_TOO_LARGE', 'FRAGMENT_UNKNOWN_VAR', 'FRAGMENT_BUILTIN', 'MISSING_FRAGMENT_REF', 'NO_MODULES_HINT'] },
   { key: 'workdays', label: '工期口径（0 天 = 当天明确完成；未填 = 未知；超期只按已知工期）',
     codes: ['OVERDUE_UNKNOWN'] },
@@ -115,7 +115,7 @@ function checkDetail(key, preview) {
     if (key === 'scope') return '：已选 ' + ((scope.selectedIds || []).length) + ' 个节点；范围 ' + (scope.total || 0) + ' 个；祖先上下文 ' + (scope.contextCount || 0) + ' 个' + (scope.cancelledCount ? '；取消 ' + scope.cancelledCount + ' 个' : '');
     if (key === 'primary') { const p = json && json.instructions && json.instructions.primary; return p ? '：' + roleLines(json).primary : ''; }
     if (key === 'rules') { const r = roleLines(json || {}).rules; return '：' + r.length + ' 条'; }
-    if (key === 'modules') return '：' + (((json && json.summaries && json.summaries.modules) || []).length) + ' 页';
+    if (key === 'modules') return '：' + (((json && json.summaries && json.summaries.modules) || []).length) + ' 个';
     if (key === 'workdays') { const D = globalThis.VCSOPDeck; return json && json.asOf && D && D.asOfText ? '：生成时间 ' + D.asOfText(json.asOf) : ''; }
     if (key === 'knowledge') return '：' + getCheckedWorkspaceFiles().length + ' 个已勾选文件';
     if (key === 'links') {
@@ -147,10 +147,10 @@ export function diagnosticsHtml(preview) {
     : (counts.info ? '<div class="fm-muted deck-check-problems"><b>说明（不影响生成）：</b>' + groups.flatMap(g => g.items.filter(x => x.severity === 'info')).map(x => '<div class="fm-muted">[info] [' + escapeHtml(x.code) + '] ' + escapeHtml(x.message) + '</div>').join('') + '</div>' : '');
   return head + '<ul class="deck-check-list">' + list + '</ul>' + problems;
 }
-// P2b：Module 追加页块——按配置顺序列出方式/片段/计算数据摘要，可展开渲染结果（与交付一致）。
+// P2b：Module 附录块——按配置顺序列出方式/片段/计算数据摘要，可展开渲染结果（与交付一致）。
 function moduleHtml(pages) {
-  if (!pages.length) return '<p><b>Module 追加页：</b>无（范围内没有 Module 或全部设为不输出）。</p>';
-  return '<div class="deck-preview-modules"><b>Module 追加页（' + pages.length + '）：</b>' + pages.map(p =>
+  if (!pages.length) return '<p><b>Module 附录：</b>无（范围内没有 Module 或全部设为不输出）。</p>';
+  return '<div class="deck-preview-modules"><b>Module 附录（' + pages.length + '）：</b>' + pages.map(p =>
     '<details><summary>' + escapeHtml((p.mode === 'chapter' ? '专题章：' : '附录：') + p.module + (p.title ? '（' + p.title + '）' : '')) +
     ' · 片段 ' + escapeHtml(p.template.title + (p.template.builtin ? '（内置默认）' : (p.template.builtinState === 'modified' ? '（本地修改）' : '')) + '（' + p.template.id + '）') +
     ' · 节点 ' + p.nodes.length + ' · 超期 ' + p.overdueCount + ' · 未知工期 ' + p.unknownEstDays + '</summary>' +

@@ -1,4 +1,4 @@
-// P2b：Module 片段化（fragment 用途、library/snippets/、Mustache 子集、逐 Module 追加页）。
+// P2b：Module 片段化（fragment 用途、library/snippets/、Mustache 子集、逐 Module 附录）。
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -58,7 +58,7 @@ test('计算层：Module 数据与旧 buildModuleSummaries 计数一致；取消
   }
 });
 
-test('追加页：默认方式/逐 Module 覆盖/顺序/不输出/自定义标题；内置默认回退', () => {
+test('Module 附录：默认方式/逐 Module 覆盖/顺序/不输出/自定义标题；内置默认回退', () => {
   const s = D.collectTreeSnapshot(tree(), ['r-0']);
   let r = D.buildModulePages(s, { defaultMode: 'appendix' }, NOW);
   assert.deepEqual(r.pages.map(p => [p.module, p.mode, p.template.id]), [['有道', 'appendix', 'snip-1'], ['模块甲', 'appendix', 'snip-1']]);
@@ -97,7 +97,7 @@ test('自定义片段：kind 不匹配提示、未知变量提示、语法错误
   assert.ok(big.diagnostics.some(d => d.code === 'FRAGMENT_TOO_LARGE' && d.blocking));
 });
 
-test('内容框架包：追加页写入 md/JSON、重渲染幂等、validate 通过；旧归档仍按旧格式渲染', () => {
+test('内容框架包：Module 附录写入 md/JSON、重渲染幂等、validate 通过；旧归档仍按旧格式渲染', () => {
   const input = {
     tree: tree(), selectedIds: ['r-0'], primary: primary(), fileName: '研究', at: NOW, random: 'frag', bundleId: 'deck-frag',
     moduleSettings: { defaultMode: 'appendix', appendixFragment: { id: 'snip-9', title: '我的附录', version: { major: 1, minor: 2, patch: 3 }, file: './library/snippets/my.md', kind: 'moduleAppendix', content: '## 模块：{{module.name}}\n{{#each module.nodes}}- {{title}}（{{status}}）\n{{/each}}' } }
@@ -145,7 +145,7 @@ test('Library：片段用途归一化；默认片段文件与代码内置逐字�
   const core = fs.readFileSync(path.join(ROOT, 'src/core/deckRole.js'), 'utf8');
   assert.match(core, /fragment: 'snippets'/);
   const html = fs.readFileSync(path.join(ROOT, 'prompt-library.html'), 'utf8');
-  assert.match(html, /<option value="fragment">片段模板（Deck Module 追加页）<\/option>/);
+  assert.match(html, /<option value="fragment">片段模板（Deck Module 附录）<\/option>/);
   assert.match(html, /id="mFragmentKind"/);
   // 2026-12-24 用户反馈：编辑弹窗不再常驻显示“片段原文”（原文在 Optimization → Deck 的片段原文查看器查看），保留内置对照。
   assert.doesNotMatch(html, /mSourcePreview|片段原文（只读）/);
@@ -193,7 +193,7 @@ test('ESM 模块体（DOM 桩）：deckRole 归一化、deckRules 片段选项�
   assert.ok(diags.some(d => d.code === 'FRAGMENT_UNREADABLE' && d.blocking));
 });
 
-test('HTTP：snippets 原文可读；Module 追加页随 md 交付（归档重渲染一致）', async () => {
+test('HTTP：snippets 原文可读；Module 附录随 md 交付（归档重渲染一致）', async () => {
   const S = require(path.join(ROOT, 'hosts/server.js'));
   const WORK = path.join(TMP, 'work');
   fs.mkdirSync(WORK, { recursive: true });

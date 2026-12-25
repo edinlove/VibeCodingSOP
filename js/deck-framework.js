@@ -33,7 +33,7 @@
     var v = normalizeDeckRole(value);
     return v === 'llmInstruction' ? 'LLM 指令模板' : (v === 'rule' ? '规则模板' : (v === 'fragment' ? '片段模板' : '一般模板'));
   }
-  // P2b：片段模板（Deck 片段）只被 Module 追加页引用，不进入主指令/规则栈。
+  // P2b：片段模板（Deck 片段）只被 Module 附录引用，不进入主指令/规则栈。
   var FRAGMENT_KINDS = [
     { value: 'moduleAppendix', label: '模块附录' },
     { value: 'moduleChapter', label: '模块专题章' }
@@ -528,7 +528,7 @@
     var v = versionText(t.version);
     return (t.title || t.id || '未命名片段') + '（' + (t.id || '无 ID') + (v ? '，' + v : '') + '）';
   }
-  // 选择层 → 追加页。settings：{defaultMode:'appendix'|'chapter'|'none', appendixFragment, chapterFragment,
+  // 选择层 → 附录。settings：{defaultMode:'appendix'|'chapter'|'none', appendixFragment, chapterFragment,
   //   order:[模块名], overrides:{模块名:{mode:'inherit'|'appendix'|'chapter'|'none', fragment, title}}}
   function buildModulePages(snapshot, settings, now) {
     settings = settings || {};
@@ -540,7 +540,7 @@
     data.forEach(function(m) { byName[m.name] = m; });
     var names = order.filter(function(n, i) { return byName[n] && order.indexOf(n) === i; })
       .concat(data.map(function(m) { return m.name; }).filter(function(n) { return order.indexOf(n) < 0; }));
-    if (!data.length && defaultMode !== 'none') diags.push(diagnostic('NO_MODULES_HINT', '当前范围内没有节点填写 Module（meta.module）：不生成 Module 追加页', '', false));
+    if (!data.length && defaultMode !== 'none') diags.push(diagnostic('NO_MODULES_HINT', '当前范围内没有节点填写 Module（meta.module）：不生成 Module 附录', '', false));
     var pages = [];
     names.forEach(function(name) {
       var m = byName[name], ov = overrides[name] && typeof overrides[name] === 'object' ? overrides[name] : {};
@@ -843,7 +843,7 @@
       (ts.excludedRules && ts.excludedRules.length ? '（规则：' + ts.excludedRules.join('、') + '）' : '') + (ts.limited ? '；已达 2000 项/深度上限，未全部列出' : '') + '。交付时另排除 .git/.env/node_modules 与 exports/。', '');
     json.knowledgeBase.files.forEach(function(f) { out.push('- ' + f.path + (f.size != null ? '（' + f.size + ' bytes）' : '')); });
     out.push('');
-    // P2b：Module 追加页由片段模板渲染（page.md）；旧归档（无 md）仍按旧一行格式渲染。
+    // P2b：Module 附录由片段模板渲染（page.md）；旧归档（无 md）仍按旧一行格式渲染。
     (json.summaries && json.summaries.modules || []).forEach(function(m) {
       if (m && typeof m.md === 'string' && m.md.trim()) { out.push(m.md.replace(/\s+$/, ''), ''); return; }
       out.push('## ' + (m.mode === 'chapter' ? 'Module 专题章（放在原树章之后）' : 'Module 专题汇总（附录）') + '：' + m.module, '', '- 关联节点：' + (m.nodeIds || []).length + '；状态：' + JSON.stringify(m.statusCounts) + '；主线：' + m.mainlineCount + '；超期：' + m.overdueCount, '- 结论：' + (m.conclusion || '{{待补}}'), '');
@@ -888,8 +888,8 @@
     if (json && json.bundle && json.bundle.mdFile === json.bundle.jsonFile) diags.push(diagnostic('BAD_BUNDLE', 'md/json 文件名必须不同', '', true));
     (json && json.summaries && Array.isArray(json.summaries.modules) ? json.summaries.modules : []).forEach(function(m, i) {
       if (!m || m.mode === 'none') return;
-      if (!m.template || !String(m.template.id || '').trim()) diags.push(diagnostic('MISSING_FRAGMENT_REF', 'Module 追加页 ' + (i + 1) + ' 缺少片段模板引用', '', true));
-      else if (typeof m.md !== 'string' || !m.md.trim()) diags.push(diagnostic('FRAGMENT_RENDER_FAILED', 'Module 追加页 ' + (i + 1) + ' 缺少渲染结果', '', true));
+      if (!m.template || !String(m.template.id || '').trim()) diags.push(diagnostic('MISSING_FRAGMENT_REF', 'Module 附录 ' + (i + 1) + ' 缺少片段模板引用', '', true));
+      else if (typeof m.md !== 'string' || !m.md.trim()) diags.push(diagnostic('FRAGMENT_RENDER_FAILED', 'Module 附录 ' + (i + 1) + ' 缺少渲染结果', '', true));
     });
     if (!json || !json.structure || !Array.isArray(json.structure.nodes) || !json.structure.nodes.length) diags.push(diagnostic('NO_NODES', '内容框架没有节点', '', true));
     (json && json.structure && json.structure.nodes || []).forEach(function(n) {

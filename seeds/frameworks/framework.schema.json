@@ -7,8 +7,6 @@
     "schema",
     "id",
     "name",
-    "narrative",
-    "readingMode",
     "skeleton",
     "variants"
   ],
@@ -40,46 +38,6 @@
         "type": "string"
       }
     },
-    "narrative": {
-      "enum": [
-        "pyramid",
-        "narrative",
-        "instructional",
-        "showcase",
-        "briefing",
-        "custom"
-      ]
-    },
-    "readingMode": {
-      "enum": [
-        "text",
-        "balanced",
-        "presentation"
-      ]
-    },
-    "defaultTemplate": {
-      "type": "string"
-    },
-    "slideBudget": {
-      "type": "object",
-      "required": [
-        "min",
-        "max"
-      ],
-      "properties": {
-        "min": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "max": {
-          "type": "integer",
-          "minimum": 1
-        }
-      }
-    },
-    "briefHints": {
-      "type": "object"
-    },
     "skeleton": {
       "$ref": "#/$defs/node"
     },
@@ -105,9 +63,6 @@
               "type": "string"
             }
           },
-          "slideBudget": {
-            "type": "object"
-          },
           "description": {
             "type": "string"
           }
@@ -128,8 +83,7 @@
       "required": [
         "title",
         "hint",
-        "type",
-        "slideRole"
+        "type"
       ],
       "additionalProperties": false,
       "properties": {
@@ -150,56 +104,9 @@
             "R"
           ]
         },
-        "slideRole": {
-          "enum": [
-            "closing",
-            "content",
-            "contents",
-            "cover",
-            "section"
-          ]
-        },
         "key": {
           "type": "string",
           "pattern": "^c[0-9]+$"
-        },
-        "layout": {
-          "enum": [
-            "bullets",
-            "cards",
-            "chart",
-            "closing",
-            "comparison",
-            "contents",
-            "cover",
-            "cycle",
-            "flow",
-            "funnel",
-            "image",
-            "kpi-grid",
-            "matrix",
-            "org",
-            "process-steps",
-            "prose",
-            "quote",
-            "section",
-            "stat",
-            "table",
-            "timeline",
-            "tree",
-            "venn"
-          ]
-        },
-        "rel": {
-          "enum": [
-            "contrast",
-            "link",
-            "membership",
-            "none",
-            "order",
-            "overlap",
-            "parent"
-          ]
         },
         "required": {
           "type": "boolean"
