@@ -16,6 +16,7 @@ import './logs.js';
 import './todolist.js';
 import './prompt.js';
 import './frameworksPanel.js';
+import './deckscriptPanel.js';
 import './modals.js';
 import './settings.js';
 import './init.js';

@@ -1,0 +1,206 @@
+/* 2026-12-25 阶段 B（DeckScript）页面样式（deckscript.html）。
+   复用：prompt-library.css（工具栏/卡片/分组/筛选/toast）、frameworks.css（fw-card/fw-source/fw-edit-*）、
+   prompt-optimization.css（opt-section/opt-file-tree/opt-tree-split/opt-selected-pane/opt-subtabs/opt-btn）。
+   本文件只放 DeckScript 自己的布局：页签、工作目录、场景配置、预览、底部状态行、选择文件夹窗口。 */
+
+/* 整页固定高度：只有页签内容区滚动，底部状态行始终可见 */
+html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
+.ds-container.library-container { height: 100vh; gap: 0; }
+.ds-container .opt-icon-btn { padding: 0; flex-shrink: 0; }
+/* 与 table-viewer.css / frameworks.css 一致的关闭按钮 */
+.ds-container .prompt-close-btn, .fw-edit-header .prompt-close-btn, .ds-edit-header .prompt-close-btn, .fb-header .prompt-close-btn, .ds-preview-head .prompt-close-btn {
+  width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: #3a3a3a; border: 1px solid #4a4a4a; border-radius: 3px; color: #999;
+  font-size: 10px; cursor: pointer; transition: all 0.15s ease; user-select: none; line-height: 1; padding: 0;
+}
+.ds-container .prompt-close-btn:hover, .fw-edit-header .prompt-close-btn:hover, .ds-edit-header .prompt-close-btn:hover, .fb-header .prompt-close-btn:hover, .ds-preview-head .prompt-close-btn:hover { background: #e04040; border-color: #e04040; color: #fff; }
+
+/* 页签（位于工具栏标题之后，与 Optimization 子页签同款） */
+.ds-tabs { display: flex; gap: 2px; margin-left: 10px; align-self: stretch; }
+.ds-tab { background: #1d1d1d; color: #bbb; border: 1px solid #555; border-bottom: none; border-radius: 4px 4px 0 0; padding: 0 12px; font-size: 12px; cursor: pointer; font-family: inherit; align-self: flex-end; line-height: 22px; }
+.ds-tab.is-active { background: #2c3a4a; color: #fff; border-color: #6c9; }
+.ds-tab:focus-visible { outline: 2px solid #6c9; outline-offset: -2px; }
+
+/* 页内容区 */
+.ds-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 3px; }
+.ds-page[hidden] { display: none !important; }
+.ds-library-page { display: block; }
+.ds-section { flex: 0 0 auto; margin: 0; overflow: visible; }
+.ds-section > .opt-section-header { position: sticky; top: 0; z-index: 6; border-radius: 6px 6px 0 0; gap: 8px; }
+.ds-head-note { flex: 1 1 auto; min-width: 0; font-size: 11px; color: #8f8f8f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-section .opt-header-actions { gap: 4px; }
+.ds-muted { font-size: 11px; color: #8a8a8a; line-height: 1.5; }
+.ds-status-msg { font-size: 11px; color: #9cc3ea; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-status-msg.is-err { color: #f0a0a0; }
+.deck-error { color: #ff8a8a !important; }
+
+/* 按钮（与 attach-btn / 框架页按钮一致） */
+.ds-btn { height: 24px; padding: 0 10px; background: #3a3a3a; color: #e0e0e0; border: 1px solid #505050; border-radius: 4px; cursor: pointer; font-size: 12px; font-family: inherit; flex-shrink: 0; }
+.ds-btn:hover:not(:disabled) { background: #505050; }
+.ds-btn:disabled { opacity: .5; cursor: default; }
+.ds-btn.primary { background: #4a7c59; border-color: #4a7c59; color: #fff; }
+.ds-btn.primary:hover:not(:disabled) { background: #569066; }
+
+/* ---------- 区域一：面向对象脚本工作目录 ---------- */
+.ds-path-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid #3a3a3a; background: #292929; }
+.ds-path-label { flex-shrink: 0; font-size: 11px; color: #8a8a8a; }
+.ds-path { flex: 1 1 auto; min-width: 0; font-size: 11px; color: #9ecbff; font-family: Consolas, "SFMono-Regular", Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.ds-path-flag { flex-shrink: 0; font-size: 10px; padding: 0 6px; border-radius: 8px; border: 1px solid #555; color: #bbb; }
+.ds-path-flag.is-default { border-color: #3f6b4d; color: #8fd6a4; }
+.ds-path-flag.is-config { border-color: #3a5d80; color: #9cc3ea; }
+.ds-path-flag.is-temp { border-color: #7a5a20; color: #e0c070; }
+.ds-workdir .opt-tree-split { padding: 3px; }
+.ds-workdir .opt-file-tree:not(.opt-selected-tree) { max-height: clamp(200px, 34vh, 380px); overflow-y: auto; }
+.ds-tree-err { padding: 8px; line-height: 1.6; }
+.ds-ref-tag { flex-shrink: 0; margin-left: 4px; font-size: 10px; padding: 0 5px; border-radius: 8px; border: 1px solid #6b5a2a; color: #e0c070; background: #2f2917; }
+.opt-file-tree-item.selected { background: #26415e; }
+
+/* ---------- 区域二：面向对象脚本配置 ---------- */
+.ds-config-body { padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.ds-subtabs { margin: 0; }
+.ds-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.ds-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 11px; color: #a8a8a8; }
+.ds-field-full { grid-column: 1 / -1; }
+.ds-field input, .ds-field textarea, .ds-field select, .ds-select-row select, .ds-options-row select {
+  background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; outline: none; min-width: 0;
+}
+.ds-field input:focus, .ds-field textarea:focus, .ds-field select:focus, .ds-options-row select:focus { border-color: #4a90d9; }
+.ds-field textarea { resize: vertical; min-height: 44px; }
+.ds-select-row { display: flex; gap: 6px; }
+.ds-select-row select { flex: 1 1 auto; }
+.ds-src-list { border: 1px solid #444; border-radius: 3px; background: #222; padding: 3px; max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.ds-src-row { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 3px; font-size: 12px; color: #ddd; }
+.ds-src-row:hover { background: #2d2d2d; }
+.ds-src-row.is-off { opacity: .6; }
+.ds-src-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-src-mode { flex-shrink: 0; background: #1e1e1e; color: #ddd; border: 1px solid #444; border-radius: 3px; font-size: 11px; padding: 2px 4px; font-family: inherit; }
+.ds-src-size { flex-shrink: 0; font-size: 10px; color: #888; min-width: 52px; text-align: right; }
+.ds-options-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 11px; color: #a8a8a8; }
+.ds-options-row label { display: inline-flex; align-items: center; gap: 4px; }
+.ds-check { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b8b8b8; cursor: pointer; }
+.ds-detail { border-left: 3px solid #6c9; background: #233; padding: 5px 8px; border-radius: 3px; font-size: 11px; color: #cfd; line-height: 1.6; }
+.ds-detail-desc { color: #e8f4ea; margin-bottom: 2px; }
+.ds-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2px 14px; }
+.ds-detail-grid b { color: #9ed8ae; font-weight: 600; margin-right: 4px; }
+.ds-detail .ds-muted { color: #9ab; }
+
+/* 内容策略覆盖 */
+.ds-policy-note { margin: 0 0 6px; }
+.ds-policy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 6px; }
+.ds-policy-card { border: 1px solid #444; border-radius: 4px; padding: 5px 7px; background: #262626; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ds-policy-card.is-over { border-color: #6c9; background: #1f2a26; }
+.ds-policy-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.ds-policy-default { font-size: 10px; color: #888; line-height: 1.4; max-height: 2.8em; overflow: hidden; }
+.ds-policy-card textarea { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; resize: vertical; outline: none; }
+.ds-policy-card textarea:disabled { opacity: .4; }
+
+/* ---------- 预览（生成后显示） ---------- */
+.ds-preview { flex: 1 1 auto; min-height: 300px; display: flex; flex-direction: column; border: 1px solid #555; border-radius: 4px; background: #232323; }
+.ds-preview[hidden] { display: none !important; }
+.ds-preview.is-collapsed { flex: 0 0 auto; min-height: 0; }
+.ds-preview.is-collapsed .ds-preview-body, .ds-preview.is-collapsed .ds-preview-actions { display: none; }
+.ds-preview-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #555; background: #333; flex-shrink: 0; }
+.ds-preview-title { font-size: 12px; font-weight: 600; color: #ddd; }
+.ds-preview-files { font-size: 11px; color: #9a9a9a; }
+.ds-preview-toggle img { width: 12px; height: 12px; }
+.ds-preview-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 220px; }
+.ds-preview-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.ds-diagnostics { flex-shrink: 0; padding: 5px 8px; border-bottom: 1px solid #3a3a3a; font-size: 11px; line-height: 1.55; max-height: 30%; overflow-y: auto; }
+.ds-diag.ok { color: #8fd6a4; }
+.ds-diag.warn { color: #e6c35c; }
+.ds-diag.err { color: #f0a0a0; }
+.ds-diag ul { margin: 2px 0 0 16px; }
+.ds-diag li { margin: 1px 0; }
+.ds-diag li.info { color: #9cc3ea; }
+.ds-diag-note { color: #777; margin-top: 2px; }
+.ds-file-tabs { flex-shrink: 0; display: flex; gap: 2px; overflow-x: auto; padding: 3px 6px 0; border-bottom: 1px solid #3a3a3a; }
+.ds-file-tab { flex-shrink: 0; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #1d1d1d; color: #bbb; border: 1px solid #555; border-bottom: none; border-radius: 4px 4px 0 0; padding: 3px 10px; font-size: 11px; cursor: pointer; font-family: inherit; }
+.ds-file-tab.is-active { background: #2c3a4a; color: #fff; border-color: #6c9; }
+.ds-file-chars { color: #888; margin-left: 4px; }
+.ds-preview-content { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 10px; font-size: 12px; line-height: 1.6; word-break: break-word; }
+.ds-preview-content pre { white-space: pre-wrap; word-break: break-word; }
+.ds-preview-content .meta-md-heading { cursor: pointer; user-select: none; }
+.ds-preview-content .meta-md-heading::before { content: '▾'; display: inline-block; width: 12px; color: #888; font-size: 10px; }
+.ds-preview-content .meta-md-heading.collapsed::before { content: '▸'; }
+.ds-preview-side { min-height: 0; border-left: 1px solid #3a3a3a; display: flex; flex-direction: column; background: #202020; }
+.ds-toc-head { flex-shrink: 0; padding: 4px 8px; font-size: 11px; font-weight: 600; color: #9ecbff; border-bottom: 1px solid #3a3a3a; }
+.ds-toc { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 6px; font-size: 11px; }
+.ds-toc ul { list-style: none; }
+.ds-toc a { color: #b8d4f0; text-decoration: none; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 0; }
+.ds-toc a:hover { color: #fff; text-decoration: underline; }
+.ds-preview-actions { flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-top: 1px solid #555; background: #2b2b2b; flex-wrap: wrap; }
+.ds-preview-actions .ds-muted { flex: 1 1 200px; min-width: 0; color: #9a9a9a; }
+.ds-muted.is-err { color: #f0a0a0; }
+.ds-preview-actions .ds-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- 页签 ②：面向对象场景库 ---------- */
+.ds-library { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+.ds-library .group-content { grid-template-columns: repeat(var(--ds-cols, 3), minmax(0, 1fr)); }
+.ds-card { min-width: 0; overflow: hidden; }
+.ds-card.selected { outline: 1px solid #6c9; outline-offset: -1px; }
+.ds-card .card-title { cursor: pointer; }
+.ds-card .card-meta { flex-wrap: wrap; min-width: 0; overflow: hidden; }
+.ds-card .card-meta .meta-tag { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-card .card-footer { justify-content: flex-end; }
+.ds-card .card-actions { flex-wrap: nowrap; }
+.ds-card .card-actions .fw-tag-btn { height: 20px; width: 20px; padding: 0; display: flex; align-items: center; justify-content: center; opacity: 0.7; }
+.ds-card .card-actions .fw-tag-btn:hover { opacity: 1; }
+.ds-card .card-actions .fw-tag-btn img { width: 14px; height: 14px; }
+.ds-library-page .library-filters { flex-shrink: 0; }
+
+/* ---------- 底部状态行（始终在底部） ---------- */
+.opt-footer.ds-footer { position: static; top: auto; bottom: auto; left: auto; right: auto; flex: 0 0 auto; z-index: 20; padding: 4px 8px; gap: 10px; min-height: 32px; }
+.ds-footer .opt-footer-left { flex: 1 1 auto; min-width: 0; align-items: center; gap: 4px 12px; }
+.ds-footer .opt-stat { white-space: nowrap; }
+.ds-footer .opt-stat b { max-width: 28vw; display: inline-block; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.ds-footer-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.ds-footer .opt-btn { padding: 5px 14px; }
+.ds-footer .opt-btn:disabled { opacity: .5; cursor: default; }
+
+/* ---------- 编辑场景弹窗（样式同“编辑模板”/“编辑卡片信息”） ---------- */
+.ds-edit-overlay { z-index: 1000; }
+.ds-edit-modal.fw-edit-modal { width: 680px; }
+.ds-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+.ds-edit-grid .fw-edit-field textarea { min-height: 58px; }
+.ds-edit-modal .fw-edit-field input[readonly] { opacity: .65; }
+.ds-edit-modal .ds-check { color: #b8b8b8; }
+.ds-edit-note { max-height: 3.2em; overflow-y: auto; }
+
+/* ---------- 选择文件夹窗口（系统对话框兜底；复制自 main.css 文件浏览器） ---------- */
+.ds-browser-overlay { position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.5); }
+.file-browser { width: min(640px, calc(100% - 32px)); height: min(520px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: #2d2d2d; border: 1px solid #4a4a4a; border-radius: 6px; box-shadow: 0 8px 32px rgba(0,0,0,.5); color: #d4d4d4; font-size: 12px; }
+.fb-header { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.fb-path-row { display: flex; gap: 4px; flex-shrink: 0; }
+.fb-up { padding: 0 10px; }
+.fb-roots-row { display: flex; align-items: center; gap: 6px; flex-shrink: 0; color: #888; }
+.fb-roots { flex: 1; height: 24px; }
+.fb-msg { white-space: nowrap; }
+.fb-remote-hint:empty { display: none; }
+.fb-remote-hint { flex-shrink: 0; padding: 4px 6px; border: 1px solid #5a4a20; background: #3a3218; color: #e0c070; border-radius: 3px; line-height: 1.4; }
+.fb-list { flex: 1; min-height: 0; overflow-y: auto; background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 4px; padding: 2px; }
+.fb-item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; cursor: pointer; border-radius: 3px; }
+.fb-item:hover { background: #2a2a2a; }
+.fb-item.is-file-disabled { cursor: default; opacity: .45; }
+.fb-item.is-file-disabled:hover { background: none; }
+.fb-icon { width: 16px; height: 16px; object-fit: contain; flex-shrink: 0; }
+.fb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-item.is-dir .fb-name { color: #9cc3ea; }
+.fb-size { color: #777; font-size: 11px; }
+.fb-footer { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.fb-selected { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b0b0b0; }
+.attach-input { flex: 1; min-width: 0; height: 24px; padding: 0 6px; background: #1e1e1e; color: #e0e0e0; border: 1px solid #505050; border-radius: 3px; font-size: 12px; font-family: inherit; }
+.attach-input:focus { outline: none; border-color: #4a90d9; }
+.attach-btn { height: 26px; padding: 0 14px; background: #3a3a3a; color: #e0e0e0; border: 1px solid #505050; border-radius: 4px; cursor: pointer; font-size: 12px; font-family: inherit; flex-shrink: 0; }
+.attach-btn:hover { background: #505050; }
+.attach-btn.primary { background: #4a7c59; border-color: #4a7c59; color: #fff; }
+.attach-btn.primary:hover { background: #569066; }
+.attach-empty { padding: 8px; text-align: center; color: #777; }
+.attach-empty.is-err { color: #f0a0a0; }
+
+/* 窄窗口：场景配置单列 */
+@media (max-width: 900px) {
+  .ds-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .ds-edit-grid { grid-template-columns: minmax(0, 1fr); }
+  .ds-preview-body { grid-template-columns: minmax(0, 1fr); }
+  .ds-preview-side { display: none; }
+}

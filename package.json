@@ -34,6 +34,7 @@
     "prompt-optimization.html",
     "prompt-historylog.html",
     "frameworks.html",
+    "deckscript.html",
     "server.js",
     "extension.js",
     "config.json",
@@ -137,7 +138,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/attach.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js test/deck-delivery.test.js test/fragment-modules.test.js test/p3-contracts.test.js test/obsidian-lifecycle.test.js test/frontend-build.test.js test/data-dir.test.js test/frameworks-page.test.js",
+    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/attach.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js test/deck-delivery.test.js test/fragment-modules.test.js test/p3-contracts.test.js test/obsidian-lifecycle.test.js test/frontend-build.test.js test/data-dir.test.js test/frameworks-page.test.js test/deckscript.test.js",
     "check:package-assets": "node scripts/check-package-assets.js",
     "check:obsidian-assets": "node scripts/check-package-assets.js --assets=release/vibecodingsop --report=tmp/package-assets-obsidian.json",
     "migrate": "node scripts/vcsop-data.js"

@@ -1,0 +1,73 @@
+{
+  "schema": "vcsop-audience-scenario/1",
+  "id": "course-handout",
+  "name": "课程讲义",
+  "group": "讲座与教学",
+  "tags": [
+    "讲义",
+    "教学",
+    "概念"
+  ],
+  "source": "builtin",
+  "description": "面向学习者（课上听讲或课后阅读）：概念定义、例题、常见误区。",
+  "enabled": true,
+  "favorite": false,
+  "audience": {
+    "roles": "学习者（课上听讲或课后阅读）",
+    "concerns": [
+      "概念定义",
+      "例题",
+      "常见误区"
+    ]
+  },
+  "purpose": {
+    "goal": "让学习者掌握概念并会做例题",
+    "outcome": "学习者能独立复述定义并完成课后练习"
+  },
+  "questions": [
+    "这个概念和相邻概念的区别？",
+    "例题每一步为什么这样做？"
+  ],
+  "narrative": [
+    "学习目标",
+    "前置知识",
+    "概念与定义",
+    "例题或推导",
+    "常见误区",
+    "小结与练习"
+  ],
+  "focus": [
+    "概念与例题"
+  ],
+  "condense": [
+    "背景与学术争论压成一句"
+  ],
+  "omit": [
+    "研究历史",
+    "作者介绍"
+  ],
+  "keep": [
+    "定义、定理与适用条件",
+    "例题步骤与答案",
+    "易错点"
+  ],
+  "mustInclude": [],
+  "mustExclude": [],
+  "evidence": [
+    "例题",
+    "示意图",
+    "对照表"
+  ],
+  "highlight": [
+    "一个贯穿全文的例题"
+  ],
+  "notes": "none",
+  "depth": "detailed",
+  "checks": [
+    "每个概念是否有定义和例子",
+    "例题是否逐步写出推理",
+    "是否列出常见误区",
+    "小结是否覆盖学习目标"
+  ],
+  "updatedAt": ""
+}

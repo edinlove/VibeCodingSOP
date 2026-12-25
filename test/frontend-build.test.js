@@ -16,7 +16,7 @@ const WORK = fs.mkdtempSync(path.join(TMPROOT, 'p4-'));
 const PKG = path.join(WORK, 'pkg');
 const DIST = path.join(ROOT, 'dist');
 const build = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-frontend.js')], { cwd: ROOT, encoding: 'utf8' });
-test('P4：build-frontend 退出 0，6 页面（含 frameworks.html）引用哈希脚本，产物不含 src/', () => {
+test('P4：build-frontend 退出 0，7 页面（含 frameworks.html、deckscript.html）引用哈希脚本，产物不含 src/', () => {
   assert.equal(build.status, 0, build.stdout + build.stderr);
   fs.cpSync(DIST, PKG, { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'hosts', 'server.js'), path.join(PKG, 'server.js'));
@@ -24,7 +24,7 @@ test('P4：build-frontend 退出 0，6 页面（含 frameworks.html）引用哈�
   fs.cpSync(path.join(ROOT, 'js'), path.join(PKG, 'js'), { recursive: true });
   const report = JSON.parse(fs.readFileSync(path.join(TMPROOT, 'frontend-build.json'), 'utf8'));
   assert.ok(report.ok, report.errors.join('\n'));
-  assert.deepEqual(Object.keys(report.pages).sort(), ['frameworks.html', 'index.html', 'prompt-historylog.html', 'prompt-library.html', 'prompt-optimization.html', 'table-viewer.html']);
+  assert.deepEqual(Object.keys(report.pages).sort(), ['deckscript.html', 'frameworks.html', 'index.html', 'prompt-historylog.html', 'prompt-library.html', 'prompt-optimization.html', 'table-viewer.html']);
   for (const [page, scripts] of Object.entries(report.pages)) {
     assert.ok(scripts.length, page);
     for (const s of scripts) assert.match(s, /^\/?assets\/.+\.js$/, page + ' ' + s);

@@ -13,10 +13,12 @@ const fs = require('fs');
 const path = require('path');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(PROJECT_ROOT, 'dist');
-const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html', 'frameworks.html'];
+// 2026-12-25 阶段 B：deckscript.html（DeckScript：面向对象内容提示词 b）
+const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html', 'frameworks.html', 'deckscript.html'];
 // 运行时静态文件（不进 Vite 模块图，由复制插件带入；宿主在包根相对路径读取）
 const REQUIRED_STATIC = [
   'js/parser.js', 'js/deck-framework.js', 'js/library-defaults.js', 'js/framework-instantiate.js',
+  'js/deckscript-generate.js',
   'assets/marked.min.js', 'assets/icon-logo.png',
   // 2026-12-24 节点挂载：入口与画布图标
   'assets/icon-attach.png', 'assets/icon-referencefile.png', 'assets/icon-hyperlink.png', 'assets/icon-mindmap-open.png', 'assets/icon-mindmap-close.png',

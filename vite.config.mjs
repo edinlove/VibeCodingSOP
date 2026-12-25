@@ -53,6 +53,7 @@ export default defineConfig({
         historylog: page('prompt-historylog.html'),
         tableViewer: page('table-viewer.html'),
         frameworks: page('frameworks.html'),
+        deckscript: page('deckscript.html'),
       },
     },
   },

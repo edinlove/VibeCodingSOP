@@ -1,0 +1,475 @@
+// 2026-12-25 阶段 B（DeckScript）：面向对象内容提示词（b）组装器。
+// 纯函数、零依赖，CommonJS + 浏览器兼容写法（与 js/deck-framework.js 一致），供 hosts/server.js 与测试共用。
+// VCSOP 不调用大模型：本模块只把“全量内容脚本 a + 场景模板 + 页面选项”拼成给大模型用的提示词 b。
+// 设计依据：《VCSOP-DeckScript面向对象内容脚本设计方案》第 4、5.5、9 节。
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.DeckScriptGenerate = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const SCENARIO_SCHEMA = 'vcsop-audience-scenario/1';
+  const CONFIG_SCHEMA = 'vcsop-scenario-config/1';
+  const SCRIPT_SCHEMA = 'vcsop-audience-script/1';
+  const DEFAULT_MAX_CHARS = 30000;
+  const EMBED_EXTS = ['.md', '.markdown', '.txt', '.text', '.html', '.htm'];
+  const DEPTH_LABEL = { concise: '精炼', standard: '标准', detailed: '详尽' };
+  const NOTES_LABEL = { speaker: '讲稿备注', qa: 'Q&A 预案', none: '不写备注' };
+  const DEPTH_RULE = {
+    concise: '每页 3–4 条要点，每条正文 20–45 字；只保留对主线有用的内容。',
+    standard: '每页 3–5 条要点，每条“标题：正文”，标题 4–12 字，正文 30–60 字。',
+    detailed: '每页 4–7 条要点，每条正文 40–80 字，可保留更多论据、数据与案例细节。'
+  };
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  function stampNow(d) {
+    d = d || new Date();
+    return '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+  function str(v) { return v == null ? '' : String(v); }
+  function strList(v, max) {
+    if (!Array.isArray(v)) return [];
+    const out = [], seen = new Set();
+    for (const x of v) {
+      const s = str(x).trim();
+      if (!s || seen.has(s)) continue;
+      seen.add(s); out.push(s);
+      if (max && out.length >= max) break;
+    }
+    return out;
+  }
+  // 文件名片段：非法字符替换为 -，去首尾点与空格，限长
+  function sanitizeSegment(s, max) {
+    let v = str(s).replace(/[\x00-\x1f\x7f\/\\:*?"<>|]/g, '-').replace(/\s+/g, '-');
+    v = v.replace(/^[-.]+/, '').replace(/[-.]+$/, '');
+    if (!v) v = 'untitled';
+    const lim = max || 60;
+    return v.length > lim ? v.slice(0, lim) : v;
+  }
+  function extOf(name) { const m = /(\.[^.\\/]+)$/.exec(str(name)); return m ? m[1].toLowerCase() : ''; }
+  // md/txt/html 可内嵌；其余（含 pdf）只能引用模式
+  function detectSourceMode(name) { return EMBED_EXTS.indexOf(extOf(name)) >= 0 ? 'embed' : 'reference'; }
+
+  // ---------- HTML → Markdown（仅用于内嵌到 b；源文件不改） ----------
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', hellip: '…', mdash: '—', ndash: '–', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', middot: '·', times: '×' };
+  function decodeEnt(s) {
+    return str(s).replace(/&#x([0-9a-f]+);/gi, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch (_) { return m; } })
+      .replace(/&#(\d+);/g, (m, d) => { try { return String.fromCodePoint(parseInt(d, 10)); } catch (_) { return m; } })
+      .replace(/&([a-z]+);/gi, (m, n) => (ENT[n.toLowerCase()] !== undefined ? ENT[n.toLowerCase()] : m));
+  }
+  function htmlToMarkdown(html) {
+    let s = str(html).replace(/^\uFEFF/, '');
+    s = s.replace(/<!--[\s\S]*?-->/g, '');
+    s = s.replace(/<(script|style|noscript|svg|template|head)\b[\s\S]*?<\/\1>/gi, '');
+    s = s.replace(/<br\s*\/?>/gi, '\n');
+    s = s.replace(/<hr\s*\/?>/gi, '\n---\n');
+    s = s.replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (m, code) => '\n```\n' + decodeEnt(code.replace(/<[^>]+>/g, '')) + '\n```\n');
+    s = s.replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, (m, c) => '`' + decodeEnt(c.replace(/<[^>]+>/g, '')) + '`');
+    s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (m, t, c) => '**' + c.trim() + '**');
+    s = s.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (m, t, c) => '*' + c.trim() + '*');
+    s = s.replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (m, href, c) => { const t = c.replace(/<[^>]+>/g, '').trim(); return href && /^https?:/i.test(href) && t ? t + '（' + href + '）' : t; });
+    s = s.replace(/<img\b[^>]*alt="([^"]*)"[^>]*>/gi, (m, alt) => (alt ? '［图片：' + alt + '］' : ''));
+    s = s.replace(/<img\b[^>]*>/gi, '［图片］');
+    s = s.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (m, t) => '\n' + tableToMd(t) + '\n');
+    s = s.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (m, c) => '\n' + c.split('\n').map(l => (l.trim() ? '> ' + l.trim() : '')).join('\n') + '\n');
+    s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (m, lv, c) => '\n' + '#'.repeat(Number(lv)) + ' ' + c.replace(/<[^>]+>/g, '').trim() + '\n');
+    s = s.replace(/<li\b[^>]*>/gi, '\n- ');
+    s = s.replace(/<\/(p|div|section|article|header|footer|li|ul|ol|h[1-6]|tr|dl|dt|dd)>/gi, '\n');
+    s = s.replace(/<(p|div|section|article|header|footer|ul|ol|dl|tr|td|th|dt|dd)\b[^>]*>/gi, '\n');
+    s = s.replace(/<[^>]+>/g, '');
+    s = decodeEnt(s);
+    s = s.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n');
+    return s.trim();
+  }
+  function tableToMd(t) {
+    const rows = [];
+    const trRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+    let m;
+    while ((m = trRe.exec(t))) {
+      const cells = [];
+      const cRe = /<(t[dh])\b[^>]*>([\s\S]*?)<\/\1>/gi;
+      let c, head = false;
+      while ((c = cRe.exec(m[1]))) { if (c[1].toLowerCase() === 'th') head = true; cells.push(decodeEnt(c[2].replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim()); }
+      if (cells.length) rows.push({ cells, head });
+    }
+    if (!rows.length) return '';
+    const out = ['| ' + rows[0].cells.join(' | ') + ' |', '| ' + rows[0].cells.map(() => '---').join(' | ') + ' |'];
+    rows.slice(1).forEach(r => out.push('| ' + r.cells.join(' | ') + ' |'));
+    return out.join('\n');
+  }
+
+  // ---------- 超长拆分（按 # / ## 标题；单节过长再按段落硬切） ----------
+  function splitByHeadings(text, maxChars) {
+    const max = Math.max(2000, Number(maxChars) || DEFAULT_MAX_CHARS);
+    const lines = str(text).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n');
+    const sections = [];
+    let cur = { title: '前言', lines: [] };
+    let sawHeading = false;
+    for (const line of lines) {
+      const h = /^(#{1,2})\s+(.+)$/.exec(line);
+      if (h) { if (cur.lines.length || sawHeading) sections.push(cur); cur = { title: h[2].trim(), lines: [line] }; sawHeading = true; }
+      else cur.lines.push(line);
+    }
+    sections.push(cur);
+    if (!sawHeading) return hardSplit(str(text), max);
+    const parts = [];
+    let buf = null;
+    for (const sec of sections) {
+      const t = sec.lines.join('\n').replace(/^\n+|\n+$/g, '');
+      if (!t) continue;
+      if (t.length > max) { if (buf) { parts.push(buf); buf = null; } hardSplit(t, max).forEach(p => parts.push(p)); continue; }
+      if (buf && buf.length + t.length + 2 > max) { parts.push(buf); buf = null; }
+      buf = buf === null ? t : buf + '\n\n' + t;
+    }
+    if (buf) parts.push(buf);
+    return parts.length ? parts : [str(text)];
+  }
+  function hardSplit(text, max) {
+    const paras = str(text).replace(/\r\n/g, '\n').split(/\n{2,}/);
+    const out = []; let buf = '';
+    for (const p of paras) {
+      if (p.length > max) {
+        if (buf) { out.push(buf); buf = ''; }
+        for (let i = 0; i < p.length; i += max) out.push(p.slice(i, i + max));
+        continue;
+      }
+      if (buf && buf.length + p.length + 2 > max) { out.push(buf); buf = p; }
+      else buf = buf ? buf + '\n\n' + p : p;
+    }
+    if (buf) out.push(buf);
+    return out.length ? out : [''];
+  }
+
+  // ---------- 场景字段规范化 ----------
+  function normalizeScenario(raw) {
+    raw = raw && typeof raw === 'object' ? raw : {};
+    const aud = raw.audience && typeof raw.audience === 'object' ? raw.audience : {};
+    const pur = raw.purpose && typeof raw.purpose === 'object' ? raw.purpose : {};
+    return {
+      schema: SCENARIO_SCHEMA,
+      id: sanitizeSegment(raw.id || 'custom', 64),
+      name: str(raw.name || '自定义场景').trim().slice(0, 80) || '自定义场景',
+      group: str(raw.group || '').trim().slice(0, 40),
+      tags: strList(raw.tags, 30),
+      source: raw.source === 'builtin' || raw.source === 'builtin-modified' || raw.source === 'custom' || raw.source === 'missing' ? raw.source : 'custom',
+      description: str(raw.description || '').trim().slice(0, 600),
+      enabled: raw.enabled !== false,
+      favorite: raw.favorite === true,
+      audience: { roles: str(aud.roles || '').trim().slice(0, 200), concerns: strList(aud.concerns, 20) },
+      purpose: { goal: str(pur.goal || '').trim().slice(0, 300), outcome: str(pur.outcome || '').trim().slice(0, 300) },
+      questions: strList(raw.questions, 12),
+      narrative: strList(raw.narrative, 24),
+      focus: strList(raw.focus, 20),
+      condense: strList(raw.condense, 20),
+      omit: strList(raw.omit, 20),
+      keep: strList(raw.keep, 20),
+      mustInclude: strList(raw.mustInclude, 30),
+      mustExclude: strList(raw.mustExclude, 30),
+      evidence: strList(raw.evidence, 20),
+      highlight: strList(raw.highlight, 20),
+      notes: raw.notes === 'qa' || raw.notes === 'none' ? raw.notes : 'speaker',
+      depth: raw.depth === 'concise' || raw.depth === 'detailed' ? raw.depth : 'standard',
+      checks: strList(raw.checks, 20),
+      updatedAt: str(raw.updatedAt || '')
+    };
+  }
+
+  // ---------- 输出文件名 ----------
+  function outputBaseName(srcNames, scenarioId, stamp) {
+    const first = Array.isArray(srcNames) && srcNames.length ? srcNames[0] : 'source';
+    const base = sanitizeSegment(str(first).replace(/\.[^.]+$/, ''), 60);
+    return base + '-面向对象-' + sanitizeSegment(scenarioId || 'custom', 40) + '-' + stamp;
+  }
+
+  // ---------- 第 6 节：c 结构规范 ----------
+  function cSpec(opts) {
+    const lines = [];
+    lines.push('请按下面这个结构写出内容脚本 c（Markdown）。c 要能直接交给幻灯片编译器（如 pku_ppt_try、Marp、Slidev 或阶段 C 编译器）排版。');
+    lines.push('');
+    lines.push('```markdown');
+    lines.push('# <题目>（面向：<场景名>）');
+    lines.push('> 来源：<a 文件名> ｜ 场景：<场景名> ｜ 主线：<一句话>');
+    lines.push('');
+    lines.push('## 第 1 章 <章节名>');
+    lines.push('### 1.1 <论断式页标题>');
+    lines.push('- 页类型：封面 / 目录 / 章节扉页 / 内容 / 总结');
+    lines.push('- 一句话主旨：<对方记住这一页的一句话>');
+    lines.push('- 要点：');
+    lines.push('  1. <标题>：<正文>');
+    lines.push('  2. …');
+    lines.push('- 结构化素材（有则写，无则整段省略）：');
+    lines.push('  - 数据：<label> <value><单位> <变化> ｜ 来源：<a 章节>');
+    lines.push('  - 对比：<左侧标题> vs <右侧标题>，各 2–4 条');
+    lines.push('  - 时间线：<时间> <事件> <说明>');
+    lines.push('  - 流程：<步骤 1> → <步骤 2> → …');
+    lines.push('- 视觉意图：<图表 / 示意图 / 照片的内容描述，不指定模板、配色>');
+    lines.push('- 讲稿备注：<口语化，现场讲时；按第 5 节的备注要求>');
+    lines.push('- 来源：<a 中的章节 / 小节名>');
+    lines.push('');
+    lines.push('## 附录 A：裁剪说明');
+    lines.push('- 展开：<哪些议题被展开>');
+    lines.push('- 压缩：<哪些被压成一句，在哪一页>');
+    lines.push('- 省略：<哪些没出现>');
+    lines.push('');
+    lines.push('## 附录 B：关键问题与回答要点');
+    lines.push('- 问：<关键问题 1>');
+    lines.push('  答：<基于 a 内容的回答要点，2–3 条，标注来源>');
+    lines.push('```');
+    lines.push('');
+    lines.push('约束：封面、目录、章节扉页、总结页都算页；每个内容页至少 2 条要点；不要在 c 里写布局名、配色、字号、模板名（这些属于阶段 C）。');
+    if (opts && opts.toolFormat === 'pku') {
+      lines.push('');
+      lines.push('输出目标工具为 pku_ppt_try 一类“文稿 + 大模型排版”的工具：`#` 只用于题目，`##` 只用于章节（3–6 章），`###` 用于页；每页要点与结构化素材用普通段落或列表写在页下，便于工具把章节映射成幻灯片章节。');
+    }
+    if (!opts || opts.jsonAppendix !== false) {
+      lines.push('');
+      lines.push('**附录 C：结构化附录（必须输出）**——在 c 末尾加一个 ```json 代码块，内容是：');
+      lines.push('');
+      lines.push('```json');
+      lines.push(JSON.stringify({
+        schema: SCRIPT_SCHEMA,
+        kind: 'vcsop-audience-script',
+        scenario: '<场景 id>',
+        title: '<题目>',
+        chapters: [{ id: 'c1', title: '<章节名>', pages: [{ id: 'p1', role: 'content', title: '<页标题>', keyMessage: '<一句话主旨>', bullets: [{ text: '<标题：正文>', source: '<a 章节>' }], data: [{ label: '', value: '', delta: '', source: '' }], compare: { left: { title: '', points: [] }, right: { title: '', points: [] } }, timeline: [{ when: '', title: '', body: '' }], steps: [''], visualIntent: '', speakerNotes: '', todo: [] }] }],
+        questions: [{ q: '<关键问题>', a: ['<回答要点>'] }],
+        crop: { expanded: [], condensed: [], omitted: [] }
+      }, null, 2));
+      lines.push('```');
+      lines.push('JSON 必须与正文一致；没有的字段用空数组或空字符串，不要编造数字。');
+    }
+    return lines.join('\n');
+  }
+
+  // ---------- 组装 b ----------
+  function notesRule(sc) {
+    const dur = sc.durationMin ? '本次讲述约 ' + sc.durationMin + ' 分钟，备注长度按 1 页 1–2 分钟估算。' : '';
+    if (sc.notes === 'qa') return '不写逐页讲稿备注；在附录 B 写关键问题与回答要点（2–3 条，标注来源）。' + dur;
+    if (sc.notes === 'none') return '不写讲稿备注（阅读材料）。' + dur;
+    return '每页写 60–150 字口语化的讲稿备注：这一页为什么讲、要强调什么、如何过渡到下一页。' + dur;
+  }
+
+  function buildPrompt(opts) {
+    opts = opts || {};
+    const sc = normalizeScenario(opts.scenario);
+    const ov = opts.overrides && typeof opts.overrides === 'object' ? opts.overrides : {};
+    const options = Object.assign({ maxChars: DEFAULT_MAX_CHARS, jsonAppendix: true, toolFormat: 'generic' }, opts.options || {});
+    const stamp = options.stamp || stampNow(options.now ? new Date(options.now) : new Date());
+    const generatedAt = options.now ? new Date(options.now).toISOString() : new Date().toISOString();
+    const sources = Array.isArray(opts.sources) ? opts.sources.filter(s => s && s.name) : [];
+    const extras = Array.isArray(opts.extras) ? opts.extras.filter(x => x && x.name) : [];
+    const diagnostics = [];
+    // 页面“内容策略”覆盖：传字符串（逗号/换行分隔）或数组；未传 = 用场景默认
+    const listOv = (k, max) => (ov[k] == null ? sc[k].slice() : strList(Array.isArray(ov[k]) ? ov[k] : splitText(ov[k]), max || 30));
+    const scenario = {
+      id: sc.id, name: sc.name,
+      audience: { roles: str(ov.audience != null && ov.audience !== '' ? ov.audience : sc.audience.roles).trim(), concerns: sc.audience.concerns.slice() },
+      purpose: { goal: str(ov.purpose != null && ov.purpose !== '' ? ov.purpose : sc.purpose.goal).trim(), outcome: sc.purpose.outcome },
+      questions: listOv('questions', 12),
+      narrative: listOv('narrative', 24), focus: listOv('focus', 20), condense: listOv('condense', 20), omit: listOv('omit', 20), keep: listOv('keep', 20),
+      mustInclude: strList(ov.mustInclude != null ? splitText(ov.mustInclude) : sc.mustInclude, 30),
+      mustExclude: strList(ov.mustExclude != null ? splitText(ov.mustExclude) : sc.mustExclude, 30),
+      evidence: listOv('evidence', 20), highlight: listOv('highlight', 20),
+      notes: ['speaker', 'qa', 'none'].indexOf(ov.notes) >= 0 ? ov.notes : sc.notes,
+      depth: ['concise', 'standard', 'detailed'].indexOf(ov.depth) >= 0 ? ov.depth : sc.depth,
+      checks: sc.checks.slice(),
+      durationMin: Math.max(0, Math.min(600, parseInt(ov.durationMin, 10) || 0)) || 0
+    };
+    const addendum = str(ov.addendum || '').trim();
+    if (!sources.length) diagnostics.push({ severity: 'error', code: 'NO_SOURCE', message: '未选择源脚本（a）：请在第 3 节选入全量内容脚本' });
+    if (!scenario.audience.roles) diagnostics.push({ severity: 'warn', code: 'NO_AUDIENCE', message: '受众为空：建议填写受众或从场景库选一个场景' });
+    if (!scenario.narrative.length) diagnostics.push({ severity: 'warn', code: 'NO_NARRATIVE', message: '场景没有主线骨架：大模型将自行组织章节顺序' });
+
+    const embed = [], refs = [];
+    sources.forEach(s => {
+      const mode = s.mode === 'reference' ? 'reference' : (s.mode === 'embed' ? 'embed' : detectSourceMode(s.name));
+      if (mode === 'reference') refs.push(s);
+      else embed.push(s);
+    });
+    if (refs.length) diagnostics.push({ severity: 'info', code: 'REFERENCE_MODE', message: '以下文件按附件引用（b 不含正文，需与大模型对话时一并上传）：' + refs.map(s => s.name).join('、') });
+
+    // 内嵌正文：单源可直接拆分；多源按顺序拼接后统一拆分
+    let parts = [];
+    if (embed.length) {
+      const joined = embed.map(s => (embed.length > 1 ? '<!-- 源文件：' + s.name + ' -->\n' : '') + normalizeText(s.text, s.ext)).join('\n\n');
+      const total = joined.length;
+      parts = total > options.maxChars ? splitByHeadings(joined, options.maxChars) : [joined];
+      if (parts.length > 1) diagnostics.push({ severity: 'warn', code: 'SPLIT', message: '源脚本约 ' + total + ' 字符，超过 ' + options.maxChars + '，已拆成 ' + parts.length + ' 份 part + 1 份合并指令' });
+    }
+
+    const names = sources.map(s => s.name);
+    const base = outputBaseName(names, sc.id, stamp);
+    const files = [];
+    if (!embed.length) {
+      files.push({ name: base + '.md', part: 0, parts: 0, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: '', total: 0, partTitle: '', partIdx: 0, partCount: 0, generatedAt, sc }) });
+    } else if (parts.length === 1) {
+      files.push({ name: base + '.md', part: 0, parts: 1, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: parts[0], total: parts[0].length, partTitle: '', partIdx: 1, partCount: 1, generatedAt, sc }) });
+    } else {
+      parts.forEach((p, i) => {
+        const firstLine = (/^(#{1,6})\s+(.+)$/m.exec(p) || []);
+        const partTitle = (firstLine[2] || ('第 ' + (i + 1) + ' 部分')).trim().slice(0, 80);
+        files.push({ name: base + '-part' + (i + 1) + 'of' + parts.length + '.md', part: i + 1, parts: parts.length, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: p, total: p.length, partTitle, partIdx: i + 1, partCount: parts.length, generatedAt, sc }) });
+      });
+      files.push({ name: base + '-assemble.md', part: 0, parts: parts.length, assemble: true, content: renderAssemble({ scenario, sc, files, refs, options }) });
+    }
+    return { files, diagnostics, scenario: sc, base, totalChars: sources.reduce((n, s) => n + (Number(s.size) || 0), 0) };
+  }
+
+  function normalizeText(text, ext) {
+    let t = str(text).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+    if (ext === '.html' || ext === '.htm' || /\.html?$/i.test(ext || '')) t = htmlToMarkdown(t);
+    return t.trim();
+  }
+  function splitText(t) { return str(t).split(/[,，、;；\n]+/).map(s => s.trim()).filter(Boolean); }
+  function bullets(list, empty) { return list && list.length ? list.map(x => '- ' + x).join('\n') : '- ' + (empty || '无（由大模型判断）'); }
+  function ordered(list, empty) { return list && list.length ? list.map((x, i) => (i + 1) + '. ' + x).join('\n') : '- ' + (empty || '无（由大模型判断）'); }
+
+  function renderOne(c) {
+    const { scenario, addendum, extras, options, sources, embed, refs, body, partIdx, partCount, partTitle, generatedAt } = c;
+    const L = [];
+    L.push('# 面向对象内容提示词：' + scenario.name);
+    L.push('');
+    L.push('> 由 VCSOP DeckScript 生成于 ' + generatedAt + '；场景：' + scenario.name + '（' + scenario.id + '）');
+    L.push('> 源脚本：' + sources.map(s => s.name).join('、'));
+    L.push('');
+    L.push('## 0. 使用说明');
+    L.push('');
+    L.push('你是内容改写助手。请把第 3 节的“全量内容脚本 a”改写为一份面向本次场景的内容脚本 c，按第 6 节格式输出。只改写内容，不调用任何工具，不新增事实。');
+    L.push(refs.length ? '第 3 节列出了需要以附件提供的源脚本：开始前先阅读附件（' + refs.map(s => s.name).join('、') + '），以附件内容为准。' : '本文件已包含源脚本全文，无需其他附件。');
+    if (partCount > 1) {
+      L.push('');
+      L.push('**分段任务**：这是第 ' + partIdx + ' / ' + partCount + ' 部分（' + partTitle + '）。只改写本部分内容，保留其章节标题与来源；各部分写完后再按合并指令统一页编号、补附录 A/B。');
+    }
+    L.push('');
+    L.push('## 1. 角色与任务');
+    L.push('');
+    L.push('你是一位同时懂内容组织和现场表达的作者。本次场景是「' + scenario.name + '」。你的任务是：保留对本次场景有用的内容并展开成亮点，把次要内容压缩为一句，把无关内容删去，按第 4.1 节的主线重排，让读者或听众按这个顺序就能听懂、被说服。');
+    L.push('');
+    L.push('## 2. 受众与目的');
+    L.push('');
+    L.push('- 受众：' + (scenario.audience.roles || '（未填写，请按场景默认受众）'));
+    L.push('- 关注点：');
+    L.push(bullets(scenario.audience.concerns, '（未填写）'));
+    L.push('- 目的：' + (scenario.purpose.goal || '（未填写）'));
+    if (scenario.purpose.outcome) L.push('- 期望结果：' + scenario.purpose.outcome);
+    L.push('');
+    L.push('## 3. 全量内容脚本（只读输入）');
+    L.push('');
+    if (refs.length) {
+      L.push('以下文件请以附件形式阅读，以附件内容为准，不得凭记忆补写：');
+      refs.forEach(r => L.push('- 附件：' + r.name + (r.displayPath ? '（' + r.displayPath + '）' : '')));
+      L.push('');
+    }
+    if (embed.length && body) {
+      L.push('来源：' + embed.map(s => s.name).join('、') + '，本部分共 ' + body.length + ' 字符' + (partCount > 1 ? '（第 ' + partIdx + ' 部分）' : ''));
+      L.push('');
+      L.push('```text');
+      L.push(body);
+      L.push('```');
+    }
+    L.push('');
+    L.push('## 4. 内容策略');
+    L.push('');
+    L.push('### 4.1 主线骨架（按此顺序组织章节）');
+    L.push('');
+    L.push(ordered(scenario.narrative, '按内容自然顺序'));
+    L.push('');
+    L.push('### 4.2 焦点议题（展开，作为亮点）');
+    L.push('');
+    L.push(bullets(scenario.focus, '无'));
+    L.push('');
+    L.push('### 4.3 压缩为一句');
+    L.push('');
+    L.push(bullets(scenario.condense, '无'));
+    L.push('');
+    L.push('### 4.4 默认忽略（不出现，除非必须保留）');
+    L.push('');
+    L.push(bullets(scenario.omit, '无'));
+    L.push('');
+    L.push('### 4.5 必须保留的信息');
+    L.push('');
+    L.push(bullets(scenario.keep, '无'));
+    if (scenario.keep.length) { L.push(''); L.push('a 中属于上述类型的表格、数字、日期、里程碑、风险、待决事项照原样保留（可改表述，不可丢弃），并在 c 的结构化素材中逐项列出。'); }
+    L.push('');
+    L.push('### 4.6 必须包含 / 必须排除');
+    L.push('');
+    L.push('必须包含：' + (scenario.mustInclude.length ? scenario.mustInclude.join('、') : '无'));
+    L.push('');
+    L.push('必须排除：' + (scenario.mustExclude.length ? scenario.mustExclude.join('、') : '无'));
+    L.push('');
+    L.push('### 4.7 关键问题（c 必须能回答）');
+    L.push('');
+    L.push(bullets(scenario.questions, '无'));
+    L.push('');
+    L.push('### 4.8 证据与亮点手法');
+    L.push('');
+    L.push(bullets(scenario.evidence, '无'));
+    L.push('');
+    L.push(bullets(scenario.highlight, '无'));
+    L.push('');
+    L.push('### 4.9 补充说明');
+    L.push('');
+    L.push(addendum || '无');
+    L.push('');
+    L.push('### 4.10 补充资料（只列路径，不读取）');
+    L.push('');
+    L.push(extras.length ? extras.map(x => '- ' + (x.kind === 'dir' ? '文件夹：' : '文件：') + x.name + (x.displayPath ? '（' + x.displayPath + '）' : '')).join('\n') : '- 无');
+    if (extras.length) { L.push(''); L.push('补充资料只能作为“可参考的外部资料”提及；a 中没有的事实不得从补充资料直接写成断言，需要写入时标 {{待补:补充资料}}。'); }
+    L.push('');
+    L.push('## 5. 改写规则');
+    L.push('');
+    L.push('- 不得新增 a 中没有的事实、数字、引文；缺数据写 `{{待补:说明}}`');
+    L.push('- 每个数字保留单位、量级、正负号，并标注来源章节');
+    L.push('- 专有名词、方法名、公式符号照抄 a，不做同义替换');
+    L.push('- 保留 a 的章节归属：每页“来源”写 a 的章节或小节名');
+    L.push('- 篇幅倾向：' + DEPTH_LABEL[scenario.depth] + '。' + DEPTH_RULE[scenario.depth]);
+    L.push('- 讲稿备注：' + NOTES_LABEL[scenario.notes] + '。' + notesRule(scenario));
+    L.push('- 语言沿用 a 的语言；语气由 a 决定，不做统一');
+    L.push('');
+    L.push('## 6. 输出格式（c）');
+    L.push('');
+    L.push(cSpec({ jsonAppendix: options.jsonAppendix !== false, toolFormat: options.toolFormat }));
+    L.push('');
+    L.push('## 7. 自检清单');
+    L.push('');
+    const checks = scenario.checks.slice();
+    const common = ['焦点议题是否都已展开', '默认忽略项是否没有出现', '每个数字是否带单位和来源', '关键问题是否都能在 c 中找到回答', '必须包含项是否都在、必须排除项是否都不在'];
+    const jsonNote = options.jsonAppendix !== false ? '文末 JSON 附录与正文一致' : '结构符合第 6 节';
+    L.push(checks.concat(common, [jsonNote]).map(x => '- [ ] ' + x).join('\n'));
+    L.push('');
+    L.push('完成后先逐条自查，在正文开头一行写“自检：通过”或“自检：第 N 条未通过（原因）”。');
+    L.push('');
+    return L.join('\n');
+  }
+
+  function renderAssemble(c) {
+    const { scenario, sc, files, refs } = c;
+    const parts = files.filter(f => f.part > 0);
+    const L = [];
+    L.push('# 合并指令：面向对象内容提示词 ' + scenario.name);
+    L.push('');
+    L.push('源脚本较长，已拆成 ' + parts.length + ' 份提示词分别交给大模型。请把大模型对每份的输出按顺序合并成一份内容脚本 c：');
+    L.push('');
+    parts.forEach(p => {
+      const m = /第 \d+ \/ \d+ 部分（([^）]*)）/.exec(p.content || '');
+      L.push(p.part + '. ' + p.name + ' → 输出（' + ((m && m[1]) || ('第 ' + p.part + ' 部分')) + '）');
+    });
+    L.push('');
+    L.push('合并规则：');
+    L.push('- 按顺序拼接，页编号与章节编号统一连续');
+    L.push('- 目录、封面、总结页只保留一份（取第一部分的开头与最后一部分的结尾）');
+    L.push('- 补一份完整的附录 A 裁剪说明、附录 B 关键问题与回答要点、附录 C JSON 附录');
+    L.push('- 合并后按原提示词第 7 节自检清单逐条检查');
+    L.push('');
+    if (refs.length) { L.push('需要以附件提供的源脚本：' + refs.map(r => r.name).join('、')); L.push(''); }
+    L.push('场景：' + scenario.name + '（' + sc.id + '）；篇幅倾向：' + DEPTH_LABEL[scenario.depth] + '。');
+    L.push('');
+    return L.join('\n');
+  }
+
+  return {
+    SCENARIO_SCHEMA, CONFIG_SCHEMA, SCRIPT_SCHEMA, DEFAULT_MAX_CHARS, EMBED_EXTS, DEPTH_LABEL, NOTES_LABEL, DEPTH_RULE,
+    stampNow, sanitizeSegment, extOf, detectSourceMode, decodeEnt, htmlToMarkdown, splitByHeadings, hardSplit,
+    normalizeScenario, outputBaseName, cSpec, buildPrompt, normalizeText
+  };
+});

@@ -8,6 +8,7 @@ import { S } from './state.js';
 import { applyLineNumbersVisible } from '../../core/lineNumbers.js';
 import { initLibraryConfig, reloadLibraryConfig } from './libraryConfig.js';
 import { initFrameworkConfig, reloadFrameworkConfig } from './frameworkConfig.js';
+import { initScenarioConfig, reloadScenarioConfig } from './scenarioConfig.js';
 // 设置项与处理函数的挂接：state.js 是叶子模块（不导入其他页面模块），
 // 否则 state→settings→logs/md/files→state 会在模块加载期读取尚未初始化的 S（TDZ 报错）。
 S.SETTINGS_SELECTS.forEach(function (it) {
@@ -174,6 +175,47 @@ function initOptTreeConfig() {
     input.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); saveOptTreePath(input.value.trim()); } });
   }
 
+// 2026-12-25 DeckScript：“面向对象脚本工作目录”（config.json 的 deckScriptDir；留空 = <数据目录>/vcsop/deckscript）。
+function renderDeckScriptDirInfo(info) {
+    var input = document.getElementById('settingsDeckScriptDirInput');
+    var resolved = document.getElementById('settingsDeckScriptDirResolved');
+    if (!info) return;
+    if (input) { input.value = info.configured || ''; input.placeholder = '留空 = 默认目录（' + (info.defaultRoot || '') + '）'; }
+    if (resolved) resolved.textContent = (info.root || '') + (info.exists === false ? '（目录不存在，打开 DeckScript 时自动创建）' : '') + (info.isDefault ? '（默认）' : '');
+  }
+function loadDeckScriptDirInfo() {
+    if (!document.getElementById('settingsDeckScriptDirInput')) return;
+    fetch('/api/config/deckscript-dir').then(function(r) { return r.json(); })
+      .then(renderDeckScriptDirInfo)
+      .catch(function(e) { var el = document.getElementById('settingsDeckScriptDirResolved'); if (el) el.textContent = '读取失败：' + e.message; });
+  }
+function saveDeckScriptDirPath(p) {
+    fetch('/api/config/deckscript-dir', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p })
+    })
+      .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, j: j }; }); })
+      .then(function(res) {
+        if (!res.ok || res.j.error) { showToastMsg('保存失败：' + (res.j.message || res.j.error || '未知错误')); return; }
+        renderDeckScriptDirInfo(res.j);
+        var note = document.getElementById('settingsDeckScriptDirNote');
+        if (note) note.textContent = '已保存：' + res.j.root + '（写入 config.json，重启后保持）。DeckScript 页的“面向对象脚本工作目录”立即重新读取；页面上“打开”的其他文件夹只是临时浏览。';
+        showToastMsg('面向对象脚本工作目录已保存');
+        var fr = document.getElementById('deckscriptIframe');
+        if (fr && fr.getAttribute('src') && fr.contentWindow) { try { fr.contentWindow.postMessage({ type: 'RELOAD_DECKSCRIPT_DIR' }, '*'); } catch (_) {} }
+        if (S.currentFileName) addLog(S.currentFileName, 'success', '面向对象脚本工作目录已更新：' + res.j.root);
+      })
+      .catch(function() { showToastMsg('保存失败：网络错误'); });
+  }
+function initDeckScriptDirConfig() {
+    var saveBtn = document.getElementById('settingsDeckScriptDirSaveBtn');
+    var resetBtn = document.getElementById('settingsDeckScriptDirResetBtn');
+    var input = document.getElementById('settingsDeckScriptDirInput');
+    if (!saveBtn || !resetBtn || !input) return;
+    saveBtn.addEventListener('click', function() { saveDeckScriptDirPath(input.value.trim()); });
+    resetBtn.addEventListener('click', function() { input.value = ''; saveDeckScriptDirPath(''); });
+    input.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); saveDeckScriptDirPath(input.value.trim()); } });
+  }
+
 function syncSettingsExtraUI() {
     S.SETTINGS_SELECTS.forEach(function(item) {
       var el = document.getElementById(item.id);
@@ -188,7 +230,9 @@ function syncSettingsExtraUI() {
     // 打开设置时刷新 Library 配置（读取最新 config/library，避免显示旧数据）
     if (reloadLibraryConfig) reloadLibraryConfig();
     if (reloadFrameworkConfig) reloadFrameworkConfig();
+    if (reloadScenarioConfig) reloadScenarioConfig();
     loadOptTreeInfo();
+    loadDeckScriptDirInfo();
   }
 
 function initSettingsExtra() {
@@ -270,6 +314,8 @@ function initSettingsExtra() {
     initLibraryConfig();
     initFrameworkConfig();
     initOptTreeConfig();
+    initScenarioConfig();
+    initDeckScriptDirConfig();
   }
 
-export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initSettingsExtra, initOptTreeConfig, loadLogViewer, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };
+export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initDeckScriptDirConfig, initSettingsExtra, initOptTreeConfig, loadLogViewer, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };

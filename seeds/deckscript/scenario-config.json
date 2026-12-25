@@ -1,0 +1,104 @@
+{
+  "schema": "vcsop-scenario-config/1",
+  "groups": [
+    {
+      "id": "teaching",
+      "name": "讲座与教学",
+      "tags": [
+        "讲座",
+        "分享",
+        "讲义",
+        "教学"
+      ],
+      "ids": [
+        "academic-lecture",
+        "tech-sharing",
+        "course-handout"
+      ]
+    },
+    {
+      "id": "reporting",
+      "name": "汇报与沟通",
+      "tags": [
+        "汇报",
+        "进度",
+        "立项",
+        "开题",
+        "结题",
+        "验收"
+      ],
+      "ids": [
+        "project-progress",
+        "project-initiation",
+        "project-acceptance"
+      ]
+    },
+    {
+      "id": "research",
+      "name": "学术研究与实证",
+      "tags": [
+        "论文",
+        "答辩",
+        "学术",
+        "实证",
+        "科研",
+        "组会"
+      ],
+      "ids": [
+        "thesis-defense",
+        "empirical-report",
+        "group-meeting"
+      ]
+    }
+  ],
+  "tags": [
+    "讲座",
+    "综述",
+    "前沿",
+    "分享",
+    "技术",
+    "实践",
+    "讲义",
+    "教学",
+    "概念",
+    "进度",
+    "决策",
+    "立项",
+    "开题",
+    "计划",
+    "结题",
+    "验收",
+    "成果",
+    "论文",
+    "答辩",
+    "学术",
+    "实证",
+    "因果",
+    "数据",
+    "组会",
+    "进展",
+    "科研"
+  ],
+  "sources": [
+    {
+      "id": "builtin",
+      "name": "内置"
+    },
+    {
+      "id": "builtin-modified",
+      "name": "内置·已修改"
+    },
+    {
+      "id": "custom",
+      "name": "自定义"
+    },
+    {
+      "id": "missing",
+      "name": "文件缺失"
+    }
+  ],
+  "display": {
+    "showDisabled": false,
+    "perRow": 3
+  }
+}

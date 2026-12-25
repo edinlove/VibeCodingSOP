@@ -13,6 +13,8 @@ const BASE_DIR = process.env.VCSOP_STATIC_DIR
   : (fs.existsSync(path.join(__dirname, 'index.html')) ? __dirname : path.join(__dirname, '..'));
 // D9-A：交付包 md 由归档 JSON 用当前渲染器重新生成（与浏览器共用 js/deck-framework.js）。
 const DeckFramework = require(path.join(BASE_DIR, 'js', 'deck-framework.js'));
+// 2026-12-25 阶段 B（DeckScript）：面向对象内容提示词 b 组装器（纯函数，零依赖；VCSOP 不调用大模型）。
+const DeckScriptGen = require(path.join(BASE_DIR, 'js', 'deckscript-generate.js'));
 // WORK_DIR：数据存储根目录。插件调用 startServer(port, workDir) 显式指定，
 // 不依赖 require.cache / require.resolve（Obsidian 的 require 不支持这些 Node 专有接口）。
 // 独立部署仍可用 MD2MIND_WORK_DIR 或默认 BASE_DIR（插件代码目录）。
@@ -744,6 +746,175 @@ function saveFrameworkConfig(raw) {
   writeAtomic(file, JSON.stringify(cfg, null, 2) + '\n');
   return cfg;
 }
+// ---------- DeckScript（阶段 B：面向对象内容提示词，2026-12-25） ----------
+// 存储（Q10，固定在数据目录内，三端一致；与“面向对象脚本工作目录”无关）：
+//   <数据目录>/vcsop/deckscript/scenarios/<id>.json  一个场景一个文件
+//   <数据目录>/vcsop/deckscript/scenario-config.json 场景库分组 / 标签 / 来源 / 显示
+//   修改前备份到 backups/deckscript/<原名>.<时间戳>.<reason>.bak
+// 生成的 b 写到 deckscriptRoot()（config.json 的 deckScriptDir，默认 <数据目录>/vcsop/deckscript/）。
+function deckscriptDefaultRoot() { return path.join(WORK_DIR, 'deckscript'); }
+function deckscriptRoot() {
+  const cfg = readProjectConfig();
+  const v = typeof cfg.deckScriptDir === 'string' ? cfg.deckScriptDir.trim() : '';
+  const def = deckscriptDefaultRoot();
+  if (!v) return { configured: '', root: def, defaultRoot: def };
+  return { configured: v, root: path.resolve(WORK_DIR, v), defaultRoot: def };
+}
+function scenarioRoot() { return path.join(deckscriptDefaultRoot(), 'scenarios'); }
+function scenarioConfigPath() { return path.join(deckscriptDefaultRoot(), 'scenario-config.json'); }
+function deckscriptBakDir() { return path.join(BACKUP_ROOT, 'deckscript'); }
+function scenarioRel(id) { return 'deckscript/scenarios/' + id + '.json'; }
+function validScenarioId(id) { return typeof id === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(id); }
+// 种子里的场景（内置原文，用于“恢复默认”与来源判断）
+function seedScenarioText(id) {
+  if (!validScenarioId(id)) return '';
+  try { return fs.readFileSync(path.join(seedsDir(), 'deckscript', 'scenarios', id + '.json'), 'utf8'); } catch (_) { return ''; }
+}
+function scenarioSource(userFile, seedText) {
+  if (!seedText) return 'custom';
+  try { return fs.readFileSync(userFile, 'utf8').replace(/\r\n/g, '\n') === seedText.replace(/\r\n/g, '\n') ? 'builtin' : 'builtin-modified'; } catch (_) { return 'custom'; }
+}
+function buildScenarioCatalog() {
+  const root = scenarioRoot();
+  const out = [];
+  let names = [];
+  try { names = fs.readdirSync(root).filter(n => /\.json$/i.test(n) && n.toLowerCase() !== 'scenario-config.json').sort(); } catch (_) { return { scenarios: out }; }
+  for (const n of names) {
+    const file = path.join(root, n);
+    const raw = readJsonSafe(file);
+    if (!raw || typeof raw !== 'object') continue;
+    const sc = DeckScriptGen.normalizeScenario(raw);
+    const seedText = seedScenarioText(sc.id);
+    out.push(Object.assign(sc, { path: 'vcsop/deckscript/scenarios/' + n, source: scenarioSource(file, seedText), seedAvailable: !!seedText }));
+  }
+  return { scenarios: out };
+}
+function findScenario(id) {
+  const hit = buildScenarioCatalog().scenarios.find(s => s.id === id);
+  if (!hit) { const e = new Error('场景不存在：' + id); e.status = 404; throw e; }
+  return hit;
+}
+function writeScenarioFile(file, data, reason) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (fs.existsSync(file)) createBackup(file, deckscriptBakDir(), reason || 'edit');
+  const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  fs.renameSync(tmp, file);
+}
+function saveScenario(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { const e = new Error('场景格式错误'); e.status = 400; throw e; }
+  if (!raw.id || !validScenarioId(String(raw.id))) { const e = new Error('场景 id 只能包含小写字母、数字、点、下划线、短横线'); e.status = 400; throw e; }
+  if (!String(raw.name == null ? '' : raw.name).trim()) { const e = new Error('场景名称不能为空'); e.status = 400; throw e; }
+  if (!raw.audience || !String(raw.audience.roles == null ? '' : raw.audience.roles).trim()) { const e = new Error('场景受众不能为空'); e.status = 400; throw e; }
+  const sc = DeckScriptGen.normalizeScenario(raw);
+  sc.updatedAt = new Date().toISOString();
+  const file = path.join(scenarioRoot(), sc.id + '.json');
+  writeScenarioFile(file, sc, 'edit');
+  return findScenario(sc.id);
+}
+function duplicateScenario(id, newId, name) {
+  const src = findScenario(id);
+  const nid = String(newId || '').trim();
+  if (!validScenarioId(nid)) { const e = new Error('新场景 id 只能包含小写字母、数字、点、下划线、短横线'); e.status = 400; throw e; }
+  if (fs.existsSync(path.join(scenarioRoot(), nid + '.json'))) { const e = new Error('场景 id 已存在：' + nid); e.status = 409; throw e; }
+  const copy = Object.assign({}, src, { id: nid, name: String(name || (src.name + '（副本）')).trim().slice(0, 80), source: 'custom', favorite: false });
+  delete copy.path; delete copy.seedAvailable;
+  return saveScenario(copy);
+}
+function resetScenario(id) {
+  const hit = findScenario(id);
+  const text = seedScenarioText(hit.id);
+  if (!text) { const e = new Error('该场景没有内置版本，无法恢复默认'); e.status = 400; throw e; }
+  let seed; try { seed = JSON.parse(text); } catch (_) { const e = new Error('内置场景文件损坏'); e.status = 500; throw e; }
+  const data = DeckScriptGen.normalizeScenario(seed);
+  data.updatedAt = '';
+  writeScenarioFile(path.join(scenarioRoot(), hit.id + '.json'), data, 'reset');
+  return findScenario(hit.id);
+}
+function updateScenarioMeta(id, patch) {
+  const hit = findScenario(id);
+  const file = path.join(scenarioRoot(), path.basename(hit.path));
+  const data = readJsonSafe(file) || {};
+  let touched = false;
+  if (typeof patch.favorite === 'boolean') { data.favorite = patch.favorite; touched = true; }
+  if (typeof patch.enabled === 'boolean') { data.enabled = patch.enabled; touched = true; }
+  if (!touched) { const e = new Error('没有可保存的字段'); e.status = 400; throw e; }
+  writeScenarioFile(file, Object.assign(DeckScriptGen.normalizeScenario(data), { favorite: data.favorite === true, enabled: data.enabled !== false }), 'meta');
+  return findScenario(id);
+}
+function defaultScenarioConfig() {
+  const seedCfg = readJsonSafe(path.join(seedsDir(), 'deckscript', 'scenario-config.json'));
+  const groups = (seedCfg && Array.isArray(seedCfg.groups)) ? seedCfg.groups : [];
+  const tags = (seedCfg && Array.isArray(seedCfg.tags)) ? seedCfg.tags : [];
+  return {
+    schema: DeckScriptGen.CONFIG_SCHEMA,
+    groups: groups.map((g, i) => ({ id: String(g.id || ('group-' + (i + 1))), name: String(g.name || ('分组' + (i + 1))), tags: strList(g.tags, 30), ids: strList(g.ids, 50) })),
+    tags: strList(tags, 200),
+    sources: [
+      { id: 'builtin', name: '内置' },
+      { id: 'builtin-modified', name: '内置·已修改' },
+      { id: 'custom', name: '自定义' },
+      { id: 'missing', name: '文件缺失' }
+    ],
+    display: { showDisabled: false, perRow: 3 }
+  };
+}
+function normalizeScenarioConfig(raw) {
+  const def = defaultScenarioConfig();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const cfg = Object.assign({}, def);
+  if (Array.isArray(raw.groups)) {
+    const seen = new Set();
+    cfg.groups = raw.groups.slice(0, 40).map((g, i) => {
+      let id = String((g && g.id) || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-') || ('group-' + (i + 1));
+      if (seen.has(id)) id = id + '-' + (i + 1);
+      seen.add(id);
+      return { id, name: String((g && g.name) || '').trim().slice(0, 40) || ('分组' + (i + 1)), tags: strList(g && g.tags, 30), ids: strList(g && g.ids, 50) };
+    });
+  }
+  if (Array.isArray(raw.tags)) cfg.tags = strList(raw.tags, 200);
+  const SOURCE_IDS = ['builtin', 'builtin-modified', 'custom', 'missing'];
+  if (Array.isArray(raw.sources)) {
+    const byId = new Map(raw.sources.map(s => [s && s.id, s]));
+    cfg.sources = SOURCE_IDS.map(id => ({ id, name: String((byId.get(id) && byId.get(id).name) || '').trim().slice(0, 20) || def.sources.find(s => s.id === id).name }));
+  }
+  if (raw.display && typeof raw.display === 'object') {
+    cfg.display = { showDisabled: raw.display.showDisabled === true, perRow: [2, 3, 4].includes(Number(raw.display.perRow)) ? Number(raw.display.perRow) : 3 };
+  }
+  cfg.schema = DeckScriptGen.CONFIG_SCHEMA;
+  return cfg;
+}
+function readScenarioConfig() {
+  const raw = readJsonSafe(scenarioConfigPath());
+  return raw ? normalizeScenarioConfig(raw) : defaultScenarioConfig();
+}
+function saveScenarioConfig(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { const e = new Error('配置格式错误'); e.status = 400; throw e; }
+  const cfg = normalizeScenarioConfig(raw);
+  const file = scenarioConfigPath();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (fs.existsSync(file)) createBackup(file, deckscriptBakDir(), 'config');
+  writeAtomic(file, JSON.stringify(cfg, null, 2) + '\n');
+  return cfg;
+}
+// 读取源脚本 a：dir 为绝对目录（用户选择的“面向对象脚本工作目录”），rel 为树内相对路径；
+// 必须位于 dir 之内（防穿越）、必须是文件、≤5 MB；md/txt 原样，html 只在返回时转 Markdown（源文件不改）。
+const DECKSCRIPT_READ_MAX = 5 * 1024 * 1024;
+function readDeckSource(dir, rel) {
+  const base = path.resolve(String(dir || ''));
+  const abs = rel ? path.resolve(base, ...String(rel).split('/')) : '';
+  const r = abs ? path.relative(base, abs) : '';
+  if (!abs || !r || r.startsWith('..') || path.isAbsolute(r)) { const e = new Error('文件路径不在工作目录内'); e.status = 403; throw e; }
+  let st; try { st = fs.statSync(abs); } catch (_) { const e = new Error('文件不存在：' + rel); e.status = 404; throw e; }
+  if (!st.isFile()) { const e = new Error('不是文件：' + rel); e.status = 400; throw e; }
+  if (st.size > DECKSCRIPT_READ_MAX) { const e = new Error('文件超过 5 MB，请先拆分：' + rel); e.status = 413; throw e; }
+  const buf = fs.readFileSync(abs);
+  const name = path.basename(abs);
+  const ext = DeckScriptGen.extOf(name);
+  const mode = DeckScriptGen.detectSourceMode(name);
+  let text = mode === 'embed' ? DeckScriptGen.normalizeText(buf.toString('utf8'), ext) : '';
+  return { name, rel: String(rel), dir: base, ext, mode, size: buf.length, chars: text.length, text, sha256: crypto.createHash('sha256').update(buf).digest('hex'), mtime: st.mtime.toISOString() };
+}
 // ---------- Library 模板来源（D4-A：推断，不手填） ----------
 // 内置：ID 在 seeds/library/promptTemplateLibrary.json 中，且标题/类型/Deck 用途/正文文件（校验值）未改；
 // 内置·已修改：ID 在种子库中但上述内容有变化；自定义：种子库中没有该 ID。
@@ -879,6 +1050,7 @@ function seedUserData(seedRoot, workDir) {
   try {
     walk('library');
     walk('frameworks');
+    walk('deckscript'); // 2026-12-25：内置场景模板 seeds/deckscript/** → <数据目录>/vcsop/deckscript/**
     // 内置 LLM 指令按模板 ID 补齐（沿用 library-defaults.js，只增不改，原库先备份）
     const helperPath = path.join(BASE_DIR, 'js', 'library-defaults.js');
     const seedLib = path.join(seedRoot, 'library', 'promptTemplateLibrary.json');
@@ -2095,6 +2267,48 @@ const server = http.createServer((req, res) => {
       return;
     }
   }
+  // 2026-12-25 DeckScript“面向对象脚本工作目录”（设置 → 配置）：GET 读取；POST { path } 保存（空 = 恢复默认）。
+  // 与 Optimization 工作目录相同的规则：持久化用户输入原文，相对路径按服务工作目录解析，绝对路径原样使用。
+  if (urlPath === '/api/config/deckscript-dir') {
+    const info = deckscriptRoot();
+    let exists = false;
+    try { exists = fs.statSync(info.root).isDirectory(); } catch (_) {}
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ configured: info.configured, root: info.root.replace(/\\/g, '/'), defaultRoot: info.defaultRoot.replace(/\\/g, '/'), exists, isDefault: !info.configured }));
+      return;
+    }
+    if (req.method === 'POST') {
+      let body = '', size = 0;
+      req.setEncoding('utf8');
+      req.on('data', chunk => { size += chunk.length; if (size <= 8 * 1024) body += chunk; });
+      req.on('end', () => {
+        try {
+          const parsed = JSON.parse(body || '{}');
+          const raw = parsed.path === undefined || parsed.path === null ? '' : String(parsed.path).trim();
+          if (raw.length > 1024 || raw.indexOf('\u0000') !== -1) throw new Error('路径过长或包含非法字符');
+          const resolved = raw ? path.resolve(WORK_DIR, raw) : deckscriptDefaultRoot();
+          let st = null;
+          try { st = fs.statSync(resolved); } catch (_) {}
+          if (!st || !st.isDirectory()) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'TREE_DIR_NOT_FOUND', message: '目录不存在或不是文件夹：' + resolved }));
+            return;
+          }
+          const cfg = readProjectConfig();
+          if (raw) cfg.deckScriptDir = raw; else delete cfg.deckScriptDir;
+          writeAtomic(configJsonPath(), JSON.stringify(cfg, null, 2) + '\n');
+          logInfo('deckScriptDir updated to', raw || '(默认)', '->', resolved);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, configured: raw, root: resolved.replace(/\\/g, '/'), defaultRoot: deckscriptDefaultRoot().replace(/\\/g, '/'), exists: true, isDefault: !raw }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'INVALID_PATH', message: err.message }));
+        }
+      });
+      return;
+    }
+  }
   // ===== 2026-12-24 节点挂载：有效性检测 + 本机文件对话框 =====
   // 只读检测：map 读根标题；file 只 stat 不读内容；url 只校验格式。路径穿越一律拒绝。
   function linkInside(base, rel) {
@@ -2159,7 +2373,10 @@ const server = http.createServer((req, res) => {
     return;
   }
   // 本机系统文件对话框（只选单个文件，不校验格式，只返回绝对路径，不读内容）。三端共用同一实现。
-  function dialogScript() {
+  // 2026-12-25 DeckScript：kind = 'file'（选择参考文件）| 'folder'（选择文件夹，/api/dialog/open-folder）。
+  function dialogScript(kind) {
+    const isFolder = kind === 'folder';
+    const title = isFolder ? '选择文件夹' : '选择参考文件';
     const os = require('os');
     const dir = path.join(os.tmpdir(), 'vcsop-dialog');
     fs.mkdirSync(dir, { recursive: true });
@@ -2175,24 +2392,24 @@ const server = http.createServer((req, res) => {
         '$ErrorActionPreference = "Stop"',
         'try {',
         'Add-Type -AssemblyName System.Windows.Forms',
-        '$d = New-Object System.Windows.Forms.OpenFileDialog',
-        '$d.Title = "选择参考文件"',
-        '$d.CheckFileExists = $true',
-        '$d.Multiselect = $false',
+        isFolder ? '$d = New-Object System.Windows.Forms.FolderBrowserDialog' : '$d = New-Object System.Windows.Forms.OpenFileDialog',
+        isFolder ? ('$d.Description = "' + title + '"') : ('$d.Title = "' + title + '"'),
+        isFolder ? '$d.ShowNewFolderButton = $true' : '$d.CheckFileExists = $true',
+        isFolder ? '' : '$d.Multiselect = $false',
         '$w = New-Object System.Windows.Forms.Form',
         '$w.TopMost = $true; $w.ShowInTaskbar = $false; $w.WindowState = "Minimized"',
         '$w.Show(); $w.Activate() | Out-Null',
         '$r = $d.ShowDialog($w)',
         '$w.Close()',
-        'if ($r -eq "OK") { [IO.File]::WriteAllText($OutFile, $d.FileName, (New-Object Text.UTF8Encoding($false))) } else { exit 2 }',
+        isFolder ? 'if ($r -eq "OK" -and $d.SelectedPath) { [IO.File]::WriteAllText($OutFile, $d.SelectedPath, (New-Object Text.UTF8Encoding($false))) } else { exit 2 }' : 'if ($r -eq "OK") { [IO.File]::WriteAllText($OutFile, $d.FileName, (New-Object Text.UTF8Encoding($false))) } else { exit 2 }',
         '} catch { [IO.File]::WriteAllText($OutFile + ".err", $_.Exception.Message, (New-Object Text.UTF8Encoding($false))); exit 1 }'
-      ].join('\r\n'), 'utf8');
+      ].filter(Boolean).join('\r\n'), 'utf8');
       return { cmd: 'powershell', args: ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', ps1, out], out, err, cleanup: [ps1, out, err] };
     }
     if (process.platform === 'darwin') {
-      return { cmd: 'osascript', args: ['-e', 'POSIX path of (choose file with prompt "选择参考文件")'], stdout: true };
+      return { cmd: 'osascript', args: ['-e', 'POSIX path of (choose ' + (isFolder ? 'folder' : 'file') + ' with prompt "' + title + '")'], stdout: true };
     }
-    return { cmd: 'zenity', args: ['--file-selection', '--title=选择参考文件'] , stdout: true };
+    return { cmd: 'zenity', args: isFolder ? ['--file-selection', '--directory', '--title=' + title] : ['--file-selection', '--title=' + title], stdout: true };
   }
   // 内置本机文件浏览器（系统对话框在 macOS 权限/无 GUI 会话下可能不可用时兜底；只列目录，不读文件内容）
   function browseRoots() {
@@ -2234,7 +2451,8 @@ const server = http.createServer((req, res) => {
     } catch (e) { send(404, { error: e && e.code === 'EACCES' ? '没有权限读取该文件夹' : String(e && e.message || e).slice(0, 200) }); }
     return;
   }
-  if (urlPath === '/api/dialog/open-file' && req.method === 'POST') {
+  function handleOpenDialog(kind) {
+    const isFolder = kind === 'folder';
     const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
     const origin = req.headers.origin || '';
     if (origin && origin !== 'http://' + req.headers.host) return send(403, { error: 'Forbidden origin' });
@@ -2249,9 +2467,9 @@ const server = http.createServer((req, res) => {
       return send(200, { cancelled: false, remote: true, error: '远程访问（来自 ' + shown + '）：系统文件对话框只会在运行服务的电脑上弹出，已改用“选择本机文件”浏览服务器电脑上的文件' });
     }
     let spec;
-    try { spec = dialogScript(); } catch (e) { return send(500, { error: e.message }); }
+    try { spec = dialogScript(kind); } catch (e) { return send(500, { error: e.message }); }
     const started = Date.now();
-    try { writeLogLine('server', 'info', '[attach] dialog.open', { platform: process.platform }); } catch (_) {}
+    try { writeLogLine('server', 'info', isFolder ? '[deckscript] dialog.open-folder' : '[attach] dialog.open', { platform: process.platform }); } catch (_) {}
     // 2026-12-25 修复：超时/error/close 可能先后触发，done 必须只执行一次（否则 ERR_HTTP_HEADERS_SENT 会让整个服务崩溃）
     let settled = false;
     const done = (obj) => {
@@ -2284,9 +2502,33 @@ const server = http.createServer((req, res) => {
       if (spec.out) { try { picked = fs.readFileSync(spec.out, 'utf8'); } catch (_) { picked = ''; } }
       picked = String(picked || '').replace(/[\r\n]+$/, '');
       if (!picked) return done({ cancelled: true });
-      try { if (!fs.statSync(picked).isFile()) return done({ cancelled: false, error: '选择的不是文件' }); }
+      if (isFolder) {
+        try { if (!fs.statSync(picked).isDirectory()) return done({ cancelled: false, error: '选择的不是文件夹' }); } catch (e) { return done({ cancelled: false, error: '选择的文件夹不可访问：' + e.message }); }
+      } else {
+        try { if (!fs.statSync(picked).isFile()) return done({ cancelled: false, error: '选择的不是文件' }); }
       catch (e) { return done({ cancelled: false, error: '选择的文件不可访问：' + e.message }); }
+      }
       done({ cancelled: false, path: path.resolve(picked).replace(/\\/g, '/') });
+    });
+  }
+  if (urlPath === '/api/dialog/open-file' && req.method === 'POST') { handleOpenDialog('file'); return; }
+  if (urlPath === '/api/dialog/open-folder' && req.method === 'POST') { handleOpenDialog('folder'); return; }
+  // 2026-12-25 DeckScript：在“运行服务的电脑”上用文件管理器打开一个已有文件夹（不选择、不阻塞）。
+  if (urlPath === '/api/dialog/reveal' && req.method === 'POST') {
+    readBodyJson(req, res, 8 * 1024, data => {
+      const p = path.resolve(String((data && data.path) || ''));
+      let st = null; try { st = fs.statSync(p); } catch (_) {}
+      if (!st || !st.isDirectory()) { const e = new Error('文件夹不存在：' + p); e.status = 404; throw e; }
+      const cmd = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+      try {
+        const child = require('child_process').spawn(cmd, [p], { detached: true, stdio: 'ignore', windowsHide: false });
+        child.on('error', () => {});
+        child.unref();
+      } catch (e) { const err = new Error('无法打开文件管理器：' + e.message); err.status = 500; throw err; }
+      const cip = String((req.socket && req.socket.remoteAddress) || '');
+      const remote = !!cip && !(cip === '127.0.0.1' || cip === '::1' || cip === '::ffff:127.0.0.1');
+      try { writeLogLine('server', 'info', '[deckscript] dialog.reveal', { path: p, remote }); } catch (_) {}
+      sendJson(res, { ok: true, path: p.replace(/\\/g, '/'), remote, message: remote ? '已在运行服务的电脑上打开：' + p : '' });
     });
     return;
   }
@@ -2303,7 +2545,14 @@ const server = http.createServer((req, res) => {
       const queryPath = new URL(req.url, 'http://localhost').searchParams.get('path');
       // 工作目录树（A1）：插件模式下 BASE_DIR 是插件代码目录，数据在 WORK_DIR；
       // L 阶段起根目录可由设置“配置”页指定（默认 WORK_DIR）。
-      const treeRoot = optimizationTreeRoot().root;
+      // 2026-12-25 DeckScript：?root=deckScript 时改用“面向对象脚本工作目录”（只允许 opt / deckScript 两个根）。
+      const rootParam = new URL(req.url, 'http://localhost').searchParams.get('root') || 'opt';
+      if (rootParam !== 'opt' && rootParam !== 'deckScript') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'INVALID_ROOT' }));
+        return;
+      }
+      const treeRoot = rootParam === 'deckScript' ? deckscriptRoot().root : optimizationTreeRoot().root;
       if (!fs.existsSync(treeRoot)) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'TREE_DIR_NOT_FOUND', message: '工作目录配置路径不存在：' + treeRoot, root: treeRoot }));
@@ -2352,7 +2601,8 @@ const server = http.createServer((req, res) => {
 
       const tree = buildTree(targetPath, queryPath || '', 0);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ tree: tree, root: treeRoot, stats: { files: fileCount, dirs: dirCount, excludedCount: excludedStats.count,
+      // 2026-12-25：root 保持原有格式（path.resolve 结果，Windows 为反斜杠）；新增 rootKind 供 DeckScript 页识别。
+      res.end(JSON.stringify({ tree: tree, root: treeRoot, rootKind: rootParam, stats: { files: fileCount, dirs: dirCount, excludedCount: excludedStats.count,
         excludedSample: excludedStats.sample, excludedRules: excludedStats.rules, limited: itemCount >= MAX_ITEMS } }));
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -2684,6 +2934,114 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // ===== 2026-12-25 DeckScript（阶段 B：面向对象内容提示词）=====
+  // 场景库 / 场景库配置 / 读取源脚本 a / 生成 b。只读写本地文件与纯函数拼接，不调用任何大模型。
+  function readBodyJson(req, res, limit, cb) {
+    let body = '', size = 0, tooLarge = false;
+    req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
+    req.on('data', chunk => { size += chunk.length; if (size > (limit || 256 * 1024)) tooLarge = true; else body += chunk; });
+    req.on('end', () => {
+      if (tooLarge) { res.writeHead(413, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'BODY_TOO_LARGE' })); return; }
+      let data; try { data = JSON.parse(body || '{}'); } catch (_) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Invalid JSON' })); return; }
+      try { cb(data); } catch (err) { res.writeHead(err.status || 500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: err.message })); }
+    });
+  }
+  function sendJson(res, obj) { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
+  if (urlPath === '/api/deckscript/scenarios') {
+    if (req.method === 'GET') {
+      try { sendJson(res, Object.assign({ ok: true, config: readScenarioConfig(), root: 'vcsop/deckscript/scenarios/' }, buildScenarioCatalog())); }
+      catch (err) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: err.message })); }
+      return;
+    }
+    if (req.method === 'POST') {
+      readBodyJson(req, res, 512 * 1024, data => {
+        const action = String(data.action || 'save');
+        let scenario;
+        if (action === 'save') scenario = saveScenario(data.scenario);
+        else if (action === 'create') {
+          const id = String((data.scenario && data.scenario.id) || '');
+          if (validScenarioId(id) && fs.existsSync(path.join(scenarioRoot(), id + '.json'))) { const e = new Error('场景 id 已存在：' + id); e.status = 409; throw e; }
+          scenario = saveScenario(data.scenario);
+        } else if (action === 'duplicate') scenario = duplicateScenario(data.id, data.newId, data.name);
+        else if (action === 'meta') scenario = updateScenarioMeta(data.id, data);
+        else if (action === 'reset') scenario = resetScenario(data.id);
+        else { const e = new Error('未知操作：' + action); e.status = 400; throw e; }
+        sendJson(res, Object.assign({ ok: true, action, scenario, config: readScenarioConfig() }, buildScenarioCatalog()));
+      });
+      return;
+    }
+  }
+  if (urlPath === '/api/deckscript/config') {
+    if (req.method === 'GET') { sendJson(res, { ok: true, path: 'vcsop/deckscript/scenario-config.json', config: readScenarioConfig(), defaults: defaultScenarioConfig() }); return; }
+    if (req.method === 'POST') {
+      readBodyJson(req, res, 256 * 1024, data => { sendJson(res, { ok: true, config: saveScenarioConfig(data.config || data) }); });
+      return;
+    }
+  }
+  if (urlPath === '/api/deckscript/read' && req.method === 'POST') {
+    readBodyJson(req, res, 64 * 1024, data => {
+      try { sendJson(res, Object.assign({ ok: true }, readDeckSource(data.dir, data.rel))); }
+      catch (err) { res.writeHead(err.status || 500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: err.message, code: err.status || 500 })); }
+    });
+    return;
+  }
+  if (urlPath === '/api/deckscript/generate' && req.method === 'POST') {
+    readBodyJson(req, res, 512 * 1024, data => {
+      const scenario = data.scenario && typeof data.scenario === 'object' ? data.scenario
+        : (data.scenarioId ? findScenario(String(data.scenarioId)) : DeckScriptGen.normalizeScenario({ id: 'custom', name: '自定义' }));
+      const opts = data.options && typeof data.options === 'object' ? data.options : {};
+      const srcs = Array.isArray(data.sources) ? data.sources.slice(0, 12) : [];
+      const sources = [];
+      for (const s of srcs) {
+        const r = readDeckSource(s && s.dir, s && s.rel);
+        const mode = s.mode === 'embed' || s.mode === 'reference' ? s.mode : r.mode;
+        if (mode === 'embed' && r.mode !== 'embed') { const e = new Error('该格式只能按附件引用：' + r.name); e.status = 400; throw e; }
+        sources.push({ name: r.name, displayPath: r.rel, mode, text: mode === 'embed' ? r.text : '', ext: r.ext, size: mode === 'embed' ? r.chars : r.size });
+      }
+      const extras = (Array.isArray(data.extras) ? data.extras.slice(0, 50) : []).map(x => {
+        const name = String((x && (x.name || x.rel)) || '').split('/').filter(Boolean).pop() || '';
+        return { name: name.slice(0, 120), displayPath: String((x && (x.rel || x.name)) || '').slice(0, 400), kind: x && x.kind === 'dir' ? 'dir' : 'file' };
+      }).filter(x => x.name);
+      const options = {
+        maxChars: Math.max(3000, Math.min(200000, parseInt(opts.maxChars, 10) || DeckScriptGen.DEFAULT_MAX_CHARS)),
+        jsonAppendix: opts.jsonAppendix !== false,
+        toolFormat: opts.toolFormat === 'pku' ? 'pku' : 'generic'
+      };
+      // 文件名时间戳：默认取服务端当前时间；仅测试/脚本可传 stamp 覆盖（页面不传）
+      if (opts.stamp && /^[0-9A-Za-z-]{1,40}$/.test(String(opts.stamp))) options.stamp = String(opts.stamp);
+      const built = DeckScriptGen.buildPrompt({ scenario, overrides: data.overrides, sources, extras, options });
+      const result = { ok: true, dryRun: !!data.dryRun, base: built.base, totalChars: built.totalChars, diagnostics: built.diagnostics,
+        files: built.files.map(f => ({ name: f.name, part: f.part, parts: f.parts, assemble: !!f.assemble, chars: f.content.length, content: f.content })) };
+      if (built.diagnostics.some(d => d.severity === 'error')) { result.blocked = true; result.files = []; sendJson(res, result); return; }
+      if (data.dryRun) { sendJson(res, result); return; }
+      const outDir = deckscriptRoot().root;
+      fs.mkdirSync(outDir, { recursive: true });
+      const uniquePath = (dir, name) => {
+        let p = path.join(dir, name); let n = 2;
+        while (fs.existsSync(p)) { p = path.join(dir, name.replace(/(\.md)?$/, '-') + n + '.md'); n++; }
+        return p;
+      };
+      const exportDir = opts.copyToExports === true ? path.join(EXPORTS_DIR, 'deckscript') : '';
+      if (exportDir) fs.mkdirSync(exportDir, { recursive: true });
+      const written = [];
+      for (const f of built.files) {
+        const target = uniquePath(outDir, f.name);
+        const tmp = target + '.tmp-' + process.pid + '-' + Date.now();
+        fs.writeFileSync(tmp, f.content);
+        fs.renameSync(tmp, target);
+        const item = { name: path.basename(target), path: target.replace(/\\/g, '/'), chars: f.content.length, part: f.part, assemble: !!f.assemble };
+        if (exportDir) { const ex = path.join(exportDir, path.basename(target)); fs.writeFileSync(ex, f.content); item.exportPath = ex.replace(/\\/g, '/'); }
+        written.push(item);
+      }
+      result.dryRun = false;
+      result.outDir = outDir.replace(/\\/g, '/');
+      result.files = written;
+      try { writeLogLine('server', 'info', '[deckscript] generate', { scenario: scenario.id, sources: sources.length, files: written.length, outDir }); } catch (_) {}
+      sendJson(res, result);
+    });
+    return;
+  }
+
   // /api/frameworks/<相对路径> — 2026-12-24：框架数据随用户数据（WORK_DIR/frameworks），三端统一。
   // 只读；拒绝 ..、绝对路径与目录穿越；缺失目录（如旧包未种子化）返回 404。
   if (urlPath.startsWith('/api/frameworks/') && req.method === 'GET') {
@@ -2868,9 +3226,26 @@ module.exports = {
     listFrameworkMeta: buildFrameworkCatalog,
   buildFrameworkCatalog,
   frameworkIndexFromCatalog,
-  readFrameworkConfig,
-  saveFrameworkConfig,
-  libraryTemplateSources,
+    readFrameworkConfig,
+    saveFrameworkConfig,
+    // 2026-12-25 DeckScript
+    DeckScriptGen,
+    deckscriptRoot,
+    deckscriptDefaultRoot,
+    scenarioRoot,
+    scenarioConfigPath,
+    buildScenarioCatalog,
+    findScenario,
+    saveScenario,
+    duplicateScenario,
+    resetScenario,
+    updateScenarioMeta,
+    readScenarioConfig,
+    saveScenarioConfig,
+    defaultScenarioConfig,
+    readDeckSource,
+    seedScenarioText,
+    libraryTemplateSources,
     updateFrameworkMeta,
     writeLogLine,
     readLogTail,

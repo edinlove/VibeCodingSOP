@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DeckScript</title>
+<link rel="icon" href="/assets/icon-logo.png" type="image/png" />
+<link rel="stylesheet" href="styles/prompt-library.css?v=2026122501">
+<link rel="stylesheet" href="styles/frameworks.css?v=2026122501">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122501">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122501">
+<link rel="stylesheet" href="styles/scrollbars.css?v=2026122501">
+</head>
+<body>
+<div class="library-container ds-container">
+  <div class="library-toolbar">
+    <img class="fw-logo" src="assets/icon-deck.png" alt="DeckScript">
+    <span class="fw-title">DeckScript</span>
+    <span class="fw-summary" id="dsSummary">阶段 B · 全量内容脚本 a + 场景 → 面向对象内容提示词 b</span>
+    <div class="ds-tabs" id="dsTabs" role="tablist">
+      <button type="button" class="ds-tab is-active" id="dsTabEditor" data-tab="editor" role="tab" aria-selected="true">① 面向对象脚本编辑</button>
+      <button type="button" class="ds-tab" id="dsTabLibrary" data-tab="library" role="tab" aria-selected="false">② 面向对象场景库</button>
+    </div>
+    <span class="fw-spacer"></span>
+    <button class="opt-icon-btn" id="dsRefresh" type="button" title="刷新（重新读取工作目录与场景库）"><img src="assets/icon-refresh.png" alt="刷新"></button>
+    <button class="prompt-close-btn" id="dsClose" type="button" title="关闭（Esc）" aria-label="关闭">&#x2715;</button>
+  </div>
+
+  <!-- ========== 页签 ①：面向对象脚本编辑 ========== -->
+  <div class="ds-page ds-editor" id="dsPageEditor">
+    <!-- 区域一：面向对象脚本工作目录（布局参考 Optimization 工作目录（可读写）配置） -->
+    <div class="opt-section ds-section ds-workdir" id="dsWorkdirSection">
+      <div class="opt-section-header">
+        <span class="opt-section-title">面向对象脚本工作目录</span>
+        <span class="ds-head-note" id="dsWorkdirNote">选择你交给大模型后得到的全量内容脚本 a（md / txt / html / pdf）</span>
+        <div class="opt-header-actions">
+          <button type="button" class="ds-btn" id="dsOpen" title="选择电脑上的文件夹（本机弹系统文件夹对话框；远程访问改用页内“选择文件夹”窗口）">打开</button>
+          <button type="button" class="opt-icon-btn" id="dsRefreshTree" title="刷新文件树"><img src="assets/icon-refresh.png" alt="刷新"></button>
+          <button type="button" class="ds-btn" id="dsSetDefault" title="把当前目录写入 设置 → 配置 → 面向对象脚本工作目录">设为默认</button>
+        </div>
+      </div>
+      <div class="ds-path-row">
+        <span class="ds-path-label">当前目录</span>
+        <span class="ds-path" id="dsPath" title="">加载中…</span>
+        <span class="ds-path-flag" id="dsPathFlag"></span>
+      </div>
+      <div class="opt-tree-split">
+        <div class="opt-file-tree" id="dsTree">加载中...</div>
+        <div class="opt-selected-pane">
+          <div class="opt-selected-head" id="dsSelectedHead">已选文件/文件夹（0）</div>
+          <div class="opt-file-tree opt-selected-tree" id="dsSelectedList"><div class="opt-placeholder">未选择</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 区域二：面向对象脚本配置（逻辑参考 Prompt 包 / Deck 规则栈） -->
+    <div class="opt-section ds-section ds-config" id="dsConfigSection">
+      <div class="opt-section-header">
+        <span class="opt-section-title">面向对象脚本配置</span>
+        <span class="ds-head-note" id="dsScenarioSource">场景来自“面向对象场景库”；页面上的修改只作用于本次生成，不写回场景库</span>
+      </div>
+      <div class="ds-config-body">
+        <div class="opt-subtabs ds-subtabs" role="tablist">
+          <button type="button" class="opt-subtab is-active" id="dsSubScenarioBtn" role="tab" aria-selected="true">场景配置</button>
+          <button type="button" class="opt-subtab" id="dsSubPolicyBtn" role="tab" aria-selected="false">内容策略（只读预览 + 覆盖）</button>
+        </div>
+
+        <!-- 子页签 a：场景配置 -->
+        <div class="ds-subpanel" id="dsSubScenario">
+          <div class="ds-form-grid">
+            <label class="ds-field ds-field-full">场景
+              <span class="ds-select-row">
+                <select id="dsScenarioSelect"><option value="">自定义（不套用场景）</option></select>
+                <button type="button" class="ds-btn" id="dsScenarioUseLib" title="到“面向对象场景库”查看 / 编辑">场景库</button>
+              </span>
+            </label>
+            <label class="ds-field ds-field-full">源文件（a，从上方“已选文件”中选；可多选，按文件名顺序拼接）
+              <div class="ds-src-list" id="dsSourceList"><div class="ds-muted">尚未勾选任何文件：请在上方工作目录中勾选全量内容脚本</div></div>
+            </label>
+            <label class="ds-field">受众<input type="text" id="dsAudience" autocomplete="off" placeholder="来自场景"></label>
+            <label class="ds-field">目的<input type="text" id="dsPurpose" autocomplete="off" placeholder="来自场景"></label>
+            <label class="ds-field">必须包含<input type="text" id="dsMustInclude" autocomplete="off" placeholder="章节名 / 议题 / 关键词，逗号分隔"></label>
+            <label class="ds-field">必须排除<input type="text" id="dsMustExclude" autocomplete="off" placeholder="章节名 / 议题 / 关键词，逗号分隔"></label>
+            <label class="ds-field ds-field-full">加强与补充<textarea id="dsAddendum" rows="2" placeholder="这场要强调什么、补哪些案例或数据（只作用于本次生成）"></textarea></label>
+          </div>
+          <div class="ds-options-row">
+            <label>篇幅倾向<select id="dsDepth"><option value="">按场景</option><option value="concise">精炼</option><option value="standard">标准</option><option value="detailed">详尽</option></select></label>
+            <label>讲稿备注<select id="dsNotes"><option value="">按场景</option><option value="speaker">讲稿备注</option><option value="qa">Q&amp;A 预案</option><option value="none">不写备注</option></select></label>
+            <label>讲述时长<select id="dsDuration"><option value="0">不指定</option><option value="5">约 5 分钟</option><option value="10">约 10 分钟</option><option value="15">约 15 分钟</option><option value="20">约 20 分钟</option><option value="30">约 30 分钟</option><option value="45">约 45 分钟</option><option value="60">约 60 分钟</option></select></label>
+            <label>分段上限<select id="dsMaxChars"><option value="30000">30000 字符（默认）</option><option value="20000">20000</option><option value="50000">50000</option><option value="100000">100000</option></select></label>
+            <label>输出格式<select id="dsToolFormat"><option value="generic">通用格式（默认）</option><option value="pku">pku_ppt_try 类工具</option></select></label>
+            <label class="ds-check"><input type="checkbox" id="dsJsonAppendix" checked> 文末 JSON 附录</label>
+            <label class="ds-check"><input type="checkbox" id="dsCopyExports"> 同时复制到 exports/deckscript/</label>
+          </div>
+          <div class="ds-detail" id="dsScenarioDetail"></div>
+        </div>
+
+        <!-- 子页签 b：内容策略 -->
+        <div class="ds-subpanel" id="dsSubPolicy" hidden>
+          <p class="ds-muted ds-policy-note">勾选“覆盖”后，用右侧文本框替换场景模板中的对应列表（每行一项）。不勾选时按场景默认执行；未选场景时全部为空。</p>
+          <div class="ds-policy-grid" id="dsPolicyGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 生成预览（生成后显示，与 Optimization 的 Deck 预览块同款） -->
+    <div class="ds-preview" id="dsPreview" hidden>
+      <div class="ds-preview-head" id="dsPreviewHead">
+        <span class="ds-preview-title">面向对象内容提示词 b（预览）</span>
+        <span class="ds-preview-files" id="dsPreviewFiles"></span>
+        <span class="fw-spacer"></span>
+        <button type="button" class="opt-icon-btn ds-preview-toggle" id="dsPreviewToggle" title="折叠/展开预览" aria-expanded="true"><img src="assets/icon-template-expand-up.png" alt=""></button>
+        <button type="button" class="prompt-close-btn" id="dsPreviewClose" title="关闭预览" aria-label="关闭">&#x2715;</button>
+      </div>
+      <div class="ds-preview-body" id="dsPreviewBody">
+        <div class="ds-preview-main">
+          <div class="ds-diagnostics" id="dsDiagnostics"></div>
+          <div class="ds-file-tabs" id="dsFileTabs"></div>
+          <div class="md-preview-content ds-preview-content" id="dsPreviewContent"></div>
+        </div>
+        <div class="ds-preview-side">
+          <div class="ds-toc-head">目录</div>
+          <div class="ds-toc" id="dsToc"></div>
+        </div>
+      </div>
+      <div class="ds-preview-actions">
+        <span class="ds-muted" id="dsPreviewMsg"></span>
+        <span class="fw-spacer"></span>
+        <button type="button" class="ds-btn" id="dsCopyAll">复制全文</button>
+        <button type="button" class="ds-btn" id="dsOpenFolder" title="在运行服务的电脑上打开输出文件夹">打开文件夹</button>
+        <button type="button" class="ds-btn primary" id="dsSaveFiles">保存到工作目录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 页签 ②：面向对象场景库 ========== -->
+  <div class="ds-page ds-library-page" id="dsPageLibrary" hidden>
+    <div class="library-filters" id="dsFilters">
+      <button type="button" class="ds-btn primary" id="dsNewScenario">新建场景</button>
+      <input type="text" class="lib-filter-input" id="dsSearch" placeholder="搜索名称 / ID / 标签 / 描述">
+      <select class="lib-filter-select" id="dsFilterGroup"><option value="">全部分组</option></select>
+      <select class="lib-filter-select" id="dsFilterSource"><option value="">全部来源</option></select>
+      <select class="lib-filter-select" id="dsFilterTag"><option value="">全部标签</option></select>
+      <label class="toolbar-check"><input type="checkbox" id="dsShowDisabled"> 显示已停用</label>
+      <button type="button" class="lib-filter-clear" id="dsClearFilter">清空</button>
+      <span class="lib-filter-count" id="dsFilterCount"></span>
+    </div>
+    <div class="ds-library" id="dsLibrary"><div class="empty-state">正在加载场景…</div></div>
+  </div>
+
+  <!-- ========== 底部状态行（固定，始终可见） ========== -->
+  <div class="opt-footer ds-footer" id="dsFooter">
+    <div class="opt-footer-left" id="dsStatus">
+      <span class="opt-stat">工作目录：<b id="dsStatDir">-</b></span>
+      <span class="opt-stat">已选：<b id="dsStatSelected">0</b></span>
+      <span class="opt-stat">源文件 a：<b id="dsStatSources">0</b></span>
+      <span class="opt-stat">场景：<b id="dsStatScenario">自定义</b></span>
+      <span class="opt-stat">输出目录：<b id="dsStatOut">加载中…</b></span>
+      <span class="opt-stat" id="dsStatResultWrap" hidden>生成结果：<b id="dsStatResult"></b></span>
+    </div>
+    <div class="ds-footer-actions">
+      <button type="button" class="opt-btn opt-btn-secondary opt-cancel-btn" id="dsCancel" title="关闭 DeckScript 页面">取消</button>
+      <button type="button" class="opt-btn opt-btn-primary" id="dsGenerate" title="组装面向对象内容提示词 b（VCSOP 不调用大模型；b 交给大模型生成面向对象内容脚本 c）">生成Deck（面向对象内容提示词）</button>
+    </div>
+  </div>
+</div>
+
+<!-- 场景编辑弹窗（样式同 Library“编辑模板”/框架“编辑卡片信息”） -->
+<div class="fw-edit-overlay ds-edit-overlay" id="dsEditOverlay" style="display:none;">
+  <div class="fw-edit-modal ds-edit-modal" role="dialog" aria-label="编辑场景">
+    <div class="fw-edit-header"><span id="dsEditTitle">编辑场景</span><button class="prompt-close-btn" id="dsEditClose" type="button" title="关闭（Esc）" aria-label="关闭">&#x2715;</button></div>
+    <div class="fw-edit-body">
+      <div class="fw-edit-readonly" id="dsEditReadonly"></div>
+      <div class="ds-edit-grid">
+        <label class="fw-edit-field">名称<input type="text" id="dsEditName" maxlength="80" autocomplete="off"></label>
+        <label class="fw-edit-field">ID（小写字母、数字、点、下划线、短横线）<input type="text" id="dsEditId" maxlength="64" autocomplete="off"></label>
+        <label class="fw-edit-field">分组<input type="text" id="dsEditGroup" list="dsGroupOptions" maxlength="40" autocomplete="off"></label>
+        <label class="fw-edit-field">标签<input type="text" id="dsEditTags" list="dsTagOptions" autocomplete="off" placeholder="逗号分隔"></label>
+        <label class="fw-edit-field ds-field-full">描述<textarea id="dsEditDesc" rows="2" maxlength="600"></textarea></label>
+        <label class="fw-edit-field">受众角色<input type="text" id="dsEditRoles" maxlength="200" autocomplete="off"></label>
+        <label class="fw-edit-field">篇幅倾向<select id="dsEditDepth"><option value="concise">精炼</option><option value="standard">标准</option><option value="detailed">详尽</option></select></label>
+        <label class="fw-edit-field ds-field-full">关注点（每行一项）<textarea id="dsEditConcerns" rows="3"></textarea></label>
+        <label class="fw-edit-field">目的<input type="text" id="dsEditGoal" maxlength="300" autocomplete="off"></label>
+        <label class="fw-edit-field">期望结果<input type="text" id="dsEditOutcome" maxlength="300" autocomplete="off"></label>
+        <label class="fw-edit-field ds-field-full">关键问题（每行一项，c 必须能回答）<textarea id="dsEditQuestions" rows="3"></textarea></label>
+        <label class="fw-edit-field ds-field-full">主线骨架（每行一步，按顺序）<textarea id="dsEditNarrative" rows="4"></textarea></label>
+        <label class="fw-edit-field">焦点议题（展开为亮点）<textarea id="dsEditFocus" rows="3"></textarea></label>
+        <label class="fw-edit-field">压缩为一句<textarea id="dsEditCondense" rows="3"></textarea></label>
+        <label class="fw-edit-field">默认忽略<textarea id="dsEditOmit" rows="3"></textarea></label>
+        <label class="fw-edit-field">必须保留的信息类型<textarea id="dsEditKeep" rows="3"></textarea></label>
+        <label class="fw-edit-field">必须包含<textarea id="dsEditMustInclude" rows="2"></textarea></label>
+        <label class="fw-edit-field">必须排除<textarea id="dsEditMustExclude" rows="2"></textarea></label>
+        <label class="fw-edit-field">证据偏好<textarea id="dsEditEvidence" rows="2"></textarea></label>
+        <label class="fw-edit-field">亮点手法<textarea id="dsEditHighlight" rows="2"></textarea></label>
+        <label class="fw-edit-field">讲稿备注<select id="dsEditNotes"><option value="speaker">讲稿备注</option><option value="qa">Q&amp;A 预案</option><option value="none">不写备注（阅读材料）</option></select></label>
+        <label class="fw-edit-field ds-field-full">自检清单（每行一条，写进 b 的第 7 节）<textarea id="dsEditChecks" rows="3"></textarea></label>
+      </div>
+      <label class="ds-check"><input type="checkbox" id="dsEditEnabled" checked> 启用（停用的场景不出现在脚本编辑的“场景”下拉中）</label>
+      <label class="ds-check"><input type="checkbox" id="dsEditFavorite"> 收藏（常用，置顶显示）</label>
+      <datalist id="dsTagOptions"></datalist>
+      <datalist id="dsGroupOptions"></datalist>
+      <p class="fw-edit-note" id="dsEditNote"></p>
+    </div>
+    <div class="fw-edit-footer"><span class="fw-edit-msg" id="dsEditMsg"></span>
+      <button type="button" id="dsEditReset" class="fw-btn-danger" title="用内置场景原文覆盖当前文件（先自动备份）">恢复默认</button>
+      <button type="button" id="dsEditCancel">取消</button>
+      <button type="button" class="primary" id="dsEditSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 页内“选择文件夹”窗口（系统对话框不可用或远程访问时兜底；只列目录） -->
+<div class="ds-browser-overlay" id="dsBrowserOverlay" style="display:none;">
+  <div class="file-browser" role="dialog" aria-label="选择文件夹">
+    <div class="fb-header"><span class="fb-title">选择文件夹</span><button type="button" class="prompt-close-btn" id="dsbClose" title="关闭（Esc）" aria-label="关闭">&#x2715;</button></div>
+    <div class="fb-path-row">
+      <button type="button" class="attach-btn fb-up" id="dsbUp" title="上一级">↑</button>
+      <input type="text" class="attach-input" id="dsbPathInput" placeholder="输入文件夹绝对路径后回车">
+      <button type="button" class="attach-btn" id="dsbGo">前往</button>
+    </div>
+    <div class="fb-remote-hint" id="dsbHint"></div>
+    <div class="fb-roots-row"><span>快捷位置</span><select class="attach-input fb-roots" id="dsbRoots"></select><span class="fb-msg" id="dsbMsg"></span></div>
+    <div class="fb-list" id="dsbList"></div>
+    <div class="fb-footer"><span class="fb-selected" id="dsbSelected">单击文件夹进入</span><button type="button" class="attach-btn" id="dsbCancel">取消</button><button type="button" class="attach-btn primary" id="dsbPick">选择当前文件夹</button></div>
+  </div>
+</div>
+
+<div class="toast-msg" id="toastMsg"></div>
+<script src="assets/marked.min.js"></script>
+<script type="module" src="./src/pages/deckscript/index.js"></script>
+</body>
+</html>

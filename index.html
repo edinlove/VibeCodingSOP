@@ -48,6 +48,11 @@
           <img src="assets/icon-table-view.png" alt="Table视图" />
           <span class="toast">Table视图</span>
         </div>
+        <!-- 2026-12-25 阶段 B：DeckScript（面向对象内容提示词） -->
+        <div class="toolbar-btn" id="deckScriptBtn" data-tooltip="DeckScript">
+          <img src="assets/icon-deck.png" alt="DeckScript" />
+          <span class="toast">DeckScript</span>
+        </div>
         <div class="toolbar-btn" id="saveBtn" data-tooltip="保存">
           <img src="assets/icon-save.png" alt="保存" />
           <span class="toast">保存</span>
@@ -688,6 +693,23 @@
           </div>
           <div class="settings-note" id="settingsOptTreeNote">默认 = 服务工作目录（见“备份”页）。可填绝对路径（Windows 如 D:\资料，macOS 如 /Users/名字/资料）或相对服务工作目录的路径；保存后下次打开 Optimization 页即按该目录列出文件与文件夹。知识文件导出也从此目录复制。</div>
         </div>
+        <!-- 2026-12-25 DeckScript：面向对象脚本工作目录（位于“工作目录（可读写）配置”下方、“框架分组&标签”上方） -->
+        <div class="settings-group" id="settingsDeckScriptDir">
+          <div class="settings-group-title">面向对象脚本工作目录</div>
+          <div class="settings-field">
+            <label>默认打开目录</label>
+            <input type="text" class="settings-input settings-grow" id="settingsDeckScriptDirInput" placeholder="留空 = 默认目录" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="settings-field">
+            <button class="settings-btn settings-btn-primary" id="settingsDeckScriptDirSaveBtn">保存路径</button>
+            <button class="settings-btn" id="settingsDeckScriptDirResetBtn">恢复默认</button>
+          </div>
+          <div class="settings-field">
+            <label>实际路径</label>
+            <div class="settings-value" id="settingsDeckScriptDirResolved">加载中...</div>
+          </div>
+          <div class="settings-note" id="settingsDeckScriptDirNote">默认 = 数据目录下的 vcsop/deckscript/，生成的“面向对象内容提示词 b”存放在这里。DeckScript 页“面向对象脚本工作目录”首次打开时显示此目录，可在页面上临时“打开”其他文件夹（不改本设置）。场景库固定在数据目录 vcsop/deckscript/scenarios/，三端一致。</div>
+        </div>
         <!-- 2026-12-24 D5-A：框架分组&标签（样式与 Library分组&标签 一致，放在其上方） -->
         <div class="settings-group" id="settingsFrameworkConfig">
           <div class="settings-group-title">框架分组&amp;标签</div>
@@ -738,6 +760,36 @@
             <button type="button" class="settings-btn" id="libCfgAddBtn">新增</button>
             <button type="button" class="settings-btn settings-btn-primary" id="libCfgSaveBtn">保存配置</button>
             <span class="settings-note" id="libCfgNote"></span>
+          </div>
+        </div>
+        <!-- 2026-12-25 DeckScript：场景库分组&标签（位于“Library分组&标签”下方，样式一致） -->
+        <div class="settings-group" id="settingsScenarioConfig">
+          <div class="settings-group-title">场景库分组&amp;标签</div>
+          <div class="settings-subtabs" id="scCfgSubtabs">
+            <button type="button" class="settings-subtab active" data-kind="group">场景分组</button>
+            <button type="button" class="settings-subtab" data-kind="tag">场景标签</button>
+            <button type="button" class="settings-subtab" data-kind="source">场景来源</button>
+            <button type="button" class="settings-subtab" data-kind="display">卡片显示</button>
+          </div>
+          <div class="settings-list" id="scCfgList">加载中...</div>
+          <div class="fwcfg-display" id="scCfgDisplay" style="display:none;">
+            <div class="settings-field settings-toggle-row">
+              <label for="scCfgShowDisabled">默认显示已停用的场景</label>
+              <input type="checkbox" id="scCfgShowDisabled" class="settings-toggle" />
+            </div>
+            <div class="settings-field">
+              <label for="scCfgPerRow">每行列数</label>
+              <select id="scCfgPerRow" class="auto-save-interval">
+                <option value="2">2 列</option><option value="3">3 列（默认）</option><option value="4">4 列</option>
+              </select>
+            </div>
+            <div class="settings-note">作用于工具栏“DeckScript”页的“面向对象场景库”。</div>
+          </div>
+          <div class="settings-lib-actions">
+            <button type="button" class="settings-btn" id="scCfgAddBtn">新增</button>
+            <button type="button" class="settings-btn settings-btn-primary" id="scCfgSaveBtn">保存配置</button>
+            <button type="button" class="settings-btn" id="scCfgResetBtn" title="恢复内置默认分组/标签/来源名称/显示">恢复默认</button>
+            <span class="settings-note" id="scCfgNote"></span>
           </div>
         </div>
         </div>
@@ -910,6 +962,10 @@
     <!-- 2026-12-24：框架管理页（工具栏“框架”打开；整宽整高，布局参考 Library 页） -->
     <div class="frameworks-page-overlay" id="frameworksOverlay" style="display:none;">
       <iframe id="frameworksIframe" data-src="frameworks.html" frameborder="0"></iframe>
+    </div>
+    <!-- 2026-12-25：DeckScript 页（工具栏“DeckScript”打开；布局参考 Prompt 页） -->
+    <div class="frameworks-page-overlay" id="deckscriptOverlay" style="display:none;">
+      <iframe id="deckscriptIframe" data-src="deckscript.html" frameborder="0"></iframe>
     </div>
         <script src="js/parser.js"></script>
         <script src="js/framework-instantiate.js"></script>
