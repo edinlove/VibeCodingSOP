@@ -95,7 +95,7 @@
             <div class="md-preview-content" id="mdContent"></div>
             <div class="md-preview-resize-handle"></div>
             <button class="toc-toggle-btn" id="mdTocToggleBtn" data-collapsed="false" title="折叠目录">
-              <img src="assets/icon-contentsindex-unfold.png" alt="展开" class="toc-unfold-icon" style="display:none;" />
+              <img src="assets/icon-contentsindex-unfold.png" alt="展开" class="toc-unfold-icon" style="display:none;" loading="lazy" />
               <img src="assets/icon-contentsindex-fold.png" alt="折叠" class="toc-fold-icon" />
             </button>
             <div class="toc-wrapper" id="mdTocWrapper">
@@ -186,10 +186,10 @@
       <div class="todolist-panel" id="todolistPanel">
         <div class="todolist-button-area">
           <div class="todolist-btn-group">
-            <div class="icon-btn" id="mainlineTaskBtn" data-tooltip="主线任务"><img src="assets/icon-todo-mainlinetask.png" alt="主线任务" /><span class="toast">主线任务</span></div>
-            <div class="icon-btn" id="ongoingTaskBtn" data-tooltip="正在进行"><img src="assets/icon-todolist-ongoing.png" alt="正在进行" /><span class="toast">正在进行</span></div>
-            <div class="icon-btn" id="delayedTaskBtn" data-tooltip="超时过期"><img src="assets/icon-todolist-delay.png" alt="超时过期" /><span class="toast">超时过期</span></div>
-            <div class="icon-btn" id="nodeSearchBtn" data-tooltip="节点搜索"><img src="assets/icon-search.png" alt="节点搜索" /><span class="toast">节点搜索</span></div>
+            <div class="icon-btn" id="mainlineTaskBtn" data-tooltip="主线任务"><img src="assets/icon-todo-mainlinetask.png" alt="主线任务" loading="lazy" /><span class="toast">主线任务</span></div>
+            <div class="icon-btn" id="ongoingTaskBtn" data-tooltip="正在进行"><img src="assets/icon-todolist-ongoing.png" alt="正在进行" loading="lazy" /><span class="toast">正在进行</span></div>
+            <div class="icon-btn" id="delayedTaskBtn" data-tooltip="超时过期"><img src="assets/icon-todolist-delay.png" alt="超时过期" loading="lazy" /><span class="toast">超时过期</span></div>
+            <div class="icon-btn" id="nodeSearchBtn" data-tooltip="节点搜索"><img src="assets/icon-search.png" alt="节点搜索" loading="lazy" /><span class="toast">节点搜索</span></div>
           </div>
         </div>
         <!-- TodoList搜索栏 -->
@@ -304,15 +304,15 @@
             <div class="attach-cols">
               <section class="attach-col">
                 <div class="attach-col-head">
-                  <span class="attach-col-name"><img src="assets/icon-mindmap-close.png" alt="" />思维导图 <span class="attach-count" id="attachMapCount">0</span></span>
-                  <button type="button" class="attach-open-btn" id="attachOpenMapBtn" title="从 todos/ 选择思维导图（可连续选择）"><img src="assets/icon-open.png" alt="打开" /><span>打开</span></button>
+                  <span class="attach-col-name"><img src="assets/icon-mindmap-close.png" alt="" loading="lazy" />思维导图 <span class="attach-count" id="attachMapCount">0</span></span>
+                  <button type="button" class="attach-open-btn" id="attachOpenMapBtn" title="从 todos/ 选择思维导图（可连续选择）"><img src="assets/icon-open.png" alt="打开" loading="lazy" /><span>打开</span></button>
                 </div>
                 <div class="attach-list" id="attachMapList"></div>
               </section>
               <section class="attach-col">
                 <div class="attach-col-head">
-                  <span class="attach-col-name"><img src="assets/icon-referencefile.png" alt="" />参考文件 <span class="attach-count" id="attachFileCount">0</span></span>
-                  <span class="attach-head-actions"><button type="button" class="attach-link-btn" id="attachPasteToggle" title="对话框不可用时，粘贴本机绝对路径">粘贴路径</button><button type="button" class="attach-open-btn" id="attachOpenFileBtn" title="打开本机系统文件对话框（只能选文件，不校验格式）"><img src="assets/icon-open.png" alt="打开" /><span>打开</span></button></span>
+                  <span class="attach-col-name"><img src="assets/icon-referencefile.png" alt="" loading="lazy" />参考文件 <span class="attach-count" id="attachFileCount">0</span></span>
+                  <span class="attach-head-actions"><button type="button" class="attach-link-btn" id="attachPasteToggle" title="对话框不可用时，粘贴本机绝对路径">粘贴路径</button><button type="button" class="attach-open-btn" id="attachOpenFileBtn" title="打开本机系统文件对话框（只能选文件，不校验格式）"><img src="assets/icon-open.png" alt="打开" loading="lazy" /><span>打开</span></button></span>
                 </div>
                 <div class="attach-paste-row" id="attachPasteRow" style="display:none;">
                   <input type="text" class="attach-input" id="attachPasteInput" placeholder="粘贴绝对路径，如 D:\资料\a.pdf 或 /Users/me/a.pdf" />
@@ -322,11 +322,11 @@
               </section>
               <section class="attach-col">
                 <div class="attach-col-head">
-                  <span class="attach-col-name"><img src="assets/icon-hyperlink.png" alt="" />超链接 <span class="attach-count" id="attachUrlCount">0</span></span>
+                  <span class="attach-col-name"><img src="assets/icon-hyperlink.png" alt="" loading="lazy" />超链接 <span class="attach-count" id="attachUrlCount">0</span></span>
                 </div>
                 <div class="attach-url-row">
                   <input type="text" class="attach-input" id="attachUrlInput" placeholder="https://…" />
-                  <button type="button" class="attach-add-btn" id="attachUrlAddBtn" title="添加（回车同）"><img src="assets/icon-list-add.png" alt="添加" /><span>添加</span></button>
+                  <button type="button" class="attach-add-btn" id="attachUrlAddBtn" title="添加（回车同）"><img src="assets/icon-list-add.png" alt="添加" loading="lazy" /><span>添加</span></button>
                 </div>
                 <div class="attach-list" id="attachUrlList"></div>
               </section>
@@ -550,7 +550,7 @@
             <button class="modal-tab active" id="nodeModalTabEdit">编辑</button>
             <button class="modal-tab" id="nodeModalTabPreview">预览</button>
             <button class="modal-tab" id="nodeModalTabToc">目录</button>
-            <div class="icon-btn temp-save-btn modal-temp-save" id="tempSaveModalBtn" data-tooltip="暂存"><img src="assets/icon-temporary-save.png" alt="暂存" /></div>
+            <div class="icon-btn temp-save-btn modal-temp-save" id="tempSaveModalBtn" data-tooltip="暂存"><img src="assets/icon-temporary-save.png" alt="暂存" loading="lazy" /></div>
             <div class="modal-close" id="modalCloseBtn">&times;</div>
           </div>
         </div>
@@ -566,10 +566,10 @@
         <div class="modal-header">
           <span class="modal-title" id="bodyModalTitle">扩展编辑信息</span>
           <div class="md-panel-tabs">
-            <button class="md-tab active" id="bodyModalTabEdit" data-tooltip="编辑" type="button"><img src="assets/icon-edit-node-info.png" alt="编辑" /></button>
-            <button class="md-tab active" id="bodyModalTabPreview" data-tooltip="预览" type="button"><img src="assets/icon-preview-node-info.png" alt="预览" /></button>
-            <button class="md-tab active" id="bodyModalTocToggle" data-tooltip="隐藏目录" type="button"><img id="bodyModalTocIcon" src="assets/icon-contentsindex-fold.png" alt="目录" /></button>
-            <button class="md-tab" id="bodyModalSaveBtn" data-tooltip="保存到文件（同工具栏保存）" type="button"><img src="assets/icon-save.png" alt="保存" /></button>
+            <button class="md-tab active" id="bodyModalTabEdit" data-tooltip="编辑" type="button"><img src="assets/icon-edit-node-info.png" alt="编辑" loading="lazy" /></button>
+            <button class="md-tab active" id="bodyModalTabPreview" data-tooltip="预览" type="button"><img src="assets/icon-preview-node-info.png" alt="预览" loading="lazy" /></button>
+            <button class="md-tab active" id="bodyModalTocToggle" data-tooltip="隐藏目录" type="button"><img id="bodyModalTocIcon" src="assets/icon-contentsindex-fold.png" alt="目录" loading="lazy" /></button>
+            <button class="md-tab" id="bodyModalSaveBtn" data-tooltip="保存到文件（同工具栏保存）" type="button"><img src="assets/icon-save.png" alt="保存" loading="lazy" /></button>
             <span class="body-modal-dirty" id="bodyModalDirty" style="display:none;">未保存</span>
             <div class="modal-close" id="bodyModalCloseBtn" title="关闭">&times;</div>
           </div>
@@ -1219,7 +1219,7 @@
     <div class="frameworks-page-overlay" id="plabOverlay" style="display:none;">
       <!-- 2026-12-26：标题“Paulolab知识库”；“在新标签页打开”改为图标按钮（悬停 Toast，与工具栏一致）；
            “关闭”与工具栏-设置页关闭按钮同一套样式（.settings-close-btn）。二期维护工具按钮（重复检查 / 生成合集目录）在 #plabNewTabLink 左侧。 -->
-      <div class="plab-page-head"><span class="plab-page-title">Paulolab知识库</span><span class="plab-page-actions"><button type="button" id="plabAuditBtn" class="plab-icon-btn" aria-label="重复检查"><img src="assets/icon-inspection.png" alt="重复检查" /><span class="toast">重复检查</span></button><button type="button" id="plabCollectionBtn" class="plab-icon-btn" aria-label="生成合集目录"><img src="assets/icon-editmenu.png" alt="生成合集目录" /><span class="toast">生成合集目录</span></button><a id="plabNewTabLink" class="plab-icon-btn" href="/plab/" target="_blank" rel="noopener" aria-label="在新标签页打开"><img src="assets/icon-opneinbrowser.png" alt="在新标签页打开" /><span class="toast">在新标签页打开</span></a><div class="settings-close-btn" id="plabCloseBtn" role="button" tabindex="0" title="关闭">&#x2715;</div></span></div>
+      <div class="plab-page-head"><span class="plab-page-title">Paulolab知识库</span><span class="plab-page-actions"><button type="button" id="plabAuditBtn" class="plab-icon-btn" aria-label="重复检查"><img src="assets/icon-inspection.png" alt="重复检查" loading="lazy" /><span class="toast">重复检查</span></button><button type="button" id="plabCollectionBtn" class="plab-icon-btn" aria-label="生成合集目录"><img src="assets/icon-editmenu.png" alt="生成合集目录" loading="lazy" /><span class="toast">生成合集目录</span></button><a id="plabNewTabLink" class="plab-icon-btn" href="/plab/" target="_blank" rel="noopener" aria-label="在新标签页打开"><img src="assets/icon-opneinbrowser.png" alt="在新标签页打开" loading="lazy" /><span class="toast">在新标签页打开</span></a><div class="settings-close-btn" id="plabCloseBtn" role="button" tabindex="0" title="关闭">&#x2715;</div></span></div>
       <iframe id="plabIframe" data-src="/plab/" frameborder="0"></iframe>
       <!-- 2026-12-26 plab 二期：生成合集目录（三列：文件夹树 / 预览 / 已选；只写第一层，不递归，最多 50 个文件夹） -->
       <div class="plab-maint-panel" id="plabCollectionPanel" style="display:none;">

@@ -41,6 +41,18 @@ function seedsDir() {
 }
 let WORK_DIR = process.env.MD2MIND_WORK_DIR || path.join(DATA_BASE_DIR, 'vcsop');
 
+// 2026-12-26 A2（页面加载速度 A2）：Vite 构建产物文件名带 8 位 base64url hash（如 icon-deck-DvsqNH5k.png、
+// index-pCz_LzUg.css），内容变化必然换名 → 可 public, max-age=31536000, immutable，普通刷新不再回源。
+// 只认 assets/ 目录下的 8 位 hash 且含大写字母（base64url 必然字符集；纯小写/纯数字视为人工命名，保持 no-cache）。
+// 源码 assets/（icon-plab.png、marked.min.js 等）与 index.html 仍 no-cache。漏判只是回到 no-cache，无副作用。
+const HASHED_ASSET_RE = /-([A-Za-z0-9_-]{8})\.[A-Za-z0-9]+$/;
+function isHashedAssetPath(relPath) {
+  const p = String(relPath || '').replace(/\\/g, '/');
+  if (!/(^|\/)assets\//.test(p)) return false;
+  const m = HASHED_ASSET_RE.exec(p);
+  return !!(m && /[A-Z]/.test(m[1]));
+}
+
 // 日志级别控制：debug | info | silent。环境变量 MD2MIND_LOG_LEVEL 优先，其次读取 config.json 的 debugLog（6C：设置面板可切换）
 let logLevel = process.env.MD2MIND_LOG_LEVEL || 'info';
 // MD2MIND_CONFIG_FILE：测试/隔离用，把 config.json 指向临时文件（避免并行测试互写）
@@ -3296,6 +3308,9 @@ const server = http.createServer((req, res) => {
   }
 
   const ext = path.extname(filePath).toLowerCase();
+  // 2026-12-26 A2：带 hash 的构建产物长缓存（见下方 isHashedAssetPath）；其余文件仍 no-cache + ETag
+  const staticRelUrl = '/' + path.relative(BASE_DIR, filePath).split(path.sep).join('/');
+  const staticImmutable = isHashedAssetPath(staticRelUrl);
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -3306,7 +3321,7 @@ const server = http.createServer((req, res) => {
     const etag = 'W/"' + st.mtimeMs.toString(36) + '-' + st.size.toString(36) + '"';
     const headers = {
       'Content-Type': ct,
-      'Cache-Control': 'no-cache',
+      'Cache-Control': staticImmutable ? 'public, max-age=31536000, immutable' : 'no-cache',
       'ETag': etag,
       'Last-Modified': st.mtime.toUTCString()
     };
@@ -3414,6 +3429,7 @@ module.exports = {
   getWorkDir: () => WORK_DIR,
   server,
   _internal: {
+    isHashedAssetPath,
     configureWorkDir,
     getRuntimePaths,
     sanitizeFileName,

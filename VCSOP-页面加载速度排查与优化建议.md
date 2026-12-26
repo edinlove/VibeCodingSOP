@@ -1,6 +1,6 @@
 # VCSOP 思维导图页面加载速度：排查结果与优化建议（2026-12-26）
 
-> 本轮只做排查与建议，没有修改任何加载相关代码。数据来自 Edge 无头浏览器（每次新用户目录 = 冷缓存）对正在运行的 14729 只读访问，以及同一份 dist 构建在 14792 独立端口（伪数据目录）的对比。没有写用户数据。
+> 排查阶段（2026-12-26 19:38 之前）只做诊断、没有修改加载相关代码；**A1、A2、C 已于 2026-12-26 19:38 用户确认后实施，实施记录与手动验收步骤见文末**。数据来自 Edge 无头浏览器（每次新用户目录 = 冷缓存）对正在运行的 14729 只读访问，以及同一份 dist 构建在 14792 独立端口（伪数据目录）的对比。没有写用户数据。
 
 ## 结论
 
@@ -64,15 +64,42 @@
 
 | 方案 | 做法 | 效果 | 工作量 | 风险 | 建议 |
 |---|---|---|---|---|---|
-| A1 开发时用构建产物 | 新增 `npm run serve:dist`：先 `build`，再以 `VCSOP_STATIC_DIR=dist` 启动 14729；改前端后重新 build（可加 watch 脚本） | 实测 DOMContentLoaded 3.16 s → 0.75 s，load 3.24 s → 1.09 s，JS 请求 46 → 10 | 半天 | 低；代价是改前端后要重 build | 现在做 |
-| A2 构建产物长缓存 | `server.js` 静态服务：仅对带 hash 的 `/assets/<name>-<hash>.<ext>` 返回 `Cache-Control: public, max-age=31536000, immutable`；`index.html` 保持 `no-cache` | 普通刷新（F5）时带 hash 资源不再回源，只剩 HTML 与 API 请求 | 1 小时 | 低；文件名带 hash，内容变化必然换名 | 现在做 |
-| B 大模块懒加载 | plab、Slide、voice2md、DeckScript、框架、大模型 API、设置页内部模块改成点击按钮时才 `import()` 并初始化 | 源码模式首屏 JS 请求 46 → 约 15–20；以后新增功能不再拖慢首屏 | 1–2 天；每个模块要把“加载即绑定事件”拆成“点击时初始化”，三宿主都要回归 | 中（改动面大） | 后续版本 |
-| C 隐藏图标懒加载 | `index.html` 中设置面板、浮层等初始不可见的 `<img>` 加 `loading="lazy"`；工具栏可见图标保持不变 | 首屏图片请求 54 → 约 10 | 半天 + 回归测试 | 低 | 可与 A 一起 |
+| A1 开发时用构建产物 | 新增 `npm run serve:dist`：先 `build`，再以 `VCSOP_STATIC_DIR=dist` 启动 14729；改前端后重新 build（可加 watch 脚本） | 实测 DOMContentLoaded 3.16 s → 0.75 s，load 3.24 s → 1.09 s，JS 请求 46 → 10 | 半天 | 低；代价是改前端后要重 build | 已实施（第 6 轮） |
+| A2 构建产物长缓存 | `server.js` 静态服务：仅对带 hash 的 `/assets/<name>-<hash>.<ext>` 返回 `Cache-Control: public, max-age=31536000, immutable`；`index.html` 保持 `no-cache` | 普通刷新（F5）时带 hash 资源不再回源，只剩 HTML 与 API 请求 | 1 小时 | 低；文件名带 hash，内容变化必然换名 | 已实施（第 6 轮） |
+| B 大模块懒加载 | plab、Slide、voice2md、DeckScript、框架、大模型 API、设置页内部模块改成点击按钮时才 `import()` 并初始化 | 源码模式首屏 JS 请求 46 → 约 15–20；以后新增功能不再拖慢首屏 | 1–2 天；每个模块要把“加载即绑定事件”拆成“点击时初始化”，三宿主都要回归 | 中（改动面大） | 未做，后续版本 |
+| C 隐藏图标懒加载 | `index.html` 中设置面板、浮层等初始不可见的 `<img>` 加 `loading="lazy"`；工具栏可见图标保持不变 | 首屏图片请求 54 → 约 10 | 半天 + 回归测试 | 低 | 已实施（第 6 轮） |
 | D HTTP/2 | 需要 HTTPS（浏览器在 http 下不用 h2c），要自签证书 | 取消每域名 6 并发限制 | 大 | 高 | 不建议 |
-| E 拆分 index.html | 设置面板等 HTML 模板移到独立模板文件，打开设置页时再加载 | HTML 17 KB → 约 5 KB | 中 | 中 | 后续，不急 |
+| E 拆分 index.html | 设置面板等 HTML 模板移到独立模板文件，打开设置页时再加载 | HTML 17 KB → 约 5 KB | 中 | 中 | 未做，后续，不急 |
 
 建议：现在做 A1 + A2（约半天到一天，风险低，效果最大），C 可以顺带做。B 单独排一个版本，适合在 1.0.33 之后、下一次加新功能模块之前做，因为它能让以后的功能不再拖慢首屏。
 
 ## 开发环境顺带发现的问题（与本轮功能无关，未修改）
 
 测试过程中发现 `voice2md/store.js` 的 `writeConfig` 在 Windows 上偶尔会出现：`fs.existsSync(config.json)` 为真，紧接着 `copyFileSync` 报 ENOENT。本轮已把这一处备份改成“备份失败跳过、不阻断保存”（第 5 轮修复），原因可能是杀毒软件或文件系统对刚替换文件的短暂锁定。
+
+## 实施记录与手动验收（2026-12-26 第 6 轮）
+
+已实施（全量测试 297/297，VS Code / Obsidian 打包 0，VSIX 395 条目 12.42 MB；未提交、未发布）：
+
+- **A1**：新增 `scripts/serve-dist.js`，命令 `npm run serve:dist`（先构建，再以 dist 启动 14729）和 `npm run serve:dist:watch`（改 src/styles/assets/js/*.html 后自动重建）。数据位置与源码模式完全一致：共用项目根 config.json，数据目录仍是 <项目根>\vcsop。端口被占用时可 `node scripts/serve-dist.js 14793`；已有构建可用 `--skip-build`。已知限制：自动重建时 Vite 先清空 dist，约 5–10 秒内刷新可能缺文件，再刷新一次即可。
+- **A2**：`hosts/server.js` 只对 `/assets/<name>-<8 位 hash>.<ext>`（hash 含大写字母，即 Vite 产物）返回 `Cache-Control: public, max-age=31536000, immutable`；源码 assets（icon-plab.png、marked.min.js 等）、index.html、vendor、plab 模板仍 no-cache + ETag。已在真实 dist 上实测：`index.html` = no-cache，`/assets/index-Bw7yIIZd.js`、`icon-logo-DJ8B_6iw.png`、`icon-plab-DkOClD2x.png` = immutable，`/assets/marked.min.js`、`/assets/icon-plab.png` = no-cache，If-None-Match → 304 且仍带 immutable。VS Code / Obsidian 插件包走同一规则。
+- **C**：`index.html` 中挂载编辑、节点全文/正文弹窗、plab 浮层页头、TodoList 收起态按钮、Markdown 目录隐藏图标共 19 个 `<img>` 加 `loading="lazy"`；可见工具栏、Markdown 面板、画布缩放、节点信息栏不加。
+
+### 手动验收步骤
+
+1. **启动**（14729 空闲时）：项目根 PowerShell 运行 `npm run serve:dist`，等出现“已以构建产物启动：http://localhost:14729/”。想改代码自动重建就用 `npm run serve:dist:watch`。恢复源码模式：Ctrl+C 后 `node hosts/server.js`。
+2. **A2 缓存头**（复制到 PowerShell 运行，把输出发回）：
+   ```powershell
+   $b='http://127.0.0.1:14729'
+   $h=(Invoke-WebRequest "$b/index.html" -UseBasicParsing).Content
+   $js=[regex]::Match($h,'/assets/[^"'']+-[A-Za-z0-9_-]{8}\.js').Value
+   "index.html : " + (Invoke-WebRequest "$b/index.html" -UseBasicParsing).Headers['Cache-Control']
+   "$js : " + (Invoke-WebRequest ($b+$js) -UseBasicParsing).Headers['Cache-Control']
+   "/assets/marked.min.js : " + (Invoke-WebRequest "$b/assets/marked.min.js" -UseBasicParsing).Headers['Cache-Control']
+   ```
+   预期：index.html = no-cache；index-xxx.js = public, max-age=31536000, immutable；marked.min.js = no-cache。
+3. **A1 + C**（Chrome 打开 http://192.168.0.37:14729/，F12 → Network）：
+   - 勾 Disable cache → Shift+Ctrl+R：看底部 Requests 数（修改前截图时 86）和 Load 时间（修改前 dist 实测 DCL 约 0.75 s / load 约 1 s），截图。
+   - 取消 Disable cache → F5：`/assets/*-HASH.*` 的 Size 列应显示 (memory cache) 或 (disk cache)，Requests 数明显减少，截图。
+   - 再勾 Disable cache → Shift+Ctrl+R，按 Img 过滤：不应看到 icon-mindmap-close、icon-referencefile、icon-hyperlink、icon-list-add、icon-temporary-save、icon-edit-node-info、icon-preview-node-info、icon-inspection、icon-editmenu、icon-opneinbrowser、icon-todo-*、icon-search（dist 下文件名后带 8 位 hash）；然后打开挂载编辑、TodoList、节点全文弹窗、plab 浮层，图标应正常显示，并在这时才出现请求。反馈 Img 请求数（修改前 54）与截图。
+   - Console 有红色报错就截图发回。
