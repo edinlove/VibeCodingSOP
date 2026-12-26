@@ -25,7 +25,9 @@ const RUNTIME_FILES = [
 ];
 // 2026-12-24：library/frameworks 改为内置种子 seeds/（随服务发布，安装后只补缺失到 <数据目录>/vcsop/）。
 // 2026-12-25 阶段 C：vendor（pku-ppt 模板）与 slide-assets（交付物注入脚本）由服务端读取，必须随包分发。
-const DIST_DIRS = ['assets', 'js', 'styles', 'vendor', 'slide-assets'];
+// 2026-12-26 plab 一期：plab/（docsify 站点模板）随包；hosts/plab/（Node 后端）放到 extension/hosts/plab/，
+// server.js 在 __dirname 下找不到 plab/index.js 时改用 __dirname/hosts/plab/index.js。
+const DIST_DIRS = ['assets', 'js', 'styles', 'vendor', 'slide-assets', 'plab'];
 const SEED_DIR = 'seeds';
 // 入口源码在 hosts/，包内放到扩展根（extension.js 以 __dirname/.. 为资源根）
 const HOST_ENTRIES = ['server.js', 'extension.js'];
@@ -52,6 +54,8 @@ function prepareStaging() {
   for (const name of HOST_ENTRIES) {
     fs.copyFileSync(path.join(PROJECT_ROOT, 'hosts', name), path.join(STAGING_DIR, name));
   }
+  const hostsPlab = path.join(PROJECT_ROOT, 'hosts', 'plab');
+  if (fs.existsSync(hostsPlab)) fs.cpSync(hostsPlab, path.join(STAGING_DIR, 'hosts', 'plab'), { recursive: true, force: true, filter: s => !/[\\/](\.DS_Store|\.bak|\.historylog)$/.test(s) && !/\.(tmp|log)$/i.test(s) });
   buildFrontend();
   // dist/ 平铺到扩展根：5 个页面（引用 assets/ 下带哈希的脚本）+ 运行时静态资源；均不含用户数据。
   const dist = path.join(PROJECT_ROOT, 'dist');

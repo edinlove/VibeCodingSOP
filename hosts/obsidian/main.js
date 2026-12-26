@@ -31,6 +31,13 @@ function dataRootOf(vaultPath, dataDir) {
   return d === '.' ? path.join(vaultPath, 'vcsop') : path.join(vaultPath, d, 'vcsop');
 }
 
+// 2026-12-26 plab 一期：plab.json（<数据目录>/vcsop/plab/plab.json）是 vault 目录的唯一真实值（R8 A）。
+// 本设置项“vault 目录”只是入口：修改即写入 plab.json（服务代码已加载时立即写；否则记 pending，启动服务时写）。
+// 首页显示（R9 H1）：'vcsop' | 'plab'，启动服务时作为 options.home 传给 server.js；'/index.html' 与 '/plab/' 不受影响。
+function normalizeHome(value) {
+  return value === 'plab' ? 'plab' : 'vcsop';
+}
+
 function formatServiceError(err) {
   if (err && err.code === 'EADDRINUSE') {
     return '端口 ' + VCSOP_PORT + ' 已被占用。请先关闭另一个 VibeCodingSOP 实例（另一个 Vault、VS Code 插件或独立服务）后重试。本插件不会结束占用端口的进程。';
@@ -41,6 +48,21 @@ function formatServiceError(err) {
 function closeIdleConnections(instance) {
   if (instance && typeof instance.closeIdleConnections === 'function') {
     try { instance.closeIdleConnections(); } catch (_) { /* 不支持/已关闭 */ }
+  }
+}
+
+// 2026-12-26 plab：“浏览…”选择 vault 文件夹（Obsidian 桌面端 electron remote.dialog）。
+async function pickFolder(defaultPath) {
+  try {
+    const electron = require('electron');
+    const remote = electron && electron.remote;
+    if (!remote || !remote.dialog || typeof remote.dialog.showOpenDialog !== 'function') throw new Error('当前环境没有系统文件夹对话框');
+    const result = await remote.dialog.showOpenDialog({ title: '选择 plab vault 目录', properties: ['openDirectory'], defaultPath: defaultPath || undefined });
+    if (!result || result.canceled || !result.filePaths || !result.filePaths.length) return '';
+    return result.filePaths[0];
+  } catch (err) {
+    new Notice('无法打开系统文件夹对话框（' + errorText(err) + '），请手动输入 vault 目录的绝对路径', 6000);
+    return '';
   }
 }
 
@@ -299,6 +321,59 @@ class VibeCodingSOPSettingTab extends PluginSettingTab {
         }));
 
     this.unsubscribeStatus = this.plugin.onStatusChange(status => this.renderStatus(status));
+
+    // 2026-12-26 plab 一期：“plab 知识库”卡片（vault 目录 / 首页显示 / 站点地址）
+    containerEl.createEl('h3', { text: 'plab 知识库' });
+    new Setting(containerEl)
+      .setName('vault 目录')
+      .setDesc('plab 站点的 Markdown vault（绝对路径；留空 = 默认 <数据目录>/vcsop/plab-vault）。修改写入数据目录下的 vcsop/plab/plab.json（网页端设置页也读写这一份），升级插件不会覆盖 vault 内容；切换后需在网页端“设置 → 配置 → plab 知识库”点“重建导航缓存”（或重启服务）。正式使用请放在项目外。')
+      .addText(text => text
+        .setPlaceholder('留空 = 默认')
+        .setValue(String(this.plugin.settings.plabVaultDir || ''))
+        .onChange(value => { this.pendingPlabVault = value.trim(); }))
+      .addButton(button => button.setButtonText('浏览…').onClick(async () => {
+        const picked = await pickFolder(String(this.plugin.settings.plabVaultDir || ''));
+        if (!picked) return;
+        this.pendingPlabVault = null;
+        await this.plugin.setPlabVaultDir(picked);
+        this.display();
+        new Notice('plab vault 目录已保存：' + picked + '（重建导航缓存或重启服务后生效）', 5000);
+      }))
+      .addButton(button => button.setButtonText('保存').setCta().onClick(async () => {
+        const value = this.pendingPlabVault == null ? String(this.plugin.settings.plabVaultDir || '') : this.pendingPlabVault;
+        this.pendingPlabVault = null;
+        await this.plugin.setPlabVaultDir(value);
+        this.display();
+        new Notice('plab vault 目录已保存' + (value ? '：' + value : '（恢复默认）') + '（重建导航缓存或重启服务后生效）', 5000);
+      }));
+    this.plabInfoEl = containerEl.createDiv({ cls: 'setting-item-description' });
+    new Setting(containerEl)
+      .setName('首页显示')
+      .setDesc('打开 http://localhost:' + VCSOP_PORT + '/ 时显示的内容。修改后点“重启服务”生效；思维导图页始终可用 /index.html。')
+      .addDropdown(dropdown => dropdown
+        .addOption('vcsop', '思维导图主页')
+        .addOption('plab', 'plab 知识库主页')
+        .setValue(normalizeHome(this.plugin.settings.home))
+        .onChange(async value => {
+          this.plugin.settings.home = normalizeHome(value);
+          try { await this.plugin.saveData(this.plugin.settings); } catch (err) { new Notice('保存设置失败：' + errorText(err), 6000); return; }
+          if (this.statusText) this.renderStatus(this.plugin.getStatus());
+        }));
+    new Setting(containerEl)
+      .setName('站点地址')
+      .setDesc('http://localhost:' + VCSOP_PORT + '/plab/（服务运行时可点击打开）')
+      .addButton(button => button.setButtonText('在浏览器中打开').onClick(() => {
+        const status = this.plugin.getStatus();
+        if (status.state !== 'running' || !status.port) { new Notice('请先启动服务', 4000); return; }
+        try { window.open('http://localhost:' + status.port + '/plab/', '_blank'); } catch (_) { new Notice('http://localhost:' + status.port + '/plab/', 8000); }
+      }));
+    this.renderPlabInfo();
+  }
+
+  renderPlabInfo() {
+    if (!this.plabInfoEl) return;
+    const v = String(this.plugin.settings.plabVaultDir || '');
+    this.plabInfoEl.setText(v ? ('当前设置：' + v) : '当前设置：留空（默认 <数据目录>/vcsop/plab-vault）。实际生效值见 plab.json。');
   }
 
   renderStatus(status) {
@@ -363,7 +438,7 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
     try {
       await this.loadSettings();
     } catch (err) {
-      this.settings = { dataDir: 'EdPau3' };
+      this.settings = { dataDir: 'EdPau3', home: 'vcsop', plabVaultDir: '' };
       this.lastError = '读取设置失败：' + errorText(err);
       console.error('VibeCodingSOP 读取设置失败:', err);
     }
@@ -401,8 +476,35 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
 
   async loadSettings() {
     const saved = await this.loadData();
-    this.settings = Object.assign({ dataDir: 'EdPau3' }, saved || {});
+    this.settings = Object.assign({ dataDir: 'EdPau3', home: 'vcsop', plabVaultDir: '' }, saved || {});
     this.settings.dataDir = normalizeDataDir(this.settings.dataDir);
+    this.settings.home = normalizeHome(this.settings.home);
+    this.settings.plabVaultDir = String(this.settings.plabVaultDir || '').trim();
+  }
+
+  // 2026-12-26 plab：把“vault 目录”写入当前数据目录的 plab.json（R8 A）。
+  // server.js 已加载时用 _internal.plabConfig.save（与当前服务数据目录相同时同时切换控制器 vault）；
+  // 未加载时记 pendingPlab，启动服务时在 startServer 前写入。
+  async setPlabVaultDir(dir) {
+    this.settings.plabVaultDir = String(dir || '').trim();
+    try { await this.saveData(this.settings); } catch (err) { console.warn('[VibeCodingSOP] 保存 plab 设置失败：', errorText(err)); }
+    this.pendingPlab = Object.assign({}, this.pendingPlab, { vaultDir: this.settings.plabVaultDir });
+    this.flushPlabSettings();
+  }
+
+  flushPlabSettings() {
+    if (!this.pendingPlab || !this.serverModule) return false;
+    const api = this.serverModule._internal && this.serverModule._internal.plabConfig;
+    if (!api || typeof api.save !== 'function') return false;
+    try {
+      api.save(this.pendingPlab, this.getWorkDir());
+      console.log('[VibeCodingSOP] 已写入 plab.json：', JSON.stringify(this.pendingPlab), '->', this.getWorkDir());
+      this.pendingPlab = null;
+      return true;
+    } catch (err) {
+      console.warn('[VibeCodingSOP] 写入 plab.json 失败（启动服务时重试）：', errorText(err));
+      return false;
+    }
   }
 
   getPluginDir() {
@@ -534,7 +636,11 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
       // Obsidian 的自定义 require 不支持 require.resolve/require.cache。
       // 代码只加载一次，数据目录通过 startServer 的第二个参数显式切换。
       if (!this.serverModule) this.serverModule = require(serverPath);
-      instance = this.serverModule.startServer(VCSOP_PORT, this.activeWorkDir);
+      // 2026-12-26 plab：宿主设置“vault 目录”写 plab.json；首页显示作为 options.home 传入
+      if (!this.flushPlabSettings() && this.pendingPlab && this.pendingPlab.vaultDir != null) {
+        try { this.serverModule._internal.plabConfig.save(this.pendingPlab, this.activeWorkDir); this.pendingPlab = null; } catch (err) { console.warn('[VibeCodingSOP] 写入 plab.json 失败：', errorText(err)); }
+      }
+      instance = this.serverModule.startServer(VCSOP_PORT, this.activeWorkDir, { home: normalizeHome(this.settings.home) });
       this.serverInstance = instance;
       // 上一轮停止的终态标记不能沿用到新实例，否则意外 close 会被忽略。
       this.stopFinalized = false;

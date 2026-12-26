@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite';
-import { resolve } from 'node:path';
+import { resolve, relative, isAbsolute } from 'node:path';
 import { cpSync, existsSync } from 'node:fs';
 
 const SKIP = new Set([
   '.DS_Store', '.historylog', '.bak', '__pycache__', 'node_modules',
-  'dist', 'release', 'obsidian-dist', 'tmp', 'coverage', '.git', 'logs',
+  'release', 'obsidian-dist', 'tmp', 'coverage', '.git', 'logs',
   'todos', 'historylog', 'exports', 'backups', 'hosts', 'vcsop', 'library', 'frameworks', 'seeds',
 ]);
 const SKIP_SUFFIXES = ['.tmp', '.pyc', '.log', '.swp'];
@@ -18,13 +18,19 @@ function copyStaticDirs() {
     closeBundle() {
       // 2026-12-24：frameworks/library 属于用户数据（<数据目录>/vcsop/），不再作为前端静态资产打包。
       // 2026-12-25 阶段 C：vendor（第三方 pku-ppt 模板资源，服务端读取）与 slide-assets（交付物注入脚本）随包分发。
-      const dirs = ['assets', 'styles', 'js', 'vendor', 'slide-assets'];
+      // 2026-12-26 plab 一期：plab/（docsify 站点模板）整目录逐字复制，不进 Vite 模块图
+      // （index.html 内引用 assets/… 相对路径与 ?v= 版本号；让 Vite 处理会被哈希化改写，服务端也在请求时注入 namespace/paths）。
+      const dirs = ['assets', 'styles', 'js', 'vendor', 'slide-assets', 'plab'];
       for (const dir of dirs) {
         const src = resolve(process.cwd(), dir);
         if (!existsSync(src)) continue;
         cpSync(src, resolve(process.cwd(), 'dist', dir), {
           recursive: true,
           filter: (p) => {
+            // 2026-12-26：SKIP 里的 dist 只指目录顶层的构建输出；第三方 vendor 自带的 dist/ 子目录必须复制
+            // （docsify/assets/vendor/docsify/dist/docsify.min.js、katex/dist/katex.min.js）。
+            const rel = relative(src, p);
+            if (rel && !isAbsolute(rel) && rel.split(/[\\/]/)[0] === 'dist') return false;
             const name = p.split(/[\\/]/).pop();
             return !SKIP.has(name) && !SKIP_SUFFIXES.some(s => name.endsWith(s));
           },
@@ -65,6 +71,8 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': 'http://127.0.0.1:14729',
+      // 2026-12-26 plab：站点入口 /plab/、导航资源与只读 vault 都由服务端（hosts/plab）处理
+      '/plab': 'http://127.0.0.1:14729',
     },
   },
   preview: {

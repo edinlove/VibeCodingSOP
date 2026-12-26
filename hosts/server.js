@@ -26,6 +26,10 @@ const DATA_BASE_DIR = process.env.VCSOP_STATIC_DIR ? path.dirname(BASE_DIR) : BA
 const SLIDE_SRC_DIR = process.env.VCSOP_STATIC_DIR ? DATA_BASE_DIR : BASE_DIR;
 const SlideStore = require(path.join(SLIDE_SRC_DIR, 'js', 'slide-store.js'));
 function slideVendorOpts() { return { vendorDir: path.join(SLIDE_SRC_DIR, 'vendor', 'pku-ppt'), assetsDir: path.join(SLIDE_SRC_DIR, 'slide-assets') }; }
+// 2026-12-26 plab 一期（B1）：Paulolab 知识库站点挂到 /plab/。Node 代码在 hosts/plab/（插件包内平铺到 hosts/plab/）；
+// 前端模板在 BASE_DIR/plab/；plab.json 与导航缓存在 <数据目录>/vcsop/plab/（数据目录，升级不覆盖）。
+const PLAB_HOSTS_DIR = fs.existsSync(path.join(__dirname, 'plab', 'index.js')) ? path.join(__dirname, 'plab') : path.join(__dirname, 'hosts', 'plab');
+const Plab = require(path.join(PLAB_HOSTS_DIR, 'index.js'));
 // 内置种子（系统服务自带，只读）：插件包/项目根下的 seeds/；MD2MIND_SEEDS_DIR 仅供测试覆盖。
 function seedsDir() {
   if (process.env.MD2MIND_SEEDS_DIR) return path.resolve(process.env.MD2MIND_SEEDS_DIR);
@@ -1331,6 +1335,48 @@ function cleanupOldBackups(limit, bakDir) {
 
 logInfo('Server config:', { WORK_DIR, TODO_DIR, BAK_DIR, PROMPT_DIR, HISTORY_DIR, LOG_DIR });
 
+// 2026-12-26 plab：首页显示（R9 H1）。宿主启动时 options.home 优先（Obsidian / VS Code 设置），
+// 网页端独立运行读 config.json 的 home（'vcsop' | 'plab'，默认 vcsop）。只影响 '/'，不影响 /index.html 与 /plab/。
+function computeHome(options) {
+  const o = options && options.home;
+  if (o === 'plab' || o === 'vcsop') return o;
+  const cfg = readProjectConfig();
+  return cfg.home === 'plab' ? 'plab' : 'vcsop';
+}
+let homeMode = computeHome();
+let plabController = null;
+function getPlab() {
+  if (!plabController) {
+    plabController = Plab.create({
+      getWorkDir: () => WORK_DIR,
+      plabDir: () => path.join(BASE_DIR, 'plab'),
+      getHome: () => homeMode,
+      // 设置页“plab”页签“首页显示”：写 config.json 的 home（保留其他键，原子写），立即生效（只影响 '/'）。
+      // 宿主启动时传入的 options.home（Obsidian / VS Code 设置）优先于本值。
+      setHome: h => {
+        if (h !== 'vcsop' && h !== 'plab') return null;
+        try {
+          const cfg = readProjectConfig();
+          cfg.home = h;
+          writeAtomic(configJsonPath(), JSON.stringify(cfg, null, 2) + '\n');
+        } catch (err) {
+          logWarn('[plab] 写入 config.json 的 home 失败：' + (err && err.message || err));
+        }
+        homeMode = h;
+        logInfo('[plab] 首页显示已改为 ' + h + '（config.json；宿主设置存在时以宿主设置为准）');
+        return homeMode;
+      },
+      log: {
+        info: msg => logInfo(msg),
+        warn: msg => logWarn(msg),
+        error: msg => logError(msg),
+        debug: msg => logDebug(msg),
+      },
+    });
+  }
+  return plabController;
+}
+
 const server = http.createServer((req, res) => {
   let urlPath = req.url.split('?')[0];
   logDebug('request', req.method, urlPath);
@@ -1344,6 +1390,12 @@ const server = http.createServer((req, res) => {
       writeLogLine('server', lvl, req.method + ' ' + urlPath, { status: st });
     } catch (_) {}
   });
+
+  // 2026-12-26 plab：/plab/*（站点、只读 vault、缓存资源）与 /api/plab/*（状态、重建、配置）
+  if (urlPath === '/plab' || urlPath.startsWith('/plab/') || urlPath === '/api/plab' || urlPath.startsWith('/api/plab/')) {
+    getPlab().handle(req, res, urlPath);
+    return;
+  }
 
   // --- Todo File APIs ---
 
@@ -2379,9 +2431,12 @@ const server = http.createServer((req, res) => {
   }
   // 本机系统文件对话框（只选单个文件，不校验格式，只返回绝对路径，不读内容）。三端共用同一实现。
   // 2026-12-25 DeckScript：kind = 'file'（选择参考文件）| 'folder'（选择文件夹，/api/dialog/open-folder）。
-  function dialogScript(kind) {
+  // 2026-12-26 plab：可选 initial（绝对路径，已存在）作为对话框初始位置；只影响打开位置，不改变选择结果。
+  function dialogScript(kind, initial) {
     const isFolder = kind === 'folder';
     const title = isFolder ? '选择文件夹' : '选择参考文件';
+    const init = initial && path.isAbsolute(initial) ? initial : '';
+    const psq = (s) => '"' + String(s).replace(/`/g, '``').replace(/"/g, '""') + '"';
     const os = require('os');
     const dir = path.join(os.tmpdir(), 'vcsop-dialog');
     fs.mkdirSync(dir, { recursive: true });
@@ -2401,6 +2456,7 @@ const server = http.createServer((req, res) => {
         isFolder ? ('$d.Description = "' + title + '"') : ('$d.Title = "' + title + '"'),
         isFolder ? '$d.ShowNewFolderButton = $true' : '$d.CheckFileExists = $true',
         isFolder ? '' : '$d.Multiselect = $false',
+        init ? (isFolder ? '$d.SelectedPath = ' + psq(init) : '$d.InitialDirectory = ' + psq(init)) : '',
         '$w = New-Object System.Windows.Forms.Form',
         '$w.TopMost = $true; $w.ShowInTaskbar = $false; $w.WindowState = "Minimized"',
         '$w.Show(); $w.Activate() | Out-Null',
@@ -2412,9 +2468,10 @@ const server = http.createServer((req, res) => {
       return { cmd: 'powershell', args: ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', ps1, out], out, err, cleanup: [ps1, out, err] };
     }
     if (process.platform === 'darwin') {
-      return { cmd: 'osascript', args: ['-e', 'POSIX path of (choose ' + (isFolder ? 'folder' : 'file') + ' with prompt "' + title + '")'], stdout: true };
+      return { cmd: 'osascript', args: ['-e', 'POSIX path of (choose ' + (isFolder ? 'folder' : 'file') + ' with prompt "' + title + '"' + (init ? ' default location POSIX file "' + init.replace(/\\/g, '/').replace(/"/g, '\\"') + '"' : '') + ')'], stdout: true };
     }
-    return { cmd: 'zenity', args: isFolder ? ['--file-selection', '--directory', '--title=' + title] : ['--file-selection', '--title=' + title], stdout: true };
+    const zenInit = init ? ['--filename=' + (isFolder ? init.replace(/\/?$/, '/') : init)] : [];
+    return { cmd: 'zenity', args: isFolder ? ['--file-selection', '--directory', '--title=' + title].concat(zenInit) : ['--file-selection', '--title=' + title].concat(zenInit), stdout: true };
   }
   // 内置本机文件浏览器（系统对话框在 macOS 权限/无 GUI 会话下可能不可用时兜底；只列目录，不读文件内容）
   function browseRoots() {
@@ -2472,7 +2529,13 @@ const server = http.createServer((req, res) => {
       return send(200, { cancelled: false, remote: true, error: '远程访问（来自 ' + shown + '）：系统文件对话框只会在运行服务的电脑上弹出，已改用“选择本机文件”浏览服务器电脑上的文件' });
     }
     let spec;
-    try { spec = dialogScript(kind); } catch (e) { return send(500, { error: e.message }); }
+    // ?initial=：打开位置（plab 设置页“浏览…”传当前 vault 目录）；不存在或非绝对路径时忽略
+    let initial = '';
+    try {
+      const q = (req.url.split('?')[1] || '').split('&').map(x => x.split('=')).filter(x => x[0] === 'initial').map(x => { try { return decodeURIComponent(x.slice(1).join('=')); } catch (_) { return ''; } })[0] || '';
+      if (q && path.isAbsolute(q)) { try { if (fs.statSync(q).isDirectory()) initial = path.normalize(q); } catch (_) {} }
+    } catch (_) {}
+    try { spec = dialogScript(kind, initial); } catch (e) { return send(500, { error: e.message }); }
     const started = Date.now();
     try { writeLogLine('server', 'info', isFolder ? '[deckscript] dialog.open-folder' : '[attach] dialog.open', { platform: process.platform }); } catch (_) {}
     // 2026-12-25 修复：超时/error/close 可能先后触发，done 必须只执行一次（否则 ERR_HTTP_HEADERS_SENT 会让整个服务崩溃）
@@ -3171,7 +3234,11 @@ const server = http.createServer((req, res) => {
   }
   if (urlPath.startsWith('/slides/')) { res.writeHead(405, { 'Content-Type': 'text/plain', 'Allow': 'GET, HEAD' }); res.end('Method Not Allowed'); return; }
 
-  if (urlPath === '/') urlPath = '/index.html';
+  // 2026-12-26 plab：首页显示 = plab 时，'/' 302 到 /plab/（/index.html 深链接不受影响，R9）
+  if (urlPath === '/') {
+    if (homeMode === 'plab') { res.writeHead(302, { Location: '/plab/', 'Cache-Control': 'no-store' }); res.end(); return; }
+    urlPath = '/index.html';
+  }
   // 单机离线：浏览器默认请求 /favicon.ico，映射到本地图标，避免 404 噪音
   if (urlPath === '/favicon.ico') urlPath = '/assets/icon-logo.png';
 
@@ -3242,6 +3309,7 @@ server.on('close', function() {
 });
 
 // 2026-12-24：第三参 options：{ seed:false } 供测试跳过种子复制（避免污染 tmp 夹具与项目）。
+// 2026-12-26：options.home：'vcsop' | 'plab'（宿主设置：首页显示）。
 function startServer(customPort, workDir, options) {
   const listenPort = customPort !== undefined ? customPort : PORT;
   if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
@@ -3249,6 +3317,7 @@ function startServer(customPort, workDir, options) {
   }
   // 新实例启动前显式切换路径，复用模块也能读取新 WORK_DIR，不要求重载代码。
   configureWorkDir(workDir);
+  homeMode = computeHome(options);
   // 数据根准备：安全检测（插件包内/Git 跟踪）→ 可写探测 → 自我忽略 → 只补缺失的内置内容。
   // 失败直接抛错，由宿主展示原因，不会修改已有文件夹。
   prepareDataRoot(WORK_DIR, options);
@@ -3272,6 +3341,13 @@ function startServer(customPort, workDir, options) {
     }
     if (logLevel !== 'silent') {
       console.log('Hourly backup cleanup scheduled');
+    }
+    // 首页为 plab 时，启动后异步重建导航缓存（不阻塞 listen；失败只记日志，首次访问会重试）
+    if (homeMode === 'plab') {
+      setImmediate(function() {
+        try { getPlab().ensure('服务启动（首页为 plab）'); }
+        catch (err) { logWarn('[plab] 启动时生成导航缓存失败：' + (err && err.message || err)); }
+      });
     }
   });
   return server;
@@ -3349,6 +3425,21 @@ module.exports = {
     // 2026-12-25 阶段 C（Slide）
     SlideStore,
     slideVendorOpts,
+    // 2026-12-26 plab（宿主设置读写 plab.json 共用同一实现，R8 A）
+    Plab,
+    getPlab,
+    plabConfig: {
+      paths: workDir => Plab.SiteConfig.paths(workDir || WORK_DIR),
+      read: (workDir) => Plab.SiteConfig.readConfig(workDir || WORK_DIR).config,
+      // 与当前服务数据目录相同时走控制器（立即切换 vault）；否则直接写该目录的 plab.json（服务未启动时）
+      save: (patch, workDir) => {
+        const wd = workDir || WORK_DIR;
+        if (path.resolve(wd) === path.resolve(WORK_DIR)) return getPlab().saveConfig(patch || {}).config;
+        return Plab.SiteConfig.saveConfig(wd, patch || {});
+      },
+      status: () => getPlab().status(),
+    },
+    getHomeMode: () => homeMode,
     libraryTemplateSources,
     updateFrameworkMeta,
     writeLogLine,

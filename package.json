@@ -2,7 +2,7 @@
   "name": "vibecodingsop",
   "displayName": "VibeCodingSOP",
   "description": "思维导图编辑器，支持Markdown导入导出、节点信息管理",
-  "version": "1.0.31",
+  "version": "1.0.32",
   "publisher": "EdPau",
   "license": "MIT",
   "repository": {
@@ -45,7 +45,9 @@
     "slide.html",
     "vendor/**",
     "slide-assets/**",
-    "seeds/**"
+    "seeds/**",
+    "plab/**",
+    "hosts/plab/**"
   ],
   "contributes": {
     "commands": [
@@ -129,6 +131,19 @@
           "type": "boolean",
           "default": false,
           "description": "开启调试日志（重启 VS Code 后生效）"
+        },
+        "md2mind.plabVaultDir": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "description": "plab 知识库 vault 目录（绝对路径）。留空 = 使用 <数据目录>/vcsop/plab/plab.json 的当前值（默认 <数据目录>/vcsop/plab-vault）。填写后启动服务时写入 plab.json（唯一真实值），网页端“设置 → 配置 → plab 知识库”读写同一份；切换后需重建导航缓存。"
+        },
+        "md2mind.home": {
+          "type": "string",
+          "enum": ["vcsop", "plab"],
+          "default": "vcsop",
+          "scope": "window",
+          "description": "首页显示：打开 http://localhost:14729/ 时显示思维导图主页（vcsop）或 plab 知识库主页（plab）。/index.html 与 /plab/ 始终可用。修改后需重启服务。"
         }
       }
     }
@@ -141,7 +156,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/attach.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js test/deck-delivery.test.js test/fragment-modules.test.js test/p3-contracts.test.js test/obsidian-lifecycle.test.js test/frontend-build.test.js test/data-dir.test.js test/frameworks-page.test.js test/deckscript.test.js test/slide.test.js",
+    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/attach.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js test/deck-delivery.test.js test/fragment-modules.test.js test/p3-contracts.test.js test/obsidian-lifecycle.test.js test/frontend-build.test.js test/data-dir.test.js test/frameworks-page.test.js test/deckscript.test.js test/slide.test.js test/plab.test.js",
     "check:package-assets": "node scripts/check-package-assets.js",
     "check:obsidian-assets": "node scripts/check-package-assets.js --assets=release/vibecodingsop --report=tmp/package-assets-obsidian.json",
     "migrate": "node scripts/vcsop-data.js"

@@ -1,0 +1,55 @@
+// 2026-12-26 plab 一期：工具栏第一个按钮“plab” → 全屏浮层内嵌 plab 知识库站点（/plab/，docsify）。
+// 与 DeckScript / Slide 页同一套交互：懒加载 iframe、整宽整高、点击其他工具栏按钮先收起、Esc 关闭。
+// 站点本身没有“关闭”按钮，浮层顶部条（index.html #plabOverlay .plab-page-head）提供“在新标签页打开 / 关闭”。
+import { ensureIframeLoaded } from './prompt.js';
+import { closeAllPanels } from './modals.js';
+import { hideDeckScriptPage, isDeckScriptPageOpen } from './deckscriptPanel.js';
+import { hideSlidePage, isSlidePageOpen } from './slidePanel.js';
+import { closePlabMaint, isPlabMaintOpen } from './plabMaintain.js'; // 二期：重复检查 / 生成合集目录面板
+
+const OVERLAY = 'plabOverlay';
+const FRAME = 'plabIframe';
+function $(id) { return document.getElementById(id); }
+export function showPlabPage() {
+  const overlay = $(OVERLAY);
+  if (!overlay) return;
+  if (overlay.style.display !== 'none' && isPlabMaintOpen()) closePlabMaint(); // 已打开时再点“plab”=收起维护面板
+  closeAllPanels();
+  if (isDeckScriptPageOpen()) hideDeckScriptPage();
+  if (isSlidePageOpen()) hideSlidePage();
+  ensureIframeLoaded(FRAME);
+  overlay.style.display = 'flex';
+}
+export function hidePlabPage() {
+  if (isPlabMaintOpen()) closePlabMaint();
+  const overlay = $(OVERLAY);
+  if (overlay) overlay.style.display = 'none';
+}
+export function isPlabPageOpen() {
+  const overlay = $(OVERLAY);
+  return !!overlay && overlay.style.display !== 'none';
+}
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if (t.closest('#plabBtn')) { showPlabPage(); return; }
+  if (t.closest('#plabCloseBtn')) { hidePlabPage(); return; }
+  // 点击左侧工具栏其他按钮时先收起（框架页 / DeckScript / Slide 同理）
+  if (t.closest('.left-toolbar .toolbar-btn') && isPlabPageOpen()) hidePlabPage();
+  if (t.closest('#frameworksBtn') && isPlabPageOpen()) hidePlabPage();
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !isPlabPageOpen()) return;
+  e.stopPropagation();
+  if (isPlabMaintOpen()) { closePlabMaint(); return; } // Esc 先关维护面板，再按一次关浮层
+  hidePlabPage();
+}, true);
+
+// 设置页“plab”页签修改了 vault 目录 / 首页显示 / 重建缓存：已打开的 plab 页直接重载（首页跳转只在刷新 '/' 时生效）
+window.addEventListener('message', event => {
+  const d = event.data;
+  if (!d || typeof d !== 'object' || d.type !== 'PLAB_RELOAD') return;
+  const frame = $(FRAME);
+  if (frame && frame.getAttribute('src')) { try { frame.contentWindow.location.reload(); } catch (_) { /* 跨窗口不可达时忽略 */ } }
+});

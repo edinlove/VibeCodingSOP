@@ -145,6 +145,26 @@ function scanSource(root) {
       if (!fileAt(root, rel)) report.missing.push(rel);
     }
   }
+  // 2026-12-26 plab 一期（B1）：docsify 站点模板 plab/（请求时注入 namespace/paths）、Node 后端 hosts/plab/、
+  // 工具栏图标 assets/icon-plab.png；三端都随包分发（Obsidian 平铺到包根，VS Code 放 extension/hosts/plab）。
+  const plabRequired = ['plab/index.html', 'plab/assets/style.css', 'plab/assets/vendor/docsify/dist/docsify.min.js', 'assets/icon-plab.png',
+    'hosts/plab/index.js', 'hosts/plab/compat.js', 'hosts/plab/dir-index.js', 'hosts/plab/preview-data.js', 'hosts/plab/site-config.js'];
+  const plabDirs = ['plab'];
+  if (fileAt(root, 'plab/index.html')) {
+    for (const rel of plabRequired) {
+      if (!report.required.includes(rel)) report.required.push(rel);
+      if (!fileAt(root, rel)) report.missing.push(rel);
+    }
+    for (const dir of plabDirs) {
+      const plabAssets = [];
+      walkFiles(root, dir, plabAssets);
+      for (const rel of plabAssets) {
+        if (/(^|\/)(\.DS_Store|\.bak|\.historylog|__pycache__)$/.test(rel) || /\.(tmp|log|pyc|swp)$/i.test(rel)) continue;
+        if (!report.required.includes(rel)) report.required.push(rel);
+        if (!fileAt(root, rel)) report.missing.push(rel);
+      }
+    }
+  }
   // 所有目录中的资产都应进入 Obsidian 包；忽略打包脚本同一套临时/缓存规则。
   const assets = [];
   walkFiles(root, 'seeds/frameworks', assets);

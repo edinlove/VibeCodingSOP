@@ -436,13 +436,14 @@ test('slide 页面装配：脚本引用的元素 id 都存在于 slide.html', ()
 test('slide 打包配置：vite / build-frontend / build-vscode / package.json / check-package-assets', () => {
   const vite = read('vite.config.mjs');
   assert.match(vite, /slide: page\('slide\.html'\)/);
-  assert.match(vite, /\['assets', 'styles', 'js', 'vendor', 'slide-assets'\]/);
+  // 2026-12-26 plab 一期：plab/ 站点模板也整目录复制
+  assert.match(vite, /\['assets', 'styles', 'js', 'vendor', 'slide-assets', 'plab'\]/);
   const BF = require(path.join(ROOT, 'scripts', 'build-frontend.js'));
   assert.ok(BF.PAGES.includes('slide.html'));
   for (const rel of ['js/slide-store.js', 'js/slide-render/generic.js', 'slide-assets/vcsop-bridge.js', 'vendor/pku-ppt/pku-red/index.html', 'styles/slide.css', 'assets/icon-slide.png']) assert.ok(BF.REQUIRED_STATIC.includes(rel), rel);
   for (const rel of BF.REQUIRED_STATIC) assert.ok(fs.existsSync(path.join(ROOT, ...rel.split('/'))), '源文件存在：' + rel);
   const vscode = read('scripts/build-vscode.js');
-  assert.match(vscode, /const DIST_DIRS = \['assets', 'js', 'styles', 'vendor', 'slide-assets'\]/);
+  assert.match(vscode, /const DIST_DIRS = \['assets', 'js', 'styles', 'vendor', 'slide-assets', 'plab'\]/);
   const pkg = JSON.parse(read('package.json'));
   for (const f of ['slide.html', 'vendor/**', 'slide-assets/**']) assert.ok(pkg.files.includes(f), 'files 含 ' + f);
   assert.doesNotMatch(read('.gitignore'), /^\/vendor\s*$/m, 'vendor/ 不能被 Git 忽略（模板随仓库分发）');

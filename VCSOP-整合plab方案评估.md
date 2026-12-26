@@ -168,7 +168,7 @@
 | `stop_http.py [端口]` / `stop.sh` | 按命令行识别并停止本服务 | 取消；由宿主“停止服务”管理 |
 | `serve.sh [端口] [--vault]` | Mac 启动 | 取消 |
 | `preview_data.py` | 只重新生成导航、侧栏、搜索路径（不启动服务） | VCSOP 设置页“重建导航缓存”按钮 → `POST /api/plab/rebuild`；服务启动时也自动执行 |
-| `make_collection.py 文件夹… [--recursive] [--force] [--dry-run]` | 为课程文件夹生成 `合集目录.md`（批量，可递归） | 二期：plab 页面“生成合集目录”按钮（选择文件夹 → 预览 → 写入；写前备份到 `backups/plab/`）；一期不做（R10） |
+| `make_collection.py 文件夹… [--recursive] [--force] [--dry-run]` | 为课程文件夹生成 `合集目录.md`（批量，可递归） | 二期：plab 页面“生成合集目录”按钮（选择文件夹 → 预览 → 写入；写前备份到 `<数据目录>/vcsop/backups/plab/`）；一期不做（R10） |
 | `audit_dir_pages.py [--strip --dry-run / --strip --apply]` | 找出手写列表与“目录列表”生成内容重复的行，可删除 | 二期：plab 页面“重复检查”（只读报告）；`--strip` 写入需二次确认并备份（R10） |
 | `dir_index.py 页面…` | 自检目录列表渲染（调试） | 转为 Node 自动化测试（对照 Python 输出） |
 | `site_config.add_vault_argument` | 各脚本共用的 `--vault` 参数 | 由 `plab.json` 取代 |
@@ -329,6 +329,105 @@ VS Code：`md2mind.plabVaultDir`（string，**vault 目录配置项**，留空 =
 | 三期：验收与文档 | 三端实机验收（按你的规则：先网页与 Obsidian，再 VS Code）；更新 AGENTS.md、README、CHANGELOG；R12 文档 | 二期 | 你手动提交 |
 
 一期完成后，qflab 旧目录可以保留作为对照，直到三期验收结束；验收后是否删除旧 `D:\github-code\qflab` 由你决定。
+
+## 13. 二期：维护工具详细实施计划（待确认，未实施）
+
+> 2026-12-26 12:24 整理。一期（站点挂载、首页链接、默认 vault 路径、设置页“浏览”初始位置）已实施；本节只写二期的两个维护工具：**生成合集目录**、**重复检查**。按“新功能先设计、确认后实施”的规则，本节确认后才动代码。
+
+### 13.1 决策记录
+
+| # | 问题 | 决策 |
+|---|---|---|
+| Q1 | “重复检查”入口 | **A**：独立图标按钮，图标 `assets/icon-inspection.png`（用户提供） |
+| Q2 | 重复检查能否删除手写行 | **B**：报告 + 勾选后删除；删前把整个 `.md` 文件备份到 `<数据目录>/vcsop/backups/plab/audit/<时间戳>/` |
+| Q3 | 生成合集目录面板形态 | A：覆盖 plab 浮层区域、三列（与“挂载编辑”一致） |
+| Q4 | 选文件夹方式 | A：左列多选，中列显示当前项的预览 |
+| Q5 | 选项 | **取消“递归子文件夹”**（只收第一层）；保留“覆盖已有”勾选，默认关（Q10 B） |
+| Q6 | 写入后 | A：自动重建导航缓存 + 刷新已打开的 plab 页 + Toast |
+| Q7 | 入口位置 | 2026-12-26 12:35 修订：**plab 浮层页头**（设置页头不加）；Obsidian / VS Code 原生设置页维持现状，不加 |
+| Q8 | 重复检查图标 | 由 Q1 决定 |
+| Q9 | 按钮顺序 | 重复检查、生成合集目录、在新标签页打开、关闭 |
+| Q10 | 覆盖已有 合集目录.md | **B**：保留勾选，默认关；勾选后需二次确认，写前备份 |
+| Q11 | icon-inspection.png | 已放入 ssets/（200×200） |
+| Q12 | 重复检查结果展示 | 不截断，按 HistoryLog 样式分页显示（每页条数按高度自动计算），右列 Markdown 预览 + 重复行高亮 |
+
+### 13.2 入口（plab 浮层页头）
+
+- 位置：`index.html` `#plabOverlay .plab-page-head` 的 `.plab-page-actions` 内，从左到右：
+  `[重复检查 icon-inspection] [生成合集目录 icon-editmenu] [在新标签页打开 icon-opneinbrowser] [✕ 关闭]`
+- 前两个按钮复用一期 `.plab-icon-btn`（24×24 点击区、18×18 图标、悬停 Toast 显示在按钮下方）。
+- 三个端（网页 / Obsidian / VS Code）打开的都是同一个 plab 浮层，所以入口一致；Obsidian / VS Code 原生设置页不加。
+- “在新标签页打开”打开的是站点原页 `/plab/`（docsify），本来就没有浮层页头，不需要额外改动。
+- 工具栏-设置页头**不加**这两个按钮。
+- 维护面板覆盖 plab 浮层内的 iframe 区域（页头保留，仍可关闭），底部状态行与“挂载编辑”一样避开画布底部按钮。
+
+### 13.3 生成合集目录（`make_collection.py` → Node）
+
+| 列 | 内容 |
+|---|---|
+| 左（文件夹树） | 根 = vault（只列文件夹，隐藏 `.`/`_` 开头；默认展开两层）；顶部显示 vault 实际路径 + “刷新” |
+| 中（预览） | 当前选中文件夹将写入的 `合集目录.md` 只读预览；勾选“覆盖已有 合集目录.md”（默认关，写入时二次确认） |
+| 右（已选） | 已选文件夹列表，每项状态：`将新建`（绿）/`已存在·跳过`（灰）/`无讲义`（灰，跳过） |
+| 底部状态行 | “将写入 N 个文件夹、M 个条目”；`取消` `写入` |
+
+收录规则（只按第一层，与 `make_collection.py` 默认行为相同）：只收该文件夹第一层的 `.md`，按 `NN-` 数字前缀 → 文件名排序；排除 `README.md`、与文件夹同名（去 `NN-` 后同名也算）的 `.md`、`合集目录.md`、`_`/`.` 开头文件；条目文字 = 文件第一个 `# ` 标题，否则用去前缀文件名；链接 = vault 绝对路径（`/路径/文件.md`）；首行 `# 合集目录`；无讲义不写文件。
+
+写入规则：只写 `合集目录.md`；`realpath` 必须在 vault 内；已存在的文件夹在未勾选“覆盖已有”时跳过；勾选覆盖时二次确认，并先把原文件备份到 `<数据目录>/vcsop/backups/plab/collections/<YYYYMMDD-HHmmss>/<vault 相对路径>.bak`，再临时文件 + rename；写后重建导航缓存并刷新 plab 页。
+
+### 13.4 重复检查（`audit_dir_pages.py` → Node）
+
+布局与样式参考 Prompt 页面 “HistoryLog” 选项卡：左侧列表 + 右侧预览，分页常驻底部。
+
+| 区域 | 内容 |
+|---|---|
+| 顶部工具条 | 标题“重复检查”、副标题“手写列表与‘目录列表’指令生成内容重复的行”；`重新扫描` `删除所选（N 行）` `关闭` |
+| 左列（报告列表，分页） | 每行一条重复记录：勾选框、文件名（显示 vault 相对路径，过长截断）、`第 N 行`、该行文本（截断）；同一文件的记录按文件分组显示文件名（组内不再重复显示）；每行左侧文件名下方一行灰色小字显示重复的生成链接 |
+| 底部常驻分页 | `上一页` `第 x / y 页` `下一页`、`每页 N 条`（按左列可用高度自动计算，交互与 HistoryLog 一致）、`共 M 条 · K 个文件`；勾选状态跨页保留 |
+| 右列（预览） | 点击左侧某行，右侧只读显示该文件 Markdown 预览（复用 Prompt HistoryLog 的 Markdown 预览组件），重复行高亮；未选中时显示占位文字 |
+
+- 范围：vault 内所有含 `<!-- 目录列表 -->` 指令的 `.md`；代码块、引用块、指令块内的链接不算。
+- 默认全不勾选；不截断结果，条数多就分页（Q12）。
+- 删除前二次确认（“将修改 N 个文件、删除 M 行；原文件备份到 `<数据目录>/vcsop/backups/plab/audit/<时间戳>/`”）。
+- 只删除“所有链接都在生成列表里”的手写行（与 `--strip --apply` 相同）；删除后自动重新扫描，勾选清空。
+- 服务端按最新扫描结果复核勾选（防过期），再备份、写回；`items` 按 `{file, lines:[行号]}` 提交。
+
+### 13.5 新增接口（hosts/plab/index.js）
+
+| 接口 | 方法 | 说明 |
+|---|---|---|
+| `/api/plab/tree?path=<rel>` | GET | 列 vault 目录（只目录，隐藏 `.`/`_`）；空 = 根；越界 403 |
+| `/api/plab/collection` | POST | `{folder, recursive, force, dryRun}` → `{ok, items, content, written, backupDir}` |
+| `/api/plab/audit` | POST | `{mode:'report'}` → 报告；`{mode:'strip', items}` → `{ok, removed, backupDir}` |
+
+写接口一律要求同源 Origin + `x-vcsop-plab: 1` 头。
+
+### 13.6 代码改动清单
+
+| 文件 | 改动 |
+|---|---|
+| `hosts/plab/collection.js`（新） | 收录规则（只第一层）、渲染、写入 + 备份 |
+| `hosts/plab/audit.js`（新） | 扫描、复核、删除 + 备份 |
+| `hosts/plab/index.js` | 3 个新路由 |
+| `index.html` | plab 浮层页头 `.plab-page-actions` 增加“重复检查”“生成合集目录”两个图标按钮；两个面板 DOM |
+| `styles/main.css` | 三列面板、重复检查分页列表与右列预览样式（参考 HistoryLog 的样式类） |
+| `src/pages/main/plabMaintain.js`（新） | 两个面板的打开/关闭、树、预览、分页、提交；Markdown 预览复用 Prompt HistoryLog 的预览逻辑（同页 ES 模块复用，不 iframe 嵌入） |
+| `src/pages/main/plabPanel.js` | 点击两个新按钮；关闭 plab 浮层时收起维护面板；Esc 先关面板再关浮层 |
+| `scripts/build-frontend.js`、`scripts/check-package-assets.js` | 新图标（icon-inspection.png、icon-editmenu.png）检查 |
+| `test/plab.test.js`（追加） | 见 13.7 |
+
+### 13.7 测试与验收
+
+- 对照：vault 副本上 Python `make_collection.py --dry-run` 与 Node 渲染逐字比对（≥5 个课程文件夹，含递归/空文件夹/已存在）；`audit_dir_pages.py` 报告行集合一致。
+- 单元：tree 越界 403；collection 路径不在 vault 内拒绝；只写 `合集目录.md`；备份存在；覆盖关时不写；audit strip 只删重复行且备份完整；无 Origin/无头 403。
+- 实机：设置页头两个按钮 → 面板 → 写入 → plab 页“本讲义”出现新条目；重复检查 → 勾选 → 删除 → 报告清零。
+- 全量测试、build、VSIX/Obsidian 包内含新文件。
+
+### 13.8 风险与限制
+
+- 覆盖已有 `合集目录.md` 会丢失手动改过的条目（默认关，覆盖时黄色提示）。
+- 重复检查只覆盖“目录列表”页面。
+- 二期只写 `合集目录.md` 与“重复检查”确认删除的行，写前都备份到 `<数据目录>/vcsop/backups/plab/`。
+- `assets/icon-inspection.png` 需用户放入；缺失时 `check-package-assets` 报错（开发期先用 `icon-editmenu.png` 占位，并在回复中说明）。
 
 ## 附：调研依据（只读核对）
 

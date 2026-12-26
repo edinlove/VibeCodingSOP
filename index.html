@@ -18,6 +18,11 @@
     <div class="page-container">
       <!-- 左侧工具栏 -->
       <div class="left-toolbar" id="leftToolbar">
+        <!-- 2026-12-26 plab 一期：Paulolab 知识库站点（/plab/），工具栏第一个按钮 -->
+        <div class="toolbar-btn" id="plabBtn" data-tooltip="plab">
+          <img src="assets/icon-plab.png" alt="plab" />
+          <span class="toast">plab</span>
+        </div>
         <div class="toolbar-btn" id="newBtn" data-tooltip="新建">
           <img src="assets/icon-toolbar-newmd.png" alt="新建" />
           <span class="toast">新建</span>
@@ -715,6 +720,51 @@
           </div>
           <div class="settings-note" id="settingsDeckScriptDirNote">默认 = 数据目录下的 vcsop/deckscript/，生成的“面向对象内容提示词 b”存放在这里。DeckScript 页“面向对象脚本工作目录”首次打开时显示此目录，可在页面上临时“打开”其他文件夹（不改本设置）。场景库固定在数据目录 vcsop/deckscript/scenarios/，三端一致。</div>
         </div>
+        <!-- 2026-12-26 plab 一期：Paulolab 知识库（vault 目录 / 站点名称存数据目录 vcsop/plab/plab.json，三端唯一真实值 R8 A） -->
+        <div class="settings-group" id="settingsPlab">
+          <div class="settings-group-title">plab 知识库</div>
+          <div class="settings-field">
+            <label>站点地址</label>
+            <div class="settings-value" id="settingsPlabUrl">加载中...</div>
+          </div>
+          <div class="settings-field">
+            <button class="settings-btn" id="settingsPlabOpenBtn">打开 plab 页</button>
+            <button class="settings-btn" id="settingsPlabNewTabBtn">在新标签页打开</button>
+            <button class="settings-btn settings-btn-primary" id="settingsPlabRebuildBtn">重建导航缓存</button>
+          </div>
+          <div class="settings-field">
+            <label>vault 目录</label>
+            <input type="text" class="settings-input settings-grow" id="settingsPlabVaultInput" placeholder="留空 = 默认目录" spellcheck="false" autocomplete="off" />
+            <button class="settings-btn" id="settingsPlabVaultBrowseBtn">浏览…</button>
+          </div>
+          <div class="settings-field">
+            <button class="settings-btn settings-btn-primary" id="settingsPlabVaultSaveBtn">保存路径</button>
+            <button class="settings-btn" id="settingsPlabVaultResetBtn">恢复默认</button>
+          </div>
+          <div class="settings-field">
+            <label>实际路径</label>
+            <div class="settings-value" id="settingsPlabVaultResolved">加载中...</div>
+          </div>
+          <div class="settings-field">
+            <label>站点名称</label>
+            <input type="text" class="settings-input settings-grow" id="settingsPlabSiteNameInput" placeholder="Paulolab" spellcheck="false" autocomplete="off" />
+            <button class="settings-btn" id="settingsPlabSiteNameSaveBtn">保存名称</button>
+          </div>
+          <div class="settings-field">
+            <label>首页显示（/）</label>
+            <select class="auto-save-interval settings-grow" id="settingsPlabHomeSelect"><option value="vcsop">思维导图主页</option><option value="plab">plab 知识库主页</option></select>
+            <button class="settings-btn settings-btn-primary" id="settingsPlabHomeSaveBtn">保存</button>
+          </div>
+          <div class="settings-field">
+            <label>导航缓存</label>
+            <div class="settings-value" id="settingsPlabCacheInfo">-</div>
+          </div>
+          <div class="settings-note" id="settingsPlabNote">vault 目录与站点名称保存在数据目录下的 vcsop/plab/plab.json，网页 / Obsidian / VS Code 读写同一份；升级系统服务不会覆盖 vault 文件。默认位置仅用于开发期，正式使用前请改为项目外的绝对路径（可在 Obsidian / VS Code 设置中指定，同样写入 plab.json）。首页显示在网页端写 config.json；Obsidian / VS Code 设置中的“首页显示”优先。修改 vault 目录或侧栏设置后，点“重建导航缓存”生效。</div>
+          <div class="settings-field">
+            <button class="settings-btn" id="settingsPlabManualBtn">维护手册</button>
+            <button class="settings-btn" id="settingsPlabGuideBtn">使用指南</button>
+          </div>
+        </div>
         <!-- 2026-12-24 D5-A：框架分组&标签（样式与 Library分组&标签 一致，放在其上方） -->
         <div class="settings-group" id="settingsFrameworkConfig">
           <div class="settings-group-title">框架分组&amp;标签</div>
@@ -975,6 +1025,74 @@
     <!-- 2026-12-25：Slide 页（工具栏“Slide”打开；布局参考 DeckScript 页） -->
     <div class="frameworks-page-overlay" id="slideOverlay" style="display:none;">
       <iframe id="slideIframe" data-src="slide.html" frameborder="0"></iframe>
+    </div>
+    <!-- 2026-12-26 plab 一期：plab 知识库页（工具栏“plab”打开；站点本身没有关闭按钮，顶部条提供“新标签页打开 / 关闭”） -->
+    <div class="frameworks-page-overlay" id="plabOverlay" style="display:none;">
+      <!-- 2026-12-26：标题“Paulolab知识库”；“在新标签页打开”改为图标按钮（悬停 Toast，与工具栏一致）；
+           “关闭”与工具栏-设置页关闭按钮同一套样式（.settings-close-btn）。二期维护工具按钮（重复检查 / 生成合集目录）在 #plabNewTabLink 左侧。 -->
+      <div class="plab-page-head"><span class="plab-page-title">Paulolab知识库</span><span class="plab-page-actions"><button type="button" id="plabAuditBtn" class="plab-icon-btn" aria-label="重复检查"><img src="assets/icon-inspection.png" alt="重复检查" /><span class="toast">重复检查</span></button><button type="button" id="plabCollectionBtn" class="plab-icon-btn" aria-label="生成合集目录"><img src="assets/icon-editmenu.png" alt="生成合集目录" /><span class="toast">生成合集目录</span></button><a id="plabNewTabLink" class="plab-icon-btn" href="/plab/" target="_blank" rel="noopener" aria-label="在新标签页打开"><img src="assets/icon-opneinbrowser.png" alt="在新标签页打开" /><span class="toast">在新标签页打开</span></a><div class="settings-close-btn" id="plabCloseBtn" role="button" tabindex="0" title="关闭">&#x2715;</div></span></div>
+      <iframe id="plabIframe" data-src="/plab/" frameborder="0"></iframe>
+      <!-- 2026-12-26 plab 二期：生成合集目录（三列：文件夹树 / 预览 / 已选；只写第一层，不递归，最多 50 个文件夹） -->
+      <div class="plab-maint-panel" id="plabCollectionPanel" style="display:none;">
+        <div class="plab-maint-toolbar">
+          <span class="plab-maint-title">生成合集目录</span>
+          <span class="plab-maint-path" id="plabColVaultPath" title=""></span>
+          <span class="plab-maint-actions">
+            <button type="button" class="plab-maint-btn" id="plabColRefreshBtn">刷新</button>
+            <button type="button" class="plab-maint-btn" id="plabColCloseBtn">关闭</button>
+          </span>
+        </div>
+        <div class="plab-maint-body plab-col-body">
+          <div class="plab-maint-col">
+            <div class="plab-maint-col-head"><span>文件夹</span><span class="plab-maint-count" id="plabColTreeCount"></span></div>
+            <div class="plab-maint-col-body" id="plabColTree"><div class="plab-placeholder">加载中...</div></div>
+          </div>
+          <div class="plab-maint-col">
+            <div class="plab-maint-col-head"><span>预览</span><span class="plab-maint-file" id="plabColPreviewFile"></span></div>
+            <div class="plab-maint-col-body plab-md-preview" id="plabColPreview"><div class="plab-placeholder">点击左侧文件夹名，查看将生成的 合集目录.md</div></div>
+          </div>
+          <div class="plab-maint-col">
+            <div class="plab-maint-col-head"><span>已选<span class="plab-maint-count" id="plabColSelCount"></span></span><label class="plab-check" title="覆盖已有 合集目录.md（写入前会二次确认并备份原文件）"><input type="checkbox" id="plabColForce" /> 覆盖已有</label></div>
+            <div class="plab-maint-col-body" id="plabColSelected"><div class="plab-placeholder">在左侧勾选文件夹，点名称预览、点 ▸ 展开</div></div>
+          </div>
+        </div>
+        <div class="plab-maint-status">
+          <span class="plab-maint-msg" id="plabColStatus"></span>
+          <span class="plab-maint-actions">
+            <button type="button" class="plab-maint-btn" id="plabColCancelBtn">取消</button>
+            <button type="button" class="plab-maint-btn plab-maint-primary" id="plabColWriteBtn">写入</button>
+          </span>
+        </div>
+      </div>
+      <!-- 2026-12-26 plab 二期：重复检查（列表分页 + 行级 Markdown 预览，重复行高亮；删除前整份备份） -->
+      <div class="plab-maint-panel" id="plabAuditPanel" style="display:none;">
+        <div class="plab-maint-toolbar">
+          <span class="plab-maint-title">重复检查</span>
+          <span class="plab-maint-path">列出含“目录列表”指令页面里与指令生成内容重复的手写行；代码块、引用、指令本身不算</span>
+          <span class="plab-maint-actions">
+            <button type="button" class="plab-maint-btn" id="plabAuditRescanBtn">重新扫描</button>
+            <button type="button" class="plab-maint-btn plab-maint-danger" id="plabAuditStripBtn">删除所选（0 行）</button>
+            <button type="button" class="plab-maint-btn" id="plabAuditCloseBtn">关闭</button>
+          </span>
+        </div>
+        <div class="plab-maint-body plab-audit-body">
+          <div class="plab-maint-col plab-audit-list">
+            <div class="plab-maint-col-head"><span>重复行</span><label class="plab-check"><input type="checkbox" id="plabAuditAll" /> 本页全选</label><span class="plab-maint-count" id="plabAuditCount"></span></div>
+            <div class="plab-maint-col-body" id="plabAuditList"><div class="plab-placeholder">加载中...</div></div>
+            <div class="plab-pagination" id="plabAuditPager"></div>
+          </div>
+          <div class="plab-maint-col">
+            <div class="plab-maint-col-head"><span>页面预览</span><span class="plab-maint-file" id="plabAuditPreviewFile"></span></div>
+            <div class="plab-maint-col-body plab-audit-preview" id="plabAuditPreview"><div class="plab-placeholder">点击左侧行，查看所在页面（重复行高亮）</div></div>
+          </div>
+        </div>
+        <div class="plab-maint-status">
+          <span class="plab-maint-msg" id="plabAuditStatus"></span>
+          <span class="plab-maint-actions">
+            <button type="button" class="plab-maint-btn" id="plabAuditCancelBtn">关闭</button>
+          </span>
+        </div>
+      </div>
     </div>
         <script src="js/parser.js"></script>
         <script src="js/framework-instantiate.js"></script>

@@ -33,6 +33,10 @@ const REQUIRED_STATIC = [
   'vendor/pku-ppt/shared/assets/base.css', 'vendor/pku-ppt/shared/assets/fonts.css', 'vendor/pku-ppt/shared/assets/runtime.js', 'vendor/pku-ppt/shared/assets/jszip.min.js',
   'vendor/pku-ppt/pku-red/index.html', 'vendor/pku-ppt/pku-red/deck-stage.js', 'vendor/pku-ppt/pku-red/assets/theme-pku-red.css',
   'vendor/pku-ppt/templates/tech-sharing/style.css', 'vendor/pku-ppt/templates/tech-sharing/manifest.json',
+  // 2026-12-26 plab 一期：docsify 站点模板（服务端 hosts/plab 请求时注入 namespace/paths；整目录复制，不进 Vite 模块图）
+  'plab/index.html', 'plab/assets/style.css', 'plab/assets/vendor/docsify/dist/docsify.min.js', 'plab/assets/vendor/docsify/dist/plugins/search.min.js', 'plab/assets/vendor/katex/dist/katex.min.js',
+  'plab/assets/search.js', 'plab/assets/sidebar-groups.js', 'plab/assets/course-nav.js', 'plab/assets/toc.js', 'plab/assets/breadcrumbs.js',
+  'assets/icon-plab.png',
 ];
 function runVite() {
   const viteCli = path.join(PROJECT_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');

@@ -9,6 +9,7 @@ import { applyLineNumbersVisible } from '../../core/lineNumbers.js';
 import { initLibraryConfig, reloadLibraryConfig } from './libraryConfig.js';
 import { initFrameworkConfig, reloadFrameworkConfig } from './frameworkConfig.js';
 import { initScenarioConfig, reloadScenarioConfig } from './scenarioConfig.js';
+import { showPlabPage } from './plabPanel.js';
 // 设置项与处理函数的挂接：state.js 是叶子模块（不导入其他页面模块），
 // 否则 state→settings→logs/md/files→state 会在模块加载期读取尚未初始化的 S（TDZ 报错）。
 S.SETTINGS_SELECTS.forEach(function (it) {
@@ -219,6 +220,154 @@ function initDeckScriptDirConfig() {
     input.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); saveDeckScriptDirPath(input.value.trim()); } });
   }
 
+// 2026-12-26 plab 一期：plab 知识库（设置 → 配置 → “plab 知识库”，位于“面向对象脚本工作目录”之后）。
+// vault 目录 / 站点名称存 <数据目录>/vcsop/plab/plab.json（三端唯一真实值）；首页显示在网页端写 config.json。
+// 写接口 POST /api/plab/{config,rebuild} 需要同源 + 头 x-vcsop-plab: 1（服务端拒绝无头写入）。
+const PLAB_PLACEHOLDER = function() { return '留空 = 默认目录'; };
+var plabLastStatus = null; // 最近一次 /api/plab/status（“浏览…”以当前 vault 目录作为对话框初始位置）
+function plabPost(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-vcsop-plab': '1' }, body: JSON.stringify(body || {}) })
+      .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, j: j }; }); });
+  }
+function formatBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+function plabNote(text) { var el = document.getElementById('settingsPlabNote'); if (el) el.textContent = text; }
+function notifyPlabReload() { try { window.postMessage({ type: 'PLAB_RELOAD' }, '*'); } catch (_) {} }
+function renderPlabStatus(st) {
+    if (!st) return;
+    plabLastStatus = st;
+    var origin = (location && location.origin) || '';
+    var urlEl = document.getElementById('settingsPlabUrl');
+    if (urlEl) urlEl.textContent = origin + (st.siteUrl || '/plab/');
+    var link = document.getElementById('plabNewTabLink');
+    if (link) link.href = st.siteUrl || '/plab/';
+    var input = document.getElementById('settingsPlabVaultInput');
+    var v = st.vault || {};
+    if (input) { input.value = v.isDefault ? '' : (v.configured || ''); input.placeholder = PLAB_PLACEHOLDER(); }
+    var resolved = document.getElementById('settingsPlabVaultResolved');
+    if (resolved) {
+      resolved.textContent = (v.dir || '') + (v.exists ? '' : '（目录不存在）') + (v.isDefault ? '（开发期默认位置）' : '');
+      resolved.style.color = (v.warnings && v.warnings.length) ? '#e6b450' : '';
+      resolved.title = (v.warnings || []).join('\n');
+    }
+    var name = document.getElementById('settingsPlabSiteNameInput');
+    if (name && document.activeElement !== name) { name.value = st.siteName || 'Paulolab'; name.placeholder = 'Paulolab'; }
+    var home = document.getElementById('settingsPlabHomeSelect');
+    if (home && document.activeElement !== home) home.value = st.home === 'plab' ? 'plab' : 'vcsop';
+    var cache = document.getElementById('settingsPlabCacheInfo');
+    if (cache) {
+      var files = (st.cache && st.cache.files) || {};
+      var size = 0, count = 0;
+      Object.keys(files).forEach(function(k) { if (files[k]) { size += files[k].size; count++; } });
+      var meta = (st.cache && st.cache.meta) || {};
+      cache.textContent = (count ? (count + ' 个文件 / ' + formatBytes(size) + (meta.builtAt ? '；生成于 ' + String(meta.builtAt).replace('T', ' ').slice(0, 19) : '')) : '尚未生成') +
+        (meta.pages ? '；页面 ' + meta.pages : '') + '；位置 ' + (st.cacheDir || '');
+    }
+    if (st.lastError) plabNote('plab 错误：' + st.lastError + '。请检查 vault 目录后点“重建导航缓存”。');
+  }
+function loadPlabStatus() {
+    if (!document.getElementById('settingsPlabVaultInput')) return;
+    fetch('/api/plab/status').then(function(r) { return r.json(); })
+      .then(renderPlabStatus)
+      .catch(function(e) { var el = document.getElementById('settingsPlabVaultResolved'); if (el) el.textContent = '读取失败：' + e.message; });
+  }
+function afterPlabWrite(res, what) {
+    if (!res.ok || !res.j || res.j.ok === false) { showToastMsg('保存失败：' + ((res.j && (res.j.message || res.j.error)) || '未知错误')); return false; }
+    renderPlabStatus(res.j.status);
+    showToastMsg(what + '已保存');
+    notifyPlabReload();
+    if (S.currentFileName) addLog(S.currentFileName, 'success', 'plab ' + what + '已更新');
+    return true;
+  }
+function savePlabVault(dir) {
+    plabPost('/api/plab/config', { vaultDir: dir })
+      .then(function(res) {
+        if (!afterPlabWrite(res, 'vault 目录')) return;
+        plabNote(res.j.vaultChanged ? 'vault 目录已切换：' + res.j.status.vault.dir + '。点“重建导航缓存”后生效。' : 'vault 目录未变化：' + res.j.status.vault.dir);
+      })
+      .catch(function() { showToastMsg('保存失败：网络错误'); });
+  }
+function savePlabSiteName() {
+    var el = document.getElementById('settingsPlabSiteNameInput');
+    plabPost('/api/plab/config', { siteName: el ? el.value.trim() : '' })
+      .then(function(res) { if (afterPlabWrite(res, '站点名称')) plabNote('站点名称：' + res.j.config.siteName + '（刷新 plab 页生效）。'); })
+      .catch(function() { showToastMsg('保存失败：网络错误'); });
+  }
+function savePlabHome() {
+    var el = document.getElementById('settingsPlabHomeSelect');
+    plabPost('/api/plab/config', { home: el ? el.value : 'vcsop' })
+      .then(function(res) {
+        if (!afterPlabWrite(res, '首页显示')) return;
+        plabNote('首页显示（/）：' + (res.j.status.home === 'plab' ? 'plab 知识库主页' : '思维导图主页') + '（写入 config.json，重启后保持）。在 Obsidian / VS Code 中运行时，以宿主设置“首页显示”为准。');
+      })
+      .catch(function() { showToastMsg('保存失败：网络错误'); });
+  }
+function rebuildPlabCache() {
+    var btn = document.getElementById('settingsPlabRebuildBtn');
+    if (btn) btn.disabled = true;
+    plabPost('/api/plab/rebuild', { reason: '设置页手动重建' })
+      .then(function(res) {
+        if (!res.ok || !res.j || res.j.ok === false) { showToastMsg('重建失败：' + ((res.j && (res.j.message || res.j.error)) || '未知错误')); return; }
+        renderPlabStatus(res.j.status);
+        var m = res.j.meta || {};
+        plabNote('导航缓存已重建：页面 ' + (m.pages || 0) + '，虚拟目录页 ' + (m.virtual || 0) + '，课程 ' + (m.courses || 0) + '，侧栏 ' + (m.sidebarLines || 0) + ' 行。刷新 plab 页即可看到新内容。');
+        showToastMsg('导航缓存已重建');
+        notifyPlabReload();
+      })
+      .catch(function() { showToastMsg('重建失败：网络错误'); })
+      .then(function() { if (btn) btn.disabled = false; });
+  }
+function browsePlabVault() {
+    var input = document.getElementById('settingsPlabVaultInput');
+    plabNote('正在打开系统文件夹对话框（只在运行服务的电脑上弹出）…');
+    var initial = (plabLastStatus && plabLastStatus.vault && plabLastStatus.vault.exists) ? plabLastStatus.vault.dir : '';
+    fetch('/api/dialog/open-folder' + (initial ? '?initial=' + encodeURIComponent(initial) : ''), { method: 'POST', headers: { 'x-vcsop-dialog': '1' } })
+      .then(function(r) { return r.json(); })
+      .then(function(j) {
+        if (!j) return;
+        if (j.cancelled) { plabNote('已取消选择。'); return; }
+        if (j.error || !j.path) { plabNote('系统对话框不可用：' + (j.error || '未返回路径') + '。请在输入框中直接粘贴 vault 目录的绝对路径。'); return; }
+        if (input) input.value = j.path;
+        plabNote('已选择：' + j.path + '。点“保存路径”写入 plab.json。');
+      })
+      .catch(function(e) { plabNote('系统对话框不可用：' + e.message + '。请在输入框中直接粘贴 vault 目录的绝对路径。'); });
+  }
+function openPlabDoc(route) {
+    var url = '/plab/#' + route.split('/').map(encodeURIComponent).join('/');
+    try { var w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url; } catch (_) { location.href = url; }
+  }
+function initPlabConfig() {
+    var save = document.getElementById('settingsPlabVaultSaveBtn');
+    if (!save) return;
+    var input = document.getElementById('settingsPlabVaultInput');
+    var reset = document.getElementById('settingsPlabVaultResetBtn');
+    var browse = document.getElementById('settingsPlabVaultBrowseBtn');
+    var nameSave = document.getElementById('settingsPlabSiteNameSaveBtn');
+    var nameInput = document.getElementById('settingsPlabSiteNameInput');
+    var homeSave = document.getElementById('settingsPlabHomeSaveBtn');
+    var rebuild = document.getElementById('settingsPlabRebuildBtn');
+    var openBtn = document.getElementById('settingsPlabOpenBtn');
+    var newTab = document.getElementById('settingsPlabNewTabBtn');
+    save.addEventListener('click', function() { savePlabVault(input.value.trim()); });
+    reset.addEventListener('click', function() { if (input) input.value = ''; savePlabVault(''); });
+    input.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); savePlabVault(input.value.trim()); } });
+    if (browse) browse.addEventListener('click', browsePlabVault);
+    if (nameSave) nameSave.addEventListener('click', savePlabSiteName);
+    if (nameInput) nameInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); savePlabSiteName(); } });
+    if (homeSave) homeSave.addEventListener('click', savePlabHome);
+    if (rebuild) rebuild.addEventListener('click', rebuildPlabCache);
+    if (openBtn) openBtn.addEventListener('click', function() { closeSettingsPanel(); showPlabPage(); });
+    if (newTab) newTab.addEventListener('click', function() { try { window.open('/plab/', '_blank', 'noopener'); } catch (_) {} });
+    var manual = document.getElementById('settingsPlabManualBtn');
+    if (manual) manual.addEventListener('click', function() { openPlabDoc('05-站点维护/03-维护手册/维护手册'); });
+    var guide = document.getElementById('settingsPlabGuideBtn');
+    if (guide) guide.addEventListener('click', function() { openPlabDoc('05-站点维护/01-使用指南/使用指南'); });
+  }
+
 function syncSettingsExtraUI() {
     S.SETTINGS_SELECTS.forEach(function(item) {
       var el = document.getElementById(item.id);
@@ -236,6 +385,7 @@ function syncSettingsExtraUI() {
     if (reloadScenarioConfig) reloadScenarioConfig();
     loadOptTreeInfo();
     loadDeckScriptDirInfo();
+    loadPlabStatus();
   }
 
 function initSettingsExtra() {
@@ -319,6 +469,7 @@ function initSettingsExtra() {
     initOptTreeConfig();
     initScenarioConfig();
     initDeckScriptDirConfig();
+    initPlabConfig();
   }
 
-export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initDeckScriptDirConfig, initSettingsExtra, initOptTreeConfig, loadLogViewer, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };
+export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initDeckScriptDirConfig, initPlabConfig, initSettingsExtra, initOptTreeConfig, loadLogViewer, loadPlabStatus, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };

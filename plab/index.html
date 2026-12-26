@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="可持续维护的量化金融学习知识库" />
+    <title>Paulolab</title>
+    <link rel="icon" href="data:," />
+    <link
+      rel="preload"
+      href="assets/fonts/cormorant-garamond-latin-wght.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!-- 正文公式最常用的两个 KaTeX 字体提前下载，减轻慢网络下的字体回退 -->
+    <link
+      rel="preload"
+      href="assets/vendor/katex/dist/fonts/KaTeX_Main-Regular.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="assets/vendor/katex/dist/fonts/KaTeX_Math-Italic.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="stylesheet"
+      href="assets/vendor/docsify/dist/themes/core.min.css?v=20261220-restructure-v11"
+    />
+    <link
+      rel="stylesheet"
+      href="assets/vendor/docsify/dist/themes/addons/core-dark.min.css?v=20261220-restructure-v11"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link rel="stylesheet" href="assets/vendor/katex/dist/katex.min.css?v=20261220-restructure-v11" />
+    <link rel="stylesheet" href="assets/katex-fonts.css?v=20261220-right-rail-v17" />
+    <link rel="stylesheet" href="assets/style.css?v=20261224-title-font" />
+  </head>
+  <body class="loading sidebar-chevron-right">
+    <div id="browser-compat-warning" role="alert" hidden></div>
+    <script>
+      (function () {
+        var ok = false;
+        try {
+          ok = !!(window.CSS && CSS.supports && CSS.supports('selector(:has(*))'));
+        } catch (e) {}
+        if (!ok) {
+          var box = document.getElementById('browser-compat-warning');
+          if (box) {
+            box.textContent =
+              '当前浏览器版本过旧，页面布局可能错乱。请升级到 Chrome/Edge 105+、Safari 15.4+ 或 Firefox 121+，然后按 Cmd+Shift+R 重新打开。';
+            box.hidden = false;
+            document.body.classList.add('has-browser-warning');
+          }
+        }
+      })();
+    </script>
+    <div id="app"></div>
+    <noscript>请在浏览器中启用 JavaScript，以浏览此 Markdown 知识库。</noscript>
+    <script>
+      window.$docsify = {
+        name: 'Paulolab',
+        nameLink: '/plab/',
+        basePath: 'plab-vault/',
+        alias: {
+          '/.*/_sidebar.md': '/_sidebar.md',
+        },
+        // 2026-12-26：侧边栏“首页”链接为站点根 /plab/（与 qflab 的 / 一致）；docsify 默认会给站内链接
+        // 前缀 basePath，导致请求 /plab/plab-vault/plab/README.md 404。此链接不经 docsify 路由，直接打开站点首页
+        // （docsify 会把数组元素当字符串拼成 ^…$ 正则，所以这里写正则源而不是 /…/ 字面量）。
+        noCompileLinks: ['/plab/?'],
+        loadSidebar: true,
+        collapsibleSidebarGroups: true,
+        subMaxLevel: 0,
+        maxLevel: 10,
+        auto2top: true,
+        search: {
+          basePath: 'plab-vault/',
+          /* plab-inject:begin（由 hosts/plab 在请求本页时替换为 plab-<hash> namespace 与 paths；直接打开本文件时以下默认值不可用） */
+          namespace: 'plab',
+          paths: ['/'],
+          /* plab-inject:end */
+          placeholder: '搜索课程、工具、案例…',
+          noData: '没有找到匹配内容；试试课程名、工具名或关键词',
+        },
+        plugins: [
+          function (hook) {
+            hook.ready(function () {
+              document.documentElement.classList.add('docsify-ready');
+            });
+          },
+          // 2026-12-26：侧边栏“首页”是站点根 /plab/（不进 docsify 路由，见 noCompileLinks），点击时改为站内路由到首页
+          // （hash #/ → basePath + README.md），由 docsify 原地渲染，不整页刷新；href 保留作回退（新标签/复制链接）。
+          function (hook) {
+            function homeAnchor(e) {
+              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null;
+              var a = e.target && e.target.closest ? e.target.closest('a') : null;
+              if (!a) return null;
+              var h = a.getAttribute('href');
+              return (h === '/plab/' || h === '/plab') ? a : null;
+            }
+            hook.doneEach(function () {
+              var links = document.querySelectorAll('.sidebar a[href="/plab/"], .sidebar a[href="/plab"]');
+              for (var i = 0; i < links.length; i++) {
+                links[i].target = '_self';
+                links[i].removeAttribute('rel');
+              }
+            });
+            hook.mounted(function () {
+              // 捕获阶段先于 docsify 自带的路由点击处理（它会把 /plab/ 当成站内相对路由）
+              document.addEventListener('click', function (e) {
+                if (!homeAnchor(e)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (location.hash === '#/' || location.hash === '') window.scrollTo(0, 0);
+                else location.hash = '#/';
+              }, true);
+            });
+          },
+          function (hook) {
+            var mathStore = [];
+            function stash(tex, display) {
+              mathStore.push({ tex: tex, display: display });
+              return 'QMATH' + (mathStore.length - 1) + 'HTAMQ';
+            }
+            hook.beforeEach(function (content) {
+              mathStore = [];
+              var parts = content.split(
+                /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g
+              );
+              for (var i = 0; i < parts.length; i += 2) {
+                parts[i] = parts[i]
+                  .replace(/\$\$([\s\S]+?)\$\$/g, function (_, tex) {
+                    return stash(tex.trim(), true);
+                  })
+                  .replace(/\$([^$\n]+?)\$/g, function (_, tex) {
+                    return stash(tex.trim(), false);
+                  });
+              }
+              return parts.join('');
+            });
+            hook.afterEach(function (html) {
+              return html.replace(/QMATH(\d+)HTAMQ/g, function (_, i) {
+                var item = mathStore[Number(i)];
+                if (!item) return '';
+                try {
+                  return katex.renderToString(item.tex, {
+                    displayMode: item.display,
+                    throwOnError: false,
+                    strict: false,
+                  });
+                } catch (err) {
+                  return '<code>' + item.tex.replace(/</g, '&lt;') + '</code>';
+                }
+              });
+            });
+          },
+        ],
+      };
+    </script>
+    <script src="assets/breadcrumbs.js?v=20261221-o02-v1"></script>
+    <script src="assets/toc.js?v=20261220-restructure-v11"></script>
+    <script src="assets/sidebar-toggle.js?v=20261220-restructure-v11"></script>
+    <script src="assets/sidebar-groups.js?v=20261222-sidebar-settings-v2"></script>
+    <script src="assets/course-nav.js?v=20261222-o03c-v5"></script>
+    <script src="assets/back-to-top.js?v=20261220-restructure-v11"></script>
+    <script src="assets/search.js?v=20261224-paulo-v1"></script>
+    <script src="assets/vendor/katex/dist/katex.min.js?v=20261220-restructure-v11"></script>
+    <script src="assets/vendor/docsify/dist/docsify.min.js?v=20261220-restructure-v11"></script>
+    <script src="assets/vendor/prismjs/components/prism-python.min.js?v=20261220-restructure-v11"></script>
+    <script src="assets/vendor/prismjs/components/prism-bash.min.js?v=20261220-restructure-v11"></script>
+  </body>
+</html>

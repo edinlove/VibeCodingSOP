@@ -1,0 +1,442 @@
+// 2026-12-26 plab 一期（B1：Node 移植挂到 /plab/）测试。
+// 覆盖：站点路由（/plab/、/plab/assets/*、/plab/plab-vault/*）、导航缓存生成、虚拟目录页、目录列表指令、
+// 文本通用换行、CSP nonce、写接口 Origin + x-vcsop-plab 校验、隐藏目录 / 穿越 403、405、304、首页跳转、
+// plab.json 读写与默认路径（R8 A）、/api/plab/config 的 home（R9）。
+// 对照依据：与 qflab（Python）逐字一致的验证在开发期用 tmp/plab-parity 完成；本测试使用小夹具，不依赖真实 vault。
+'use strict';
+const test = require('node:test');
+const { before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+
+const TMPROOT = path.join(__dirname, '..', 'tmp');
+fs.mkdirSync(TMPROOT, { recursive: true });
+const BASE = fs.mkdtempSync(path.join(TMPROOT, 'plab-test-'));
+const WORK = path.join(BASE, 'vcsop');
+process.env.MD2MIND_LOG_LEVEL = 'silent';
+process.env.MD2MIND_CONFIG_FILE = path.join(BASE, 'config.json');
+process.env.MD2MIND_WORK_DIR = WORK;
+
+const VAULT = path.join(BASE, 'fixture-vault');
+const VAULT2 = path.join(BASE, 'fixture-vault-2');
+const PLAB_JSON = path.join(WORK, 'plab', 'plab.json');
+const CACHE = path.join(WORK, 'plab', 'cache');
+
+function write(rel, content, base) {
+  const abs = path.join(base || VAULT, ...rel.split('/'));
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content);
+}
+function makeVault(dir, title) {
+  write('README.md', '# ' + title + '\n', dir);
+  write('01-课程/README.md', '# 课程\n', dir);
+  write('01-课程/第一讲.md', '# 第一讲\n\n正文\n', dir);
+  write('01-课程/第二讲.md', '# 第二讲\n', dir);
+  write('01-课程/合集目录.md', '# 合集目录\n', dir);
+  write('02-空目录/笔记.md', '# 笔记\n', dir);
+  // 说明.md：CRLF 且不含目录列表指令 → 原样返回文件字节（与 qflab/Python 一致，浏览器解析 Markdown 不区分换行）
+  write('03-细节/说明.md', '# 说明\r\n\r\n第一行\r\n第二行\r\n', dir);
+  // list.md：CRLF + 目录列表指令 → 渲染结果（Python 文本模式通用换行 → LF）
+  write('03-细节/list.md', '# 列表\r\n\r\n<!-- 目录列表\r\n路径 = ./\r\n排序 = 名称\r\n类型 = 全部\r\n深度 = 1\r\n-->\r\n', dir);
+  write('03-细节/page.html', '<!doctype html><title>页面</title><script>window.x=1;</script>\n', dir);
+  write('.obsidian/app.json', '{"legacyEditor":false}\n', dir);
+}
+makeVault(VAULT, '夹具首页');
+makeVault(VAULT2, '第二库首页');
+
+// plab.json：vault 目录（唯一真实值），先指向夹具 vault
+fs.mkdirSync(path.dirname(PLAB_JSON), { recursive: true });
+fs.writeFileSync(PLAB_JSON, JSON.stringify({ vaultDir: VAULT, siteName: 'Paulolab', cacheTtlSeconds: 0 }, null, 2) + '\n');
+
+const serverMod = require('../hosts/server.js');
+const { _internal: I } = serverMod;
+let server = null;
+let port = 0;
+
+function start(home) {
+  return new Promise((resolve, reject) => {
+    server = serverMod.startServer(0, WORK, { home: home || 'plab', seed: false });
+    server.once('error', reject);
+    server.once('listening', () => { port = server.address().port; resolve(port); });
+  });
+}
+function stop() {
+  return new Promise(resolve => { if (!server) return resolve(); const s = server; server = null; s.close(() => resolve()); s.closeIdleConnections && s.closeIdleConnections(); });
+}
+function request(urlPath, options) {
+  options = options || {};
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: urlPath, method: options.method || 'GET', headers: options.headers || {} }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    if (options.body != null) req.write(options.body);
+    req.end();
+  });
+}
+const origin = () => 'http://127.0.0.1:' + port;
+function json(res) { return JSON.parse(res.body.toString('utf8')); }
+function post(urlPath, obj, headers) {
+  const h = Object.assign({ 'Content-Type': 'application/json', Origin: origin() }, headers || {});
+  for (const k of Object.keys(h)) if (h[k] === null) delete h[k];
+  return request(urlPath, { method: 'POST', headers: h, body: JSON.stringify(obj || {}) });
+}
+const OK_WRITE = () => ({ Origin: origin(), 'x-vcsop-plab': '1' });
+
+before(async () => { await start('plab'); });
+after(async () => { await stop(); try { fs.rmSync(BASE, { recursive: true, force: true }); } catch (_) { /* Windows 文件占用时忽略 */ } });
+
+test('首页为 plab：/ → 302 /plab/；/index.html 不受影响', async () => {
+  const r = await request('/');
+  assert.strictEqual(r.status, 302);
+  assert.strictEqual(r.headers.location, '/plab/');
+  const i = await request('/index.html');
+  assert.strictEqual(i.status, 200);
+  const q = await request('/plab');
+  assert.strictEqual(q.status, 302);
+  assert.strictEqual(q.headers.location, '/plab/');
+});
+
+test('/plab/：请求时注入 namespace/paths、站点名称，CSP 使用逐请求 nonce', async () => {
+  const r = await request('/plab/');
+  assert.strictEqual(r.status, 200);
+  assert.match(r.headers['content-type'], /text\/html/);
+  const csp = r.headers['content-security-policy'] || '';
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /frame-ancestors 'self'/);
+  assert.match(csp, /form-action 'none'/);
+  const m = csp.match(/script-src 'self' 'nonce-([A-Za-z0-9+/=]+)'/);
+  assert.ok(m, 'script-src nonce：' + csp);
+  const html = r.body.toString('utf8');
+  const order = JSON.parse(fs.readFileSync(path.join(CACHE, 'meta.json'), 'utf8')).order;
+  const ns = 'plab-' + crypto.createHash('sha256').update(order.join('\n')).digest('hex').slice(0, 12);
+  assert.ok(html.includes("namespace: '" + ns + "',"), 'namespace 注入：' + ns);
+  assert.ok(html.includes("'/'"), 'paths 含 /');
+  assert.ok(/<title>Paulolab/.test(html), 'title 含站点名');
+  // 2026-12-26：侧边栏“首页”是站点根 /plab/；不经 docsify basePath 改写（否则请求 /plab/plab-vault/plab/README.md 404），
+  // 点击时改为 docsify 站内路由到 #/（原地渲染，不整页刷新；CDP 实测 frame 加载次数不变）。参数是正则源字符串，docsify 自行拼 ^…$。
+  assert.ok(html.includes("noCompileLinks: ['/plab/?']"), '首页链接 noCompileLinks');
+  assert.match(html, /\.sidebar a\[href="\/plab\/"\]/, '首页链接 target=_self');
+  assert.match(html, /location\.hash = '#\/'/, '首页链接走站内路由');
+  // 内联脚本都带 nonce，外链脚本（src=）不加 nonce
+  const inline = (html.match(/<script(?![^>]*\bsrc=)[^>]*>/g) || []);
+  assert.ok(inline.length > 0);
+  for (const tag of inline) assert.ok(tag.includes('nonce="' + m[1] + '"'), '内联脚本缺 nonce：' + tag);
+  for (const tag of (html.match(/<script[^>]*\bsrc=[^>]*>/g) || [])) assert.ok(!/\bnonce=/.test(tag));
+  // 第二次请求 nonce 不同（每次请求随机）
+  const r2 = await request('/plab/');
+  const m2 = (r2.headers['content-security-policy'] || '').match(/nonce-([A-Za-z0-9+/=]+)/);
+  assert.notStrictEqual(m[1], m2[1]);
+});
+
+test('导航缓存：_sidebar.md 首页链接为 /plab/、navigation.json 等 4 个生成文件存在', async () => {
+  for (const n of ['_sidebar.md', 'navigation.json', 'course_index.json', 'sidebar.json', 'file_times.json', 'meta.json']) {
+    assert.ok(fs.existsSync(path.join(CACHE, n)), '缓存缺 ' + n);
+  }
+  const side = fs.readFileSync(path.join(CACHE, '_sidebar.md'), 'utf8');
+  assert.match(side, /^- \[首页\]\(\/plab\/\)$/m);
+  assert.match(side, /01-课程/);
+  const nav = JSON.parse(fs.readFileSync(path.join(CACHE, 'navigation.json'), 'utf8'));
+  assert.ok(nav['01-课程'] || nav['01-课程/README'], '导航含课程目录：' + Object.keys(nav).slice(0, 5));
+  const r = await request('/plab/assets/_sidebar.md');
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.body.toString('utf8'), side);
+  const ci = JSON.parse(fs.readFileSync(path.join(CACHE, 'course_index.json'), 'utf8'));
+  // 目录页优先级：README.md > <文件夹名>.md（合集目录.md 是课程标志，仅在无目录页时）
+  assert.strictEqual(ci['01-课程'], 'README.md');
+  const meta = JSON.parse(fs.readFileSync(path.join(CACHE, 'meta.json'), 'utf8'));
+  assert.ok(meta.pages >= 8, 'pages=' + meta.pages);
+  assert.ok(meta.virtual >= 1, 'virtual=' + meta.virtual);
+});
+
+test('vault 页面：md 原样、目录列表指令渲染（渲染页输出 LF）、目录 302/404', async () => {
+  const r = await request('/plab/plab-vault/README.md');
+  assert.strictEqual(r.status, 200);
+  assert.match(r.headers['content-type'], /text\/markdown/);
+  assert.strictEqual(r.body.toString('utf8'), '# 夹具首页\n');
+  const crlf = await request('/plab/plab-vault/03-%E7%BB%86%E8%8A%82/%E8%AF%B4%E6%98%8E.md');
+  assert.strictEqual(crlf.status, 200);
+  assert.strictEqual(crlf.body.toString('utf8'), '# 说明\r\n\r\n第一行\r\n第二行\r\n', '无指令的 md 原样返回文件字节');
+  const list = await request('/plab/plab-vault/03-%E7%BB%86%E8%8A%82/list.md');
+  assert.strictEqual(list.status, 200);
+  const text = list.body.toString('utf8');
+  assert.ok(!text.includes('\r'), '渲染后的目录列表页统一 LF');
+  // 与 qflab（Python）一致：目录列表链接为站内绝对路径（/路由，docsify hash 路由无关 vault 名）；
+  // html/pdf 用 <a target="_blank" rel="noopener">；按名称升序（无编号前缀）
+  assert.match(text, /- <a href="\/03-细节\/page\.html" target="_blank" rel="noopener">页面<\/a>/, text);
+  assert.ok(!/list\.md\)/.test(text), '当前页面自身不出现在目录列表里（与 Python 一致）');
+  assert.match(text, /- \[说明\]\(\/03-细节\/说明\.md\)/);
+  assert.ok(!/\.obsidian/.test(text), '隐藏目录不列出');
+  const html = await request('/plab/plab-vault/03-%E7%BB%86%E8%8A%82/page.html');
+  assert.strictEqual(html.status, 200);
+  assert.match(html.headers['content-type'], /text\/html/);
+  assert.ok(!html.headers['content-security-policy'], 'vault 内 HTML 不加 CSP（自包含讲义有内联脚本）');
+  const dir = await request('/plab/plab-vault/01-%E8%AF%BE%E7%A8%8B');
+  assert.strictEqual(dir.status, 302);
+  assert.strictEqual(dir.headers.location, '/plab/plab-vault/01-%E8%AF%BE%E7%A8%8B/');
+  const dir2 = await request('/plab/plab-vault/01-%E8%AF%BE%E7%A8%8B/');
+  assert.strictEqual(dir2.status, 404, '目录页由 docsify 取 README.md，目录本身 404');
+});
+
+test('虚拟目录页：无目录页的文件夹返回自动生成的列表页', async () => {
+  const r = await request('/plab/plab-vault/02-%E7%A9%BA%E7%9B%AE%E5%BD%95.md');
+  assert.strictEqual(r.status, 200);
+  const t = r.body.toString('utf8');
+  assert.match(t, /^# 空目录\n\n> 此目录暂无目录页，以下内容根据文件夹结构自动生成。/);
+  assert.match(t, /- \[笔记\]\(\/02-空目录\/笔记\.md\)/, t);
+});
+
+test('安全：隐藏目录、穿越（含编码）、非 GET/HEAD 一律拒绝', async () => {
+  assert.strictEqual((await request('/plab/plab-vault/.obsidian/app.json')).status, 403);
+  assert.strictEqual((await request('/plab/plab-vault/%2e%2e/package.json')).status, 403);
+  assert.strictEqual((await request('/plab/plab-vault/%2e%2e%5cpackage.json')).status, 403);
+  assert.strictEqual((await request('/plab/assets/%2e%2e/%2e%2e/package.json')).status, 403);
+  assert.strictEqual((await request('/plab/assets/a%5cb')).status, 403);
+  assert.strictEqual((await request('/plab/plab-vault/a%00b')).status, 403);
+  const p = await post('/plab/plab-vault/README.md', {}, OK_WRITE());
+  assert.strictEqual(p.status, 405);
+  assert.strictEqual(p.headers.allow, 'GET, HEAD');
+  assert.strictEqual((await request('/plab/nope')).status, 404);
+});
+
+test('HEAD 无正文、带相同头；ETag 304', async () => {
+  const head = await request('/plab/', { method: 'HEAD' });
+  assert.strictEqual(head.status, 200);
+  assert.strictEqual(head.body.length, 0);
+  assert.ok(head.headers['content-security-policy']);
+  const r1 = await request('/plab/plab-vault/README.md');
+  const etag = r1.headers.etag;
+  assert.ok(etag);
+  const r2 = await request('/plab/plab-vault/README.md', { headers: { 'If-None-Match': etag } });
+  assert.strictEqual(r2.status, 304);
+  assert.strictEqual(r2.body.length, 0);
+});
+
+test('/plab/ 大于 1KB 时 gzip', async () => {
+  const r = await request('/plab/', { headers: { 'Accept-Encoding': 'gzip' } });
+  assert.strictEqual(r.headers['content-encoding'], 'gzip');
+  const zlib = require('zlib');
+  const html = zlib.gunzipSync(r.body).toString('utf8');
+  assert.match(html, /namespace: 'plab-/);
+});
+
+test('/api/plab/status：vault 解析、缓存状态、首页；首次访问自动生成 plab.json', async () => {
+  fs.rmSync(path.join(WORK, 'plab'), { recursive: true, force: true });
+  makeVault(path.join(WORK, 'plab-vault'), '默认库首页');
+  I.getPlab().reset();
+  const r = await request('/api/plab/status');
+  assert.strictEqual(r.status, 200);
+  const j = json(r);
+  assert.strictEqual(j.ok, true);
+  assert.ok(fs.existsSync(PLAB_JSON), '首次访问应创建 plab.json');
+  const cfg = JSON.parse(fs.readFileSync(PLAB_JSON, 'utf8'));
+  assert.strictEqual(cfg.vaultDir, path.join(WORK, 'plab-vault'), '默认 vault 目录 = <数据目录>/vcsop/plab-vault（绝对路径）');
+  assert.strictEqual(j.vault.exists, true);
+  assert.ok(j.vault.isDefault);
+  assert.ok(j.vault.warnings.some(w => /开发期默认位置/.test(w)));
+  assert.strictEqual(j.lastError, null);
+  assert.strictEqual(j.home, 'plab');
+  assert.strictEqual(I.plabConfig.read(WORK).siteName, 'Paulolab');
+});
+
+test('写接口：缺 x-vcsop-plab / 异源 一律 403；无 Origin 但带自定义头允许（非浏览器客户端）', async () => {
+  assert.strictEqual((await post('/api/plab/rebuild', {})).status, 403);
+  // 缺少 Origin（curl 等非浏览器客户端）但带自定义头：允许——浏览器跨站 POST 必带 Origin，表单无法加自定义头
+  assert.strictEqual((await post('/api/plab/rebuild', {}, { Origin: null, 'x-vcsop-plab': '1' })).status, 200);
+  assert.strictEqual((await post('/api/plab/rebuild', {}, { Origin: origin(), 'x-vcsop-plab': '1' })).status, 200);
+  const bad = await post('/api/plab/config', { siteName: 'X' }, { Origin: 'http://evil.example', 'x-vcsop-plab': '1' });
+  assert.strictEqual(bad.status, 403);
+  const bad2 = await post('/api/plab/config', { siteName: 'X' }, { Origin: origin(), 'x-vcsop-plab': '0' });
+  assert.strictEqual(bad2.status, 403);
+  assert.strictEqual((await request('/api/plab/status', { method: 'POST' })).status, 405);
+});
+
+test('保存 vault 目录：写 plab.json、切换后重建、读取新 vault；清空 = 写回默认', async () => {
+  const r = await post('/api/plab/config', { vaultDir: VAULT2 }, OK_WRITE());
+  assert.strictEqual(r.status, 200);
+  const j = json(r);
+  assert.strictEqual(j.ok, true);
+  assert.strictEqual(j.vaultChanged, true);
+  assert.strictEqual(path.resolve(j.status.vault.dir), fs.realpathSync(VAULT2));
+  assert.strictEqual(JSON.parse(fs.readFileSync(PLAB_JSON, 'utf8')).vaultDir, VAULT2);
+  const rb = json(await post('/api/plab/rebuild', { reason: 'test' }, OK_WRITE()));
+  assert.strictEqual(rb.ok, true);
+  assert.ok(rb.meta.pages >= 8);
+  assert.strictEqual((await request('/plab/plab-vault/README.md')).body.toString('utf8'), '# 第二库首页\n');
+  const reset = json(await post('/api/plab/config', { vaultDir: '' }, OK_WRITE()));
+  assert.strictEqual(reset.config.vaultDir, path.join(WORK, 'plab-vault'));
+  // 恢复为夹具 vault，供后续用例使用
+  await post('/api/plab/config', { vaultDir: VAULT }, OK_WRITE());
+  await post('/api/plab/rebuild', {}, OK_WRITE());
+});
+
+test('站点名称与首页显示：/api/plab/config → plab.json / config.json；首页切回 vcsop', async () => {
+  const r = json(await post('/api/plab/config', { siteName: 'Paulolab 测试' }, OK_WRITE()));
+  assert.strictEqual(r.config.siteName, 'Paulolab 测试');
+  assert.strictEqual(JSON.parse(fs.readFileSync(PLAB_JSON, 'utf8')).siteName, 'Paulolab 测试');
+  assert.match((await request('/plab/')).body.toString('utf8'), /<title>Paulolab 测试/);
+  const h = json(await post('/api/plab/config', { home: 'vcsop' }, OK_WRITE()));
+  assert.strictEqual(h.homeChanged, true);
+  assert.strictEqual(h.status.home, 'vcsop');
+  assert.strictEqual(I.getHomeMode(), 'vcsop');
+  const cfg = JSON.parse(fs.readFileSync(process.env.MD2MIND_CONFIG_FILE, 'utf8'));
+  assert.strictEqual(cfg.home, 'vcsop');
+  assert.strictEqual((await request('/')).status, 200, '首页为 vcsop 时 / 返回思维导图页');
+  assert.strictEqual((await request('/plab/')).status, 200, '/plab/ 始终可用');
+  await post('/api/plab/config', { siteName: 'Paulolab' }, OK_WRITE());
+});
+
+test('重启（options.home 优先于 config.json）', async () => {
+  await stop();
+  fs.writeFileSync(process.env.MD2MIND_CONFIG_FILE, JSON.stringify({ home: 'vcsop' }) + '\n');
+  await start('plab');
+  assert.strictEqual((await request('/')).status, 302);
+  await stop();
+  await start('vcsop');
+  assert.strictEqual((await request('/')).status, 200);
+  assert.strictEqual((await request('/plab/')).status, 200);
+});
+
+// ===== 二期（2026-12-26）：维护工具 =====
+// 生成合集目录：规则与 qflab make_collection.py 逐字一致（tmp/plab-parity/phase2_compare.js 对真实 vault 78 个文件夹 0 差异）；
+// 重复检查：规则与 audit_dir_pages.py 一致（同一对照脚本：2 个页面、15 行、0 差异）。
+const BACKUPS = path.join(WORK, 'backups', 'plab'); // <数据目录>/vcsop/backups/plab
+const { Collection, Audit } = require('../hosts/plab/index.js');
+
+test('二期 tree：只列文件夹、隐藏 . 与 _ 开头；越界 / 隐藏段 403', async () => {
+  write('_私有/草稿.md', '# 草稿\n');
+  write('01-课程/合集目录.md', '# 合集目录\n\n1. [第一讲](/01-课程/第一讲.md)\n2. [第二讲](/01-课程/第二讲.md)\n');
+  write('04-新课/README.md', '# 新课讲义\n');
+  write('04-新课/01-甲.md', '# 甲\n');
+  write('04-新课/02-乙.md', '无标题\n');
+  write('04-新课/04-新课.md', '# 同名讲义\n');
+  write('04-新课/_草稿.md', '# 下划线文件\n');
+  write('05-仅说明/README.md', '# 只有说明\n');
+  const r = await request('/api/plab/tree');
+  assert.strictEqual(r.status, 200);
+  const j = json(r);
+  assert.strictEqual(j.ok, true);
+  const names = j.node.children.map(c => c.name);
+  for (const n of ['01-课程', '02-空目录', '03-细节', '04-新课']) assert.ok(names.includes(n), '缺 ' + n + '：' + names);
+  assert.ok(!names.includes('.obsidian') && !names.includes('_私有'));
+  const course = j.node.children.find(c => c.name === '01-课程');
+  assert.strictEqual(course.course, true);
+  assert.strictEqual(course.count, 2, '合集目录.md 里的讲次数');
+  assert.ok(Array.isArray(course.children) && course.children.length === 0, 'depth 内子文件夹数组');
+  assert.strictEqual((await request('/api/plab/tree?path=' + encodeURIComponent('../'))).status, 403);
+  assert.strictEqual((await request('/api/plab/tree?path=.obsidian')).status, 403);
+  assert.strictEqual((await request('/api/plab/tree?path=_%E7%A7%81%E6%9C%89')).status, 403);
+  assert.strictEqual((await request('/api/plab/tree?path=nope')).status, 404);
+  assert.strictEqual((await post('/api/plab/tree', {})).status, 405);
+});
+
+test('二期 collection：dryRun 生成规则（标题行、所属讲义、NN- 排序、排除同名/README/合集目录），不写盘', async () => {
+  const r = await api_post('/api/plab/collection', { folders: ['04-新课', '01-课程', '05-仅说明'], force: false, dryRun: true });
+  assert.strictEqual(r.status, 200);
+  const j = json(r);
+  const by = Object.fromEntries(j.items.map(it => [it.rel, it]));
+  assert.strictEqual(by['04-新课'].status, 'new');
+  assert.strictEqual(by['04-新课'].content, '# 新课：讲次目录\n\n> 所属讲义：[新课讲义](/04-新课/README.md)\n\n1. [甲](/04-新课/01-甲.md)\n2. [乙](/04-新课/02-乙.md)\n');
+  assert.strictEqual(by['01-课程'].status, 'skip', '已存在且未覆盖 → 已存在·跳过');
+  assert.match(by['01-课程'].content, /^# 课程：讲次目录\n\n> 所属讲义：\[课程\]\(\/01-课程\/README\.md\)\n\n1\. \[第一讲\]\(\/01-课程\/第一讲\.md\)\n2\. \[第二讲\]\(\/01-课程\/第二讲\.md\)\n$/);
+  assert.strictEqual(by['05-仅说明'].status, 'none', '没有可收录的 .md → 无讲义');
+  assert.strictEqual(j.written, 0);
+  assert.ok(!fs.existsSync(path.join(VAULT, '04-新课', '合集目录.md')), 'dryRun 不写文件');
+});
+
+test('二期 collection：写入新建；未覆盖时跳过已存在；覆盖时先备份再写；写后重建导航缓存', async () => {
+  const before = fs.readFileSync(path.join(VAULT, '01-课程', '合集目录.md'), 'utf8');
+  const w1 = json(await api_post('/api/plab/collection', { folders: ['04-新课', '01-课程'], force: false }));
+  assert.strictEqual(w1.ok, true);
+  assert.strictEqual(w1.written, 1);
+  assert.strictEqual(w1.entries, 2);
+  assert.strictEqual(w1.backupDir, null, '只有新建时不建备份目录');
+  const f4 = fs.readFileSync(path.join(VAULT, '04-新课', '合集目录.md'), 'utf8');
+  assert.match(f4, /^# 新课：讲次目录\n/);
+  assert.ok(!f4.includes('\r'));
+  assert.strictEqual(fs.readFileSync(path.join(VAULT, '01-课程', '合集目录.md'), 'utf8'), before, '未覆盖时不改原文件');
+  const w2 = json(await api_post('/api/plab/collection', { folders: ['01-课程'], force: true }));
+  assert.strictEqual(w2.written, 1);
+  assert.strictEqual(w2.items[0].status, 'overwritten');
+  assert.ok(w2.backupDir && w2.backupDir.startsWith(path.join(BACKUPS, 'collections')), '备份目录：' + w2.backupDir);
+  const bak = path.join(w2.backupDir, '01-课程', '合集目录.md.bak');
+  assert.strictEqual(fs.readFileSync(bak, 'utf8'), before, '覆盖前备份原文件');
+  const ci = JSON.parse(fs.readFileSync(path.join(CACHE, 'course_index.json'), 'utf8'));
+  assert.ok('04-新课' in ci, '写后重建导航缓存：' + Object.keys(ci).join(','));
+  // 还原 01-课程/合集目录.md，避免影响其他用例
+  fs.writeFileSync(path.join(VAULT, '01-课程', '合集目录.md'), before);
+  await api_post('/api/plab/rebuild', {});
+});
+
+test('二期 collection：超过 50 个文件夹不写入；写接口 Origin / 头校验；方法 405', async () => {
+  const dir = path.join(BASE, 'many-vault');
+  const rels = [];
+  for (let i = 0; i < 51; i++) {
+    const rel = 'f' + i;
+    write(rel + '/01-a.md', '# A' + i + '\n', dir);
+    rels.push(rel);
+  }
+  const r = Collection.writeCollections(fs.realpathSync(dir), rels, { force: false, backupDir: path.join(BASE, 'many-backups') });
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.written, 0);
+  for (const rel of rels) assert.ok(!fs.existsSync(path.join(dir, rel, '合集目录.md')));
+  assert.strictEqual((await post('/api/plab/collection', { folders: ['04-新课'] })).status, 403);
+  assert.strictEqual((await post('/api/plab/collection', { folders: ['04-新课'] }, { Origin: 'http://evil.example', 'x-vcsop-plab': '1' })).status, 403);
+  assert.strictEqual((await post('/api/plab/audit', { mode: 'report' })).status, 403);
+  assert.strictEqual((await request('/api/plab/collection')).status, 405);
+  assert.strictEqual((await request('/api/plab/audit')).status, 405);
+  assert.strictEqual((await request('/api/plab/audit/../x')).status, 404);
+  const bad = await api_post('/api/plab/audit', {}, OK_WRITE());
+  assert.strictEqual(bad.status, 200, 'mode 缺省 = report');
+});
+
+test('二期 audit：报告（代码块/引用/外部链接不算）；删除重复行前整份备份；删后重新扫描为 0', async () => {
+  const page = [
+    '# 重复',
+    '',
+    '<!-- 目录列表',
+    '路径 = ./',
+    '-->',
+    '',
+    '- [说明](/03-细节/说明.md)',
+    '- [页面](/03-细节/page.html)',
+    '- [列表](list.md)',
+    '- [外部](https://example.com)',
+    '- [说明](/03-细节/说明.md) [外部](https://example.com)',
+    '> - [说明](/03-细节/说明.md)',
+    '',
+    '```',
+    '- [说明](/03-细节/说明.md)',
+    '```',
+    '',
+  ].join('\n');
+  write('03-细节/重复.md', page);
+  const rep = json(await api_post('/api/plab/audit', { mode: 'report' }, OK_WRITE()));
+  assert.strictEqual(rep.ok, true);
+  const f = rep.files.find(x => x.file === '03-细节/重复.md');
+  assert.ok(f, '应报告 重复.md：' + JSON.stringify(rep.files));
+  // 与 Python 一致：生成的 html/pdf 条目写成 <a href>，LINK_RE 不识别 → 第 8 行（页面）不算重复
+  assert.deepStrictEqual(f.items.map(i => i.line), [7, 9], '只算全部链接都在生成集合里的普通行');
+  assert.deepStrictEqual(f.items[1].links, ['03-细节/list.md'], '相对链接按页面所在文件夹归一');
+  const st = json(await api_post('/api/plab/audit', { mode: 'strip', items: [{ file: '03-细节/重复.md', lines: [1, 7, 8, 9] }, { file: 'nope.md', lines: [1] }] }, OK_WRITE()));
+  assert.strictEqual(st.removed, 2, '第 1 行（标题）与第 8 行（<a> 条目）不是重复行 → 跳过');
+  assert.deepStrictEqual(st.files[0].skipped, [1, 8]);
+  assert.match(String(st.files[0].backup), /^plab\/audit\/\d{8}-\d{6}\//, st.files[0].backup);
+  assert.strictEqual(fs.readFileSync(path.join(st.backupDir, '03-细节', '重复.md.bak'), 'utf8'), page, '整份备份原文件');
+  const after = fs.readFileSync(path.join(VAULT, '03-细节', '重复.md'), 'utf8');
+  const L = after.split('\n');
+  assert.strictEqual(L.filter(x => x === '- [说明](/03-细节/说明.md)').length, 1, '普通行已删，只剩代码围栏里的那行：' + after);
+  assert.ok(!L.includes('- [列表](list.md)'), after);
+  assert.ok(after.includes('> - [说明]') && after.includes('https://example.com'), '引用行与外部链接行保留');
+  assert.strictEqual(st.report.summary.lines, 0, '删完返回的重新扫描结果');
+  assert.strictEqual(json(await api_post('/api/plab/audit', { mode: 'report' }, OK_WRITE())).summary.lines, 0);
+});
+
+function api_post(urlPath, obj, headers) {
+  return post(urlPath, obj, headers || OK_WRITE());
+}

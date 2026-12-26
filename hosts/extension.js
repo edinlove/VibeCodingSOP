@@ -110,6 +110,27 @@ function ensurePromptDefaults(context, workDir) {
 const LIBRARY_ROLE_DIRS = ['llm-instructions', 'rules', 'general', 'snippets'];
 // ============ Server 管理 ============
 
+// 2026-12-26 plab 一期：md2mind.home（'vcsop' | 'plab'）→ startServer 的 options.home（只影响 '/'）；
+// md2mind.plabVaultDir（留空 = 使用 plab.json 当前值）→ 启动前写入 <数据目录>/vcsop/plab/plab.json（R8 A：
+// plab.json 是唯一真实值，VS Code 的 settings.json 只是入口；升级插件不覆盖 plab.json 与 vault）。
+function getPlabSettings() {
+  const cfg = vscode.workspace.getConfiguration('md2mind');
+  const home = cfg.get('home', 'vcsop') === 'plab' ? 'plab' : 'vcsop';
+  const plabVaultDir = String(cfg.get('plabVaultDir', '') || '').trim();
+  return { home, plabVaultDir };
+}
+function applyPlabVaultDir(serverModule, workDir, plabVaultDir) {
+  if (!plabVaultDir) return; // 留空：保留 plab.json 当前值（默认 <数据目录>/vcsop/plab-vault）
+  try {
+    const api = serverModule && serverModule._internal && serverModule._internal.plabConfig;
+    if (!api || typeof api.save !== 'function') throw new Error('server.js 未导出 plabConfig');
+    api.save({ vaultDir: plabVaultDir }, workDir);
+    logInfo('已写入 plab.json：vaultDir=' + plabVaultDir);
+  } catch (err) {
+    vscode.window.showWarningMessage('[VibeCodingSOP] 写入 plab.json 失败（plab 使用原设置）：' + (err && err.message ? err.message : String(err)));
+  }
+}
+
 async function ensureServer(context) {
   if (serverInstance) return serverPort;
 
@@ -139,9 +160,12 @@ async function ensureServer(context) {
   // 复用已加载代码，startServer 显式指定数据目录，重启无需清理模块缓存。
   if (!serverModule) serverModule = require(actualServerPath);
 
+  const plab = getPlabSettings();
+  applyPlabVaultDir(serverModule, workDir, plab.plabVaultDir);
+
   // 数据根准备（安全检测、可写探测、.gitignore 自我忽略、内置内容补齐）在 startServer 内完成，失败同步抛错。
   try {
-    serverInstance = serverModule.startServer(VCSOP_PORT, workDir);
+    serverInstance = serverModule.startServer(VCSOP_PORT, workDir, { home: plab.home });
   } catch (err) {
     serverInstance = null;
     const e = new Error(err && err.message ? err.message : String(err));
@@ -237,6 +261,10 @@ class VibeCodingSOPSidebarProvider {
             vscode.window.showInformationMessage(`地址已复制：${url}`);
           }
           break;
+        case 'openPlab':
+          if (!serverPort) { vscode.window.showInformationMessage('[VibeCodingSOP] 请先启动服务'); break; }
+          await vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${serverPort}/plab/`));
+          break;
         case 'getStatus':
           this.refresh();
           break;
@@ -257,6 +285,7 @@ class VibeCodingSOPSidebarProvider {
       workDir,
       dataDir: base.dir,
       dataSource: base.source,
+      home: getPlabSettings().home,
       running,
       port: serverPort
     });
@@ -362,6 +391,19 @@ class VibeCodingSOPSidebarProvider {
   </div>
 
   <div class="section">
+    <div class="section-title">plab 知识库</div>
+    <div class="info-row">
+      <span class="info-label">首页</span>
+      <span class="info-value" id="homeMode">-</span>
+    </div>
+    <div class="url-row" id="plabRow" style="display:none;">
+      <span id="plabUrl">-</span>
+      <button id="btnOpenPlab">打开</button>
+    </div>
+    <div class="hint">vault 目录与站点名称在网页端“设置 → 配置 → plab 知识库”配置（存数据目录 vcsop/plab/plab.json）；VS Code 设置 md2mind.plabVaultDir、md2mind.home 可覆盖入口。</div>
+  </div>
+
+  <div class="section">
     <div class="section-title">服务状态</div>
     <div class="info-row">
       <span class="status-dot off" id="statusDot"></span>
@@ -392,6 +434,9 @@ class VibeCodingSOPSidebarProvider {
     document.getElementById('btnCopy').addEventListener('click', () => {
       vscode.postMessage({ command: 'copyUrl' });
     });
+    document.getElementById('btnOpenPlab').addEventListener('click', () => {
+      vscode.postMessage({ command: 'openPlab' });
+    });
 
     window.addEventListener('message', (event) => {
       const msg = event.data;
@@ -399,6 +444,14 @@ class VibeCodingSOPSidebarProvider {
         document.getElementById('dataDir').textContent = msg.dataDir || '-';
         document.getElementById('dataSource').textContent = msg.dataSource || '-';
         document.getElementById('workDir').textContent = msg.workDir || '-';
+        document.getElementById('homeMode').textContent = msg.home === 'plab' ? 'plab 知识库主页' : '思维导图主页';
+        const plabRow = document.getElementById('plabRow');
+        if (msg.running) {
+          plabRow.style.display = 'flex';
+          document.getElementById('plabUrl').textContent = 'http://localhost:' + msg.port + '/plab/';
+        } else {
+          plabRow.style.display = 'none';
+        }
         const dot = document.getElementById('statusDot');
         const txt = document.getElementById('statusText');
         const urlRow = document.getElementById('urlRow');

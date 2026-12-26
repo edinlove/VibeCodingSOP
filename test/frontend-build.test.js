@@ -20,6 +20,8 @@ test('P4：build-frontend 退出 0，8 页面（含 frameworks.html、deckscript
   assert.equal(build.status, 0, build.stdout + build.stderr);
   fs.cpSync(DIST, PKG, { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'hosts', 'server.js'), path.join(PKG, 'server.js'));
+  // 2026-12-26 plab 一期：server.js 在 __dirname/plab 找不到时 require __dirname/hosts/plab/index.js
+  fs.cpSync(path.join(ROOT, 'hosts', 'plab'), path.join(PKG, 'hosts', 'plab'), { recursive: true });
   // 2026-12-24：server.js 位于 hosts/，仍 require 经典脚本 js/deck-framework.js 等；模拟包根时一并复制。
   fs.cpSync(path.join(ROOT, 'js'), path.join(PKG, 'js'), { recursive: true });
   // 2026-12-25 阶段 C：VCSOP_STATIC_DIR 预览时，server.js 从 dist 的上一级（数据根）读取 js/vendor/slide-assets
@@ -38,6 +40,9 @@ test('P4：build-frontend 退出 0，8 页面（含 frameworks.html、deckscript
   assert.ok(!fs.existsSync(path.join(PKG, 'src')), '产物不含源码目录');
   const html = fs.readFileSync(path.join(PKG, 'prompt-optimization.html'), 'utf8');
   assert.match(html, /js\/deck-framework\.js/, '经典脚本 js/ 仍由复制插件带入');
+  // 2026-12-26 plab：docsify 站点模板逐字复制（服务端注入 namespace/paths），不是 Vite 入口
+  assert.ok(fs.existsSync(path.join(PKG, 'plab', 'index.html')), 'dist 含 plab/index.html');
+  assert.ok(fs.existsSync(path.join(PKG, 'plab', 'assets', 'vendor', 'docsify', 'dist', 'docsify.min.js')), 'dist 含 docsify');
 });
 test('P4：server.js VCSOP_STATIC_DIR 提供构建产物（页面 / 哈希脚本 / favicon / 越界拒绝）', async () => {
   process.env.MD2MIND_WORK_DIR = WORK;
@@ -80,12 +85,12 @@ test('P4：server.js VCSOP_STATIC_DIR 提供构建产物（页面 / 哈希脚本
 test('P4：打包脚本从 dist 复制，运行时白名单不含 src', () => {
   const vscode = fs.readFileSync(path.join(ROOT, 'scripts', 'build-vscode.js'), 'utf8');
   assert.match(vscode, /build-frontend\.js/);
-  assert.match(vscode, /const DIST_DIRS = \['assets', 'js', 'styles', 'vendor', 'slide-assets'\]/);
+  assert.match(vscode, /const DIST_DIRS = \['assets', 'js', 'styles', 'vendor', 'slide-assets', 'plab'\]/);
   assert.doesNotMatch(vscode, /'src'/);
   const obsidian = fs.readFileSync(path.join(ROOT, 'scripts', 'build-obsidian.js'), 'utf8');
   assert.match(obsidian, /build-frontend\.js/);
   assert.doesNotMatch(obsidian, /dirsToCopy/);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.ok(!pkg.files.includes('src/**'), 'package.json files 不含 src/**');
-  for (const f of ['assets/**', 'js/**', 'styles/**', 'seeds/**', 'slide.html', 'vendor/**', 'slide-assets/**']) assert.ok(pkg.files.includes(f), f);
+  for (const f of ['assets/**', 'js/**', 'styles/**', 'seeds/**', 'slide.html', 'vendor/**', 'slide-assets/**', 'plab/**', 'hosts/plab/**']) assert.ok(pkg.files.includes(f), f);
 });

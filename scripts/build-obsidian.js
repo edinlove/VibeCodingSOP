@@ -162,6 +162,8 @@ function build() {
 
   // 前端构建产物（页面 + 静态资源）
   copyDist();
+  // 2026-12-26 plab 一期：Node 后端 hosts/plab/（server.js 先找 __dirname/plab，再找 __dirname/hosts/plab）
+  copyDir('hosts/plab', 'hosts/plab');
   // 内置种子（Library 与框架），启动时只补缺失到用户数据目录
   copyDir('seeds', 'seeds');
 

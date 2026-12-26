@@ -180,7 +180,8 @@ test('真实 VSIX 构建在 tmp 暂存，报告路径为相对路径', () => {
   const source = fs.readFileSync(path.join(ROOT, 'scripts/build-vscode.js'), 'utf8');
   assert.ok(source.includes("tmp', 'vscode-package-staging'"));
   assert.ok(source.includes('cwd: STAGING_DIR'));
-  assert.ok(source.includes("const DIST_DIRS = ['assets', 'js', 'styles', 'vendor', 'slide-assets']") && source.includes("fs.cpSync(path.join(PROJECT_ROOT, SEED_DIR)") && source.includes("'hosts', name"), '暂存 library/frameworks 与 hosts 入口（含阶段 C 的 vendor/slide-assets）');
+  assert.ok(source.includes("const DIST_DIRS = ['assets', 'js', 'styles', 'vendor', 'slide-assets', 'plab']") && source.includes("fs.cpSync(path.join(PROJECT_ROOT, SEED_DIR)") && source.includes("'hosts', name"), '暂存 library/frameworks 与 hosts 入口（含阶段 C 的 vendor/slide-assets、plab 一期站点模板）');
+  assert.ok(source.includes("'hosts', 'plab'"), 'hosts/plab 随 VSIX 分发（server.js 在 extension/hosts/plab 查找）');
   assert.ok(source.includes('path.relative(PROJECT_ROOT, reportPath)'));
   assert.ok(!source.includes("require.resolve('@vscode/vsce/out/main.js')"));
 });

@@ -3523,7 +3523,8 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 }
 
 /* 设置面板关闭按钮：与 Prompt 面板关闭按钮一致 */
-.settings-tabs .settings-close-btn {
+.settings-tabs .settings-close-btn,
+#plabOverlay .plab-page-head .settings-close-btn {
   width: 18px;
   height: 18px;
   display: flex;
@@ -3540,7 +3541,8 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
   line-height: 1;
   padding: 0;
 }
-.settings-tabs .settings-close-btn:hover {
+.settings-tabs .settings-close-btn:hover,
+#plabOverlay .plab-page-head .settings-close-btn:hover {
   background: #e04040;
   border-color: #e04040;
   color: #fff;
@@ -4010,3 +4012,204 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 .file-picker-item.is-current .file-picker-item-name { cursor: not-allowed; }
 .file-picker-item.picked { background: rgba(74,144,217,.15); }
 .file-picker-item.picked .file-picker-item-name::after { content: '已加入'; margin-left: 6px; color: #4a90d9; font-size: 10px; }
+
+/* 2026-12-26 plab 一期：plab 知识库页浮层（工具栏第一个按钮“plab”）。
+   站点（docsify）自身没有关闭按钮，顶部条提供标题、“在新标签页打开”与“关闭”。 */
+#plabOverlay { flex-direction: column; }
+#plabOverlay iframe { flex: 1; min-height: 0; width: 100%; height: auto; }
+.plab-page-head {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  height: 32px; padding: 0 12px; background: #2a2a2a; border-bottom: 1px solid #3a3a3a;
+  font-size: 13px; color: #ddd;
+}
+.plab-page-title { font-weight: 600; }
+.plab-page-actions { display: flex; align-items: center; gap: 10px; }
+/* 2026-12-26：页头图标按钮（与工具栏按钮同尺寸/同 Toast 样式；Toast 显示在按钮下方，避免超出窗口右缘） */
+.plab-page-actions .plab-icon-btn {
+  width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
+  position: relative; border-radius: 4px; cursor: pointer; text-decoration: none;
+  transition: background 0.15s;
+}
+.plab-page-actions .plab-icon-btn:hover { background: var(--bg-button-hover, #3a3a3a); }
+.plab-page-actions .plab-icon-btn img { width: 18px; height: 18px; object-fit: contain; }
+.plab-page-actions .plab-icon-btn .toast {
+  opacity: 0; visibility: hidden; position: absolute; right: 0; top: calc(100% + 6px);
+  background: #555; color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 3px;
+  white-space: nowrap; pointer-events: none; z-index: 99999;
+  transition: opacity 0.15s, visibility 0.15s;
+}
+.plab-page-actions .plab-icon-btn:hover .toast { opacity: 1; visibility: visible; }
+
+/* 2026-12-26 plab 二期：维护工具面板（重复检查 / 生成合集目录），覆盖在 plab iframe 之上、页头之下。
+   布局与配色参考 HistoryLog（.hl-list-panel / .hl-preview-panel / .hl-pagination）。 */
+#plabOverlay .plab-icon-btn { border: none; padding: 0; background: transparent; font: inherit; }
+#plabOverlay .plab-icon-btn[aria-pressed="true"] { background: #3f4a5a; box-shadow: inset 0 0 0 1px #5d7aa6; }
+.plab-maint-panel {
+  position: absolute; top: 32px; left: 0; right: 0; bottom: 0; z-index: 5;
+  display: flex; flex-direction: column; padding: 6px 8px 8px; box-sizing: border-box;
+  background: #1e1e1e; color: #ccc; font-size: 13px;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
+}
+.plab-maint-toolbar {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 4px 6px; margin-bottom: 6px;
+  background: #2d2d2d; border-radius: 6px; min-height: 30px; box-sizing: border-box;
+}
+.plab-maint-title { font-weight: 600; color: #ddd; white-space: nowrap; }
+.plab-maint-path {
+  flex: 1; min-width: 0; font-size: 12px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.plab-maint-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.plab-maint-btn {
+  height: 26px; padding: 0 10px; font-size: 13px; background: #3a3a3a; color: #ccc; border: none; border-radius: 3px;
+  cursor: pointer; font-family: inherit; white-space: nowrap;
+}
+.plab-maint-btn:hover { background: #505050; }
+.plab-maint-btn:disabled { color: #666; cursor: default; background: #333; }
+.plab-maint-btn.plab-maint-primary { background: #2f5d8a; color: #fff; }
+.plab-maint-btn.plab-maint-primary:hover { background: #3a6fa3; }
+.plab-maint-btn.plab-maint-primary:disabled { background: #333; color: #666; }
+.plab-maint-btn.plab-maint-danger { background: #6b2f2f; color: #f0d0d0; }
+.plab-maint-btn.plab-maint-danger:hover { background: #7f3a3a; }
+.plab-maint-btn.plab-maint-danger:disabled { background: #333; color: #666; }
+.plab-maint-body { flex: 1; min-height: 0; display: flex; gap: 6px; }
+.plab-col-body .plab-maint-col:nth-child(1) { flex: 4 1 0; }
+.plab-col-body .plab-maint-col:nth-child(2) { flex: 5 1 0; }
+.plab-col-body .plab-maint-col:nth-child(3) { flex: 3 1 0; }
+.plab-audit-body .plab-maint-col:nth-child(1) { flex: 5 1 0; }
+.plab-audit-body .plab-maint-col:nth-child(2) { flex: 4 1 0; }
+.plab-maint-col {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: #2d2d2d; border-radius: 6px; border: 1px dashed #555;
+}
+.plab-maint-col-head {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 3px 6px; font-size: 13px; font-weight: 600; color: #ccc; background: #333; border-bottom: 1px solid #3a3a3a;
+}
+.plab-maint-count { font-size: 12px; color: #888; font-weight: normal; margin-left: 6px; }
+.plab-maint-file { font-size: 12px; color: #9ab; font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.plab-maint-col-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px; box-sizing: border-box; }
+.plab-placeholder { color: #777; font-size: 12px; padding: 8px 4px; }
+.plab-check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: normal; color: #bbb; cursor: pointer; white-space: nowrap; }
+.plab-maint-status {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 4px 8px; min-height: 30px; box-sizing: border-box;
+  background: #2d2d2d; border-radius: 6px;
+}
+.plab-maint-msg { flex: 1; min-width: 0; font-size: 12px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plab-maint-msg.is-error { color: #e07b7b; }
+.plab-maint-msg.is-ok { color: #8fc79a; }
+/* 文件夹树 */
+.plab-tree-row { display: flex; align-items: center; height: 26px; padding-right: 6px; box-sizing: border-box; border-radius: 3px; gap: 4px; cursor: pointer; white-space: nowrap; }
+.plab-tree-row:hover { background: #3a3a3a; }
+.plab-tree-row.current { background: #404040; }
+.plab-tree-row.selected .plab-tree-name { color: #fff; font-weight: 600; }
+.plab-tree-twist { flex: 0 0 16px; width: 16px; text-align: center; color: #999; font-size: 11px; cursor: pointer; user-select: none; }
+.plab-tree-twist.leaf { visibility: hidden; }
+.plab-tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plab-tree-badge { flex: 0 0 auto; font-size: 11px; color: #6f9ad0; }
+.plab-tree-empty { font-size: 11px; color: #666; }
+/* 已选列表 */
+.plab-sel-item { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-bottom: 1px dashed #444; }
+.plab-sel-rel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.plab-sel-tag { flex: 0 0 auto; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #3a3a3a; color: #aaa; white-space: nowrap; }
+.plab-sel-tag.new { background: #24452f; color: #8fc79a; }
+.plab-sel-tag.overwrite { background: #5a3d1f; color: #e8b86d; }
+.plab-sel-tag.skip { background: #333; color: #888; }
+.plab-sel-tag.none { background: #3a3a3a; color: #999; }
+.plab-sel-tag.error { background: #5a2626; color: #e07b7b; }
+.plab-sel-remove { flex: 0 0 auto; width: 18px; height: 18px; border: none; background: transparent; color: #888; cursor: pointer; font-size: 13px; padding: 0; border-radius: 3px; }
+.plab-sel-remove:hover { background: #4a4a4a; color: #ddd; }
+/* 重复检查列表 */
+.plab-audit-file { display: flex; align-items: center; gap: 6px; padding: 2px 4px; font-size: 12px; color: #9ab; border-bottom: 1px solid #3a3a3a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plab-audit-file b { color: #bbb; font-weight: 600; }
+.plab-audit-row { display: flex; align-items: flex-start; gap: 6px; padding: 3px 4px; border-bottom: 1px dashed #444; cursor: pointer; box-sizing: border-box; }
+.plab-audit-row:hover { background: #3a3a3a; }
+.plab-audit-row.current { background: #404040; }
+.plab-audit-row .plab-check { margin-top: 1px; }
+.plab-audit-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.plab-audit-l1 { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.plab-audit-ln { flex: 0 0 auto; font-size: 11px; color: #d0a060; }
+.plab-audit-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #ddd; }
+.plab-audit-links { font-size: 11px; color: #777; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 分页（同 HistoryLog） */
+.plab-pagination {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-top: 1px solid #3a3a3a;
+  justify-content: center; white-space: nowrap; min-height: 28px; box-sizing: border-box;
+}
+.plab-page-info, .plab-page-sep { font-size: 12px; color: #aaa; white-space: nowrap; }
+.plab-page-sep { color: #555; }
+.plab-page-num { padding: 2px 8px; font-size: 12px; color: #aaa; cursor: pointer; border-radius: 3px; white-space: nowrap; }
+.plab-page-num:hover { background: #3a3a3a; }
+.plab-page-num.disabled { color: #555; cursor: default; background: transparent; }
+.plab-page-num.plab-page-edge { color: #7fb2ff; }
+/* 行级 Markdown 预览（重复检查） */
+.plab-audit-preview { padding: 0 !important; }
+.plab-audit-line { display: flex; gap: 8px; padding: 0 6px; min-height: 20px; line-height: 20px; font-size: 12px; }
+.plab-audit-line .ln { flex: 0 0 40px; text-align: right; color: #666; user-select: none; }
+.plab-audit-line .lt { flex: 1; min-width: 0; color: #bbb; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+.plab-audit-line.dup .lt { color: #f0b0b0; }
+.plab-audit-line.dup { background: rgba(200, 80, 80, 0.12); }
+.plab-audit-line.sel { outline: 1px solid #d07070; background: rgba(200, 80, 80, 0.22); }
+.plab-audit-line .lt a { color: #7fb2ff; }
+.plab-audit-line .lt code { background: #2a2a2a; padding: 0 3px; border-radius: 2px; }
+.plab-audit-line .lt h1, .plab-audit-line .lt h2, .plab-audit-line .lt h3, .plab-audit-line .lt h4, .plab-audit-line .lt h5, .plab-audit-line .lt h6,
+.plab-audit-line .lt p { margin: 0; font-size: 12px; line-height: 20px; font-weight: inherit; }
+.plab-audit-line .lt h1, .plab-audit-line .lt h2, .plab-audit-line .lt h3 { font-weight: 600; color: #ddd; }
+
+/* HistoryLog 的 Markdown 样式（.hl-md-content）限定在 plab 合集目录预览内复用 */
+.plab-md-preview .hl-md-content {
+  padding: 2px 4px 4px 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #ccc;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
+}
+.plab-md-preview .hl-md-content h1, .plab-md-preview .hl-md-content h2, .plab-md-preview .hl-md-content h3, .plab-md-preview .hl-md-content h4, .plab-md-preview .hl-md-content h5, .plab-md-preview .hl-md-content h6 {
+  color: #e04040;
+  margin: 8px 0 4px;
+  font-weight: 600;
+  border-bottom: 1px solid #3a3a3a;
+  padding-bottom: 3px;
+}
+.plab-md-preview .hl-md-content h1 { font-size: 16px; }
+.plab-md-preview .hl-md-content h2 { font-size: 15px; }
+.plab-md-preview .hl-md-content h3 { font-size: 14px; }
+.plab-md-preview .hl-md-content p { margin: 4px 0; }
+.plab-md-preview .hl-md-content ul, .plab-md-preview .hl-md-content ol { margin: 4px 0; padding-left: 20px; }
+.plab-md-preview .hl-md-content li { margin: 2px 0; }
+.plab-md-preview /* 首/尾元素去掉外边距，避免内容与边框之间出现额外空隙 */
+.hl-md-content > :first-child { margin-top: 0 !important; }
+.plab-md-preview .hl-md-content > :last-child { margin-bottom: 0 !important; }
+.plab-md-preview .hl-md-content code {
+  background: #3a3a3a;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 12px;
+}
+.plab-md-preview .hl-md-content pre {
+  background: #252525;
+  padding: 8px;
+  border-radius: 4px;
+  overflow-x: auto;
+  margin: 4px 0;
+}
+.plab-md-preview .hl-md-content pre code { background: transparent; padding: 0; }
+.plab-md-preview .hl-md-content blockquote {
+  border-left: 3px solid #e04040;
+  margin: 4px 0;
+  padding-left: 10px;
+  color: #aaa;
+}
+.plab-md-preview .hl-md-content a { color: #e04040; }
+.plab-md-preview .hl-md-content hr { border: none; border-top: 1px solid #3a3a3a; margin: 6px 0; }
+.plab-md-preview .hl-md-content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 4px 0;
+}
+.plab-md-preview .hl-md-content th, .plab-md-preview .hl-md-content td {
+  border: 1px solid #3a3a3a;
+  padding: 4px 8px;
+  text-align: left;
+}
+.plab-md-preview .hl-md-content th { background: #333; }
