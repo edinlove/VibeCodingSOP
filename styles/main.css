@@ -1159,6 +1159,9 @@ html, body {
 .mindmap-node.red-border {
   border-color: #e02020;
 }
+
+/* 2026-12-27 第 8 轮批次 2 A：首屏根节点占位（index.html #bootRootNode），不响应鼠标，避免悬停跳动；boot() 后由真实节点替换 */
+.mindmap-node.boot-root { pointer-events: none; }
 .mindmap-node.ongoing-bg {
   background-color: #F8D686;
 }

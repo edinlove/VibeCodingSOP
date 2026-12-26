@@ -54,6 +54,10 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'chrome100',
     sourcemap: false,
+    // 2026-12-27 第 8 轮批次 2 B：≤12 KB 的图片/字体直接内联为 data URI（dist 中 109 张图全部 ≤12 KB）。
+    // 首屏 43 张非 lazy 图标不再发请求（每请求在本机实测 30–200 ms，用户环境更多），lazy 图标变 data URI 后也不再请求；
+    // index.html / 主 chunk 增加约 140 KB（本机可忽略）。>12 KB 的资源仍走 assets/<name>-<hash>（A2 immutable 长缓存不变）。
+    assetsInlineLimit: 12000,
     rollupOptions: {
       input: {
         index: page('index.html'),

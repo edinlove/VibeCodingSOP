@@ -110,6 +110,60 @@ test('A2：真实 dist/（已构建时）Vite 产物全部命中、源码 assets
   }
 });
 
+test('批次 2 A：首屏占位根节点（index.html #bootRootNode + 内联脚本 + renderNodes 移除 + beforeunload 记忆标题）', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const canvasAt = html.indexOf('id="mindmapCanvas"');
+  const bootAt = html.indexOf('id="bootRootNode"');
+  const contentAt = html.indexOf('id="canvasContent"');
+  assert.ok(canvasAt > 0 && bootAt > canvasAt, '占位节点在 #mindmapCanvas 内');
+  assert.ok(bootAt < contentAt, '占位节点在 #canvasContent 之前（同级）');
+  const tag = html.slice(bootAt - 200, html.indexOf('>', bootAt) + 1);
+  assert.match(tag, /class="mindmap-node boot-root"/);
+  assert.match(tag, /aria-hidden="true"/);
+  assert.match(tag, /visibility:hidden/);
+  assert.match(tag, /top:50%/);
+  assert.ok(!/data-id=/.test(tag), '占位节点不带 data-id（不是真实节点）');
+  const block = html.slice(bootAt, html.indexOf('</script>', bootAt));
+  assert.match(block, /id="bootRootTitle">Paulo</);
+  assert.match(block, /id="bootRootStatusIcon" src="assets\/icon-N-mini.jpg"/);
+  assert.match(block, /id="bootRootTypeIcon" src="assets\/icon-R-mini.jpg"/);
+  for (const k of ['vcsop.boot.rootTitle', 'md_default_type', 'md_default_priority', 'md_node_width']) assert.ok(block.includes(k), k);
+  assert.match(block, /visibility = 'visible'/, '内容填好后显示');
+  assert.ok(!/getBoundingClientRect/.test(block), '不用解析期画布宽高定位（右侧面板尚未解析，会偏右）');
+  const layout = fs.readFileSync(path.join(ROOT, 'src', 'pages', 'main', 'layout.js'), 'utf8');
+  const rn = layout.slice(layout.indexOf('function renderNodes'), layout.indexOf('function renderNodeR'));
+  assert.match(rn, /getElementById\('bootRootNode'\)[\s\S]*\.remove\(\)/, 'renderNodes 移除占位');
+  const init = fs.readFileSync(path.join(ROOT, 'src', 'pages', 'main', 'init.js'), 'utf8');
+  assert.match(init, /beforeunload[\s\S]{0,400}vcsop\.boot\.rootTitle[\s\S]{0,120}S\.data\.title/, 'beforeunload 记录根标题');
+  const css = fs.readFileSync(path.join(ROOT, 'styles', 'main.css'), 'utf8');
+  assert.match(css, /\.mindmap-node\.boot-root\s*\{[^}]*pointer-events:\s*none/, '占位不挡点击');
+});
+
+test('批次 2 B：vite assetsInlineLimit=12000，小图标内联为 data:image、超限图片仍为文件', (t) => {
+  const vite = fs.readFileSync(path.join(ROOT, 'vite.config.mjs'), 'utf8');
+  assert.match(vite, /assetsInlineLimit:\s*12000/);
+  const distIndex = path.join(ROOT, 'dist', 'index.html');
+  if (!fs.existsSync(distIndex)) return t.skip('dist 未构建');
+  const html = fs.readFileSync(distIndex, 'utf8');
+  const dataImgs = (html.match(/data:image\//g) || []).length;
+  assert.ok(dataImgs >= 30, 'dist/index.html data:image 数量=' + dataImgs);
+  const srcAssetsDir = path.join(ROOT, 'assets');
+  // favicon（<link rel="icon">）Vite 不内联，浏览器自行请求，不算页面阻塞资源，排除
+  const noFavicon = html.replace(/<link\b[^>]*rel="icon"[^>]*>/g, '');
+  const refs = [...new Set([...noFavicon.matchAll(/["'(]\/?assets\/([^"')\s?#]+)/g)].map(m => m[1]))];
+  for (const n of refs) {
+    const p = path.join(ROOT, 'dist', 'assets', n);
+    if (!fs.existsSync(p)) continue;
+    const size = fs.statSync(p).size;
+    // 与源 assets/ 同名（人工命名）或“源名-hash.ext”（Vite 产物）的图片引用：都必须超过内联阈值
+    const base = n.replace(/-[A-Za-z0-9_-]{8}(\.[A-Za-z0-9]+)$/, '$1');
+    const srcName = fs.existsSync(path.join(srcAssetsDir, n)) ? n : (fs.existsSync(path.join(srcAssetsDir, base)) ? base : null);
+    if (srcName && /\.(png|jpe?g|gif|webp|svg)$/i.test(srcName)) {
+      assert.ok(size > 12000, 'dist 仍以文件引用小图标 ' + n + '（' + size + ' B）');
+    }
+  }
+});
+
 test('A1：serve-dist 参数解析', () => {
   assert.deepStrictEqual(ServeDist.parseArgs([]), { port: undefined, watch: false, skipBuild: false, help: false });
   assert.strictEqual(ServeDist.parseArgs(['14792']).port, 14792);

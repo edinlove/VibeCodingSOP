@@ -290,7 +290,7 @@
 
 加载方案（见第 8 轮追加 2 排查）：
 
-- **A 根节点首屏直出**：index.html 的 `#canvasContent` 里放一个静态占位节点（复用 `.mindmap-node` 样式，位置同真实根节点：左边缘距页面左 10 px、垂直居中，见 `layout.js` 第 388 行“Position root”）；标题取上次打开文件的根节点标题（localStorage），取不到用“Paulo”；`init.js boot()` 首次 `renderNodes()` 前移除占位。收益：第一帧画面就有画布 + 根节点，“工具栏先出现、节点后闪现”消失。风险：占位与真实节点位置/文字不一致时有一次跳动 → 同样式、同位置，替换前可选 100 ms 淡出。约半天。
+- **A 根节点首屏直出（已实施 2026-12-27：放在 `#mindmapCanvas` 下用 CSS 居中，等同 initCanvas 的画布中心；原计划左边缘 10 px 居中不采用）**：index.html 的 `#canvasContent` 前放一个静态占位节点（复用 `.mindmap-node` 样式，位置同真实根节点）；标题取上次打开文件的根节点标题（localStorage），取不到用“Paulo”；`init.js boot()` 首次 `renderNodes()` 前移除占位。收益：第一帧画面就有画布 + 根节点，“工具栏先出现、节点后闪现”消失。风险：占位与真实节点位置/文字不一致时有一次跳动 → 同样式、同位置，替换前可选 100 ms 淡出。约半天。
 - **B 首屏小图标内联**：`vite.config.mjs` `build.assetsInlineLimit` 设为 12000；dist 中 109 张图全部 ≤12 KB，首屏 43 张非懒加载图标（合计 106 KB）不再发请求；lazy 图标变 data URI 后也不再请求。收益：首页请求数约 −43，排队时间大幅下降。代价：index.html / 主 chunk 增加约 140 KB（localhost 可忽略）。需适配：`check-package-assets`（只查源 `assets/`，一般不受影响）、`test/serve-dist.test.js` 的 lazy/hash 资源断言（内联后 `loading="lazy"` 的 img 不再有 `/assets/*-hash.png`，A2 immutable 规则不变）、`isHashedAssetPath` 不受影响。约半天。
 - **C 请求日志异步化**：`hosts/server.js` `logDebug('request')` → `writeLogLine` 每请求 4 次同步 fs 调用（open/stat/rotate/write/close）；改为内存缓冲 + `setImmediate`/追加流，日志级别与文件格式不变。约 1 小时。
 - **D 大模块懒加载**：= 需求④（第 4 节 B1 → B2 → B3/B4），单独一轮。
@@ -298,7 +298,7 @@
 | 批次 | 内容 | 理由 | 预计 | 回归范围 |
 |---|---|---|---|---|
 | **1**（已完成 2026-12-27） | ② P4 + ① R1 + C | ② 是用户直接反馈的界面 Bug；① 纯文档；C 只动服务端日志一行区。三者互不依赖、改动小，合一轮 | 约半天 | deckscript 测试 + p13 + 全量；deckscript CDP |
-| **2** | A + B（首屏加载） | 用户“高优先级解决”的加载问题；改 index.html 静态结构与构建配置，不改 JS 架构，与 D 分离 | 约 1 天 | CDP 节点出现时间（`tmp/p16-nodeappear.js`）前后对比、请求数 68 → 约 25、三构建 + check:package-assets |
+| **2**（已完成 2026-12-27） | A + B（首屏加载） | 用户“高优先级解决”的加载问题；改 index.html 静态结构与构建配置，不改 JS 架构，与 D 分离 | 约 1 天 | CDP 节点出现时间（`tmp/p16-nodeappear.js`）前后对比、请求数 68 → 约 25、三构建 + check:package-assets |
 | **3** | ③ M2 | 输出物格式；**越早做，a/c 越早带模型标记**；改 `js/deck-framework.js` 时按刚写入的 ① 规则同步 bump `?v=`（index / prompt-library / prompt-optimization） | 约 1.5 天 | deck-framework / deckscript / slide / server 测试 + 全量 |
 | **4** | ④ B1 → B2（→ B3、B4 评估） | 改加载架构，回归面最大，单独一轮；以批次 2 后的数字为基线验收 | 约 1.5–2 天 | 新增 panel-lazy 测试 + 全量 + 6 面板 CDP 冒烟 |
 

@@ -275,7 +275,38 @@
 
       <div class="mindmap-canvas" id="mindmapCanvas">
         <svg class="connections-svg" id="connectionsSvg"></svg>
-        <div class="canvas-content" id="canvasContent"></div>
+        <!-- 2026-12-27 第 8 轮批次 2 A：首屏根节点直出。与 createNodeEl() 生成的根节点同样式/结构（.mindmap-node → .node-name-area + .node-options-area），
+             标题取 localStorage 'vcsop.boot.rootTitle'（init.js 在 beforeunload 时写入上次根节点标题），没有则“Paulo”。
+             位置：直接放在 #mindmapCanvas 下，CSS left/right/top/bottom:0 + margin:auto 水平垂直居中，等同 initCanvas() 的 panX/panY = 画布宽高一半
+             （不能用 JS 读画布宽：解析到此处时右侧“节点基础信息”面板尚未解析，画布暂时更宽，测得的位置会偏右）。
+             不带 data-id、不绑事件（pointer-events:none）；boot() 首次 renderNodes() 时移除，由真实节点替换。 -->
+        <div class="mindmap-node boot-root" id="bootRootNode" aria-hidden="true" style="visibility:hidden;position:absolute;left:0;right:0;top:50%;margin:0 auto;transform:translateY(-50%);">
+          <div class="node-name-area"><span class="node-seq">1. </span><span class="node-title-text" id="bootRootTitle">Paulo</span></div>
+          <div class="node-options-area">
+            <div class="node-dropdown"><div class="node-dropdown-trigger"><img class="node-dropdown-icon" id="bootRootStatusIcon" src="assets/icon-N-mini.jpg" alt="N"><span class="node-dropdown-arrow">▾</span></div></div>
+            <div class="node-dropdown"><div class="node-dropdown-trigger"><img class="node-dropdown-icon" id="bootRootTypeIcon" src="assets/icon-R-mini.jpg" alt="R"><span class="node-dropdown-arrow">▾</span></div></div>
+            <div class="node-dropdown"><div class="node-dropdown-trigger"><span class="node-dropdown-emoji" id="bootRootPriority">2️⃣</span><span class="node-dropdown-arrow">▾</span></div></div>
+            <div class="node-dropdown"><div class="node-dropdown-trigger"><span class="node-dropdown-emoji">🟢</span><span class="node-dropdown-arrow">▾</span></div></div>
+          </div>
+        </div>
+        <div class="canvas-content" id="canvasContent">
+        </div>
+        <script>
+          // 2026-12-27 第 8 轮批次 2 A：紧随占位节点执行，填标题/类型/优先级/宽度（同 createNode() 的默认与设置），完成后才显示。
+          (function () {
+            var p = document.getElementById('bootRootNode');
+            if (!p) return;
+            var ls = function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+            var title = ls('vcsop.boot.rootTitle');
+            if (title) document.getElementById('bootRootTitle').textContent = title;
+            var type = ls('md_default_type'); if (!/^(R|F|P)$/.test(type)) type = 'R';
+            var ti = document.getElementById('bootRootTypeIcon'); ti.src = 'assets/icon-' + type + '-mini.jpg'; ti.alt = type;
+            var pr = ls('md_default_priority'); if (/^[1-5]️⃣$/.test(pr)) document.getElementById('bootRootPriority').textContent = pr;
+            var w = parseInt(ls('md_node_width') || '130', 10); if (w > 0) p.style.width = w + 'px';
+            // 定位由 CSS 完成（随右侧面板解析自动居中）；内容填好后显示，避免先闪默认图标再换
+            p.style.visibility = 'visible';
+          })();
+        </script>
         <div class="zoom-controls" id="zoomControls">
           <span class="zoom-indicator" id="zoomIndicator">100%</span>
           <div class="zoom-btn" id="zoomInBtn" data-tooltip="放大">+</div>

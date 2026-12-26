@@ -279,6 +279,9 @@ function renderNodes() {
     })(S.data);
     S.content.innerHTML = '';
     S.content.appendChild(fragment);
+    // 2026-12-27 第 8 轮批次 2 A：首屏占位根节点（index.html #bootRootNode，画布层 CSS 居中）由真实节点替换
+    var bootRoot = document.getElementById('bootRootNode');
+    if (bootRoot) bootRoot.remove();
   }
 
 function renderNodeR(node) {

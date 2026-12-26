@@ -1,6 +1,6 @@
 # VCSOP 思维导图页面加载速度：排查结果与优化建议（2026-12-26）
 
-> 排查阶段（2026-12-26 19:38 之前）只做诊断、没有修改加载相关代码；**A1、A2、C 已于 2026-12-26 19:38 用户确认后实施，实施记录与手动验收步骤见文末**。数据来自 Edge 无头浏览器（每次新用户目录 = 冷缓存）对正在运行的 14729 只读访问，以及同一份 dist 构建在 14792 独立端口（伪数据目录）的对比。没有写用户数据。
+> 排查阶段（2026-12-26 19:38 之前）只做诊断、没有修改加载相关代码；**A1、A2、C 已于 2026-12-26 19:38 用户确认后实施，A（根节点首屏直出）+ B（小图标内联）已于 2026-12-27 03:40 作为第 8 轮批次 2 实施，实施记录与手动验收步骤见文末**。数据来自 Edge 无头浏览器（每次新用户目录 = 冷缓存）对正在运行的 14729 只读访问，以及同一份 dist 构建在 14792 独立端口（伪数据目录）的对比。没有写用户数据。
 
 ## 结论
 
@@ -189,7 +189,33 @@
 
 ## 仍可后续做的小优化
 
-1. **A 根节点首屏直出 + B 小图标内联**：第 8 轮批次 2（待用户确认）。
+1. ~~A 根节点首屏直出 + B 小图标内联~~：第 8 轮批次 2 已实施（见文末“第 8 轮批次 2”）。
 2. **B 大模块懒加载**：见上表，未做，建议 1.0.33 之后、下一次加新功能模块之前单独排期；实施计划见《VCSOP-三项需求方案（待决策，未实施）.md》第 4 节（待决策）。
 3. **E 拆分 index.html**：不急。
 4. 上面两项（`?v=`、JS 字符串图标）已在第 7 轮做完，不影响功能。
+
+## 第 8 轮批次 2：A 根节点首屏直出 + B 小图标内联（已实施，2026-12-27）
+
+用户反馈“无痕浏览器 Shift+Ctrl+R 时思维导图画布和根节点有延迟，页面像卡了一下闪现出来”（Network 截图 chrome_console_NetWork16.jpg：小图标单个 1.2 秒）。排查结论：首页首个画面只等得到工具栏，画布网格与根节点要等 JS（index-*.js → boot() → renderNodes()）执行后才出现，中间约 0.6–1.0 秒是空画布；小图标虽然已 lazy，但可见的工具栏/Markdown 面板/缩放按钮共 40 余个仍是独立请求。
+
+
+**A 根节点首屏直出**：`index.html` 在 `#mindmapCanvas` 下、`#canvasContent` 之前放一个静态占位 `#bootRootNode.mindmap-node.boot-root`（结构同 `createNodeEl()` 的根节点：`.node-name-area` + `.node-options-area` 四个下拉触发器），紧随一段内联脚本读取 localStorage：标题 `vcsop.boot.rootTitle`（`init.js` 在 `beforeunload` 时写入当前根节点标题）、类型 `md_default_type`、优先级 `md_default_priority`、宽度 `md_node_width`，填好后才 `visibility:visible`。位置用 CSS（`left:0;right:0;top:50%;margin:0 auto;transform:translateY(-50%)`）居中，等同 `initCanvas()` 的 `panX/panY = 画布宽高一半`——**不能用 JS 在解析期读画布宽**：右侧“节点基础信息”面板在 HTML 里位于画布之后，解析到占位时还没出现，画布暂时宽约 200px，占位会偏右约 100px（CDP 实测：占位 811 vs 真实 646）。`layout.js renderNodes()` 首次渲染真实节点时 `remove()` 占位；`.boot-root { pointer-events:none }`，不挡点击；不带 `data-id`，不进 S.data。
+
+
+**B 小图标内联**：`vite.config.mjs build.assetsInlineLimit = 12000`，≤12 KB 的图片在 dist 中内联为 `data:image/...;base64`，不再发请求；源文件 >12 KB（icon-logo.png 14 KB、参考文件/导图/链接等大图）仍为带 hash 文件走 A2 长缓存。favicon（`<link rel="icon">`）Vite 不内联，浏览器自行请求，不阻塞页面。dist/index.html 532,962 B、68 个 data:image、带 hash 引用 11 个；dist/assets 仍保留全部源图副本（copyStaticDirs，供 JS 动态引用的图标路径）。Obsidian/VS Code 插件包内 dist 已平铺，同样生效。
+
+
+**前后对比**（`tmp/p16b-nodeappear.js`：Chrome 无头、每次新 profile + Disable cache、5 次，14797 = `serve-dist --skip-build` + tmp/b2-work 伪数据）：
+
+
+| 指标 | 修改前 | 修改后 |
+|---|---|---|
+| 首次内容绘制 FCP | 900–1240 ms | 584–784 ms |
+| 根节点出现在画布 | 1366–1658 ms（中位 1541） | 1135–1626 ms（中位 1413），其中 578–750 ms 已显示占位节点 |
+| DOMContentLoaded | 1186–1602 ms | 1070–1253 ms |
+| 首屏资源请求数 | 46 | 26–28 |
+
+`tmp/b2-check.js`（新浏览器 ×3）：占位 523–593 ms 出现（FCP 516–580），真实节点 906–1058 ms 出现后占位被移除，占位与真实节点 box 一致（646,428,130×48 vs 646,428,130×49，高差 1px 为字体/图标加载）；功能冒烟：点击选中、双击弹窗正常，0 页面错误。标题记忆 `tmp/b2-warm.js`：预置 `vcsop.boot.rootTitle`=“记忆中的标题”后新标签页首帧占位显示“记忆中的标题”；默认值 `tmp/b2-defaults.js`：`md_default_type=F`、`md_default_priority=5️⃣`、`md_node_width=180` → 占位显示 F 图标 / 5️⃣ / 180px。首帧截图 tmp/b2-firstpaint-600.png。
+
+
+**手动验收**：dist 已重建为新版。14729 现无监听（03:40 检查时用户未运行/已停止 serve:dist:watch，本轮未动它），请先 `npm run serve:dist:watch` 再打开 `http://localhost:14729/`；Chrome 无痕窗口 Shift+Ctrl+R，第一帧就应看到画布 + 居中的根节点（标题为上次文件的根节点标题）；点击/双击节点正常；Network 里 Img 首屏请求应只剩大图与 favicon（约 1 个）。测试：test/serve-dist.test.js 新增“批次 2 A”“批次 2 B”2 项。

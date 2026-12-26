@@ -92,3 +92,11 @@ window.addEventListener('unhandledrejection', function(e) {
     } catch (_) {}
   });
 
+// 2026-12-27 第 8 轮批次 2 A：记住当前根节点标题，下次首屏的占位节点（index.html #bootRootTitle）直接显示，避免先“Paulo”再闪成真实标题。
+// 只写 localStorage（与 md_theme 等设置同层），不进数据目录；刷新/关闭标签页时写入，失败静默（占位退回“Paulo”）。
+window.addEventListener('beforeunload', function() {
+    try {
+      if (S.data && S.data.title) localStorage.setItem('vcsop.boot.rootTitle', String(S.data.title));
+    } catch (_) {}
+  });
+
