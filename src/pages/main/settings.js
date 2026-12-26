@@ -470,6 +470,7 @@ function initSettingsExtra() {
     initScenarioConfig();
     initDeckScriptDirConfig();
     initPlabConfig();
+    import('./voice2mdSettings.js').then(m => m.initVoice2mdSettings()).catch(() => {}); // 2026-12-26 voice2md 设置卡
   }
 
 export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initDeckScriptDirConfig, initPlabConfig, initSettingsExtra, initOptTreeConfig, loadLogViewer, loadPlabStatus, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };

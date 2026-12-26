@@ -19,6 +19,8 @@ import './frameworksPanel.js';
 import './deckscriptPanel.js';
 import './slidePanel.js'; // 2026-12-25 阶段 C：Slide 页（与 DeckScript 页互斥显示）
 import './plabPanel.js'; // 2026-12-26 plab 一期：plab 知识库页（与 DeckScript / Slide 互斥显示）
+import './voice2mdPanel.js'; // 2026-12-26 voice2md 一期：语音转写页（与 DeckScript / Slide / plab 互斥显示）
+import './apiAccounts.js'; // 2026-12-26 设置 → 大模型API 页签（账户与密钥，只显示掩码）
 import './modals.js';
 import './settings.js';
 import './init.js';

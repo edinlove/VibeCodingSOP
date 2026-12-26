@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>voice2md 语音转写</title>
+<link rel="icon" href="/assets/icon-logo.png" type="image/png" />
+<link rel="stylesheet" href="styles/prompt-library.css?v=2026122601">
+<link rel="stylesheet" href="styles/frameworks.css?v=2026122601">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122601">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122601">
+<link rel="stylesheet" href="styles/voice2md.css?v=2026122601">
+<link rel="stylesheet" href="styles/scrollbars.css?v=2026122601">
+</head>
+<body>
+<div class="library-container ds-container v2m-container">
+  <div class="library-toolbar">
+    <img class="fw-logo" src="assets/icon-voice2md.png" alt="voice2md">
+    <span class="fw-title">voice2md</span>
+    <span class="fw-summary" id="v2mSummary">语音转写：课程录音（mp3 / wav / ogg / m4a / aac / amr / spx）→ 逐字稿写回音频所在文件夹</span>
+    <div class="ds-tabs" id="v2mTabs" role="tablist">
+      <button type="button" class="ds-tab is-active" id="v2mTabTrans" data-tab="trans" role="tab" aria-selected="true">① 语音转写</button>
+      <button type="button" class="ds-tab" id="v2mTabRecords" data-tab="records" role="tab" aria-selected="false">② 转写记录</button>
+    </div>
+    <span class="fw-spacer"></span>
+    <button class="opt-icon-btn" id="v2mRefresh" type="button" title="刷新（重新扫描工作目录 / 转写记录）"><img src="assets/icon-refresh.png" alt="刷新"></button>
+    <button class="prompt-close-btn" id="v2mClose" type="button" title="关闭（Esc）" aria-label="关闭">&#x2715;</button>
+  </div>
+
+  <!-- ========== 页签 ①：语音转写 ========== -->
+  <div class="ds-page" id="v2mPageTrans">
+    <!-- 区域一：录音工作目录 -->
+    <div class="opt-section ds-section" id="v2mSectionDir" style="flex:1;min-height:0;">
+      <div class="opt-section-header">
+        <span class="opt-section-title">录音工作目录</span>
+        <span class="ds-head-note">一级子文件夹 = 一个课程；子文件夹里的 course-context.json（可选，summary ≤500 字、hotwords ≤5000 个）会作为识别上下文</span>
+        <div class="opt-header-actions">
+          <button type="button" class="ds-btn" id="v2mOpenDir" title="选择电脑上的文件夹（本机弹系统对话框；远程访问改用页内“选择文件夹”窗口）">打开</button>
+          <button type="button" class="ds-btn" id="v2mSetDefault" title="把当前目录写入 设置 → 配置 → voice2md 默认录音工作目录（三端共用）">设为默认</button>
+          <button type="button" class="opt-icon-btn" id="v2mRefreshTree" title="重新扫描"><img src="assets/icon-refresh.png" alt="刷新"></button>
+        </div>
+      </div>
+      <div class="v2m-path-row"><span class="v2m-muted">当前目录</span><span class="v2m-path" id="v2mPath" title="">加载中…</span><span class="v2m-flag" id="v2mPathFlag" hidden>默认工作目录</span><span class="v2m-muted" id="v2mPathMsg"></span></div>
+      <div class="opt-tree-split">
+        <div class="opt-file-tree v2m-tree" id="v2mTree"><div class="v2m-empty">加载中…</div></div>
+        <div class="opt-selected-pane">
+          <div class="opt-selected-head" id="v2mSelHead">已选文件/文件夹（0）</div>
+          <div class="opt-file-tree opt-selected-tree" id="v2mSelected"><div class="opt-placeholder">未选择</div></div>
+          <div class="v2m-sel-foot v2m-muted" id="v2mSelFoot" style="padding:6px 10px;border-top:1px solid #eef0f4"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 区域二：转写配置 -->
+    <div class="opt-section ds-section" id="v2mSectionCfg">
+      <div class="opt-section-header">
+        <span class="opt-section-title">转写配置</span>
+        <span class="ds-head-note" id="v2mCfgSummary"></span>
+        <div class="opt-header-actions">
+          <button type="button" class="ds-btn" id="v2mCfgToggle">展开</button>
+        </div>
+      </div>
+      <div class="v2m-cfg-body" id="v2mCfgBody" hidden>
+        <div class="v2m-guide" id="v2mGuide" hidden><span id="v2mGuideText">尚未配置语音识别服务</span><button type="button" class="v2m-btn primary" id="v2mGuideBtn">打开 设置 → 大模型API</button></div>
+        <div class="v2m-row">
+          <label class="v2m-lbl">识别服务</label>
+          <select class="v2m-select" id="v2mAccount"></select>
+          <span class="v2m-muted" id="v2mAccountNote"></span>
+          <button type="button" class="v2m-btn" id="v2mManageBtn" title="打开 设置 → 大模型API">管理账户…</button>
+        </div>
+        <div class="v2m-row">
+          <label class="v2m-lbl">API 档位</label>
+          <div class="v2m-mode-cards" id="v2mModes"></div>
+        </div>
+        <div class="v2m-row v2m-fmt">
+          <label class="v2m-lbl">输出格式</label>
+          <label><input type="checkbox" value="md" checked> md 逐字稿（按说话人分段）</label>
+          <label><input type="checkbox" value="txt"> txt</label>
+          <label><input type="checkbox" value="srt"> srt</label>
+          <label><input type="checkbox" value="lrc"> lrc</label>
+          <label><input type="checkbox" value="json"> json（API 原始结果）</label>
+          <span class="v2m-muted">文件名与音频同名、不同扩展名，写回音频所在文件夹；多选同一次识别、只付一次费</span>
+        </div>
+        <div class="v2m-row">
+          <label class="v2m-lbl">高级</label>
+          <label><input type="checkbox" id="v2mForce"> 强制重新识别（忽略缓存，会重新付费）</label>
+          <label>并发 <select class="v2m-select" id="v2mWorkers" style="min-width:70px"></select></label>
+          <label>单段超时 <input type="number" id="v2mTimeout" min="60" max="10800" step="60" style="width:90px"> 秒</label>
+          <span class="v2m-note" id="v2mFfmpegNote"></span>
+        </div>
+        <div class="v2m-muted" id="v2mTosNote">TOS：转写前服务端把音频副本上传到火山引擎对象存储（识别 API 只收公网 URL），转写后不自动删除；“转写记录”页可查看并手动清理（删除前会先核对本地结果）。</div>
+      </div>
+    </div>
+
+    <!-- 区域三：任务状态表 -->
+    <div class="opt-section ds-section" id="v2mSectionTasks" style="flex:1;min-height:120px;">
+      <div class="opt-section-header">
+        <span class="opt-section-title">任务状态表（本次运行）</span>
+        <span class="ds-head-note" id="v2mTasksNote"></span>
+        <div class="opt-header-actions">
+          <button type="button" class="ds-btn" id="v2mCheckBtn" title="查询已提交的闲时版任务（每个查一次；打开页面时也会自动查一次）">查询结果</button>
+        </div>
+      </div>
+      <div class="v2m-tasks" id="v2mTasks"><div class="v2m-empty">暂无任务</div></div>
+    </div>
+  </div>
+
+  <!-- ========== 页签 ②：转写记录 ========== -->
+  <div class="ds-page" id="v2mPageRecords" hidden>
+    <div class="library-filters">
+      <select class="lib-filter-select" id="v2mRecAccount"><option value="all">全部识别服务</option></select>
+      <select class="lib-filter-select" id="v2mRecFormat"><option value="all">全部格式</option><option value="md">md</option><option value="txt">txt</option><option value="srt">srt</option><option value="lrc">lrc</option><option value="json">json</option></select>
+      <select class="lib-filter-select" id="v2mRecStatus"><option value="all">全部状态</option><option value="ok">成功</option><option value="failed">失败</option><option value="suspicious">有存疑</option></select>
+      <input type="text" class="lib-filter-input" id="v2mRecSearch" placeholder="搜索课程名 / 文件名">
+      <button type="button" class="lib-filter-clear" id="v2mRecClear">清空</button>
+      <span class="lib-filter-count" id="v2mRecCount"></span>
+    </div>
+    <div class="v2m-rec-split">
+      <div class="v2m-rec-left">
+        <div class="v2m-rec-list" id="v2mRecList"><div class="v2m-empty">加载中…</div></div>
+        <div class="v2m-pager" id="v2mRecPager"><button type="button" class="v2m-btn" id="v2mRecPrev">上一页</button><span id="v2mRecPage">1 / 1</span><button type="button" class="v2m-btn" id="v2mRecNext">下一页</button><span class="v2m-muted" id="v2mRecPageInfo"></span></div>
+      </div>
+      <div class="v2m-rec-right">
+        <div class="v2m-preview-head">
+          <span id="v2mPrevName" style="font-weight:600">预览</span>
+          <span class="v2m-muted" id="v2mPrevMeta"></span>
+          <span style="flex:1"></span>
+          <button type="button" class="v2m-btn" id="v2mPrevCopy" disabled>复制全文</button>
+          <button type="button" class="v2m-btn" id="v2mPrevReveal" disabled>打开所在文件夹</button>
+          <button type="button" class="v2m-btn primary" id="v2mPrevExport" disabled title="复制到目标文件夹（默认 vcsop/exports/voice2md/<课程>/；也可选 DeckScript 工作目录）">导出…</button>
+        </div>
+        <div class="v2m-preview-body" id="v2mPreview"><div class="v2m-empty">在左侧选择一条转写结果</div></div>
+        <div class="v2m-tos" id="v2mTos"><div class="v2m-tos-head"><span id="v2mTosHead">TOS 对象</span><span class="v2m-muted" id="v2mTosMsg"></span><span style="flex:1"></span><label class="toolbar-check"><input type="checkbox" id="v2mTosAll"> 全选可删除</label><button type="button" class="v2m-btn danger" id="v2mTosDel">删除所选</button></div><div id="v2mTosList"><div class="v2m-muted">加载中…</div></div></div>
+      </div>
+    </div>
+    <div class="opt-section ds-section" id="v2mTrialSection">
+      <div class="opt-section-header"><span class="opt-section-title">试识别任务（大模型API 页“试识别 1 段…”；结果不写回测试文件夹）</span></div>
+      <div class="v2m-tasks" id="v2mTrials" style="max-height:160px"><div class="v2m-empty">暂无</div></div>
+    </div>
+  </div>
+
+  <!-- 底部状态行（固定，始终可见） -->
+  <div class="opt-footer ds-footer v2m-footer" id="v2mFooter">
+    <div class="opt-footer-left"><span class="v2m-sum" id="v2mStatus">加载中…</span></div>
+    <div class="ds-footer-actions">
+      <button type="button" class="opt-btn opt-btn-secondary opt-cancel-btn" id="v2mCancel">取消</button>
+      <button type="button" class="opt-btn opt-btn-primary" id="v2mStart" title="提交转写（付费；服务端后台运行，关闭页面不会中断）">开始转写</button>
+    </div>
+  </div>
+</div>
+
+<!-- 上下文只读预览 -->
+<div class="v2m-overlay" id="v2mCtxOverlay" style="display:none;">
+  <div class="v2m-dialog" role="dialog" aria-label="course-context.json">
+    <div class="v2m-dialog-head"><span id="v2mCtxName">course-context.json</span><span class="v2m-muted" id="v2mCtxMeta"></span><span style="flex:1"></span><button class="prompt-close-btn" id="v2mCtxClose" type="button" aria-label="关闭">&#x2715;</button></div>
+    <div class="v2m-dialog-body"><div id="v2mCtxInfo" class="v2m-muted" style="margin-bottom:8px"></div><pre id="v2mCtxText"></pre></div>
+    <div class="v2m-dialog-foot"><button type="button" class="v2m-btn" id="v2mCtxOk">关闭</button></div>
+  </div>
+</div>
+
+<!-- 文件预览（任务表“预览” / 记录页） -->
+<div class="v2m-overlay" id="v2mFileOverlay" style="display:none;">
+  <div class="v2m-dialog wide" role="dialog" aria-label="预览">
+    <div class="v2m-dialog-head"><span id="v2mFileName">预览</span><span class="v2m-muted" id="v2mFileMeta"></span><span style="flex:1"></span><button class="prompt-close-btn" id="v2mFileClose" type="button" aria-label="关闭">&#x2715;</button></div>
+    <div class="v2m-dialog-body"><div class="v2m-md" id="v2mFileMd"></div><pre id="v2mFilePre" hidden></pre></div>
+    <div class="v2m-dialog-foot"><span class="v2m-msg" id="v2mFileMsg"></span><button type="button" class="v2m-btn" id="v2mFileReveal">打开所在文件夹</button><button type="button" class="v2m-btn primary" id="v2mFileClose2">关闭</button></div>
+  </div>
+</div>
+
+<!-- 导出 -->
+<div class="v2m-overlay" id="v2mExportOverlay" style="display:none;">
+  <div class="v2m-dialog" role="dialog" aria-label="导出">
+    <div class="v2m-dialog-head"><span>导出转写结果（复制，不移动原文件）</span><span style="flex:1"></span><button class="prompt-close-btn" id="v2mExpClose" type="button" aria-label="关闭">&#x2715;</button></div>
+    <div class="v2m-dialog-body">
+      <p class="v2m-muted" style="margin:0 0 8px">将复制 <b id="v2mExpCount">0</b> 个文件（当前选中记录所属任务的全部输出：md / txt / srt / lrc / json / 存疑清单）：</p>
+      <div id="v2mExpFiles" style="margin-bottom:10px"></div>
+      <div class="v2m-row"><label class="v2m-lbl">目标文件夹</label><input type="text" class="v2m-select" style="flex:1" id="v2mExpDir" placeholder="留空 = 默认 vcsop/exports/voice2md/<课程>/"><button type="button" class="v2m-btn" id="v2mExpBrowse">浏览…</button></div>
+      <label class="v2m-row" style="margin-top:6px"><input type="checkbox" id="v2mExpOverwrite"> 覆盖目标中已有的同名文件</label>
+    </div>
+    <div class="v2m-dialog-foot"><span class="v2m-msg" id="v2mExpMsg"></span><button type="button" class="v2m-btn" id="v2mExpCancel">取消</button><button type="button" class="v2m-btn primary" id="v2mExpGo">导出</button></div>
+  </div>
+</div>
+
+<!-- 确认框 -->
+<div class="v2m-overlay" id="v2mConfirm" style="display:none;">
+  <div class="v2m-confirm-box" role="dialog" aria-modal="true"><div class="v2m-confirm-msg" id="v2mConfirmMsg"></div><div class="v2m-confirm-actions"><button type="button" class="v2m-btn primary" id="v2mConfirmYes">确定</button><button type="button" class="v2m-btn" id="v2mConfirmNo">取消</button></div></div>
+</div>
+
+<!-- 页内“选择文件夹”窗口（系统对话框不可用或远程访问时兜底；只列目录） -->
+<div class="ds-browser-overlay" id="v2mBrowserOverlay" style="display:none;">
+  <div class="file-browser" role="dialog" aria-label="选择文件夹">
+    <div class="fb-header"><span class="fb-title" id="v2mBrowserTitle">选择文件夹</span><button type="button" class="prompt-close-btn" id="v2mbClose" title="关闭（Esc）" aria-label="关闭">&#x2715;</button></div>
+    <div class="fb-path-row">
+      <button type="button" class="attach-btn fb-up" id="v2mbUp" title="上一级">↑</button>
+      <input type="text" class="attach-input" id="v2mbPathInput" placeholder="输入文件夹绝对路径后回车">
+      <button type="button" class="attach-btn" id="v2mbGo">前往</button>
+    </div>
+    <div class="fb-remote-hint" id="v2mbHint"></div>
+    <div class="fb-roots-row"><span>快捷位置</span><select class="attach-input fb-roots" id="v2mbRoots"></select><span class="fb-msg" id="v2mbMsg"></span></div>
+    <div class="fb-list" id="v2mbList"></div>
+    <div class="fb-footer"><span class="fb-selected" id="v2mbSelected">单击文件夹进入</span><button type="button" class="attach-btn" id="v2mbCancel">取消</button><button type="button" class="attach-btn primary" id="v2mbPick">选择当前文件夹</button></div>
+  </div>
+</div>
+
+<div class="toast-msg" id="toastMsg"></div>
+<script src="assets/marked.min.js"></script>
+<script type="module" src="./src/pages/voice2md/index.js"></script>
+</body>
+</html>

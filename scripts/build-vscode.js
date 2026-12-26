@@ -56,6 +56,9 @@ function prepareStaging() {
   }
   const hostsPlab = path.join(PROJECT_ROOT, 'hosts', 'plab');
   if (fs.existsSync(hostsPlab)) fs.cpSync(hostsPlab, path.join(STAGING_DIR, 'hosts', 'plab'), { recursive: true, force: true, filter: s => !/[\\/](\.DS_Store|\.bak|\.historylog)$/.test(s) && !/\.(tmp|log)$/i.test(s) });
+  // 2026-12-26 voice2md 一期：Node 后端 voice2md/ 放到扩展根（server.js 先找 __dirname/voice2md，再找 __dirname/../voice2md）
+  const v2mBackend = path.join(PROJECT_ROOT, 'voice2md');
+  if (fs.existsSync(v2mBackend)) fs.cpSync(v2mBackend, path.join(STAGING_DIR, 'voice2md'), { recursive: true, force: true, filter: s => !/[\\/](\.DS_Store|\.bak|\.historylog)$/.test(s) && !/\.(tmp|log)$/i.test(s) });
   buildFrontend();
   // dist/ 平铺到扩展根：5 个页面（引用 assets/ 下带哈希的脚本）+ 运行时静态资源；均不含用户数据。
   const dist = path.join(PROJECT_ROOT, 'dist');

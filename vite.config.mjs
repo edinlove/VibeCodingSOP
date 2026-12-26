@@ -62,6 +62,8 @@ export default defineConfig({
         frameworks: page('frameworks.html'),
         deckscript: page('deckscript.html'),
         slide: page('slide.html'),
+        // 2026-12-26 voice2md 一期：语音转写页（浮层 iframe 内嵌，也可在新标签页直接打开）
+        voice2md: page('voice2md.html'),
       },
     },
   },

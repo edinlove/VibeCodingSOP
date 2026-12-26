@@ -30,6 +30,10 @@ function slideVendorOpts() { return { vendorDir: path.join(SLIDE_SRC_DIR, 'vendo
 // 前端模板在 BASE_DIR/plab/；plab.json 与导航缓存在 <数据目录>/vcsop/plab/（数据目录，升级不覆盖）。
 const PLAB_HOSTS_DIR = fs.existsSync(path.join(__dirname, 'plab', 'index.js')) ? path.join(__dirname, 'plab') : path.join(__dirname, 'hosts', 'plab');
 const Plab = require(path.join(PLAB_HOSTS_DIR, 'index.js'));
+// 2026-12-26 voice2md 一期（B1）：Voice2text 改名 voice2md，Node 移植（voice2md/），路由 /api/voice2md/* 与 /api/accounts/*。
+// 数据全部在 <数据目录>/vcsop/{api,voice2md,exports/voice2md,backups/{api,voice2md}}/（三端共用）。
+const VOICE2MD_DIR = fs.existsSync(path.join(__dirname, 'voice2md', 'index.js')) ? path.join(__dirname, 'voice2md') : path.join(__dirname, '..', 'voice2md');
+const Voice2md = require(path.join(VOICE2MD_DIR, 'index.js'));
 // 内置种子（系统服务自带，只读）：插件包/项目根下的 seeds/；MD2MIND_SEEDS_DIR 仅供测试覆盖。
 function seedsDir() {
   if (process.env.MD2MIND_SEEDS_DIR) return path.resolve(process.env.MD2MIND_SEEDS_DIR);
@@ -1376,6 +1380,22 @@ function getPlab() {
   }
   return plabController;
 }
+let voice2mdController = null;
+function getVoice2md() {
+  if (!voice2mdController) {
+    voice2mdController = Voice2md.create({
+      getWorkDir: () => WORK_DIR,
+      getSeedDir: () => seedsDir(),
+      log: {
+        info: msg => logInfo(msg),
+        warn: msg => logWarn(msg),
+        error: msg => logError(msg),
+        debug: msg => logDebug(msg),
+      },
+    });
+  }
+  return voice2mdController;
+}
 
 const server = http.createServer((req, res) => {
   let urlPath = req.url.split('?')[0];
@@ -1394,6 +1414,11 @@ const server = http.createServer((req, res) => {
   // 2026-12-26 plab：/plab/*（站点、只读 vault、缓存资源）与 /api/plab/*（状态、重建、配置）
   if (urlPath === '/plab' || urlPath.startsWith('/plab/') || urlPath === '/api/plab' || urlPath.startsWith('/api/plab/')) {
     getPlab().handle(req, res, urlPath);
+    return;
+  }
+  // 2026-12-26 voice2md：/api/voice2md/*（转写）与 /api/accounts/*（设置 → 大模型API）
+  if (urlPath === '/api/voice2md' || urlPath.startsWith('/api/voice2md/') || urlPath === '/api/accounts' || urlPath.startsWith('/api/accounts/')) {
+    getVoice2md().handle(req, res, urlPath);
     return;
   }
 
@@ -3252,6 +3277,22 @@ const server = http.createServer((req, res) => {
     res.end('Forbidden');
     return;
   }
+  // 2026-12-26 voice2md：数据目录（accounts.json 含密钥）与 .git 不通过静态服务暴露（开发期数据目录 vcsop/ 在项目根下）
+  {
+    const real = p => { try { return fs.realpathSync(p); } catch (_) { return path.resolve(p); } };
+    const rf = real(filePath);
+    const inside = (p, r) => p === r || p.startsWith(r.endsWith(path.sep) ? r : r + path.sep);
+    const realBase = real(BASE_DIR);
+    const realWork = real(WORK_DIR);
+    // 静态目录本身位于数据目录内（如测试夹具）时不拦截，否则整个站点 403
+    const dirs = [path.join(BASE_DIR, '.git')].concat(inside(realBase, realWork) ? [] : [WORK_DIR]);
+    const blocked = dirs.some(d => inside(rf, real(d)));
+    if (blocked) {
+      res.writeHead(403, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('Forbidden');
+      return;
+    }
+  }
 
   const ext = path.extname(filePath).toLowerCase();
   fs.stat(filePath, (err, st) => {
@@ -3440,6 +3481,11 @@ module.exports = {
       status: () => getPlab().status(),
     },
     getHomeMode: () => homeMode,
+    // 2026-12-26 voice2md
+    Voice2md,
+    getVoice2md,
+    voice2mdPaths: (workDir) => require(path.join(VOICE2MD_DIR, 'store.js')).paths(workDir || WORK_DIR),
+    accountsPaths: (workDir) => require(path.join(VOICE2MD_DIR, 'accounts.js')).paths(workDir || WORK_DIR),
     libraryTemplateSources,
     updateFrameworkMeta,
     writeLogLine,

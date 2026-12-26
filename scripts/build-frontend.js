@@ -15,7 +15,8 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(PROJECT_ROOT, 'dist');
 // 2026-12-25 阶段 B：deckscript.html（DeckScript：面向对象内容提示词 b）
 // 2026-12-25 阶段 C：slide.html（Slide：c → 套模板编译展示页）
-const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html', 'frameworks.html', 'deckscript.html', 'slide.html'];
+// 2026-12-26 voice2md 一期：voice2md.html（语音转写：录音 → 逐字稿 md 写回课程文件夹）
+const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt-optimization.html', 'prompt-historylog.html', 'frameworks.html', 'deckscript.html', 'slide.html', 'voice2md.html'];
 // 运行时静态文件（不进 Vite 模块图，由复制插件带入；宿主在包根相对路径读取）
 const REQUIRED_STATIC = [
   'js/parser.js', 'js/deck-framework.js', 'js/library-defaults.js', 'js/framework-instantiate.js',
@@ -37,6 +38,8 @@ const REQUIRED_STATIC = [
   'plab/index.html', 'plab/assets/style.css', 'plab/assets/vendor/docsify/dist/docsify.min.js', 'plab/assets/vendor/docsify/dist/plugins/search.min.js', 'plab/assets/vendor/katex/dist/katex.min.js',
   'plab/assets/search.js', 'plab/assets/sidebar-groups.js', 'plab/assets/course-nav.js', 'plab/assets/toc.js', 'plab/assets/breadcrumbs.js',
   'assets/icon-plab.png',
+  // 2026-12-26 voice2md 一期：页面样式与工具栏图标（Node 后端 voice2md/ 随包复制，见打包脚本）
+  'styles/voice2md.css', 'assets/icon-voice2md.png',
 ];
 function runVite() {
   const viteCli = path.join(PROJECT_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');

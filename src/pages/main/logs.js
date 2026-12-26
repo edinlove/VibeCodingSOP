@@ -15,11 +15,12 @@ if (S.maxBackupsSelect) S.maxBackupsSelect.value = String(S.maxBackups);
   var SETTINGS_PAGES = {
     backup: 'settingsPageBackup',
     config: 'settingsPageConfig',
+    api: 'settingsPageApi',
     appearance: 'settingsPageAppearance',
     shortcut: 'settingsPageShortcut',
     log: 'settingsPageLog'
   };
-  function showSettingsTab(page) {
+  function showSettingsTab(page, detail) {
     var target = SETTINGS_PAGES[page] || SETTINGS_PAGES.backup;
     var tabs = document.querySelectorAll('#settingsTabs .settings-tab');
     for (var i = 0; i < tabs.length; i++) {
@@ -31,7 +32,11 @@ if (S.maxBackupsSelect) S.maxBackupsSelect.value = String(S.maxBackups);
       pages[j].style.display = on ? (pages[j].id === 'settingsPageLog' ? 'flex' : '') : 'none';
     }
     if (page === 'log') updateLogPanel();
+    // 2026-12-26 voice2md：切到“大模型API”时通知 apiAccounts.js 刷新并定位账户（voice2md 页“管理账户…”/“去设置”）
+    if (page === 'api') { try { document.dispatchEvent(new CustomEvent('vcsop-settings-api', { detail: detail || {} })); } catch (_) { /* 忽略 */ } }
   }
+  // voice2mdPanel.js 打开设置并定位页签（避免与 modals.js 形成循环 import）
+  window.__vcsopShowSettingsTab = showSettingsTab;
   (function bindSettingsTabs() {
     var tabs = document.querySelectorAll('#settingsTabs .settings-tab');
     for (var i = 0; i < tabs.length; i++) {

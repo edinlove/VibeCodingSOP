@@ -164,6 +164,8 @@ function build() {
   copyDist();
   // 2026-12-26 plab 一期：Node 后端 hosts/plab/（server.js 先找 __dirname/plab，再找 __dirname/hosts/plab）
   copyDir('hosts/plab', 'hosts/plab');
+  // 2026-12-26 voice2md 一期：Node 后端 voice2md/（server.js 先找 __dirname/voice2md）
+  copyDir('voice2md', 'voice2md');
   // 内置种子（Library 与框架），启动时只补缺失到用户数据目录
   copyDir('seeds', 'seeds');
 

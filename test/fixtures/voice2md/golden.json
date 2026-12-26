@@ -1,0 +1,101 @@
+{
+  "body": {
+    "audio_info": {
+      "duration": 4634123
+    },
+    "result": {
+      "text": "今天我们来讲宏观经济学。GDP 是重要指标。CPI 与 GDP 的区别。",
+      "utterances": [
+        {
+          "start_time": 0,
+          "end_time": 1534,
+          "text": "今天我们来讲宏观经济学。",
+          "definite": true,
+          "additions": {
+            "speaker": "0"
+          }
+        },
+        {
+          "start_time": 1534,
+          "end_time": 32007,
+          "text": "  GDP 是重要指标。 ",
+          "definite": true,
+          "additions": {
+            "speaker": "1"
+          }
+        },
+        {
+          "start_time": 32007,
+          "end_time": 45000,
+          "text": "请问 CPI 和 GDP 有什么区别？",
+          "definite": false,
+          "additions": {
+            "speaker": "1"
+          }
+        },
+        {
+          "start_time": 45000,
+          "end_time": 59999,
+          "text": "好问题。CPI 衡量的是消费者价格水平的变化。",
+          "definite": true,
+          "additions": {
+            "speaker": "0"
+          }
+        },
+        {
+          "start_time": 60000,
+          "end_time": 61000,
+          "text": "   ",
+          "definite": true,
+          "additions": {
+            "speaker": "0"
+          }
+        },
+        {
+          "start_time": 4500000,
+          "end_time": 4503999,
+          "text": "第七十五分钟的收尾。",
+          "definite": true
+        },
+        {
+          "start_time": 3600000,
+          "end_time": 3601000,
+          "text": "整点。",
+          "definite": false,
+          "additions": {}
+        }
+      ]
+    }
+  },
+  "bodyTextOnly": {
+    "result": {
+      "text": "没有分句，只有整段文本。",
+      "utterances": []
+    }
+  },
+  "txt": "[00:00:00] [说话人0] 今天我们来讲宏观经济学。\n[00:00:01] [说话人1] GDP 是重要指标。\n[00:00:32] [说话人1] 请问 CPI 和 GDP 有什么区别？\n[00:00:45] [说话人0] 好问题。CPI 衡量的是消费者价格水平的变化。\n[01:15:00] 第七十五分钟的收尾。\n[01:00:00] 整点。",
+  "srt": "1\n00:00:00,000 --> 00:00:01,534\n[说话人0] 今天我们来讲宏观经济学。\n\n2\n00:00:01,534 --> 00:00:32,006\n[说话人1]   GDP 是重要指标。 \n\n3\n00:00:32,006 --> 00:00:45,000\n[说话人1] 请问 CPI 和 GDP 有什么区别？\n\n4\n00:00:45,000 --> 00:00:59,999\n[说话人0] 好问题。CPI 衡量的是消费者价格水平的变化。\n\n5\n00:01:00,000 --> 00:01:01,000\n[说话人0]    \n\n6\n01:15:00,000 --> 01:15:03,998\n第七十五分钟的收尾。\n\n7\n01:00:00,000 --> 01:00:01,000\n整点。\n",
+  "lrc": "[00:00.00][说话人0] 今天我们来讲宏观经济学。\n[00:01.53][说话人1]   GDP 是重要指标。 \n[00:32.01][说话人1] 请问 CPI 和 GDP 有什么区别？\n[00:45.00][说话人0] 好问题。CPI 衡量的是消费者价格水平的变化。\n[01:00.00][说话人0]    \n[75:00.00]第七十五分钟的收尾。\n[60:00.00]整点。",
+  "json": "{\n  \"audio_info\": {\n    \"duration\": 4634123\n  },\n  \"result\": {\n    \"text\": \"今天我们来讲宏观经济学。GDP 是重要指标。CPI 与 GDP 的区别。\",\n    \"utterances\": [\n      {\n        \"start_time\": 0,\n        \"end_time\": 1534,\n        \"text\": \"今天我们来讲宏观经济学。\",\n        \"definite\": true,\n        \"additions\": {\n          \"speaker\": \"0\"\n        }\n      },\n      {\n        \"start_time\": 1534,\n        \"end_time\": 32007,\n        \"text\": \"  GDP 是重要指标。 \",\n        \"definite\": true,\n        \"additions\": {\n          \"speaker\": \"1\"\n        }\n      },\n      {\n        \"start_time\": 32007,\n        \"end_time\": 45000,\n        \"text\": \"请问 CPI 和 GDP 有什么区别？\",\n        \"definite\": false,\n        \"additions\": {\n          \"speaker\": \"1\"\n        }\n      },\n      {\n        \"start_time\": 45000,\n        \"end_time\": 59999,\n        \"text\": \"好问题。CPI 衡量的是消费者价格水平的变化。\",\n        \"definite\": true,\n        \"additions\": {\n          \"speaker\": \"0\"\n        }\n      },\n      {\n        \"start_time\": 60000,\n        \"end_time\": 61000,\n        \"text\": \"   \",\n        \"definite\": true,\n        \"additions\": {\n          \"speaker\": \"0\"\n        }\n      },\n      {\n        \"start_time\": 4500000,\n        \"end_time\": 4503999,\n        \"text\": \"第七十五分钟的收尾。\",\n        \"definite\": true\n      },\n      {\n        \"start_time\": 3600000,\n        \"end_time\": 3601000,\n        \"text\": \"整点。\",\n        \"definite\": false,\n        \"additions\": {}\n      }\n    ]\n  }\n}",
+  "txtTextOnly": "没有分句，只有整段文本。",
+  "suspicious": "## 存疑分句清单（definite=false，可能识别有误）\n\n| # | 时间 | 文本 |\n|---|---|---|\n| 3 | 00:32 | 请问 CPI 和 GDP 有什么区别？ |\n| 7 | 60:00 | 整点。 |",
+  "context": {
+    "input": {
+      "summary": "  宏观经济学入门：GDP、CPI 与通货膨胀。  ",
+      "hotwords": [
+        "GDP",
+        " CPI ",
+        "GDP",
+        "",
+        "通货膨胀",
+        "   "
+      ]
+    },
+    "summary": "宏观经济学入门：GDP、CPI 与通货膨胀。",
+    "hotwords": [
+      "GDP",
+      " CPI ",
+      "通货膨胀"
+    ]
+  }
+}

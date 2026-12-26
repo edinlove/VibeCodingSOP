@@ -165,6 +165,29 @@ function scanSource(root) {
       }
     }
   }
+  // 2026-12-26 voice2md 一期：页面 voice2md.html、Node 后端 voice2md/（server.js require）、测试音频 seeds/voice2md/testfiles/。
+  const v2mRequired = ['voice2md.html', 'styles/voice2md.css', 'assets/icon-voice2md.png',
+    'voice2md/index.js', 'voice2md/tasks.js', 'voice2md/store.js', 'voice2md/accounts.js', 'voice2md/tos.js', 'voice2md/format.js', 'voice2md/audio.js',
+    'voice2md/providers/index.js', 'voice2md/providers/volcengine.js'];
+  if (fileAt(root, 'voice2md.html')) {
+    for (const rel of v2mRequired) {
+      if (!report.required.includes(rel)) report.required.push(rel);
+      if (!fileAt(root, rel)) report.missing.push(rel);
+    }
+    const v2mFiles = [];
+    walkFiles(root, 'voice2md', v2mFiles);
+    for (const rel of v2mFiles) {
+      if (/(^|\/)(\.DS_Store|\.bak|\.historylog|__pycache__)$/.test(rel) || /\.(tmp|log|pyc|swp)$/i.test(rel)) continue;
+      if (!report.required.includes(rel)) report.required.push(rel);
+      if (!fileAt(root, rel)) report.missing.push(rel);
+    }
+    const testFiles = [];
+    walkFiles(root, 'seeds/voice2md', testFiles);
+    for (const rel of testFiles) {
+      if (!report.required.includes(rel)) report.required.push(rel);
+      if (!fileAt(root, rel)) report.missing.push(rel);
+    }
+  }
   // 所有目录中的资产都应进入 Obsidian 包；忽略打包脚本同一套临时/缓存规则。
   const assets = [];
   walkFiles(root, 'seeds/frameworks', assets);
