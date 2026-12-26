@@ -3,7 +3,8 @@
 import { S, $, esc, toast, readJson, postJson, fmtSize, fmtTime, postToParent, closeConfirm, isConfirmOpen } from './state.js';
 import { initBrowser, isBrowserOpen, closeBrowser } from './browser.js';
 import { initTransfer, loadStatus, loadAccounts, scan, loadTasks, startTasksPolling, stopTasksPolling, renderFooter, renderSelected, renderTree, checkResults } from './transfer.js';
-import { initRecords, refreshRecordsTab, loadRecords, loadTos, renderTrials, isExportOpen, closeExport } from './records.js';
+import { initRecords, refreshRecordsTab, isExportOpen, closeExport } from './records.js';
+import { initTos, refreshTosTab } from './tos.js';
 
 function isOpen(id) { const o = $(id); return !!o && o.style.display !== 'none'; }
 
@@ -43,7 +44,8 @@ async function openFile(path) {
   $('v2mFilePre').textContent = '';
   $('v2mFilePre').hidden = true;
   try {
-    const f = await readJson('/api/voice2md/file?path=' + encodeURIComponent(path));
+    // 2026-12-26 第 4 轮：any=1 —— 单文件预览允许任意本地路径（不限数据目录/工作目录）
+    const f = await readJson('/api/voice2md/file?path=' + encodeURIComponent(path) + '&any=1');
     filePath = f.path;
     $('v2mFileName').textContent = f.name;
     $('v2mFileMeta').textContent = fmtSize(f.size) + ' · ' + fmtTime(f.mtime);
@@ -57,15 +59,22 @@ async function openFile(path) {
 function closeFile() { $('v2mFileOverlay').style.display = 'none'; }
 
 // ───────── 页签 / 刷新 / 关闭 ─────────
+// 2026-12-26 三期（第 7 项）：页签 ① 语音转写 / ② 转写记录 / ③ TOS 对象
 function switchTab(tab) {
-  S.tab = tab === 'records' ? 'records' : 'trans';
-  $('v2mTabTrans').classList.toggle('is-active', S.tab === 'trans');
-  $('v2mTabRecords').classList.toggle('is-active', S.tab === 'records');
-  $('v2mTabTrans').setAttribute('aria-selected', S.tab === 'trans' ? 'true' : 'false');
-  $('v2mTabRecords').setAttribute('aria-selected', S.tab === 'records' ? 'true' : 'false');
+  S.tab = tab === 'records' ? 'records' : tab === 'tos' ? 'tos' : 'trans';
+  ['trans', 'records', 'tos'].forEach(t => {
+    const b = $('v2mTab' + t.charAt(0).toUpperCase() + t.slice(1));
+    b.classList.toggle('is-active', S.tab === t);
+    b.setAttribute('aria-selected', S.tab === t ? 'true' : 'false');
+  });
   $('v2mPageTrans').hidden = S.tab !== 'trans';
   $('v2mPageRecords').hidden = S.tab !== 'records';
+  $('v2mPageTos').hidden = S.tab !== 'tos';
+  refreshTab();
+}
+function refreshTab() {
   if (S.tab === 'records') refreshRecordsTab();
+  else if (S.tab === 'tos') refreshTosTab();
   else renderFooter();
 }
 async function reloadAll() {
@@ -80,8 +89,7 @@ async function reloadAll() {
     // Q17 A：打开页面时，闲时版“已提交”的任务自动查一次
     const pend = running.filter(t => t.mode === 'idle' && t.status === 'submitted' && t.requestId);
     if (pend.length) checkResults(pend.map(t => t.key));
-    if (S.tab === 'records') refreshRecordsTab();
-    else renderFooter();
+    refreshTab();
   } catch (e) {
     toast('加载失败：' + (e.message || e));
     $('v2mTree').innerHTML = '<div class="v2m-empty" style="color:#c62828">加载失败：' + esc(e.message || e) + '</div>';
@@ -99,8 +107,10 @@ function init() {
   const dialogs = { openContext, openFile };
   initTransfer(dialogs);
   initRecords(dialogs);
+  initTos(dialogs);
   $('v2mTabTrans').addEventListener('click', () => switchTab('trans'));
   $('v2mTabRecords').addEventListener('click', () => switchTab('records'));
+  $('v2mTabTos').addEventListener('click', () => switchTab('tos'));
   $('v2mRefresh').addEventListener('click', async () => { await reloadAll(); toast('已刷新'); });
   $('v2mClose').addEventListener('click', closePage);
   $('v2mCancel').addEventListener('click', closePage);
@@ -112,18 +122,20 @@ function init() {
   $('v2mFileReveal').addEventListener('click', async () => {
     if (!filePath) return;
     try {
-      const r = await postJson('/api/voice2md/reveal', { path: filePath });
+      const r = await postJson('/api/voice2md/reveal', { path: filePath, any: true });
       toast(r.remote ? '已在运行服务的电脑上打开：' + r.path : '已打开：' + r.path, 4000);
     } catch (e) { $('v2mFileMsg').textContent = '打开失败：' + (e.message || e); }
   });
   $('v2mFileOverlay').addEventListener('click', e => { if (e.target.id === 'v2mFileOverlay') closeFile(); });
   $('v2mConfirmYes').addEventListener('click', () => closeConfirm(true));
   $('v2mConfirmNo').addEventListener('click', () => closeConfirm(false));
-  document.addEventListener('v2m-tasks-settled', () => { if (S.tab === 'records') refreshRecordsTab(); else { renderTree(); renderSelected(); } });
+  document.addEventListener('v2m-tasks-settled', () => { if (S.tab === 'records') refreshRecordsTab(); else if (S.tab === 'tos') refreshTosTab(); else { renderTree(); renderSelected(); } });
   document.addEventListener('v2m-goto-tab', e => switchTab(e.detail));
   window.addEventListener('message', e => {
     const d = e.data;
     if (d && typeof d === 'object' && d.type === 'RELOAD') reloadAll();
+    // 设置 → 大模型API“去 ② 转写记录 查看”→ 父页面 postMessage 切换页签
+    if (d && typeof d === 'object' && d.type === 'VOICE2MD_SHOW_TAB') { switchTab(d.tab || 'records'); toast(d.tab === 'trans' ? '已切到 ① 语音转写' : d.tab === 'tos' ? '已切到 ③ TOS 对象' : '已切到 ② 转写记录：试识别任务在下方“试识别任务”区'); }
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {

@@ -2,9 +2,20 @@
 // 区域一 录音工作目录（课程树 + 已选）、区域二 转写配置（账户/档位/格式/高级）、区域三 任务状态表（1.5s 轮询，仅运行中）。
 import { S, ACTIVE, RETRYABLE, STATUS_TEXT, MODE_TEXT, $, esc, el, toast, setStatus, readJson, postJson, fmtSize, fmtTime, fmtClock, usableAccounts, missingOf, accountOf, providerOf, confirmV2m, openSettingsApi, copyText } from './state.js';
 import { pickFolder } from './browser.js';
+import { createFold } from '../../core/ui/fold.js';
 
 let taskByRel = new Map();
+// 2026-12-26 第 5 轮：识别选项（与 voice2md/store.js normalizeAsrOptions / asrKey / asrLabel 对应）
+const ASR_DEF = { itn: true, punc: true, ddc: true, ssd: '300' };
+export function normAsr(o) {
+  const x = Object.assign({}, ASR_DEF, o || {});
+  return { itn: x.itn !== false, punc: x.punc !== false, ddc: x.ddc !== false, ssd: String(x.ssd) === '200' ? '200' : '300' };
+}
+export function asrIsDefault(o) { const n = normAsr(o); return n.itn && n.punc && n.ddc && n.ssd === '300'; }
+export function asrLabel(o) { const n = normAsr(o); if (asrIsDefault(n)) return '默认'; const p = []; if (!n.itn) p.push('无 ITN'); if (!n.punc) p.push('无标点'); if (!n.ddc) p.push('无顺滑口语'); if (n.ssd !== '300') p.push('说话人分离 2.0'); return p.join(' · '); }
 let firstCfg = true;
+let cfgFold = null;
+let tasksFold = null;
 
 // ───────── 状态与账户 ─────────
 export async function loadStatus() {
@@ -17,6 +28,7 @@ export async function loadStatus() {
     if (Array.isArray(c.formats) && c.formats.length) S.cfg.formats = c.formats.slice();
     S.cfg.workers = c.workers || 3;
     S.cfg.timeout = c.timeoutSeconds || 1800;
+    S.cfg.asrOptions = normAsr(c.asrOptions);
   }
   const ff = st.ffmpeg || {};
   const n = $('v2mFfmpegNote');
@@ -42,7 +54,7 @@ export async function loadAccounts() {
 
 // ───────── 扫描 ─────────
 export async function scan(dir) {
-  const body = { accountId: S.accountId || null };
+  const body = { accountId: S.accountId || null, asrOptions: S.cfg.asrOptions };
   if (dir) body.dir = dir;
   const r = await postJson('/api/voice2md/scan', body);
   S.scan = r;
@@ -195,8 +207,12 @@ export function renderConfig() {
     sel.appendChild(o);
   });
   if (!asrs.length) { const o = document.createElement('option'); o.value = ''; o.textContent = '（尚未配置语音识别账户）'; sel.appendChild(o); }
+  // 2026-12-26 三期（第 3 项）：根因是 CSS .v2m-guide{display:flex} 覆盖了 [hidden]（已在 voice2md.css 统一 [hidden]{display:none!important}）；
+  // 文案也改为按实际原因：凭据缺项逐项列出，或“已停用”
   $('v2mGuide').hidden = usable.length > 0;
-  $('v2mGuideText').textContent = asrs.length ? '已配置的语音识别账户凭据不全或已停用：' + asrs.map(a => a.name + '（缺 ' + (missingOf(a).join('、') || '启用') + '）').join('；') : '尚未配置语音识别服务（火山引擎 SeedASR，需要 API Key 与 TOS 密钥）';
+  $('v2mGuideText').textContent = usable.length ? '' : asrs.length
+    ? '没有可用的语音识别账户：' + asrs.map(a => { const miss = missingOf(a); return a.name + '（' + (miss.length ? '缺 ' + miss.join('、') : a.enabled ? '已启用' : '已停用') + '）'; }).join('；') + '。在 设置 → 大模型API 补全凭据或点“启用”。'
+    : '尚未配置语音识别服务（火山引擎 SeedASR，需要 API Key 与 TOS 密钥）';
   const acc = accountOf(S.accountId);
   const note = $('v2mAccountNote');
   if (acc) {
@@ -227,17 +243,24 @@ export function renderConfig() {
   if (!ws.options.length) for (let i = 1; i <= 8; i++) { const o = document.createElement('option'); o.value = String(i); o.textContent = String(i); ws.appendChild(o); }
   ws.value = String(S.cfg.workers || 3);
   $('v2mTimeout').value = String(S.cfg.timeout || 1800);
+  // 2026-12-26 第 5 轮：识别选项（DDC / 说话人分离版本）；非默认时提示不命中已有缓存
+  $('v2mOptDdc').checked = !!S.cfg.asrOptions.ddc;
+  $('v2mOptSsd').value = S.cfg.asrOptions.ssd;
+  const asrNd = !asrIsDefault(S.cfg.asrOptions);
+  $('v2mOptNote').textContent = asrNd ? '非默认：与已有结果分开缓存，会重新识别（照常计费）' : '';
+  $('v2mOptNote').className = asrNd ? 'v2m-note is-warn' : 'v2m-note';
   // 摘要
   const accName = acc ? acc.name : '未配置';
-  $('v2mCfgSummary').textContent = '识别服务：' + accName + ' · ' + MODE_TEXT[S.cfg.mode] + ' · 输出：' + S.cfg.formats.join('/') + ' · 并发 ' + (S.cfg.workers || 3) + (S.cfg.force ? ' · 强制重新识别' : ' · 缓存：命中跳过');
-  $('v2mCfgToggle').textContent = S.cfgOpen ? '收起' : '展开';
+  $('v2mCfgSummary').textContent = '识别服务：' + accName + ' · ' + MODE_TEXT[S.cfg.mode] + ' · 输出：' + S.cfg.formats.join('/') + ' · 并发 ' + (S.cfg.workers || 3) + (S.cfg.force ? ' · 强制重新识别' : ' · 缓存：命中跳过') + (asrNd ? ' · 识别选项：' + asrLabel(S.cfg.asrOptions) : '');
   $('v2mCfgBody').hidden = !S.cfgOpen;
 }
-export function setCfgOpen(open) {
+// 2026-12-26 三期（第 5 项）：转写配置折叠按钮改为图标按钮（opt-section-toggle），展开配置时折叠工作目录（同 DeckScript）
+export function setCfgOpen(open, fromFold) {
   S.cfgOpen = !!open;
-  S.dirCollapsed = S.cfgOpen; // 展开配置时折叠工作目录（同 DeckScript：任一区域展开另一区域折叠）
+  S.dirCollapsed = S.cfgOpen;
   $('v2mSectionDir').querySelector('.opt-tree-split').hidden = S.dirCollapsed;
   $('v2mSectionDir').querySelector('.v2m-path-row').hidden = S.dirCollapsed;
+  if (!fromFold && cfgFold) cfgFold.apply(S.cfgOpen, true);
   renderConfig();
 }
 
@@ -256,7 +279,7 @@ export function renderFooter() {
   if (!s.n) { setStatus('请在上方勾选要转写的音频（勾课程 = 勾其全部音频）'); return; }
   const acc = accountOf(S.accountId);
   setStatus('将转写 ' + s.n + ' 段（' + s.courses + ' 个课程）· ' + (acc ? acc.name + ' · ' : '') + MODE_TEXT[S.cfg.mode] + ' · ' + fmtSize(s.bytes) + '；' +
-    (!S.cfg.force && s.cached ? s.cached + ' 段缓存命中将跳过' : '全部付费识别') + (S.busy ? ' · 提交中…' : ''));
+    (!S.cfg.force && s.cached ? s.cached + ' 段缓存命中将跳过' : '全部付费识别') + (!asrIsDefault(S.cfg.asrOptions) ? ' · 识别选项：' + asrLabel(S.cfg.asrOptions) : '') + (S.busy ? ' · 提交中…' : ''));
 }
 
 // ───────── 任务表 ─────────
@@ -268,43 +291,61 @@ export async function loadTasks() {
   renderTasks();
   return r;
 }
+// 2026-12-26 三期（第 8 项 Q4 A）：9 列，去掉“操作”列（预览/打开文件夹在 ② 转写记录，结果 JSON/MD 在那里预览）；
+// 操作（取消/停止跟踪/查询结果/重试）并入“状态”列下方的小链接；新增提交时间、完成时间、用时、输出格式、结果列。
 export function renderTasks() {
   const box = $('v2mTasks');
   const r = S.tasks;
   if (!r) { box.innerHTML = '<div class="v2m-empty">加载中…</div>'; return; }
   const list = (r.tasks || []).filter(t => !t.trial);
   const running = list.filter(t => ACTIVE.includes(t.status)).length;
+  const done = list.filter(t => t.status === 'done').length;
+  const failed = list.filter(t => RETRYABLE.includes(t.status)).length;
   const tab = $('v2mTabTrans');
   tab.textContent = '① 语音转写' + (running ? '（运行 ' + running + '）' : '');
-  $('v2mTasksNote').textContent = list.length ? '共 ' + list.length + ' 个任务（最近更新在前；最多显示 500 个）' : '';
+  $('v2mTasksNote').textContent = list.length ? '共 ' + list.length + ' 个 · 完成 ' + done + ' · 失败/中断 ' + failed + ' · 运行 ' + running + '（最近更新在前；最多 500 个）' : '';
   if (!list.length) { box.innerHTML = '<div class="v2m-empty">暂无任务：勾选音频后点下方“' + (S.cfg.mode === 'idle' ? '提交任务' : '开始转写') + '”</div>'; return; }
-  const h = ['<table class="v2m-table"><thead><tr><th>课程 / 音频</th><th>状态</th><th>进度</th><th>服务 · 档位</th><th>说明 / 建议</th><th>操作</th></tr></thead><tbody>'];
+  const h = ['<table class="v2m-table v2m-task-table"><thead><tr><th>课程 / 音频</th><th>状态</th><th>提交时间</th><th>完成时间</th><th>用时</th><th>服务 · 档位</th><th>输出格式</th><th>结果</th><th>说明</th></tr></thead><tbody>'];
   list.forEach(t => {
     const s = t.status;
     const cls = s === 'done' ? 'ok' : ACTIVE.includes(s) ? 'run' : 'bad';
-    let prog = '';
-    if (s === 'uploading') { const pct = Math.round((Number(t.progress) || 0) * 100); prog = '<div class="v2m-bar" title="' + pct + '%"><i style="width:' + pct + '%"></i></div>'; }
-    else if (s === 'submitted') prog = t.requestId ? 'request_id ' + esc(String(t.requestId).slice(0, 8)) + '…' : '等待提交';
-    else if (s === 'polling') prog = '第 ' + (t.pollCount || 0) + ' 次' + (t.startedAt ? ' · 已等 ' + fmtClock(Date.now() - new Date(t.startedAt).getTime()) : '');
-    else if (s === 'done') prog = t.finishedAt && t.startedAt ? '用时 ' + fmtClock(new Date(t.finishedAt) - new Date(t.startedAt)) : '';
-    else if (s === 'queued') prog = '等待上传';
-    else if (s === 'transcoding') prog = '转码中（ffmpeg）';
-    let msg = '';
-    if (t.error) msg = '<div class="v2m-err">' + esc(t.error) + '</div>';
-    if (t.advice) msg += '<div class="v2m-advice">' + esc(t.advice) + '</div>';
-    if (s === 'done' && t.suspicious) msg += '<span class="v2m-badge warn">存疑 ' + t.suspicious + '</span> ';
-    if (t.deleted) msg += '<span class="v2m-muted">账户已删除</span>';
+    let dur = '—';
+    let durTitle = '';
+    if (s === 'uploading') { const pct = Math.round((Number(t.progress) || 0) * 100); dur = '<div class="v2m-bar" title="上传 ' + pct + '%"><i style="width:' + pct + '%"></i></div>'; }
+    else if (s === 'submitted') dur = t.requestId ? 'request_id ' + esc(String(t.requestId).slice(0, 8)) + '…' : '等待提交';
+    else if (s === 'polling') dur = '第 ' + (t.pollCount || 0) + ' 次 · 已等 ' + fmtClock(Date.now() - new Date(t.startedAt).getTime());
+    else if (s === 'queued') dur = '等待上传';
+    else if (s === 'transcoding') dur = '转码中';
+    else if (t.finishedAt && t.startedAt) dur = '用时 ' + fmtClock(new Date(t.finishedAt) - new Date(t.startedAt));
+    if (typeof dur === 'string') durTitle = dur;
     const ops = [];
     if (ACTIVE.includes(s)) ops.push('<span class="v2m-link" data-op="cancel" data-key="' + esc(t.key) + '">' + (t.requestId ? '停止跟踪' : '取消') + '</span>');
     if (s === 'submitted' && t.mode === 'idle') ops.push('<span class="v2m-link" data-op="check" data-key="' + esc(t.key) + '">查询结果</span>');
     if (RETRYABLE.includes(s) && !t.trial) ops.push('<span class="v2m-link" data-op="retry" data-key="' + esc(t.key) + '">重试</span>');
-    (t.outputs || []).slice(0, 4).forEach(o => ops.push('<span class="v2m-link" data-prev="' + esc(o.abs) + '" title="' + esc(o.abs) + '">预览 ' + esc(o.name) + '</span>'));
-    if ((t.outputs || []).length || t.file) ops.push('<span class="v2m-link" data-op="reveal" data-key="' + esc(t.key) + '">打开文件夹</span>');
-    h.push('<tr><td title="' + esc(t.file) + '">' + esc(t.folder) + ' / ' + esc(t.audio) + '</td><td><span class="v2m-badge ' + cls + '">' + esc(STATUS_TEXT[s] || s) + '</span></td><td>' + prog + '</td><td>' + esc(t.accountName) + '<br><span class="v2m-muted">' + esc(MODE_TEXT[t.mode] || t.mode) + '</span></td><td>' + msg + '</td><td class="v2m-ops">' + ops.join('') + '</td></tr>');
+    const fmts = Array.isArray(t.formats) && t.formats.length ? t.formats.join(' ') : '—';
+    const cnt = (t.outputs || []).length;
+    let res = '—';
+    if (s === 'done') res = (t.utterances || 0) + ' 句 · ' + (t.speakers || 0) + ' 人' + (t.suspicious ? ' <span class="v2m-badge warn" title="definite=false 的存疑句">存疑 ' + t.suspicious + '</span>' : '');
+    else if (t.error) res = '<span class="v2m-err" title="' + esc(t.error) + '">' + esc(t.error) + '</span>';
+    let msg = '';
+    if (t.advice) msg = '<span title="' + esc(t.advice) + '">' + esc(t.advice) + '</span>';
+    if (t.deleted) msg += '<span class="v2m-muted">账户已删除</span>';
+    if (!msg) msg = '—';
+    h.push('<tr title="' + esc(t.file) + '">' +
+      '<td class="v2m-ell" title="' + esc(t.file) + '">' + esc(t.folder) + ' / ' + esc(t.audio) + '</td>' +
+      '<td><span class="v2m-badge ' + cls + '">' + esc(STATUS_TEXT[s] || s) + '</span>' + (ops.length ? '<div class="v2m-task-ops">' + ops.join(' ') + '</div>' : '') + '</td>' +
+      '<td class="v2m-ell" title="' + esc(t.createdAt ? fmtTime(t.createdAt) : '') + '">' + esc(t.createdAt ? fmtTime(t.createdAt) : '—') + '</td>' +
+      '<td class="v2m-ell" title="' + esc(t.finishedAt ? fmtTime(t.finishedAt) : '') + '">' + esc(t.finishedAt ? fmtTime(t.finishedAt) : '—') + '</td>' +
+      '<td class="v2m-ell" title="' + esc(durTitle) + '">' + dur + '</td>' +
+      '<td class="v2m-ell" title="' + esc(t.accountName + ' · ' + (MODE_TEXT[t.mode] || t.mode) + (t.asrDefault === false ? ' · ' + (t.asrLabel || '') : '')) + '">' + esc(t.accountName) + '<br><span class="v2m-muted">' + esc(MODE_TEXT[t.mode] || t.mode) + (t.asrDefault === false ? ' · ' + esc(t.asrLabel || '') : '') + '</span></td>' +
+      '<td class="v2m-ell" title="' + esc(fmts + (cnt ? ' · 输出 ' + cnt + ' 个文件' : '')) + '">' + esc(fmts) + (cnt ? '<br><span class="v2m-muted">' + cnt + ' 个文件</span>' : '') + '</td>' +
+      '<td class="v2m-ell">' + res + '</td>' +
+      '<td class="v2m-ell">' + msg + '</td></tr>');
   });
   h.push('</tbody></table>');
   box.innerHTML = h.join('');
 }
+
 export function startTasksPolling() {
   if (S.taskTimer) return;
   S.taskTimer = setTimeout(tickTasks, 1500);
@@ -359,11 +400,12 @@ export async function submit() {
   if (idle) msg += '将提交 ' + paid + ' 个闲时版任务（成本最低，最长 24 小时返回，说话人分离不准确）。提交后可以关闭页面和电脑，之后回来点“查询结果”。';
   else msg += '将提交 ' + st.n + ' 段音频（' + st.courses + ' 个课程，共 ' + fmtSize(st.bytes) + '），其中 ' + (!S.cfg.force ? st.cached : 0) + ' 段缓存命中将跳过；共 ' + paid + ' 个付费任务。服务端后台运行，关闭页面不会中断。';
   if (S.cfg.force && st.cached) msg += '\n其中 ' + st.cached + ' 段已有结果，勾选了“强制重新识别”，会重新付费。';
+  if (!asrIsDefault(S.cfg.asrOptions)) msg += '\n识别选项（非默认）：' + asrLabel(S.cfg.asrOptions) + '（与默认参数的结果分开缓存）。';
   msg += '\n输出格式：' + S.cfg.formats.join(' / ') + '（写回音频所在文件夹；多格式同一次识别只付一次费）。\n确定' + (idle ? '提交' : '开始') + '？';
   if (!(await confirmV2m(msg, idle ? '提交' : '开始转写'))) return;
   S.busy = true; renderFooter();
   try {
-    const r = await postJson('/api/voice2md/submit', { accountId: acc.id, items, mode: S.cfg.mode, formats: S.cfg.formats, force: !!S.cfg.force, workers: S.cfg.workers });
+    const r = await postJson('/api/voice2md/submit', { accountId: acc.id, items, mode: S.cfg.mode, formats: S.cfg.formats, force: !!S.cfg.force, workers: S.cfg.workers, asrOptions: S.cfg.asrOptions });
     let t = '已受理 ' + r.accepted + ' 个任务' + (r.cached ? '，缓存命中 ' + r.cached + ' 个已跳过' : '');
     if ((r.errors || []).length) { t += '，' + r.errors.length + ' 个路径错误（' + r.errors[0].error + '）'; toast(t, 6000); }
     else toast(t);
@@ -413,7 +455,7 @@ async function retryTask(t) {
 }
 export async function reveal(path) {
   try {
-    const r = await postJson('/api/voice2md/reveal', { path });
+    const r = await postJson('/api/voice2md/reveal', { path, any: true });
     toast(r.remote ? '已在运行服务的电脑上打开：' + r.path : '已打开：' + r.path, 4000);
   } catch (e) { toast('打开失败：' + (e.message || e)); }
 }
@@ -439,10 +481,13 @@ export function initTransfer(dialogs) {
       renderPath();
     } catch (e) { toast('保存失败：' + (e.message || e)); }
   });
-  $('v2mCfgToggle').addEventListener('click', () => setCfgOpen(!S.cfgOpen));
+  // 2026-12-26 三期（第 5 项）：转写配置 / 任务状态表（本次运行）标题行折叠/展开，图标与样式复用 Prompt 页
+  cfgFold = createFold({ section: $('v2mSectionCfg'), header: $('v2mCfgHeader'), toggle: $('v2mCfgToggle'), body: $('v2mCfgBody'), name: '转写配置', expanded: !!S.cfgOpen, onChange: open => setCfgOpen(open, true) });
+  setCfgOpen(!!S.cfgOpen, true);
+  tasksFold = createFold({ section: $('v2mSectionTasks'), header: $('v2mTasksHeader'), toggle: $('v2mTasksToggle'), body: $('v2mTasks'), name: '任务状态表（本次运行）', expanded: true });
   $('v2mGuideBtn').addEventListener('click', () => openSettingsApi(''));
   $('v2mManageBtn').addEventListener('click', () => openSettingsApi(S.accountId));
-  $('v2mTosNote').addEventListener('click', () => document.dispatchEvent(new CustomEvent('v2m-goto-tab', { detail: 'records' })));
+  $('v2mTosNote').addEventListener('click', () => document.dispatchEvent(new CustomEvent('v2m-goto-tab', { detail: 'tos' })));
   $('v2mAccount').addEventListener('change', async function () {
     S.accountId = this.value || '';
     renderConfig(); renderFooter();
@@ -463,6 +508,13 @@ export function initTransfer(dialogs) {
     if (t.id === 'v2mForce') S.cfg.force = t.checked;
     if (t.id === 'v2mWorkers') S.cfg.workers = parseInt(t.value, 10) || 3;
     if (t.id === 'v2mTimeout') { const v = Math.max(60, Math.min(10800, parseInt(t.value, 10) || 1800)); S.cfg.timeout = v; t.value = String(v); }
+    if (t.id === 'v2mOptDdc' || t.id === 'v2mOptSsd') {
+      S.cfg.asrOptions = normAsr(Object.assign({}, S.cfg.asrOptions, t.id === 'v2mOptDdc' ? { ddc: t.checked } : { ssd: t.value }));
+      persistAsrOptions();
+      renderConfig(); renderFooter();
+      rescanForAccount();
+      return;
+    }
     renderConfig(); renderFooter(); renderTree();
   });
   // 树：勾选/展开/上下文/输出预览
@@ -527,6 +579,12 @@ export function joinPath(dir, rel) {
 export async function refreshTree() {
   try { await scan(S.scanDir || undefined); toast('已重新扫描：' + (S.scan ? S.scan.groups.reduce((a, g) => a + g.count, 0) : 0) + ' 段音频'); }
   catch (e) { setStatus('扫描失败：' + (e.message || e), true); toast('扫描失败：' + (e.message || e)); }
+}
+async function persistAsrOptions() {
+  try {
+    await postJson('/api/voice2md/config', { asrOptions: S.cfg.asrOptions });
+    toast(asrIsDefault(S.cfg.asrOptions) ? '识别选项已恢复默认（三端共用）' : '识别选项已保存：' + asrLabel(S.cfg.asrOptions) + '（三端共用；与默认参数分开缓存）', 4000);
+  } catch (e) { toast('保存识别选项失败：' + (e.message || e)); }
 }
 async function rescanForAccount() {
   if (!S.scanDir) return;

@@ -16,7 +16,10 @@ function paths(workDir) {
     backups: path.join(root, 'backups', 'voice2md'), exports: path.join(root, 'exports', 'voice2md'),
   };
 }
-const DEFAULTS = { defaultMode: 'idle', formats: ['md'], workers: 3, timeoutSeconds: 1800, ffmpegPath: '', testDir: '', defaultAccountId: null, workDir: '' };
+// 2026-12-26 第 5 轮：识别选项（用户确认可配置）。DDC（顺滑口语）与说话人分离版本可改；ITN 与标点保持默认开启（字段保留，只用于归一化与缓存键）。
+const ASR_DEFAULTS = { itn: true, punc: true, ddc: true, ssd: '300' };
+const SSD_VERSIONS = ['200', '300'];
+const DEFAULTS = { defaultMode: 'idle', formats: ['md'], workers: 3, timeoutSeconds: 1800, ffmpegPath: '', testDir: '', defaultAccountId: null, workDir: '', asrOptions: ASR_DEFAULTS };
 const MODES = ['idle', 'standard'];
 const FORMATS = ['md', 'txt', 'srt', 'lrc', 'json'];
 function readConfig(workDir) {
@@ -37,9 +40,19 @@ function normalizeConfig(c) {
   o.testDir = String(o.testDir || '');
   o.workDir = String(o.workDir || '');
   o.defaultAccountId = o.defaultAccountId ? String(o.defaultAccountId) : null;
+  o.asrOptions = normalizeAsrOptions(o.asrOptions);
   return o;
 }
 function clampInt(v, d, min, max) { const n = parseInt(v, 10); if (!isFinite(n)) return d; return Math.max(min, Math.min(max, n)); }
+function boolOf(v, d) { if (v === undefined || v === null || v === '') return d; if (v === false || v === 0 || v === '0' || v === 'false') return false; return true; }
+function normalizeAsrOptions(o) {
+  const x = (o && typeof o === 'object') ? o : {};
+  return { itn: boolOf(x.itn, ASR_DEFAULTS.itn), punc: boolOf(x.punc, ASR_DEFAULTS.punc), ddc: boolOf(x.ddc, ASR_DEFAULTS.ddc), ssd: SSD_VERSIONS.includes(String(x.ssd)) ? String(x.ssd) : ASR_DEFAULTS.ssd };
+}
+function isDefaultAsrOptions(o) { const n = normalizeAsrOptions(o); return n.itn === ASR_DEFAULTS.itn && n.punc === ASR_DEFAULTS.punc && n.ddc === ASR_DEFAULTS.ddc && n.ssd === ASR_DEFAULTS.ssd; }
+// 缓存键后缀：默认参数返回空串（与旧版缓存键逐字一致，已有结果继续命中）；非默认按固定顺序列出
+function asrKey(o) { const n = normalizeAsrOptions(o); if (isDefaultAsrOptions(n)) return ''; const p = []; if (!n.itn) p.push('noitn'); if (!n.punc) p.push('nopunc'); if (!n.ddc) p.push('nodd'); if (n.ssd !== ASR_DEFAULTS.ssd) p.push('ssd' + n.ssd); return p.join('+'); }
+function asrLabel(o) { const n = normalizeAsrOptions(o); if (isDefaultAsrOptions(n)) return '默认'; const p = []; if (!n.itn) p.push('无 ITN'); if (!n.punc) p.push('无标点'); if (!n.ddc) p.push('无顺滑口语'); if (n.ssd !== ASR_DEFAULTS.ssd) p.push('说话人分离 ' + (n.ssd === '200' ? '2.0' : n.ssd)); return p.join(' · '); }
 function writeAtomic(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.' + process.pid + '.' + crypto.randomBytes(3).toString('hex') + '.tmp';
@@ -52,7 +65,8 @@ function writeConfig(workDir, patch) {
   const next = normalizeConfig(Object.assign({}, cur, patch || {}));
   if (fs.existsSync(p.config)) {
     fs.mkdirSync(path.dirname(p.backups), { recursive: true });
-    fs.copyFileSync(p.config, path.join(p.backups, 'config.json.' + stamp() + '.bak'));
+    // 2026-12-26 第 5 轮：Windows 上刚替换/新建的 config.json 偶尔在 existsSync 与 copyFileSync 之间不可见（ENOENT），备份失败不阻断保存
+    try { fs.copyFileSync(p.config, path.join(p.backups, 'config.json.' + stamp() + '.bak')); } catch (_) { /* 跳过本次备份 */ }
   }
   writeAtomic(p.config, JSON.stringify(next, null, 2) + '\n');
   return next;
@@ -78,6 +92,8 @@ function saveTasks(workDir, d) {
   writeAtomic(paths(workDir).tasks, JSON.stringify(d, null, 1) + '\n');
 }
 function resultPath(workDir, requestId) { return path.join(paths(workDir).results, String(requestId).replace(/[^A-Za-z0-9-]/g, '') + '.json'); }
+// 2026-12-26 三期：试识别任务的 md 逐字稿与原始结果同目录（results/<request_id>.md），只读、不写回测试文件夹
+function trialMdPath(workDir, requestId) { return path.join(paths(workDir).results, String(requestId).replace(/[^A-Za-z0-9-]/g, '') + '.md'); }
 function saveResult(workDir, requestId, body) {
   const f = resultPath(workDir, requestId);
   fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -95,7 +111,8 @@ function sha256File(file) {
 }
 function sha256Text(t) { return crypto.createHash('sha256').update(String(t || ''), 'utf8').digest('hex'); }
 // 缓存键：sha256(providerType + resourceId + mode + audioSha + contextSha)，不含 accountId（17.4）
-function cacheKey(p) { return sha256Text([p.providerType, p.resourceId || '', p.mode, p.audioSha, p.contextSha || ''].join('|')); }
+// 2026-12-26 第 5 轮：非默认识别选项追加 '|o:' + asrKey（默认不加，保持旧键兼容）
+function cacheKey(p) { const b = [p.providerType, p.resourceId || '', p.mode, p.audioSha, p.contextSha || ''].join('|'); return sha256Text(p.asrKey ? b + '|o:' + p.asrKey : b); }
 function copyDirIfMissing(srcDir, dstDir) {
   let copied = [];
   try {
@@ -114,8 +131,9 @@ function ensureDirs(workDir) {
   for (const d of [p.v2m, p.results, p.tmp, p.reports, p.workstation]) fs.mkdirSync(d, { recursive: true });
   return p;
 }
-module.exports = {
+module.exports = { trialMdPath,
   MODES, FORMATS, DEFAULTS, paths, readConfig, normalizeConfig, writeConfig, loadTasks, saveTasks,
   resultPath, saveResult, getResult, sha256File, sha256Text, cacheKey, copyDirIfMissing, ensureDirs,
   writeAtomic, stamp, readableStamp,
+  ASR_DEFAULTS, SSD_VERSIONS, normalizeAsrOptions, isDefaultAsrOptions, asrKey, asrLabel,
 };

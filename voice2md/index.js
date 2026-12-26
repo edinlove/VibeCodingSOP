@@ -43,6 +43,20 @@ class Voice2mdController {
     return abs;
   }
 
+  // 2026-12-26 第 4 轮（用户需求 1）：预览/打开文件夹允许数据目录与工作目录以外的任意本地路径。
+  // 仍要求绝对路径、存在、文件（预览时）；预览仍限 md/txt/srt/lrc/json 且 ≤ MAX_PREVIEW，只读。
+  _anyPath(p, mustFile) {
+    const raw = String(p || '');
+    if (!raw || !path.isAbsolute(raw)) throw accounts.bad('请提供绝对路径：' + (raw || '(空)'), 403);
+    const abs = path.resolve(raw);
+    let real = abs;
+    try { real = fs.realpathSync.native ? fs.realpathSync.native(abs) : fs.realpathSync(abs); } catch (_) { throw accounts.bad('文件或文件夹不存在：' + abs, 404); }
+    if (mustFile) {
+      let st; try { st = fs.statSync(real); } catch (_) { throw accounts.bad('文件不存在：' + abs, 404); }
+      if (!st.isFile()) throw accounts.bad('不是文件：' + abs, 404);
+    }
+    return real;
+  }
   handle(req, res, urlPath) {
     try {
       if (urlPath === '/api/accounts' || urlPath.startsWith('/api/accounts/')) return this._accounts(req, res, urlPath);
@@ -99,7 +113,7 @@ class Voice2mdController {
       return true;
     }
     if (urlPath === '/api/accounts/types' && m === 'GET') { this._json(res, 200, { ok: true, types: accounts.TYPES, providers: providers.list() }); return true; }
-    const actions = { '/api/accounts/save': 1, '/api/accounts/delete': 1, '/api/accounts/test': 1, '/api/accounts/default': 1 };
+    const actions = { '/api/accounts/save': 1, '/api/accounts/delete': 1, '/api/accounts/test': 1, '/api/accounts/default': 1, '/api/accounts/enable': 1 };
     if (actions[urlPath]) {
       if (m !== 'POST') { this._json(res, 405, { ok: false, error: 'Method Not Allowed', allow: 'POST' }); return true; }
       if (!this._writeCheck(req, res, API_HEADER)) return true;
@@ -114,6 +128,11 @@ class Voice2mdController {
           this._json(res, 200, { ok: true, version: r.data.version });
         } else if (urlPath === '/api/accounts/default') {
           const r = accounts.setDefault(wd, data.id);
+          this._json(res, 200, { ok: true, account: accounts.publicView(r.account, r.data.defaults), version: r.data.version });
+        } else if (urlPath === '/api/accounts/enable') {
+          // 2026-12-26 三期（第 3 项）：保存按钮后的“停用/启用”。只切换 enabled，不提交表单字段
+          const r = accounts.setEnabled(wd, data.id, data.enabled !== false);
+          this._log('info', '账户' + (r.account.enabled ? '已启用：' : '已停用：') + r.account.name);
           this._json(res, 200, { ok: true, account: accounts.publicView(r.account, r.data.defaults), version: r.data.version });
         } else {
           const acc = accounts.read(wd).data.accounts.find(a => a.id === data.id);
@@ -151,6 +170,11 @@ class Voice2mdController {
     }
     if (urlPath === '/api/voice2md/tasks' && m === 'GET') { this._json(res, 200, Object.assign({ ok: true }, this.scheduler.tasksView(wd), { trials: this.scheduler.trials(wd) })); return true; }
     if (urlPath === '/api/voice2md/tos' && m === 'GET') { this._json(res, 200, Object.assign({ ok: true }, this.scheduler.tos(wd))); return true; }
+    // 2026-12-26 三期（第 7 项）：③ TOS 对象详情“复制 24 小时链接”（GET，纯签名；不存在/已删除 404，非 voice2md/ 前缀 403）
+    if (urlPath === '/api/voice2md/tos-link') {
+      if (m !== 'GET') { this._json(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' }); return true; }
+      this._json(res, 200, Object.assign({ ok: true }, this.scheduler.tosLink(wd, q.get('key')))); return true;
+    }
     if (urlPath === '/api/voice2md/context' && m === 'GET') {
       const abs = this._checkPath(q.get('path'), true);
       if (path.basename(abs) !== 'course-context.json' && path.basename(abs) !== 'context.txt') throw accounts.bad('只能预览 course-context.json / context.txt');
@@ -161,7 +185,7 @@ class Voice2mdController {
       return true;
     }
     if (urlPath === '/api/voice2md/file' && m === 'GET') {
-      const abs = this._checkPath(q.get('path'), true);
+      const abs = q.get('any') === '1' ? this._anyPath(q.get('path'), true) : this._checkPath(q.get('path'), true);
       const st = fs.statSync(abs);
       const ext = audio.extOf(abs).slice(1);
       if (!store.FORMATS.includes(ext)) throw accounts.bad('只能预览 md / txt / srt / lrc / json 文件');
@@ -174,6 +198,7 @@ class Voice2mdController {
       '/api/voice2md/check': 256 * 1024, '/api/voice2md/cancel': 256 * 1024, '/api/voice2md/retry': 256 * 1024,
       '/api/voice2md/records': 64 * 1024, '/api/voice2md/trial': 16 * 1024, '/api/voice2md/trial-status': 16 * 1024,
       '/api/voice2md/export': 1024 * 1024, '/api/voice2md/tos-delete': 1024 * 1024, '/api/voice2md/reveal': 16 * 1024,
+      '/api/voice2md/trial-delete': 64 * 1024,
     };
     if (posts[urlPath]) {
       if (m !== 'POST') { this._json(res, 405, { ok: false, error: 'Method Not Allowed', allow: 'POST' }); return true; }
@@ -181,7 +206,7 @@ class Voice2mdController {
       this._readJson(req, res, posts[urlPath], (data, done) => done(async () => {
         if (urlPath === '/api/voice2md/config') {
           const patch = {};
-          for (const k of ['defaultMode', 'formats', 'workers', 'timeoutSeconds', 'ffmpegPath', 'testDir', 'defaultAccountId']) if (Object.prototype.hasOwnProperty.call(data, k)) patch[k] = data[k];
+          for (const k of ['defaultMode', 'formats', 'workers', 'timeoutSeconds', 'ffmpegPath', 'testDir', 'defaultAccountId', 'asrOptions']) if (Object.prototype.hasOwnProperty.call(data, k)) patch[k] = data[k];
           if (Object.prototype.hasOwnProperty.call(data, 'workDir')) {
             const abs = path.resolve(String(data.workDir || ''));
             try { fs.mkdirSync(abs, { recursive: true }); } catch (e) { throw accounts.bad('无法创建工作目录：' + abs + '（' + e.message + '）'); }
@@ -193,7 +218,7 @@ class Voice2mdController {
         } else if (urlPath === '/api/voice2md/scan') {
           const dir = data.dir ? path.resolve(String(data.dir)) : '';
           if (dir) { let st; try { st = fs.statSync(dir); } catch (_) { throw accounts.bad('工作目录不存在：' + dir, 404); } if (!st.isDirectory()) throw accounts.bad('不是文件夹：' + dir); this.scanRoots.add(dir); }
-          const r = await this.scheduler.scan(wd, { dir: dir || undefined, accountId: data.accountId || null });
+          const r = await this.scheduler.scan(wd, { dir: dir || undefined, accountId: data.accountId || null, asrOptions: data.asrOptions || null });
           this._json(res, 200, Object.assign({ ok: true }, r));
         } else if (urlPath === '/api/voice2md/submit') {
           const r = await this.scheduler.submit(wd, data);
@@ -212,7 +237,7 @@ class Voice2mdController {
           if (!items.length) { this._json(res, 200, { ok: true, accepted: 0, cached: 0, errors: [], message: '没有可重试的任务' }); return; }
           const cfg = store.readConfig(wd);
           const first = Object.values(this.scheduler._state().data.tasks).find(t => keys.includes(t.key));
-          const r = await this.scheduler.submit(wd, { accountId: (first && first.accountId) || cfg.defaultAccountId, items, mode: (first && first.mode) || cfg.defaultMode, formats: (first && first.formats) || cfg.formats, force: true, workers: data.workers });
+          const r = await this.scheduler.submit(wd, { accountId: (first && first.accountId) || cfg.defaultAccountId, items, mode: (first && first.mode) || cfg.defaultMode, formats: (first && first.formats) || cfg.formats, force: true, workers: data.workers, asrOptions: (first && first.asrOptions) || cfg.asrOptions });
           this._json(res, 200, Object.assign({ ok: true }, r));
         } else if (urlPath === '/api/voice2md/records') {
           this._json(res, 200, Object.assign({ ok: true }, this.scheduler.records(wd, data)));
@@ -246,8 +271,14 @@ class Voice2mdController {
           const r = await this.scheduler.tosDelete(wd, keys);
           this._log(r.deleted.length ? 'warn' : 'info', `TOS 删除：${r.deleted.length} 个，跳过 ${r.skipped.length}，失败 ${r.failed.length}`);
           this._json(res, 200, Object.assign({ ok: true }, r, { list: this.scheduler.tos(wd) }));
+        } else if (urlPath === '/api/voice2md/trial-delete') {
+          // 2026-12-26 三期（第 5 项）：删除试识别任务（二次确认在前端；运行中不可删）
+          const keys = Array.isArray(data.keys) ? data.keys.map(String).slice(0, 500) : [];
+          const r = this.scheduler.removeTrial(wd, keys);
+          if (r.removed.length) this._log('warn', '试识别任务已删除：' + r.removed.length + ' 个（同时删除本机 results/ 中的 JSON 与 MD）');
+          this._json(res, 200, Object.assign({ ok: true }, r));
         } else if (urlPath === '/api/voice2md/reveal') {
-          const abs = this._checkPath(data.path);
+          const abs = data && data.any ? this._anyPath(data.path, false) : this._checkPath(data.path);
           const dir = (() => { try { return fs.statSync(abs).isDirectory() ? abs : path.dirname(abs); } catch (_) { return path.dirname(abs); } })();
           const cmd = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
           try {

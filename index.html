@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>思维导图</title>
     <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="/styles/main.css?v=2026122402" />
+<link rel="stylesheet" href="/styles/main.css?v=2026122601" />
     <link rel="stylesheet" href="/styles/table-viewer.css?v=2026053102" />
     <link rel="stylesheet" href="/styles/theme-enhanced.css?v=2026053103" id="themeEnhancedLink" />
     <link rel="stylesheet" href="/styles/light-theme.css?v=2026121701" />
@@ -817,9 +817,6 @@
           <div class="settings-field">
             <button class="settings-btn settings-btn-primary" id="v2mCfgSaveBtn">保存</button>
             <button class="settings-btn" id="v2mCfgDirResetBtn">工作目录恢复默认</button>
-            <button class="settings-btn" id="v2mCfgImportBtn" title="读取旧 ~/.voice2text/config.json 或粘贴其内容，新建“火山引擎（导入）”账户（旧文件不删除）">导入旧配置…</button>
-            <a class="settings-btn" href="https://console.volcengine.com/ark/region:ark+cn-beijing/openManagement" target="_blank" rel="noopener">火山引擎费用页</a>
-            <a class="settings-btn" href="https://console.volcengine.com/tos" target="_blank" rel="noopener">对象存储控制台</a>
           </div>
           <div class="settings-note" id="v2mCfgNote">配置保存在数据目录 vcsop/voice2md/config.json，网页 / Obsidian / VS Code 共用；识别服务与密钥在“大模型API”页签。请定期检查火山引擎费用与用量。转写输出写回音频所在文件夹；导出（复制）到 vcsop/exports/voice2md/。</div>
         </div>
@@ -907,106 +904,127 @@
         </div>
         </div>
 <div class="settings-page settings-api-page" id="settingsPageApi" style="display:none;">
-<!-- 2026-12-26 设置 → 大模型API：一个页签管所有“外部服务账户”（语音识别 ASR 一期火山引擎；大语言模型 LLM 阶段 D 灰卡）。
-     唯一真实值：数据目录 vcsop/api/accounts.json；GET 只回掩码，写前备份到 vcsop/backups/api/。 -->
-        <div class="v2m-api-split">
-          <div class="v2m-api-list-pane">
-            <div class="settings-group-title">账户</div>
-            <div class="v2m-api-list" id="v2mApiList"><div class="v2m-muted">加载中...</div></div>
-            <div class="settings-field" style="padding:8px 0 0">
-              <button class="settings-btn settings-btn-primary" id="v2mApiNewBtn">新增语音识别账户</button>
-            </div>
-          </div>
-          <div class="v2m-api-edit-pane" id="v2mApiEdit">
-            <div class="v2m-api-empty" id="v2mApiEmpty">选择左侧账户编辑，或点“新增语音识别账户”。<br>API Key 与 TOS 密钥只保存在数据目录的 accounts.json（写前自动备份），页面只显示掩码。</div>
-            <div class="v2m-api-form" id="v2mApiForm" hidden>
-              <div class="settings-field">
-                <label>名称</label>
-                <input type="text" class="settings-input settings-grow" id="v2mAccName" maxlength="80" placeholder="火山引擎 SeedASR（主）" autocomplete="off" />
-                <span class="settings-note" style="margin:0" id="v2mAccShort">简称：-</span>
-              </div>
-              <div class="settings-field">
-                <label>服务类型</label>
-                <select class="auto-save-interval settings-grow" id="v2mAccType"></select>
-              </div>
-              <div class="settings-field">
-                <label>状态</label>
-                <label class="toolbar-check"><input type="checkbox" id="v2mAccEnabled" checked> 启用（停用后不出现在 voice2md 的“识别服务”下拉里）</label>
-                <label class="toolbar-check"><input type="checkbox" id="v2mAccDefault"> 设为默认语音识别服务</label>
-              </div>
-              <div class="v2m-api-sub">鉴权</div>
-              <div class="settings-field">
-                <label>API Key</label>
-                <span class="settings-value v2m-secret" id="v2mAccApiKeyMask">未配置</span>
-                <button class="settings-btn" id="v2mAccApiKeyEdit" type="button">修改</button>
-                <button class="settings-btn" id="v2mAccApiKeyClear" type="button">清除</button>
-              </div>
-              <div class="settings-field" id="v2mAccApiKeyRow" hidden>
-                <label>新 API Key</label>
-                <input type="password" class="settings-input settings-grow" id="v2mAccApiKey" autocomplete="new-password" placeholder="输入后保存即替换；留空 = 不改" />
-              </div>
-              <div class="settings-field">
-                <label>Resource ID</label>
-                <input type="text" class="settings-input settings-grow" id="v2mAccResourceId" placeholder="volc.seedasr.auc" autocomplete="off" />
-              </div>
-              <div class="v2m-api-sub">对象存储（TOS，识别 API 只收公网 URL）</div>
-              <div class="settings-field">
-                <label>Endpoint</label>
-                <input type="text" class="settings-input settings-grow" id="v2mAccEndpoint" placeholder="https://tos-s3-cn-beijing.volces.com" autocomplete="off" />
-              </div>
-              <div class="settings-field">
-                <label>Bucket</label>
-                <input type="text" class="settings-input settings-grow" id="v2mAccBucket" placeholder="建议使用 voice2md 专用桶" autocomplete="off" />
-              </div>
-              <div class="settings-field">
-                <label>Region</label>
-                <input type="text" class="settings-input" id="v2mAccRegion" placeholder="cn-beijing" style="width:180px" autocomplete="off" />
-              </div>
-              <div class="settings-field">
-                <label>AccessKey / SecretKey</label>
-                <span class="settings-value v2m-secret" id="v2mAccAkMask">未配置</span>
-                <span class="settings-value v2m-secret" id="v2mAccSkMask">未配置</span>
-                <button class="settings-btn" id="v2mAccStorageKeyEdit" type="button">修改</button>
-                <button class="settings-btn" id="v2mAccStorageKeyClear" type="button">清除</button>
-              </div>
-              <div class="settings-field" id="v2mAccStorageKeyRow" hidden>
-                <label>AccessKey</label>
-                <input type="password" class="settings-input settings-grow" id="v2mAccAk" autocomplete="new-password" placeholder="留空 = 不改" />
-              </div>
-              <div class="settings-field" id="v2mAccStorageKeyRow2" hidden>
-                <label>SecretKey</label>
-                <input type="password" class="settings-input settings-grow" id="v2mAccSk" autocomplete="new-password" placeholder="留空 = 不改" />
-              </div>
-              <div class="settings-field">
-                <label>并发 / 单段超时</label>
-                <select class="auto-save-interval" id="v2mAccWorkers"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
-                <input type="number" class="settings-input" id="v2mAccTimeout" min="60" max="10800" step="60" style="width:110px" /> <span class="settings-note" style="margin:0">秒</span>
-              </div>
-              <div class="v2m-api-sub">测试连接</div>
-              <div class="settings-field">
-                <button class="settings-btn settings-btn-primary" id="v2mAccTestBtn">测试连接（不付费）</button>
-                <span class="settings-note" style="margin:0">TOS HeadBucket + 假 request_id 查询，校验桶与鉴权，不产生识别费用</span>
-              </div>
-              <div class="settings-field">
-                <label>付费试识别</label>
-                <select class="auto-save-interval" id="v2mAccTrialFile" style="min-width:180px"><option value="">（默认测试音频）</option></select>
-                <select class="auto-save-interval" id="v2mAccTrialMode"><option value="standard">标准版（默认）</option><option value="idle">闲时版</option></select>
-                <label class="toolbar-check"><input type="checkbox" id="v2mAccTrialClip" checked> 截取前 15 秒（ffmpeg 可用时）</label>
-                <button class="settings-btn" id="v2mAccTrialBtn" title="真实提交 1 次识别，会产生火山引擎费用">试识别 1 段…</button>
-              </div>
-              <div class="v2m-api-sub">统计</div>
-              <div class="settings-field">
-                <span class="settings-value" id="v2mAccStats">-</span>
-              </div>
-            </div>
-          </div>
+<!-- 2026-12-26 第 4 轮 设置 → 大模型API 重设计（Q1 A 页内按类型分组 / Q2 A 左列导航 / Q3 A 手风琴 / Q4 A 每卡独立表单 / Q5 A 新增下拉 /
+     Q6 A 卡内操作 / Q7 A localStorage 记住展开 / Q8 A 未保存提示与确认 / Q9 A 文本处理模型灰卡 / Q10 A 分组标题）。
+     每个账户一张可折叠卡片（样式与图标同 Prompt 页 .opt-icon-btn.opt-section-toggle）；卡片模板 #v2mApiCardTpl 由 apiAccounts.js 克隆，
+     模板内字段用 data-f / data-el，避免多卡重复 id。唯一真实值：数据目录 vcsop/api/accounts.json；GET 只回掩码，写前备份到 vcsop/backups/api/。 -->
+  <div class="v2m-api-split">
+    <div class="v2m-api-list-pane">
+      <div class="settings-group-title">账户</div>
+      <div class="v2m-api-list" id="v2mApiList"><div class="v2m-muted">加载中...</div></div>
+      <div class="settings-field v2m-api-new-wrap" style="padding:8px 0 0">
+        <button class="settings-btn settings-btn-primary" id="v2mApiNewBtn" type="button" aria-haspopup="menu" aria-expanded="false">新增账户 ▾</button>
+        <div class="v2m-api-new-menu" id="v2mApiNewMenu" role="menu" hidden></div>
+      </div>
+    </div>
+    <div class="v2m-api-cards" id="v2mApiCards">
+      <div class="v2m-api-empty" id="v2mApiEmpty">还没有账户：点左下“新增账户 ▾”添加。<br>API Key 与 TOS 密钥只保存在数据目录的 accounts.json（写前自动备份），页面只显示掩码。</div>
+    </div>
+  </div>
+  <div class="v2m-api-status">
+    <span class="v2m-api-msg" id="v2mApiMsg"></span>
+  </div>
+  <template id="v2mApiCardTpl">
+    <div class="v2m-acc-card">
+      <div class="v2m-acc-head" data-el="head">
+        <span class="v2m-dot" data-el="dot"></span>
+        <span class="v2m-acc-name" data-el="title"></span>
+        <span class="v2m-acc-badges" data-el="badges"></span>
+        <span class="v2m-acc-sub" data-el="sub"></span>
+        <span style="flex:1"></span>
+        <button type="button" class="opt-icon-btn opt-section-toggle" data-el="fold"><img src="assets/icon-template-expand-up.png" alt=""></button>
+      </div>
+      <div class="v2m-acc-body" data-el="body">
+        <div class="v2m-acc-notice" data-el="notice" hidden>正在新增账户：保存前不会写入 accounts.json，也不会改动已有账户。<button type="button" class="v2m-acc-link" data-el="cancel">取消新增</button></div>
+        <div class="settings-field">
+          <label>名称</label>
+          <input type="text" class="settings-input settings-grow" data-f="name" maxlength="80" placeholder="火山引擎 SeedASR（主）" autocomplete="off" />
+          <span class="settings-note" style="margin:0" data-el="short">简称：-</span>
         </div>
-        <div class="v2m-api-status">
-          <span class="v2m-api-msg" id="v2mApiMsg"></span>
+        <div class="settings-field">
+          <label>服务类型</label>
+          <select class="auto-save-interval settings-grow" data-f="type"></select>
+        </div>
+        <div class="settings-field">
+          <label>状态</label>
+          <label class="toolbar-check"><input type="checkbox" data-f="enabled" checked> 启用（停用后不出现在 voice2md 的“识别服务”下拉里）</label>
+          <label class="toolbar-check"><input type="checkbox" data-f="default"> 设为默认语音识别服务</label>
+        </div>
+        <div class="v2m-api-sub">鉴权</div>
+        <div class="settings-field">
+          <label>API Key</label>
+          <span class="settings-value v2m-secret" data-el="apiKeyMask">未配置</span>
+          <button class="settings-btn" type="button" data-el="apiKeyEdit">修改</button>
+          <button class="settings-btn" type="button" data-el="apiKeyClear">清除</button>
+        </div>
+        <div class="settings-field" data-el="apiKeyRow" hidden>
+          <label>新 API Key</label>
+          <input type="password" class="settings-input settings-grow" data-f="apiKey" autocomplete="new-password" placeholder="输入后保存即替换；留空 = 不改" />
+        </div>
+        <div class="settings-field">
+          <label>Resource ID</label>
+          <input type="text" class="settings-input settings-grow" data-f="resourceId" placeholder="volc.seedasr.auc" autocomplete="off" />
+        </div>
+        <div class="v2m-api-sub">对象存储（TOS，识别 API 只收公网 URL）</div>
+        <div class="settings-field">
+          <label>Endpoint</label>
+          <input type="text" class="settings-input settings-grow" data-f="endpoint" placeholder="https://tos-s3-cn-beijing.volces.com" autocomplete="off" />
+        </div>
+        <div class="settings-field">
+          <label>Bucket</label>
+          <input type="text" class="settings-input settings-grow" data-f="bucket" placeholder="建议使用 voice2md 专用桶" autocomplete="off" />
+        </div>
+        <div class="settings-field">
+          <label>Region</label>
+          <input type="text" class="settings-input" data-f="region" placeholder="cn-beijing" style="width:180px" autocomplete="off" />
+        </div>
+        <div class="settings-field">
+          <label>AccessKey / SecretKey</label>
+          <span class="settings-value v2m-secret" data-el="akMask">未配置</span>
+          <span class="settings-value v2m-secret" data-el="skMask">未配置</span>
+          <button class="settings-btn" type="button" data-el="storageKeyEdit">修改</button>
+          <button class="settings-btn" type="button" data-el="storageKeyClear">清除</button>
+        </div>
+        <div class="settings-field" data-el="akRow" hidden>
+          <label>AccessKey</label>
+          <input type="password" class="settings-input settings-grow" data-f="ak" autocomplete="new-password" placeholder="留空 = 不改" />
+        </div>
+        <div class="settings-field" data-el="skRow" hidden>
+          <label>SecretKey</label>
+          <input type="password" class="settings-input settings-grow" data-f="sk" autocomplete="new-password" placeholder="留空 = 不改" />
+        </div>
+        <div class="settings-field">
+          <label>并发 / 单段超时</label>
+          <select class="auto-save-interval" data-f="workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+          <input type="number" class="settings-input" data-f="timeout" min="60" max="10800" step="60" style="width:110px" /> <span class="settings-note" style="margin:0">秒</span>
+        </div>
+        <div class="v2m-api-sub">测试连接</div>
+        <div class="settings-field">
+          <button class="settings-btn settings-btn-primary" type="button" data-el="testBtn">测试连接（不付费）</button>
+          <span class="settings-note" style="margin:0">TOS HeadBucket + 假 request_id 查询，校验桶与鉴权，不产生识别费用</span>
+        </div>
+        <div class="settings-field">
+          <label>付费试识别</label>
+          <select class="auto-save-interval" data-f="trialFile" style="min-width:180px"><option value="">（默认测试音频）</option></select>
+          <select class="auto-save-interval" data-f="trialMode"><option value="standard">标准版（默认）</option><option value="idle">闲时版</option></select>
+          <button class="settings-btn settings-btn-primary" type="button" data-el="trialBtn" title="真实提交 1 次识别（整段，不截取），会产生火山引擎费用；先弹确认框">试识别 1 段…</button>
+          <button class="settings-btn" type="button" data-el="trialGo" hidden title="打开 voice2md 页并切到“② 转写记录 → 试识别任务”">去 ② 转写记录 查看</button>
+        </div>
+        <div class="settings-note" data-el="trialNote" style="margin:0 0 4px">点击后先弹确认框；标准版约 1–5 分钟出结果，结果自动显示在本页下方状态行，也可在 voice2md → ② 转写记录 → 试识别任务 查看（试识别结果不写回工作目录）。</div>
+        <div class="v2m-api-sub">统计</div>
+        <div class="settings-field">
+          <span class="settings-value" data-el="stats">-</span>
+        </div>
+        <div class="v2m-acc-foot">
+          <button class="settings-btn" type="button" data-el="deleteBtn">删除账户</button>
+          <span class="v2m-acc-dirty" data-el="dirty" hidden>未保存</span>
           <span style="flex:1"></span>
-          <button class="settings-btn" id="v2mAccDeleteBtn" type="button">删除账户</button>
-          <button class="settings-btn settings-btn-primary" id="v2mAccSaveBtn" type="button">保存</button>
+          <button class="settings-btn settings-btn-primary" type="button" data-el="saveBtn">保存</button>
+          <button class="settings-btn" type="button" data-el="toggleBtn" title="只切换启用状态（不保存其他修改）">停用</button>
         </div>
+      </div>
+    </div>
+  </template>
 </div>
 <div class="settings-page" id="settingsPageAppearance" style="display:none;">
 <!-- 显示 -->
@@ -1188,11 +1206,10 @@
     </div>
     <!-- 2026-12-26 voice2md：语音转写页（工具栏“voice2md”打开；页头同 plab：“在新标签页打开”图标 + 设置页同款关闭按钮） -->
     <div class="frameworks-page-overlay" id="voice2mdOverlay" style="display:none;">
-      <div class="plab-page-head"><span class="plab-page-title">voice2md 语音转写</span><span class="plab-page-actions"><a id="voice2mdNewTabLink" class="plab-icon-btn" href="/voice2md.html" target="_blank" rel="noopener" aria-label="在新标签页打开"><img src="assets/icon-opneinbrowser.png" alt="在新标签页打开" /><span class="toast">在新标签页打开</span></a><div class="settings-close-btn" id="voice2mdCloseBtn" role="button" tabindex="0" title="关闭">&#x2715;</div></span></div>
       <iframe id="voice2mdIframe" data-src="voice2md.html" frameborder="0"></iframe>
     </div>
     <!-- 2026-12-26 voice2md：设置页“大模型API / voice2md”的通用确认框（删除账户、付费试识别、导入旧配置） -->
-    <div class="v2m-confirm-overlay" id="v2mConfirmOverlay" style="display:none;">
+    <div class="v2m-overlay" id="v2mConfirmOverlay" style="display:none;">
       <div class="v2m-confirm-box" role="dialog" aria-modal="true">
         <div class="v2m-confirm-msg" id="v2mConfirmMsg"></div>
         <div class="v2m-confirm-actions"><button type="button" class="settings-btn settings-btn-primary" id="v2mConfirmYes">确定</button><button type="button" class="settings-btn" id="v2mConfirmNo">取消</button></div>

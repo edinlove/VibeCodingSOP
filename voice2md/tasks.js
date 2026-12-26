@@ -10,6 +10,7 @@ const format = require('./format');
 const store = require('./store');
 const accounts = require('./accounts');
 const providers = require('./providers');
+const tos = require('./tos');
 
 const ACTIVE = new Set(['queued', 'uploading', 'transcoding', 'submitted', 'polling']);
 const RESUME = new Set(['submitted', 'polling']);
@@ -67,6 +68,9 @@ class Scheduler {
     const o = opts || {};
     const wd = this._wd(o.dir || this._config().workDir || store.paths(this.opts.getWorkDir()).workstation);
     const cfg = this._config();
+    // 2026-12-26 第 5 轮：缓存徽标按当前识别选项（页面选择，缺省 config.asrOptions）
+    const asrOptions = store.normalizeAsrOptions(o.asrOptions || cfg.asrOptions);
+    const asrK = store.asrKey(asrOptions);
     const def = store.paths(this.opts.getWorkDir()).workstation;
     let exists = true, names = [];
     try { names = fs.readdirSync(wd, { withFileTypes: true }); } catch (_) { exists = false; }
@@ -126,7 +130,7 @@ class Scheduler {
         try { hash = await this._hash(s, item.abs); } catch (_) { hash = null; }
         item.cache = {};
         for (const mode of store.MODES) {
-          const key = store.cacheKey({ providerType: account.type, resourceId: account.settings.resourceId, mode, audioSha: hash, contextSha: group.contextSha });
+          const key = store.cacheKey({ providerType: account.type, resourceId: account.settings.resourceId, mode, audioSha: hash, contextSha: group.contextSha, asrKey: asrK });
           item.cache[mode] = this._cacheView(s, key);
         }
       }
@@ -138,7 +142,7 @@ class Scheduler {
       g.bytes = g.audio.reduce((a, x) => a + x.size, 0);
       g.bytesText = sizeText(g.bytes);
     }
-    return { workDir: wd, defaultDir: def, isDefault: path.resolve(wd) === path.resolve(def), exists, groups, accountId: o.accountId || null, accountsVersion: accData.version };
+    return { workDir: wd, defaultDir: def, isDefault: path.resolve(wd) === path.resolve(def), exists, groups, accountId: o.accountId || null, accountsVersion: accData.version, asrOptions, asrLabel: store.asrLabel(asrOptions) };
   }
   _cacheView(s, key) {
     const t = s.data.tasks[key];
@@ -161,6 +165,8 @@ class Scheduler {
     const provider = this._provider(account.type);
     if (!provider) throw accounts.bad('不支持的服务类型：' + account.type);
     const mode = store.MODES.includes(b.mode) ? b.mode : cfg.defaultMode;
+    const asrOptions = store.normalizeAsrOptions(b.asrOptions || cfg.asrOptions);
+    const asrK = store.asrKey(asrOptions);
     const formats = (Array.isArray(b.formats) ? b.formats : cfg.formats).filter(f => store.FORMATS.includes(f));
     if (!formats.length) throw accounts.bad('至少选择一种输出格式');
     const workers = Math.max(1, Math.min(8, parseInt(b.workers, 10) || cfg.workers || 3));
@@ -180,7 +186,7 @@ class Scheduler {
       const contextSha = store.sha256Text(JSON.stringify({ s: ctx.summary || '', h: ctx.hotwords || [] }));
       let audioSha;
       try { audioSha = await this._hash(s, abs); } catch (e) { batch.errors.push({ folder, audio: name, error: '读取失败：' + errText(e) }); continue; }
-      const key = store.cacheKey({ providerType: account.type, resourceId: account.settings.resourceId, mode, audioSha, contextSha });
+      const key = store.cacheKey({ providerType: account.type, resourceId: account.settings.resourceId, mode, audioSha, contextSha, asrKey: asrK });
       if (seen.has(key)) continue; seen.add(key);
       const prev = s.data.tasks[key];
       if (!b.force && prev && prev.status === 'done' && store.getResult(s.wd, prev.requestId) && this._outputsOk(prev)) {
@@ -193,7 +199,7 @@ class Scheduler {
       Object.assign(t, {
         key, file: abs, rel: this._rel(root, abs), folder: path.relative(root, ctxDir).split(path.sep).join('/') || '.', folderName: path.resolve(ctxDir) === path.resolve(root) ? '单文件' : path.basename(ctxDir),
         audio: name, audioSha, contextSha, providerType: account.type, resourceId: account.settings.resourceId, accountId: account.id,
-        mode, formats, status: 'queued', error: null, trial: false, updatedAt: now, finishedAt: null, outputs: b.force ? (t.outputs || []) : (t.outputs || []),
+        mode, formats, asrOptions, status: 'queued', error: null, trial: false, updatedAt: now, finishedAt: null, outputs: b.force ? (t.outputs || []) : (t.outputs || []),
       });
       if (b.force) t.forceCount = (t.forceCount || 0) + 1;
       s.data.tasks[key] = t;
@@ -243,7 +249,7 @@ class Scheduler {
     };
     try {
       const r = await provider.submit(ctxObj, account, {
-        file: t.file, mode: t.mode, hotwords: ctx.hotwords, summary: ctx.summary, audioSha: t.audioSha,
+        file: t.file, mode: t.mode, hotwords: ctx.hotwords, summary: ctx.summary, audioSha: t.audioSha, asrOptions: store.normalizeAsrOptions(t.asrOptions),
         onUploadProgress: p => { rt.progress = p; },
       });
       if (rt.cancelled) { t.status = 'cancelled'; t.updatedAt = new Date().toISOString(); this._persist(s); this._cleanTmp(t); return; }
@@ -325,7 +331,7 @@ class Scheduler {
       t.utterances = utt.length;
       const speakers = new Set(); utt.forEach(u => { const sp = format.speakerOf(u); if (sp !== null) speakers.add(sp); });
       t.speakers = speakers.size;
-      if (t.trial) { t.status = 'done'; this._persist(s); }
+      if (t.trial) { t.status = 'done'; this._ensureTrialMd(s, t, r.body); this._persist(s); }
       else { await this._writeOutputs(s, t, r.body); t.status = 'done'; this._persist(s); }
       if (t.trial) this._updateTrialStatus(t);
       this._endLoop(s, t.key);
@@ -337,6 +343,41 @@ class Scheduler {
     this._fail(s, t, '[' + r.code + '] ' + (r.message || '') + (r.logid ? ' (logid: ' + r.logid + ')' : ''));
     this._endLoop(s, t.key);
     return { state: 'failed' };
+  }
+  // 2026-12-26 三期（第 4 项）：试识别完成后生成 results/<request_id>.md（format.toMd，与“输出格式 md 逐字稿”一致）；
+  // 不写回测试文件夹；旧任务在 trials() 读取时惰性补生成（results/ 是唯一存放处）。
+  _ensureTrialMd(s, t, body) {
+    if (!t || !t.trial || t.status !== 'done' || !t.requestId) return null;
+    const md = store.trialMdPath(s.wd, t.requestId);
+    try { if (fs.existsSync(md) && fs.statSync(md).size > 0) return md; } catch (_) { /* 继续生成 */ }
+    let b = body;
+    if (!b) b = store.getResult(s.wd, t.requestId);
+    if (!b) return null;
+    const { account } = this._account(t.accountId);
+    const stem = t.audio.replace(/.[^.]+$/, '');
+    const meta = { title: stem, name: t.audio, durationText: t.durationText || '', service: account ? account.name : '（已删除）', modeName: t.mode === 'idle' ? '闲时版' : '标准版', diarized: t.mode === 'standard',
+      finishedAt: fmtStamp(t.finishedAt) || store.readableStamp(), requestId: String(t.requestId).slice(0, 8) + '…' };
+    try { store.writeAtomic(md, format.formatResult(b, 'md', meta)); return md; } catch (e) { this._log('warn', '写试识别 md 失败：' + errText(e)); return null; }
+  }
+  // 2026-12-26 三期（第 5 项）：试识别任务删除。运行中不可删；删除 tasks.json 条目 + 本机 results/<rid>.json 与 .md（TOS 对象在 ② 转写记录 里按原规则清理）
+  removeTrial(workDir, keys) {
+    const s = this._state();
+    const out = { removed: [], skipped: [], files: [] };
+    for (const k of keys || []) {
+      const t = s.data.tasks[k];
+      if (!t || !t.trial) { out.skipped.push({ key: k, reason: '试识别任务不存在' }); continue; }
+      if (s.running.has(k) || ACTIVE.has(t.status)) { out.skipped.push({ key: k, reason: '试识别进行中，不能删除' }); continue; }
+      if (t.requestId) {
+        for (const f of [store.resultPath(s.wd, t.requestId), store.trialMdPath(s.wd, t.requestId)]) {
+          try { if (fs.existsSync(f)) { fs.unlinkSync(f); out.files.push(f); } } catch (e) { out.skipped.push({ key: k, reason: '删除结果文件失败：' + errText(e) }); }
+        }
+      }
+      if (t.clipFile) { try { fs.unlinkSync(t.clipFile); } catch (_) { /* 忽略 */ } }
+      delete s.data.tasks[k];
+      out.removed.push(k);
+    }
+    if (out.removed.length) this._persist(s);
+    return out;
   }
   _updateTrialStatus(t) {
     if (!t.trial) return;
@@ -495,6 +536,10 @@ class Scheduler {
       return {
         key: t.key, file: t.rel, folder: t.folderName, audio: t.audio, status: t.status, mode: t.mode,
         accountId: t.accountId, accountName: acc ? acc.name : (t.accountId + '（已删除）'), deleted: !acc,
+        // 2026-12-26 第 5 轮：识别选项（非默认时任务表显示“服务 · 档位 · 无顺滑口语 · 说话人分离 2.0”）
+        asrLabel: store.asrLabel(t.asrOptions), asrDefault: store.isDefaultAsrOptions(t.asrOptions),
+        // 2026-12-26 三期（第 8 项）：任务表新增提交/完成时间、输出格式、结果句数
+        formats: Array.isArray(t.formats) ? t.formats.slice() : [], utterances: t.utterances || 0, speakers: t.speakers || 0, createdAt: t.createdAt || null,
         requestId: t.requestId || null, error: t.error || null, advice: t.advice || (t.status === 'failed' ? (this._provider(t.providerType) || { retryAdvice: () => '' }).retryAdvice('failed', t.error || '') : ''),
         phase: rt ? rt.phase : null, progress: rt ? rt.progress : null,
         pollCount: t.pollCount || 0, startedAt: t.submittedAt || t.createdAt, updatedAt: t.updatedAt,
@@ -535,7 +580,7 @@ class Scheduler {
     const key = 'trial-' + account.id + '-' + Date.now().toString(36);
     const now = new Date().toISOString();
     const t = { key, file, rel: name, folder: '试识别', folderName: '试识别', audio: name, audioSha: await store.sha256File(file), contextSha: '', providerType: account.type, resourceId: account.settings.resourceId,
-      accountId: account.id, mode, formats: [], status: 'queued', error: null, trial: true, createdAt: now, updatedAt: now, clipFile: clipped ? use : null, outputs: [] };
+      accountId: account.id, mode, formats: [], asrOptions: store.normalizeAsrOptions(this._config().asrOptions), status: 'queued', error: null, trial: true, createdAt: now, updatedAt: now, clipFile: clipped ? use : null, outputs: [] };
     s.data.tasks[key] = t;
     s.running.set(key, { key, batch: null, phase: 'queued', cancelled: false, ffmpegPath: this._ffmpegPath(account) });
     const rt = s.running.get(key);
@@ -553,7 +598,8 @@ class Scheduler {
     return Object.values(s.data.tasks).filter(t => t.trial).map(t => {
       const a = ad.accounts.find(x => x.id === t.accountId);
       return { key: t.key, audio: t.audio, accountId: t.accountId, accountName: a ? a.name : '（已删除）', mode: t.mode, status: t.status, requestId: t.requestId || null, error: t.error || null,
-        finishedAt: t.finishedAt || null, utterances: t.utterances || 0, speakers: t.speakers || 0, suspicious: t.suspicious || 0, result: t.requestId ? store.resultPath(s.wd, t.requestId) : null };
+        finishedAt: t.finishedAt || null, utterances: t.utterances || 0, speakers: t.speakers || 0, suspicious: t.suspicious || 0,
+        result: t.requestId ? store.resultPath(s.wd, t.requestId) : null, resultMd: t.requestId ? this._ensureTrialMd(s, t) : null, createdAt: t.createdAt || null };
     }).sort((a, b) => String(b.finishedAt || '').localeCompare(String(a.finishedAt || ''))).slice(0, 50);
   }
   trialStatus(workDir, key) { const t = this._state().data.tasks[key]; if (!t || !t.trial) return null; return this.trials(workDir).find(x => x.key === key) || null; }
@@ -602,13 +648,39 @@ class Scheduler {
       for (const o of t.storage || []) {
         const acc = accById.get(t.accountId);
         const v = this._tosCheck(s, t, o);
+        // 2026-12-26 三期（第 7 项）：③ TOS 对象页签用 state / resultMd / 关联任务信息（deletable / reason / warning 保持不变）
+        const md = !v.ok ? null : t.trial ? (t.requestId && fs.existsSync(store.trialMdPath(s.wd, t.requestId)) ? store.trialMdPath(s.wd, t.requestId) : null) : ((t.outputs || []).find(x => /\.md$/i.test(x) && !/-存疑清单\.md$/i.test(x)) || (t.outputs || []).find(x => /\.md$/i.test(x)) || null);
         list.push({ key: o.key, bucket: o.bucket, size: o.size, sizeText: sizeText(o.size || 0), uploadedAt: o.uploadedAt, deletedAt: o.deletedAt || null, audio: t.audio, rel: t.rel, folder: t.folderName,
-          taskKey: t.key, accountId: t.accountId, accountName: acc ? acc.name : '（已删除）', mode: t.mode, trial: !!t.trial, deletable: v.ok, reason: v.reason, warning: v.warning });
+          taskKey: t.key, accountId: t.accountId, accountName: acc ? acc.name : '（已删除）', mode: t.mode, trial: !!t.trial, deletable: v.ok, reason: v.reason, warning: v.warning,
+          state: o.deletedAt ? 'deleted' : v.ok ? 'deletable' : 'blocked', resultMd: md, requestId: t.requestId || null, taskStatus: t.status, finishedAt: t.finishedAt || null,
+          utterances: t.utterances || 0, speakers: t.speakers || 0, suspicious: t.suspicious || 0 });
       }
     }
     list.sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
     const live = list.filter(o => !o.deletedAt);
     return { items: list, active: live.length, activeBytes: live.reduce((a, o) => a + (o.size || 0), 0), activeBytesText: sizeText(live.reduce((a, o) => a + (o.size || 0), 0)), deletable: live.filter(o => o.deletable).length };
+  }
+  // 2026-12-26 三期（第 7 项）：24 小时预签名 GET 链接（只对 voice2md/ 前缀、未删除、有关联账户凭据的对象；纯本地签名，不访问网络）
+  tosLink(workDir, key) {
+    const s = this._state();
+    const k = String(key || '');
+    if (!k.startsWith('voice2md/')) throw accounts.bad('只能生成 voice2md/ 前缀对象的链接', 403);
+    const ad = accounts.read(this.opts.getWorkDir()).data;
+    for (const t of Object.values(s.data.tasks)) {
+      const o = (t.storage || []).find(x => x.key === k);
+      if (!o) continue;
+      if (o.deletedAt) throw accounts.bad('对象已删除', 404);
+      const acc = ad.accounts.find(a => a.id === t.accountId);
+      if (!acc) throw accounts.bad('账户已删除，缺少 TOS 凭据', 404);
+      const p = this._provider(t.providerType);
+      if (!p || typeof p.storageOf !== 'function') throw accounts.bad('该服务不支持生成 TOS 链接');
+      const st = p.storageOf(acc);
+      const miss = ['endpoint', 'bucket', 'accessKey', 'secretKey'].filter(x => !st[x]);
+      if (miss.length) throw accounts.bad('TOS 凭据不全：缺少 ' + miss.join('、'));
+      const expiresIn = 86400; const now = new Date();
+      return { key: k, bucket: st.bucket, url: tos.presignGet(st, k, expiresIn, now), expiresIn, expiresAt: new Date(now.getTime() + expiresIn * 1000).toISOString() };
+    }
+    throw accounts.bad('对象不存在', 404);
   }
   _tosCheck(s, t, o) {
     if (o.deletedAt) return { ok: false, reason: '已删除' };
@@ -649,4 +721,10 @@ class Scheduler {
     return out;
   }
 }
-module.exports = { Scheduler, ACTIVE, RESUME, isInside, sizeText };
+function fmtStamp(iso) {
+  if (!iso) return '';
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const q = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + q(d.getMonth() + 1) + '-' + q(d.getDate()) + ' ' + q(d.getHours()) + ':' + q(d.getMinutes());
+}
+module.exports = { Scheduler, ACTIVE, RESUME, isInside, sizeText, fmtStamp };

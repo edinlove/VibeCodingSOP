@@ -153,3 +153,179 @@
 .v2m-api-msg { font-size: 12px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 .v2m-api-msg.is-err, .settings-page .is-err { color: #c62828; }
 .settings-page #v2mCfgFormats { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+
+/* 2026-12-26 二期反馈：② 转写记录页签全部深色（原左列表/右预览/分页/TOS/弹窗为白底）；
+   配色与 opt-file-tree / opt-section 一致：#2d2d2d 底、#383838 悬停、#4a4a4a 边框、#d0d0d0 文字 */
+.v2m-rec-left, .v2m-rec-right { background: #252525; border-color: #3a3a3a; color: #d0d0d0; }
+.v2m-rec-course { background: #2d2d2d; color: #bdbdbd; border-top-color: #383838; }
+.v2m-rec-row { border-bottom-color: #333; }
+.v2m-rec-row:hover { background: #2f2f2f; }
+.v2m-rec-row.is-on { background: #1f3552; box-shadow: inset 3px 0 0 #4a9eff; }
+.v2m-rec-line1 { color: #d8d8d8; }
+.v2m-rec-line2 { color: #909090; }
+.v2m-pager, .v2m-preview-head { background: #2a2a2a; border-color: #3a3a3a; color: #d0d0d0; }
+.v2m-preview-body { background: #1f1f1f; color: #d0d0d0; }
+.v2m-preview-body pre { color: #d0d0d0; }
+.v2m-md h1, .v2m-md h2, .v2m-md h3, .v2m-md h4 { color: #e6e6e6; }
+.v2m-md blockquote { background: #26303f; border-left-color: #4a6fa5; color: #b8c4d6; }
+.v2m-md td, .v2m-md th { border-color: #444; }
+.v2m-md th { background: #2a2a2a; }
+.v2m-md a { color: #7fb0ff; }
+.v2m-md code { background: #2d2d2d; color: #e0c080; }
+.v2m-tos { background: #232323; border-top-color: #3a3a3a; color: #c8c8c8; }
+.v2m-tos-key { color: #a8a8a8; }
+.v2m-rec-left .v2m-empty, .v2m-rec-right .v2m-empty, .v2m-tasks .v2m-empty, .v2m-tos .v2m-empty { color: #8a8a8a; }
+/* 记录页按钮与徽标 */
+.v2m-btn { border-color: #4a4a4a; background: #333; color: #d0d0d0; }
+.v2m-btn:hover:not(:disabled) { background: #3d3d3d; }
+.v2m-btn.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+.v2m-btn.primary:hover:not(:disabled) { background: #3a7bf5; }
+.v2m-btn.danger { color: #ff8a80; border-color: #6a3a3a; }
+.v2m-btn.danger:hover:not(:disabled) { background: #4a2a2a; }
+.v2m-badge { background: #333; color: #c8c8c8; border-color: #4a4a4a; }
+.v2m-badge.ok { background: #1f3a24; color: #8fd19e; border-color: #2f5a37; }
+.v2m-badge.run { background: #1f2f4a; color: #8fb4f0; border-color: #2f4a70; }
+.v2m-badge.bad { background: #4a2222; color: #ff9c94; border-color: #6a3a3a; }
+.v2m-badge.warn { background: #4a3a1f; color: #f0c080; border-color: #6a5530; }
+.v2m-link { color: #7fb0ff; }
+/* 任务表（含试识别任务列表）深色 */
+.v2m-table th { background: #2a2a2a; color: #bdbdbd; border-bottom-color: #3a3a3a; }
+.v2m-table td { border-bottom-color: #333; color: #d0d0d0; }
+.v2m-table tr:hover td { background: #2a2a2a; }
+.v2m-bar { background: #333; }
+.v2m-advice { color: #909090; }
+.v2m-err, .v2m-note.is-err { color: #ff8a80; }
+/* 弹窗（上下文 / 文件预览 / 确认 / 导出）深色 */
+.v2m-dialog, .v2m-confirm-box { background: #2a2a2a; color: #d0d0d0; border: 1px solid #444; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.v2m-dialog-head, .v2m-dialog-foot { border-color: #3a3a3a; }
+.v2m-dialog-foot .v2m-msg { color: #909090; }
+.v2m-dialog-body pre { color: #d0d0d0; }
+/* 工具栏“在新标签页打开”（刷新右侧；只在浮层内显示） */
+.v2m-newtab-btn[hidden] { display: none !important; }
+a.v2m-newtab-btn { text-decoration: none; }
+
+/* ===== 2026-12-26 三期（用户第 3 轮反馈，第 1/2/5/6 项样式） ===== */
+/* 第 3 项根因：.v2m-guide{display:flex} 等作者样式覆盖了 [hidden] 的 UA display:none，导致“没有可用账户”提示即使 hidden 也一直显示。
+   voice2md.css 只在 voice2md.html 加载；.v2m-overlay 用内联 style.display 控制，不受影响。 */
+[hidden] { display: none !important; }
+/* 第 6 项：模块间距紧凑（同 DeckScript：.ds-page gap 3px / padding 3px；记录页左右两列 gap 3px） */
+.v2m-container .ds-page { gap: 3px; padding: 3px; }
+.v2m-rec-split { gap: 3px; }
+#v2mTrialSection { margin: 0; }
+.v2m-cfg-body { padding: 6px 10px 8px; gap: 6px; }
+.v2m-path-row { padding: 3px 10px 5px; }
+/* 第 5 项：区域高度（原内联 flex 移到 CSS；任务状态表折叠时让出高度） */
+#v2mSectionDir { flex: 1 1 0; min-height: 0; }
+#v2mSectionTasks { flex: 1 1 0; min-height: 120px; }
+#v2mSectionTasks.is-collapsed { flex: 0 0 auto; min-height: 0; }
+#v2mSectionCfg.is-expanded > .v2m-cfg-body { max-height: 52vh; overflow: auto; }
+#v2mSectionCfg.is-collapsed > .opt-section-header, #v2mSectionTasks.is-collapsed > .opt-section-header, #v2mTrialSection.is-collapsed > .opt-section-header { border-bottom: 0; }
+#v2mTrials { max-height: 160px; overflow: auto; }
+/* 第 2 项：① 语音转写全部深色（识别服务下拉、API 档位卡片、输出格式复选框、高级里的下拉/复选框/数字框、工作目录树与已选列表、底部状态行） */
+.v2m-container { color: #d0d0d0; }
+#v2mPageTrans .opt-section-body, #v2mPageTrans .v2m-cfg-body { color: #d0d0d0; }
+#v2mPageTrans .v2m-row { color: #c8c8c8; }
+#v2mPageTrans .v2m-row > label.v2m-lbl { color: #a8a8a8; }
+.v2m-select { background: #262626; border-color: #4a4a4a; color: #d8d8d8; }
+.v2m-select option { background: #262626; color: #d8d8d8; }
+.v2m-select:focus { outline: 1px solid #4a9eff; outline-offset: 0; }
+.v2m-select:disabled { opacity: .6; }
+.v2m-row input[type=number] { background: #262626; border: 1px solid #4a4a4a; color: #d8d8d8; border-radius: 6px; padding: 3px 6px; font-size: 12px; }
+.v2m-container input[type=checkbox] { accent-color: #4a9eff; }
+.v2m-mode-card { background: #262626; border-color: #444; color: #d0d0d0; }
+.v2m-mode-card:hover { border-color: #5a5a5a; }
+.v2m-mode-card.is-on { background: #1f3552; border-color: #4a9eff; box-shadow: 0 0 0 1px #4a9eff inset; }
+.v2m-mode-card .gray { color: #909090; }
+.v2m-mode-card .red { color: #ff8a80; }
+.v2m-path-row { color: #b8b8b8; }
+.v2m-path { color: #d0d0d0; }
+.v2m-flag { background: #1f3552; border-color: #2f4a70; color: #8fb4f0; }
+.v2m-group { border-bottom-color: #333; }
+.v2m-group-head { background: #2a2a2a; color: #d8d8d8; }
+.v2m-group-head:hover { background: #333; }
+.v2m-caret, .v2m-group-meta, .v2m-audio-size, .v2m-audio-dur { color: #909090; }
+.v2m-ctx { color: #8fd19e; }
+.v2m-ctx.missing { color: #777; }
+.v2m-progress { color: #8fb4f0; }
+.v2m-audio { color: #d0d0d0; }
+.v2m-audio:hover { background: #2f2f2f; }
+.v2m-sel-group { border-bottom-color: #333; color: #d0d0d0; }
+.v2m-sel-item { color: #c8c8c8; }
+.v2m-sel-foot { padding: 6px 10px; border-top: 1px solid #3a3a3a; color: #909090; }
+.v2m-guide { border-color: #6a3a3a; background: #3a2222; color: #ffb4ab; }
+.v2m-note { color: #909090; }
+.v2m-note.is-warn { color: #f0c080; }
+.v2m-footer .v2m-sum { color: #d0d0d0; }
+#v2mPageTrans .v2m-empty, #v2mTrialSection .v2m-empty { color: #8a8a8a; }
+#v2mPageTrans .v2m-table th { background: #2a2a2a; }
+/* 第 4/5 项：试识别任务表 7 列（结果含“预览结果（md）/ 原始 JSON”，末尾“操作”列只有删除） */
+#v2mTrials .v2m-table th:nth-child(1) { width: 15%; } #v2mTrials .v2m-table th:nth-child(2) { width: 13%; } #v2mTrials .v2m-table th:nth-child(3) { width: 7%; }
+#v2mTrials .v2m-table th:nth-child(4) { width: 10%; } #v2mTrials .v2m-table th:nth-child(5) { width: 36%; } #v2mTrials .v2m-table th:nth-child(6) { width: 12%; }
+#v2mTrials .v2m-table th:nth-child(7) { width: 7%; }
+#v2mTrials .v2m-table td { vertical-align: middle; }
+#v2mTrials .v2m-ops .v2m-link { margin-right: 0; }
+.v2m-link.danger { color: #ff8a80; }
+.v2m-link.is-off { color: #666; cursor: default; text-decoration: none; }
+
+/* 2026-12-26 三期（CDP 截图复查）：③ 转写记录右侧 TOS 区标题行不逐字换行；试识别“结果”列文字与链接之间留间距 */
+.v2m-tos-head { flex-wrap: wrap; row-gap: 4px; }
+.v2m-tos-head > span, .v2m-tos-head > label, .v2m-tos-head > button { flex: none; white-space: nowrap; }
+.v2m-tos-head > #v2mTosMsg { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#v2mTrials .v2m-ops .v2m-link { margin-right: 0; margin-left: 12px; }
+
+/* ===== 2026-12-26 三期二期（第 7/8 项）：③ TOS 对象页签（Q1 A 左右两列 / Q2 只复制链接 / Q3 ② 中彻底搬走）与任务表 9 列（Q4 A） ===== */
+.v2m-container .ds-page.v2m-tos-page { gap: 3px; }
+.v2m-tos-split { display: flex; gap: 3px; flex: 1; min-height: 0; }
+.v2m-tos-left { flex: 0 0 42%; min-width: 340px; display: flex; flex-direction: column; border: 1px solid #3a3a3a; border-radius: 8px; overflow: hidden; background: #252525; color: #d0d0d0; }
+.v2m-tos-filters { padding: 5px 8px; border-bottom: 1px solid #333; flex: none; }
+.v2m-tos-list { flex: 1; min-height: 0; overflow: auto; }
+.v2m-tos-row { height: 46px; box-sizing: border-box; padding: 3px 10px; border-bottom: 1px solid #333; cursor: pointer; overflow: hidden; }
+.v2m-tos-row:hover { background: #2f2f2f; }
+.v2m-tos-row.is-on { background: #1f3552; box-shadow: inset 3px 0 0 #4a9eff; }
+.v2m-tos-row.is-deleted { opacity: .6; }
+.v2m-tos-l1 { display: flex; align-items: center; gap: 8px; height: 22px; min-width: 0; }
+.v2m-tos-l1 input { flex: none; margin: 0; }
+.v2m-tos-l1 .v2m-badge { flex: none; }
+.v2m-tos-l2 { font-size: 11px; color: #8a8a8a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 24px; }
+.v2m-tos-key { font-family: Consolas, Menlo, monospace; color: #a8a8a8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.v2m-tos-sp { flex: 1; }
+.v2m-tos-foot { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 4px; padding: 5px 8px; border-top: 1px solid #333; background: #1f1f1f; }
+.v2m-tos-foot > #v2mTosSum { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.v2m-tos-foot > span, .v2m-tos-foot > label, .v2m-tos-foot > button { flex: none; }
+.v2m-tos-right { flex: 1; min-width: 0; overflow: auto; border: 1px solid #3a3a3a; border-radius: 8px; background: #252525; color: #d0d0d0; padding: 12px; }
+.v2m-tos-right .v2m-empty { color: #8a8a8a; }
+.v2m-tos-detail-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.v2m-tos-detail-title { flex: 1; min-width: 0; font-family: Consolas, Menlo, monospace; font-size: 13px; font-weight: 600; word-break: break-all; color: #e0e0e0; }
+.v2m-tos-detail-head .v2m-badge { flex: none; }
+.v2m-tos-meta { border: 1px solid #333; border-radius: 6px; background: #1f1f1f; }
+.v2m-tos-kv { display: flex; gap: 8px; padding: 5px 10px; border-bottom: 1px solid #2f2f2f; font-size: 12px; line-height: 1.5; }
+.v2m-tos-kv:last-child { border-bottom: 0; }
+.v2m-tos-k { flex: 0 0 76px; color: #8a8a8a; }
+.v2m-tos-v { flex: 1; min-width: 0; word-break: break-word; }
+.v2m-tos-note { margin-top: 6px; font-size: 11px; line-height: 1.5; }
+.v2m-tos-err { color: #ff9c94; }
+.v2m-tos-warn { color: #f0c080; }
+.v2m-tos-link { margin-top: 10px; padding: 8px 10px; border: 1px solid #333; border-radius: 6px; background: #1f1f1f; }
+.v2m-tos-link-row { display: flex; align-items: center; gap: 8px; font-size: 12px; flex-wrap: wrap; }
+.v2m-tos-url { display: block; margin-top: 6px; padding: 6px 8px; background: #161616; border: 1px solid #333; border-radius: 4px; font-family: Consolas, Menlo, monospace; font-size: 11px; color: #9fb8d8; white-space: pre-wrap; word-break: break-all; }
+.v2m-tos-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+.v2m-note-link { cursor: pointer; text-decoration: underline dotted; }
+.v2m-note-link:hover { color: #4a9eff; }
+/* 任务表 9 列：课程/音频 20%、状态 13%、提交 11%、完成 11%、用时 8%、服务·档位 11%、输出格式 8%、结果 10%、说明 8% */
+#v2mTasks { overflow: auto; }
+.v2m-task-table th:nth-child(1) { width: 20%; } .v2m-task-table th:nth-child(2) { width: 13%; } .v2m-task-table th:nth-child(3) { width: 11%; }
+.v2m-task-table th:nth-child(4) { width: 11%; } .v2m-task-table th:nth-child(5) { width: 8%; } .v2m-task-table th:nth-child(6) { width: 11%; }
+.v2m-task-table th:nth-child(7) { width: 8%; } .v2m-task-table th:nth-child(8) { width: 10%; } .v2m-task-table th:nth-child(9) { width: 8%; }
+.v2m-task-table td { vertical-align: top; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2m-task-table td.v2m-ell > span[title], .v2m-task-table td.v2m-ell .v2m-err { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2m-task-table .v2m-task-ops { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2m-task-table .v2m-task-ops .v2m-link { margin-right: 6px; font-size: 11px; }
+.v2m-task-table .v2m-bar { min-width: 40px; }
+
+/* 2026-12-26 第 4 轮（用户需求 2）：voice2md 预览弹窗（上下文/单文件预览/导出/内置浏览）的关闭按钮与工具栏-设置页关闭按钮同一套样式与大小 */
+.v2m-dialog-head .settings-close-btn, .fb-header .settings-close-btn {
+  width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: #3a3a3a; border: 1px solid #4a4a4a; border-radius: 3px; color: #999;
+  font-size: 10px; cursor: pointer; transition: all 0.15s ease; user-select: none; line-height: 1; padding: 0;
+}
+.v2m-dialog-head .settings-close-btn:hover, .fb-header .settings-close-btn:hover { background: #e04040; border-color: #e04040; color: #fff; }

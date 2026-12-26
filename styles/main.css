@@ -4213,3 +4213,125 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
   text-align: left;
 }
 .plab-md-preview .hl-md-content th { background: #333; }
+
+/* 2026-12-26 voice2md 二期反馈：设置 → 大模型API / voice2md 的确认框（#v2mConfirmOverlay）
+   高于设置面板(1000)、浮层(1500)、主确认框(5000) */
+#v2mConfirmOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 6000;
+  background: rgba(0, 0, 0, .5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 2026-12-26 二期反馈：设置 → 配置，每个模块标题加左侧色条 + 标题底栏，模块之间分隔明显；
+   字号统一 14px（与“工作目录（可读写）配置”一致）。只作用于 #settingsPageConfig，其他页签不变。 */
+#settingsPageConfig .settings-group {
+  padding: 0 8px 8px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+#settingsPageConfig .settings-group-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: #ffffff;
+  margin: 0 -8px 8px;
+  padding: 6px 10px 6px 11px;
+  border-bottom: 1px solid var(--border-separator);
+  border-left: 3px solid #4a9eff;
+  background: rgba(74, 158, 255, .14);
+}
+#settingsPageConfig .settings-group-title .settings-source {
+  font-size: 11px;
+  font-weight: normal;
+  color: #909090;
+}
+
+/* 2026-12-26 二期：主页面（设置页）确认框内容样式。voice2md.css 只在 voice2md.html 加载，
+   原来 .v2m-confirm-box/-msg/-actions 没有定义，确认框被挤成窄条、文字溢出。与 voice2md.html 内一致（深色）。 */
+#v2mConfirmOverlay .v2m-confirm-box {
+  background: #2a2a2a;
+  color: #d0d0d0;
+  border: 1px solid #444;
+  border-radius: 10px;
+  padding: 16px 18px;
+  width: min(560px, 92vw);
+  box-sizing: border-box;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .6);
+}
+#v2mConfirmOverlay .v2m-confirm-msg {
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+#v2mConfirmOverlay .v2m-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* 2026-12-26 第 4 轮 设置 → 大模型API 重设计（Q1–Q10 A）：左列导航 + 独立可折叠账户卡片。
+   voice2md.css 不在主页面加载，原来 .v2m-api-* 没有定义，这里一并补齐（深色，与设置页一致）。 */
+.settings-api-page .v2m-muted { color: #888; font-size: 12px; }
+.settings-api-page .v2m-badge { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 11px; line-height: 18px; background: #333; color: #c8c8c8; border: 1px solid #4a4a4a; white-space: nowrap; }
+.settings-api-page .v2m-badge.warn { background: #4a3a1f; color: #f0c080; border-color: #6a5530; }
+.settings-api-page .v2m-badge.muted { color: #888; }
+.settings-api-page .v2m-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; flex: none; }
+.settings-api-page .v2m-dot.ok { background: #4caf50; }
+.settings-api-page .v2m-dot.bad { background: #e05252; }
+.settings-api-page .v2m-secret { font-family: Consolas, Menlo, monospace; color: #999; }
+.settings-api-page .v2m-api-split { display: flex; gap: 12px; flex: 1; min-height: 0; }
+.settings-api-page .v2m-api-list-pane { flex: 0 0 30%; min-width: 220px; display: flex; flex-direction: column; border: 1px solid #3a3a3a; border-radius: 8px; padding: 8px 10px; background: #242424; min-height: 0; }
+.settings-api-page .v2m-api-list { flex: 1; min-height: 0; overflow: auto; margin-top: 4px; }
+.settings-api-page .v2m-api-group { font-size: 12px; color: #888; margin: 8px 0 4px; font-weight: 600; }
+.settings-api-page .v2m-api-row { padding: 6px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.settings-api-page .v2m-api-row:hover { background: #2e2e2e; }
+.settings-api-page .v2m-api-row.is-active { background: #1f3552; border-color: #2f5a8a; }
+.settings-api-page .v2m-api-row.is-draft { border: 1px dashed #e0a040; }
+.settings-api-page .v2m-api-row.is-disabled .v2m-api-row-name { color: #888; }
+.settings-api-page .v2m-api-row.is-llm-disabled { cursor: default; opacity: .55; }
+.settings-api-page .v2m-api-row.is-llm-disabled:hover { background: transparent; }
+.settings-api-page .v2m-api-row-name { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #ddd; }
+.settings-api-page .v2m-api-row-sub { font-size: 11px; color: #888; margin-top: 2px; padding-left: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-api-page .v2m-api-row.is-bad-sub .v2m-api-row-sub { color: #d98a84; }
+.settings-api-page .v2m-api-empty-row { padding: 2px 8px; }
+.settings-api-page .v2m-api-cards { flex: 1; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.settings-api-page .v2m-api-empty { padding: 24px; color: #888; font-size: 12px; line-height: 1.8; }
+.settings-api-page .v2m-api-empty[hidden] { display: none !important; }
+.settings-api-page .v2m-api-sub { margin: 12px 0 6px; padding-top: 8px; border-top: 1px dashed #3a3a3a; font-size: 12px; font-weight: 600; color: #aaa; }
+.settings-api-page .v2m-api-status { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid #3a3a3a; margin-top: 10px; }
+.settings-api-page .v2m-api-msg { font-size: 12px; color: #999; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.settings-api-page .v2m-api-msg.is-err { color: #e07070; }
+/* 账户卡片 */
+.settings-api-page .v2m-acc-card { flex: 0 0 auto; border: 1px solid #3a3a3a; border-radius: 6px; background: #262626; }
+.settings-api-page .v2m-acc-card.is-open { border-color: #4a9eff; }
+.settings-api-page .v2m-acc-card.is-draft { border: 1px dashed #e0a040; }
+.settings-api-page .v2m-acc-card.is-disabled .v2m-acc-head { opacity: .62; }
+.settings-api-page .v2m-acc-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; user-select: none; min-height: 38px; box-sizing: border-box; }
+.settings-api-page .v2m-acc-name { font-weight: 600; color: #e6e6e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; min-width: 60px; flex: 0 1 auto; }
+.settings-api-page .v2m-acc-badges { display: flex; gap: 4px; flex: 0 0 auto; }
+.settings-api-page .v2m-acc-sub { color: #999; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.settings-api-page .v2m-acc-body { padding: 6px 12px 10px; border-top: 1px solid #3a3a3a; }
+.settings-api-page .v2m-acc-body[hidden] { display: none !important; }
+.settings-api-page .v2m-acc-notice { margin: 8px 0 6px; padding: 6px 10px; border: 1px solid #8a6d2b; background: #3a2f1a; color: #e6c46a; border-radius: 4px; font-size: 13px; }
+.settings-api-page .v2m-acc-notice[hidden] { display: none !important; }
+.settings-api-page .v2m-acc-link { margin-left: 10px; background: none; border: 0; color: #6cb0ff; cursor: pointer; padding: 0; font-size: 13px; text-decoration: underline; }
+.settings-api-page .v2m-acc-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #3a3a3a; }
+.settings-api-page .v2m-acc-dirty { color: #e6c46a; font-size: 12px; }
+.settings-api-page .v2m-acc-dirty[hidden] { display: none !important; }
+/* 折叠/展开按钮：与 Prompt 页 Optimization 模块标题一致（.opt-icon-btn + 14px 图标） */
+.settings-api-page .opt-icon-btn { width: 22px; height: 22px; border: none; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: 3px; padding: 0; flex: 0 0 auto; }
+.settings-api-page .opt-icon-btn img { width: 14px; height: 14px; }
+.settings-api-page .opt-icon-btn:hover { background: #3a3a3a; }
+/* 新增账户下拉（向上弹出，避免被列表底部裁切） */
+.settings-api-page .v2m-api-new-wrap { position: relative; }
+.settings-api-page .v2m-api-new-menu { position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; min-width: 240px; background: #2a2a2a; border: 1px solid #4a4a4a; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); padding: 4px; z-index: 40; }
+.settings-api-page .v2m-api-new-menu[hidden] { display: none !important; }
+.settings-api-page .v2m-api-new-menu .v2m-api-group { padding: 6px 10px 2px; margin: 0; }
+.settings-api-page .v2m-api-new-item { display: block; width: 100%; text-align: left; background: none; border: 0; color: #ddd; padding: 6px 10px; cursor: pointer; font-size: 13px; border-radius: 4px; }
+.settings-api-page .v2m-api-new-item:hover:not(:disabled) { background: #333; }
+.settings-api-page .v2m-api-new-item:disabled { color: #666; cursor: not-allowed; }

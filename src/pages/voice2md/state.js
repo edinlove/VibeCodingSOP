@@ -10,7 +10,8 @@ export const S = {
   scanDir: '',
   sel: new Set(),          // 已勾选音频的 rel（课程/文件名 或 单文件名）
   collapsed: new Set(),    // 折叠的课程 rel
-  cfg: { mode: 'idle', formats: ['md'], force: false, workers: 3, timeout: 1800 },
+  // 2026-12-26 第 5 轮：asrOptions 识别选项（ddc / ssd 可改，itn / punc 固定开），保存到 config.json
+  cfg: { mode: 'idle', formats: ['md'], force: false, workers: 3, timeout: 1800, asrOptions: { itn: true, punc: true, ddc: true, ssd: '300' } },
   cfgOpen: false,
   dirCollapsed: false,
   tasks: null,             // GET /api/voice2md/tasks
@@ -18,8 +19,10 @@ export const S = {
   taskSig: '',
   prevRunning: 0,
   records: { page: 1, limit: 30, account: 'all', format: 'all', status: 'all', q: '', total: 0, items: [], key: null, file: null, files: [] },
-  tos: null,
+  tos: null,               // GET /api/voice2md/tos
   tosSel: new Set(),
+  // 2026-12-26 三期（第 7 项）：页签 ③ TOS 对象（分页/筛选/选中/链接）
+  tosPage: 1, tosLimit: 30, tosQ: '', tosFilter: 'all', tosKey: null, tosLink: null,
   busy: false
 };
 export const ACTIVE = ['queued', 'uploading', 'transcoding', 'submitted', 'polling'];

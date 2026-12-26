@@ -2,7 +2,6 @@
 // 读写 <数据目录>/vcsop/voice2md/config.json（服务端 voice2md/store.js），三端共用。
 import { showToastMsg } from '../../core/ui/toast.js';
 const VH = 'x-vcsop-voice2md';
-const AH = 'x-vcsop-api';
 let last = null;
 function $(id) { return document.getElementById(id); }
 const toast = m => { try { showToastMsg(m); } catch (_) { /* 忽略 */ } };
@@ -69,40 +68,13 @@ function browse(id, field) {
     })
     .catch(e => note('系统对话框不可用：' + e.message + '。请在输入框中直接粘贴绝对路径。', true));
 }
-function confirmBox(text) {
-  return new Promise(resolve => {
-    const o = $('v2mConfirmOverlay'); $('v2mConfirmMsg').textContent = text;
-    o.style.display = 'flex';
-    const yes = $('v2mConfirmYes'), no = $('v2mConfirmNo');
-    const done = v => { o.style.display = 'none'; yes.onclick = null; no.onclick = null; o.onclick = null; resolve(v); };
-    yes.onclick = () => done(true); no.onclick = () => done(false);
-    o.onclick = ev => { if (ev.target === o) done(false); };
-  });
-}
-async function importLegacy() {
-  // 旧 ~/.voice2text/config.json 在运行服务电脑的 C 盘用户目录，页面直接粘贴内容（密钥只发给本机服务，不回显）
-  const text = window.prompt('打开旧 ~/.voice2text/config.json，把全部内容粘贴到这里（含 api_key、s3_*；旧文件不会被修改或删除）：', '') || '';
-  if (!text.trim()) return;
-  let cfg;
-  try { cfg = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) { note('不是合法 JSON：' + e.message, true); return; }
-  const ok = await confirmBox('将把 api_key 与 s3_* 写入新账户“火山引擎（导入）”（大模型API 页签），把 resource_id 写入本页 Resource ID；旧文件不删除。确定？');
-  if (!ok) return;
-  try {
-    await post('/api/accounts/save', { kind: 'asr', type: 'volcengine-seedasr', name: '火山引擎（导入）', enabled: true, setDefault: true,
-      settings: { resourceId: cfg.resource_id || 'volc.seedasr.auc' }, secrets: { apiKey: cfg.api_key || '', endpoint: cfg.s3_endpoint || '', bucket: cfg.s3_bucket || '', region: cfg.s3_region || 'cn-beijing', accessKey: cfg.s3_access_key || '', secretKey: cfg.s3_secret_key || '' } }, AH);
-    if (cfg.max_concurrent_tasks) { $('v2mCfgWorkers').value = String(Math.max(1, Math.min(8, parseInt(cfg.max_concurrent_tasks, 10) || 3))); }
-    await loadVoice2mdSettings();
-    note('已导入：api_key ' + (cfg.api_key ? '已写入' : '为空') + '；TOS ' + (cfg.s3_bucket ? '已写入' : '为空') + '。请到“大模型API”页签测试连接。');
-    toast('已导入旧配置');
-  } catch (e) { note('导入失败：' + e.message, true); }
-}
+// 2026-12-26 二期反馈：删除“导入旧配置…”（旧 Python ~/.voice2text/config.json 不再提供导入入口）
 export function initVoice2mdSettings() {
   const saveBtn = $('v2mCfgSaveBtn'); if (!saveBtn) return;
   saveBtn.addEventListener('click', save);
   $('v2mCfgDirResetBtn').addEventListener('click', async () => { $('v2mCfgDir').value = ''; await post('/api/voice2md/config', { resetWorkDir: true }).then(() => loadVoice2mdSettings()); note('工作目录已恢复默认'); toast('已恢复默认工作目录'); });
   $('v2mCfgDirBrowseBtn').addEventListener('click', () => browse('dir', 'v2mCfgDir'));
   $('v2mCfgFfmpegBrowseBtn').addEventListener('click', () => browse('ff', 'v2mCfgFfmpeg'));
-  $('v2mCfgImportBtn').addEventListener('click', importLegacy);
   $('v2mCfgManageBtn').addEventListener('click', () => { if (typeof window.__vcsopShowSettingsTab === 'function') window.__vcsopShowSettingsTab('api', {}); });
   loadVoice2mdSettings();
 }

@@ -1,4 +1,4 @@
-// 2026-12-26 voice2md 一期（B1：Voice2text → voice2md，Node 移植挂到 VCSOP 服务）测试。
+﻿// 2026-12-26 voice2md 一期（B1：Voice2text → voice2md，Node 移植挂到 VCSOP 服务）测试。
 // 全部使用本地 Mock 火山引擎识别 API 与 Mock S3（TOS），不产生真实费用、不访问公网。
 // 覆盖：格式与 Python 原版 golden 逐字一致（test/fixtures/voice2md/golden.json）、md 逐字稿、存疑清单、parseContext、
 // 缓存键（服务+档位+音频+上下文）、标准版后台轮询写回、闲时版不自动轮询（Q17 A，手动 check）、非默认服务命名不覆盖（Q24 A）、
@@ -316,6 +316,55 @@ test('闲时版不自动轮询（Q17 A）：提交后停在“已提交”，点
   assert.ok(fs.readFileSync(path.join(dir, '01-2.md'), 'utf8').includes('闲时版'));
 });
 
+// ───────── 2026-12-26 第 5 轮：识别选项可配置（DDC / 说话人分离版本）─────────
+test('识别选项：默认缓存键不变；config 归一化；非默认参数透传火山请求、独立缓存；scan 按识别选项区分徽标', async () => {
+  const crypto = require('crypto');
+  const base = { providerType: 'volcengine-seedasr', resourceId: 'volc.seedasr.auc', mode: 'standard', audioSha: 'a'.repeat(64), contextSha: 'c'.repeat(64) };
+  assert.strictEqual(store.asrKey(store.normalizeAsrOptions({})), '', '默认参数缓存键后缀为空');
+  assert.strictEqual(store.asrKey(store.normalizeAsrOptions({ itn: true, punc: true, ddc: true, ssd: '300' })), '');
+  assert.strictEqual(store.cacheKey(base), crypto.createHash('sha256').update([base.providerType, base.resourceId, base.mode, base.audioSha, base.contextSha].join('|')).digest('hex'), '默认参数与旧版缓存键逐字一致（已有结果继续命中）');
+  assert.strictEqual(store.asrKey({ ddc: false, ssd: '200' }), 'nodd+ssd200');
+  assert.strictEqual(store.cacheKey(Object.assign({}, base, { asrKey: 'nodd+ssd200' })), crypto.createHash('sha256').update([base.providerType, base.resourceId, base.mode, base.audioSha, base.contextSha].join('|') + '|o:nodd+ssd200').digest('hex'));
+  assert.notStrictEqual(store.cacheKey(Object.assign({}, base, { asrKey: store.asrKey({ ddc: false }) })), store.cacheKey(base));
+  assert.strictEqual(store.asrLabel({}), '默认');
+  assert.strictEqual(store.asrLabel({ ddc: false, ssd: '200' }), '无顺滑口语 · 说话人分离 2.0');
+  const s1 = calls.submit.find(x => x.id === stdTask.requestId);
+  assert.strictEqual(s1.body.request.enable_itn, true, '默认请求 ITN 开');
+  assert.strictEqual(s1.body.request.enable_punc, true, '默认请求标点开');
+  assert.strictEqual(s1.body.request.enable_ddc, true, '默认请求顺滑口语开（与原固定值一致）');
+  assert.strictEqual(s1.body.request.ssd_version, '300');
+  let r = await post('/api/voice2md/config', { asrOptions: { ddc: false, ssd: '200', itn: 'x' } }, W());
+  let c = json(r).config.asrOptions;
+  assert.strictEqual(c.ddc, false);
+  assert.strictEqual(c.ssd, '200');
+  assert.strictEqual(c.itn, true, 'ITN 非布尔值归一化为默认开');
+  r = await post('/api/voice2md/config', { asrOptions: { ssd: '999' } }, W());
+  assert.strictEqual(json(r).config.asrOptions.ssd, '300', '非法说话人版本回退 300');
+  r = await post('/api/voice2md/scan', { accountId: MAIN.id, asrOptions: { ddc: false, ssd: '300' } }, W());
+  assert.strictEqual(json(r).groups.find(x => x.name === '01 课').audio[0].cache.standard, null, '未用过的识别选项：无缓存徽标');
+  r = await post('/api/voice2md/submit', { accountId: MAIN.id, items: [{ folder: '01 课', audio: '01.m4a' }], mode: 'standard', formats: ['md'], asrOptions: { ddc: false, ssd: '200' } }, W());
+  assert.strictEqual(json(r).accepted, 1, '非默认识别选项不命中默认参数缓存');
+  const t = await waitFor(async () => { const x = json(await get('/api/voice2md/tasks')).tasks.find(y => y.asrDefault === false); return x && x.status === 'done' && x; }, 15000, '自定义识别选项任务完成');
+  const s2 = calls.submit.find(x => x.id === t.requestId);
+  assert.strictEqual(s2.body.request.enable_ddc, false, '请求 enable_ddc=false');
+  assert.strictEqual(s2.body.request.ssd_version, '200', '请求 ssd_version=200');
+  assert.strictEqual(s2.body.request.enable_itn, true);
+  assert.strictEqual(s2.body.request.enable_punc, true);
+  assert.strictEqual(s2.body.request.enable_speaker_info, true);
+  assert.strictEqual(s2.body.request.show_utterances, true);
+  assert.strictEqual(t.asrLabel, '无顺滑口语 · 说话人分离 2.0', '任务表副行显示识别选项');
+  assert.deepStrictEqual(t.outputs.map(o => o.name).sort(), ['01-3-存疑清单.md', '01-3.md'], '01.md / 01-2.md 已属于其他任务 → 换名 -3，不覆盖');
+  r = await post('/api/voice2md/scan', { accountId: MAIN.id, asrOptions: { ddc: false, ssd: '200' } }, W());
+  assert.ok(json(r).groups.find(x => x.name === '01 课').audio[0].cache.standard, '同一识别选项有缓存徽标');
+  r = await post('/api/voice2md/submit', { accountId: MAIN.id, items: [{ folder: '01 课', audio: '01.m4a' }], mode: 'standard', formats: ['md'], asrOptions: { ddc: false, ssd: '200' } }, W());
+  assert.strictEqual(json(r).cached, 1, '同一识别选项第二次缓存命中');
+  r = await post('/api/voice2md/submit', { accountId: MAIN.id, items: [{ folder: '01 课', audio: '01.m4a' }], mode: 'standard', formats: ['md'] }, W());
+  assert.strictEqual(json(r).cached, 1, '默认参数仍命中默认缓存');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'voice2md.html'), 'utf8');
+  for (const id of ['v2mOptDdc', 'v2mOptSsd', 'v2mOptNote']) assert.ok(html.includes('id="' + id + '"'), '识别选项控件 ' + id);
+  const tf = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'voice2md', 'transfer.js'), 'utf8');
+  for (const s of ['normAsr(', 'asrIsDefault(', 'persistAsrOptions()', 'asrOptions: S.cfg.asrOptions', 't.asrDefault === false']) assert.ok(tf.includes(s), 'transfer.js 含 ' + s);
+});
 // ───────── 记录 / TOS ─────────
 test('records：按格式/状态/课程筛选与分页；失败任务（无输出）作为“失败”行', async () => {
   let r = await post('/api/voice2md/records', { format: 'md', limit: 10 }, W());
@@ -328,6 +377,40 @@ test('records：按格式/状态/课程筛选与分页；失败任务（无输�
   assert.ok(j.items.every(x => x.accountName === '火山引擎 备用'));
   r = await post('/api/voice2md/records', { page: 2, limit: 2 }, W());
   assert.strictEqual(json(r).page, 2);
+});
+// ───────── 三期二期：③ TOS 对象页签（第 7 项）与任务表 9 列（第 8 项）─────────
+test('③ TOS 对象：条目 state/resultMd/关联任务字段；tos-link 24 小时预签名（非 voice2md/ 403、不存在 404、不访问网络）', async () => {
+  const tl = json(await get('/api/voice2md/tos'));
+  const stdObj = tl.items.find(o => o.taskKey === stdTask.key);
+  const idleObj = tl.items.find(o => o.taskKey && o.audio && o.mode === 'idle' && !o.deletedAt);
+  assert.ok(stdObj && idleObj);
+  assert.strictEqual(stdObj.state, 'deletable');
+  assert.strictEqual(idleObj.state, 'deletable');
+  assert.ok(stdObj.resultMd && /\.md$/.test(stdObj.resultMd) && !/-存疑清单\.md$/.test(stdObj.resultMd), 'resultMd 指向 md 逐字稿（不是存疑清单）');
+  assert.ok(fs.existsSync(stdObj.resultMd));
+  assert.strictEqual(stdObj.requestId, stdTask.requestId);
+  assert.strictEqual(stdObj.taskStatus, 'done');
+  assert.ok(stdObj.finishedAt && stdObj.utterances > 0 && stdObj.speakers >= 1);
+  assert.strictEqual(stdObj.folder, '01 课');
+  // 任务表（第 8 项）：输出格式 / 结果句数 / 提交时间
+  const st = json(await get('/api/voice2md/tasks')).tasks.find(x => x.key === stdTask.key);
+  assert.deepStrictEqual(st.formats, ['md', 'srt']);
+  assert.ok(st.createdAt && st.utterances > 0 && st.speakers >= 1);
+  // 24 小时预签名 GET：纯本地签名
+  let r = await get('/api/voice2md/tos-link?key=' + encodeURIComponent('api/accounts.json'));
+  assert.strictEqual(r.status, 403, r.body.toString());
+  r = await get('/api/voice2md/tos-link?key=' + encodeURIComponent('voice2md/0000.mp3'));
+  assert.strictEqual(r.status, 404);
+  const n0 = calls.put + calls.head + calls.del.length;
+  r = await get('/api/voice2md/tos-link?key=' + encodeURIComponent(stdObj.key));
+  assert.strictEqual(r.status, 200, r.body.toString());
+  const j = json(r);
+  assert.ok(j.url.includes('demo-bucket') && j.url.includes('X-Amz-Expires=86400') && j.url.includes('&X-Amz-Signature='), j.url);
+  assert.strictEqual(j.expiresIn, 86400);
+  assert.ok(new Date(j.expiresAt).getTime() - Date.now() > 86000 * 1000, '有效至 24 小时后');
+  assert.strictEqual(calls.put + calls.head + calls.del.length, n0, '生成链接不发任何网络请求');
+  r = await post('/api/voice2md/tos-link', {}, W());
+  assert.strictEqual(r.status, 405, 'GET 接口不接受 POST');
 });
 test('TOS 删除前校验（第 18 节）：本地结果缺失 → 不可删除并跳过；结果完整的 → 删除成功并标已删除', async () => {
   // 删掉闲时版任务的本地输出，模拟“本地结果缺失”
@@ -373,12 +456,99 @@ test('付费试识别：结果不写回测试文件夹（Q31 A），试识别任
   assert.deepStrictEqual(after.filter(n => !before.has(n)).sort(), ['中文模糊.mp3', '中英混合.m4a'], '只从 seeds 复制了测试音频，没有新增转写输出');
   assert.deepStrictEqual(after.filter(n => /\.(md|txt|srt|lrc|json)$/i.test(n)), [], '测试文件夹没有新增输出');
   assert.ok(t.result && fs.existsSync(t.result), '原始结果保存在 results/');
+  // 2026-12-26 三期（第 4 项）：试识别完成生成 md 逐字稿（与 ① 默认输出格式 md 一致），“预览结果”打开 md
+  assert.ok(t.resultMd && fs.existsSync(t.resultMd) && t.resultMd.endsWith('.md'), 'md 逐字稿生成在 results/：' + t.resultMd);
+  const mdText = fs.readFileSync(t.resultMd, 'utf8');
+  assert.match(mdText.split('\n')[0], /^# 中文模糊$/);
+  assert.match(mdText.split('\n')[2], /^> 来源：中文模糊\.mp3 · — · 服务 火山引擎 SeedASR（主） · 标准版 · 说话人分离是 · 转写时间 /);
+  assert.ok(mdText.includes('## 说话人0\n\n- [00:00:00] 今天我们来讲宏观经济学。'), 'md 按说话人分段');
+  assert.deepStrictEqual(after.filter(n => /\.md$/i.test(n)), [], '试识别 md 不写回测试文件夹');
   const rec = json(await post('/api/voice2md/records', {}, W()));
   assert.ok(!rec.items.some(x => String(x.path || '').includes('testfiles')), '记录页不含试识别');
   const tv = json(await get('/api/voice2md/tasks'));
   assert.ok(!tv.tasks.some(x => x.trial), '任务表不含试识别');
   assert.ok(tv.trials.some(x => x.key === key));
+  assert.ok(tv.trials.find(x => x.key === key).resultMd === t.resultMd, 'trials 返回 resultMd');
+  const rr = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'voice2md', 'records.js'), 'utf8');
+  assert.ok(/data-trial-md=/.test(rr) && /预览结果<\/span>/.test(rr) && /原始 JSON<\/span>/.test(rr), '记录页“预览结果”= md，“原始 JSON”另列');
 });
+// ───────── 三期（2026-12-26 用户第 3 轮反馈）─────────
+test('三期：账户停用/启用（只改 enabled，写前备份；停用后不出现在可用账户里；写接口 403 / GET 405）', async () => {
+  let r = await post('/api/accounts/enable', { id: BACKUP.id, enabled: false });
+  assert.strictEqual(r.status, 403, '无 Origin 的写接口被拒');
+  r = await get('/api/accounts/enable');
+  assert.strictEqual(r.status, 405);
+  r = await post('/api/accounts/enable', { id: MAIN.id, enabled: false }, Object.assign(W(), { 'x-vcsop-api': '1' }));
+  assert.strictEqual(r.status, 200, r.body.toString());
+  assert.strictEqual(json(r).account.enabled, false);
+  const st = json(await get('/api/voice2md/status'));
+  assert.strictEqual(st.accounts.asr, 1, '停用主账户后只剩备用账户可用（1 个）');
+  const l = json(await get('/api/accounts'));
+  const m = l.accounts.find(a => a.id === MAIN.id);
+  assert.strictEqual(m.enabled, false);
+  assert.strictEqual(m.isDefault, true, '默认标记保留');
+  assert.strictEqual(m.secretsConfigured.apiKey, true, '凭据不删除');
+  const bk = fs.readdirSync(accounts.paths(WORK).backupDir || V2M);
+  assert.ok(bk.some(f => f.includes('accounts.json') && f.endsWith('.disable.bak')), '停用前备份 accounts.json.<ts>.disable.bak');
+  r = await post('/api/accounts/enable', { id: BACKUP.id, enabled: false }, Object.assign(W(), { 'x-vcsop-api': '1' }));
+  assert.strictEqual(json(r).account.enabled, false);
+  assert.strictEqual(json(await get('/api/voice2md/status')).accounts.asr, 0, '全部停用 → 0 个可用账户');
+  r = await post('/api/accounts/enable', { id: MAIN.id, enabled: true }, Object.assign(W(), { 'x-vcsop-api': '1' }));
+  assert.strictEqual(json(r).account.enabled, true);
+  r = await post('/api/accounts/enable', { id: BACKUP.id, enabled: true }, Object.assign(W(), { 'x-vcsop-api': '1' }));
+  assert.strictEqual(json(r).account.enabled, true);
+  assert.ok(json(await get('/api/voice2md/status')).accounts.asr >= 2);
+  r = await post('/api/accounts/enable', { id: 'nope', enabled: true }, Object.assign(W(), { 'x-vcsop-api': '1' }));
+  assert.strictEqual(r.status, 404);
+});
+test('三期：试识别“删除”删除记录与本机 md/json（运行中不可删；转写任务不经此接口删）', async () => {
+  const tv = json(await get('/api/voice2md/tasks'));
+  const tr = tv.trials.find(x => x.status === 'done');
+  assert.ok(tr && tr.resultMd && fs.existsSync(tr.resultMd) && fs.existsSync(tr.result));
+  const real = tv.tasks.find(x => x.status === 'done');
+  assert.ok(real, '已有转写任务');
+  let r = await post('/api/voice2md/trial-delete', { keys: [tr.key, 'nope', real.key] }, W());
+  assert.strictEqual(r.status, 200, r.body.toString());
+  const j = json(r);
+  assert.deepStrictEqual(j.removed, [tr.key]);
+  assert.strictEqual(j.skipped.length, 2);
+  assert.ok(!fs.existsSync(tr.result) && !fs.existsSync(tr.resultMd), '本机 results/ 中 JSON 与 MD 同时删除');
+  const tv2 = json(await get('/api/voice2md/tasks'));
+  assert.ok(!tv2.trials.some(x => x.key === tr.key));
+  const tasks = JSON.parse(fs.readFileSync(store.paths(WORK).tasks, 'utf8'));
+  assert.ok(!tasks.tasks[tr.key], 'tasks.json 条目已删除');
+  assert.ok(tasks.tasks[real.key], '转写任务保留');
+  assert.ok(tv2.tasks.some(x => x.key === real.key));
+});
+test('三期 UI：① 深色、[hidden] 兜底、三处标题行图标折叠（复用 Prompt 页）、大模型API“保存”后的停用/启用', async () => {
+  const ROOT = path.join(__dirname, '..');
+  const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+  const vh = rd('voice2md.html');
+  for (const id of ['v2mCfgToggle', 'v2mTasksToggle', 'v2mTrialsToggle']) {
+    assert.ok(new RegExp('<button type="button" class="opt-icon-btn opt-section-toggle" id="' + id + '"[^>]*><img src="assets/icon-template-expand-(up|down)\.png"').test(vh), id + ' 为图标按钮（复用 Prompt 页）');
+  }
+  assert.ok(!/id="v2mCfgToggle">展开</.test(vh) && !/id="v2mCfgToggle">收起</.test(vh), '转写配置不再用文字“展开/收起”');
+  assert.ok(/id="v2mCfgBody"[^>]*hidden|class="opt-section-body v2m-cfg-body" id="v2mCfgBody" hidden/.test(vh));
+  const fd = rd('src/core/ui/fold.js');   // 第 4 轮：fold.js 挪到共享层 src/core/ui/
+  assert.ok(/opt-section-toggle/.test(fd) && /icon-template-expand-up.png/.test(fd) && /icon-template-expand-down.png/.test(fd), '折叠状态切换图标');
+  const trj = rd('src/pages/voice2md/transfer.js');
+  assert.ok(trj.indexOf("section: $('v2mSectionCfg')") > 0 && trj.indexOf("section: $('v2mSectionTasks')") > 0 && trj.split('createFold(').length - 1 >= 2, '转写配置 / 任务状态表接入折叠');
+  assert.ok(rd('src/pages/voice2md/records.js').indexOf("section: $('v2mTrialSection')") > 0, '试识别任务接入折叠');
+  assert.ok(/data-trial-del=/.test(rd('src/pages/voice2md/records.js')) && /trial-delete/.test(rd('src/pages/voice2md/records.js')), '试识别每行删除按钮');
+  const vcss = rd('styles/voice2md.css');
+  assert.ok(vcss.indexOf('[hidden] { display: none !important; }') >= 0, '[hidden] 兜底（修复 .v2m-guide{display:flex} 覆盖 hidden 导致“没有可用账户”提示一直显示）');
+  assert.ok(vcss.indexOf('.v2m-select { background: #262626') >= 0 && vcss.indexOf('.v2m-mode-card { background: #262626') >= 0 && vcss.indexOf('.v2m-mode-card.is-on { background: #1f3552') >= 0, '识别服务下拉 / API 档位深色');
+  assert.ok(vcss.indexOf('accent-color: #4a9eff') >= 0 && vcss.indexOf('.v2m-row input[type=number] { background: #262626') >= 0, '复选框与高级数字框深色');
+  assert.ok(vcss.indexOf('.v2m-container .ds-page { gap: 3px; padding: 3px; }') >= 0 && vcss.indexOf('.v2m-rec-split { gap: 3px; }') >= 0, '模块间距同 DeckScript');
+  const tr = rd('src/pages/voice2md/transfer.js');
+  assert.ok(!/'（缺 ' + (missingOf(a).join('、') || '启用')/.test(tr) && /'已停用'/.test(tr), '提示不再出现“缺 启用”');
+  const idx = rd('index.html');
+  const is = idx.indexOf('data-el="saveBtn"'), it = idx.indexOf('data-el="toggleBtn"');
+  assert.ok(is > 0 && it > is, '第 4 轮：卡片底部“停用/启用”按钮仍在“保存”之后');
+  const aa = rd('src/pages/main/apiAccounts.js');
+  assert.ok(aa.indexOf('/api/accounts/enable') > 0 && /toggleEnabled/.test(aa) && /function updateToggle/.test(aa), '绑定启用/停用');
+});
+
 test('路径越界：file / context / reveal 只允许数据目录或已打开的工作目录内', async () => {
   const r = await get('/api/voice2md/file?path=' + encodeURIComponent(path.join(BASE, 'nope.md')));
   assert.ok(r.status === 403 || r.status === 404, '越界 → ' + r.status);
@@ -396,4 +566,115 @@ test('取消排队任务（未提交不产生费用）；提交路径越界被�
   const j = json(r);
   assert.strictEqual(j.accepted, 0);
   assert.strictEqual(j.errors.length, 1);
+});
+// ───────── 二期 UI 反馈（2026-12-26）─────────
+test('二期 UI：浮层左侧页头已删除（三期：刷新右侧“在新标签页打开”也已删除）；设置确认框可见', async () => {
+  const ROOT = path.join(__dirname, '..');
+  const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+  const idx = rd('index.html');
+  const head = idx.slice(idx.indexOf('id="voice2mdOverlay"'), idx.indexOf('id="voice2mdIframe"'));
+  assert.ok(head.length > 0, 'voice2mdOverlay 后紧跟 voice2mdIframe');
+  assert.ok(!/plab-page-head|voice2mdCloseBtn|voice2mdNewTabLink/.test(head), '浮层左侧竖条页头（标题/新标签页/关闭）已删除');
+  assert.ok(/class="v2m-overlay" id="v2mConfirmOverlay"/.test(idx), '设置页确认框使用 .v2m-overlay（有定位/遮罩）');
+  assert.ok(!/v2m-confirm-overlay/.test(idx));
+  const css = rd('styles/main.css');
+  assert.ok(/#v2mConfirmOverlay \{[^}]*z-index: 6000/.test(css), '确认框层级高于设置面板(1000)与浮层(1500)');
+  assert.ok(!/v2mAccTrialClip|v2mCfgImportBtn|火山引擎费用页|对象存储控制台|截取前 15 秒（ffmpeg 可用时）/.test(idx), '去掉截取 15 秒、导入旧配置、费用页、对象存储控制台按钮');
+  assert.ok(/settings-btn-primary" type="button" data-el="trialBtn"/.test(idx) && /data-el="trialGo"/.test(idx), '试识别按钮 primary + 去 ② 转写记录 查看');
+  assert.ok(/data-el="trialNote"/.test(idx), '试识别按钮旁有结果查看位置说明');
+  const vh = rd('voice2md.html');
+  const ir = vh.indexOf('id="v2mRefresh"'), ic = vh.indexOf('id="v2mClose"');
+  assert.ok(ir > 0 && ic > ir, '三期：刷新右侧直接是关闭（“在新标签页打开”已删除）');
+  assert.ok(!/v2mNewTab/.test(vh) && !/v2mNewTab/.test(rd('src/pages/voice2md/index.js')), '三期：刷新右侧“在新标签页打开”按钮与显示逻辑已删除');
+  const vcss = rd('styles/voice2md.css');
+  assert.ok(/\.v2m-rec-left, \.v2m-rec-right \{ background: #252525/.test(vcss), '② 转写记录深色');
+  assert.ok(/\.v2m-preview-body \{ background: #1f1f1f/.test(vcss) && /\.v2m-tos \{ background: #232323/.test(vcss), '预览与 TOS 深色');
+  assert.ok(/#settingsPageConfig \.settings-group-title \{[^}]*font-size: 14px/.test(css), '配置页模块标题 14px 明显标题');
+  const aa = rd('src/pages/main/apiAccounts.js');
+  assert.ok(!/clip:\s*clip/.test(aa) && !/v2mAccTrialClip/.test(aa), '试识别不再传 clip');
+  assert.ok(/vcsop-voice2md-open-records/.test(aa) && /'vcsop-voice2md-open-records', openRecordsTab/.test(rd('src/pages/main/voice2mdPanel.js')) && /VOICE2MD_SHOW_TAB/.test(rd('src/pages/voice2md/index.js')), '去 ② 转写记录 消息链路');
+  assert.ok(!/importLegacy/.test(rd('src/pages/main/voice2mdSettings.js')), '删除导入旧配置代码');
+});
+
+// ───────── 三期二期 UI（2026-12-26 第 7/8 项）─────────
+test('三期（第 7/8 项）UI：③ TOS 对象页签（② 中彻底搬走、Q3 不留提示；Q2 不做播放器）；任务表 9 列、无“操作”列（Q4 A）', () => {
+  const ROOT = path.join(__dirname, '..');
+  const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+  const vh = rd('voice2md.html');
+  assert.ok(/id="v2mTabTos"[^>]*>③ TOS 对象</.test(vh));
+  assert.ok(/id="v2mPageTos"/.test(vh) && /class="v2m-tos-split"/.test(vh) && /id="v2mTosDetail"/.test(vh));
+  const recStart = vh.indexOf('<!-- ========== 页签 ②');
+  const rec = vh.slice(recStart, vh.indexOf('<!-- ========== 页签 ③'));
+  assert.ok(!/id="v2mTos"/.test(rec) && !/TOS 对象（/.test(rec) && !/v2m-tos/.test(rec), '② 转写记录中 TOS 区彻底删除（Q3，不留提示）');
+  for (const id of ['v2mTosFilter', 'v2mTosSearch', 'v2mTosClear', 'v2mTosCount', 'v2mTosList', 'v2mTosSum', 'v2mTosPrev', 'v2mTosPage', 'v2mTosNext', 'v2mTosAll', 'v2mTosDel', 'v2mTosDetail']) assert.ok(vh.includes('id="' + id + '"'), id);
+  const tj = rd('src/pages/voice2md/tos.js');
+  assert.ok(/export function initTos/.test(tj) && /export async function refreshTosTab/.test(tj), 'tos.js 导出 initTos / refreshTosTab');
+  assert.ok(/tos-link/.test(tj) && /data-tos-copy/.test(tj) && /不做播放器/.test(tj), 'Q2：只“复制 24 小时链接”');
+  assert.ok(!/<audio/.test(tj), 'Q2：不做播放器');
+  assert.ok(/data-tos-md/.test(tj) && /data-tos-del-one/.test(tj), '详情：预览结果 md / 删除此对象');
+  const ij = rd('src/pages/voice2md/index.js');
+  assert.ok(/switchTab\('tos'\)/.test(ij) && /initTos\(dialogs\)/.test(ij) && /v2mTabTos/.test(ij));
+  const rj = rd('src/pages/voice2md/records.js');
+  assert.ok(!/loadTos|renderTos|deleteTos|v2mTosList/.test(rj), '② 中 TOS 绑定与函数已删除');
+  assert.ok(/③ TOS 对象/.test(rj), '试识别删除文案指向 ③');
+  const tr = rd('src/pages/voice2md/transfer.js');
+  const rt = tr.slice(tr.indexOf('export function renderTasks() {'), tr.indexOf('export function startTasksPolling() {'));
+  assert.strictEqual((rt.match(/<th>/g) || []).length, 9, '任务表 9 列');
+  assert.ok(!/<th>操作<\/th>/.test(rt) && !/data-prev=/.test(rt) && !/打开文件夹/.test(rt), 'Q4 A：去掉操作列（预览/打开文件夹在 ② 转写记录）');
+  for (const h of ['提交时间', '完成时间', '用时', '输出格式', '结果']) assert.ok(rt.includes('<th>' + h + '</th>'), h);
+  assert.ok(/data-op="cancel"/.test(rt) && /data-op="retry"/.test(rt) && /data-op="check"/.test(rt), '取消/重试/查询结果并入状态列');
+  assert.ok(/detail: 'tos'/.test(tr), '#v2mTosNote 点击跳 ③');
+  const vcss = rd('styles/voice2md.css');
+  assert.ok(/\.v2m-tos-split \{ display: flex/.test(vcss) && /\.v2m-tos-left \{ flex: 0 0 42%/.test(vcss) && /\.v2m-tos-row\.is-on \{ background: #1f3552/.test(vcss), '③ 页深色左右两列');
+  assert.ok(/\.v2m-task-table th:nth-child\(9\) \{ width: 8%; \}/.test(vcss));
+});
+
+// ───────── 第 4 轮（2026-12-26）─────────
+test('第 4 轮 需求 1：单文件预览 / 打开文件夹允许数据目录以外的任意本地路径（any=1 / any:true）', async () => {
+  const outside = fs.mkdtempSync(path.join(TMPROOT, 'v2m-outside-'));
+  const md = path.join(outside, '中文模糊-存疑清单.md');
+  fs.writeFileSync(md, '# 存疑\n\n- 第 1 句\n', 'utf8');
+  const noAny = await get('/api/voice2md/file?path=' + encodeURIComponent(md));
+  assert.strictEqual(noAny.status, 403, '不带 any 仍限制在数据目录/工作目录内');
+  const ok = await get('/api/voice2md/file?path=' + encodeURIComponent(md) + '&any=1');
+  assert.strictEqual(ok.status, 200);
+  const j = json(ok);
+  assert.strictEqual(j.name, '中文模糊-存疑清单.md');
+  assert.ok(j.content.includes('存疑'));
+  const rel = await get('/api/voice2md/file?path=' + encodeURIComponent('中文模糊-存疑清单.md') + '&any=1');
+  assert.strictEqual(rel.status, 403, '相对路径拒绝');
+  const missing = await post('/api/voice2md/reveal', { path: path.join(outside, 'nope'), any: true }, W());
+  assert.strictEqual(missing.status, 404, '不存在的路径 → 404（不会打开任何窗口）');
+  const bin = path.join(outside, 'a.mp3'); fs.writeFileSync(bin, 'x');
+  const b = await get('/api/voice2md/file?path=' + encodeURIComponent(bin) + '&any=1');
+  assert.strictEqual(b.status, 400, '预览仍限 md/txt/srt/lrc/json');
+  const ij = fs.readFileSync(path.join(path.join(__dirname, '..'), 'src/pages/voice2md/index.js'), 'utf8');
+  const rj = fs.readFileSync(path.join(path.join(__dirname, '..'), 'src/pages/voice2md/records.js'), 'utf8');
+  assert.ok(ij.includes("encodeURIComponent(path) + '&any=1'") && ij.includes('{ path: filePath, any: true }'), '前端单文件预览/打开文件夹带 any');
+  assert.ok(rj.includes("encodeURIComponent(path) + '&any=1'"), '② 转写记录预览带 any');
+  fs.rmSync(outside, { recursive: true, force: true });
+});
+
+test('第 4 轮 需求 2 / 大模型API 重设计（Q1–Q10 A）UI 静态断言', async () => {
+  const rd = p => fs.readFileSync(path.join(path.join(__dirname, '..'), p), 'utf8');
+  const vh = rd('voice2md.html');
+  for (const id of ['v2mCtxClose', 'v2mFileClose', 'v2mExpClose', 'v2mbClose']) assert.ok(vh.includes('class="settings-close-btn" id="' + id + '"'), '关闭按钮=设置页同款：' + id);
+  assert.ok(vh.includes('class="prompt-close-btn" id="v2mClose"'), '浮层页头关闭不变');
+  const vcss = rd('styles/voice2md.css');
+  assert.ok(/.v2m-dialog-head .settings-close-btn, .fb-header .settings-close-btn \{[^}]*width: 18px; height: 18px/.test(vcss), 'voice2md.css 关闭按钮 18×18（与设置页 .settings-close-btn 一致）');
+  const idx = rd('index.html');
+  const a = idx.indexOf('id="settingsPageApi"'); const b = idx.indexOf('id="settingsPageAppearance"');
+  assert.ok(a > 0 && b > a);
+  const api = idx.slice(a, b);
+  for (const k of ['<template id="v2mApiCardTpl">', 'id="v2mApiNewBtn"', 'id="v2mApiNewMenu"', 'data-f="name"', 'data-el="fold"', 'opt-section-toggle', 'data-el="saveBtn"', 'data-el="notice"', '取消新增', 'data-el="toggleBtn"', 'data-el="deleteBtn"']) assert.ok(api.includes(k), k);
+  assert.ok(!/id="v2mAccSaveBtn"/.test(api) && !/id="v2mAccName"/.test(api), '旧单一表单 id 已移除');
+  const ids = (api.match(/\bid="[^"]+"/g) || []);
+  const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+  assert.deepStrictEqual(dup, [], '大模型API 区块内 id 不重复');
+  const aj = rd('src/pages/main/apiAccounts.js');
+  for (const k of ['vcsop.api.openId', 'localStorage', 'cancelDraft', 'startDraft', 'closeOthers', 'beforeunload', '阶段 D 启用', '尚未保存，放弃']) assert.ok(aj.includes(k), k);
+  assert.ok(/import \{ createFold \} from '\.\.\/\.\.\/core\/ui\/fold\.js'/.test(aj), '复用共享 fold.js');
+  assert.ok(fs.existsSync(path.join(path.join(__dirname, '..'), 'src/core/ui/fold.js')) && !fs.existsSync(path.join(path.join(__dirname, '..'), 'src/pages/voice2md/fold.js')), 'fold.js 已挪到 core/ui');
+  const mc = rd('styles/main.css');
+  assert.ok(/.settings-api-page .v2m-acc-card/.test(mc) && /.settings-api-page .opt-icon-btn/.test(mc) && /.settings-api-page .v2m-api-new-menu/.test(mc), 'main.css 含卡片/折叠按钮/新增下拉样式（主页面不加载 voice2md.css）');
 });

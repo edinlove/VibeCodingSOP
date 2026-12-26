@@ -1,12 +1,14 @@
 // 2026-12-26 voice2md 一期：页签 ② 转写记录（方案第 13.6、13.7、18 节）。
 // 左列 HistoryLog 式列表（按可用高度算每页条数、常驻分页）+ 右列预览（md 渲染 / txt 等宽 / 存疑清单表格）；
-// 底部 TOS 对象区（只列 voice2md/ 前缀；删除前服务端核对本地结果）+ 试识别任务列表。
+// 2026-12-26 三期（第 7 项 Q3）：TOS 对象区彻底搬到页签 ③（src/pages/voice2md/tos.js）；本页只剩转写结果列表/预览与试识别任务列表。
 import { S, ACTIVE, STATUS_TEXT, MODE_TEXT, $, esc, el, toast, readJson, postJson, fmtSize, fmtTime, accountOf, confirmV2m, copyText } from './state.js';
 import { loadTasks, reveal } from './transfer.js';
 import { pickFolder } from './browser.js';
+import { createFold } from '../../core/ui/fold.js';
 
 let debounce = null;
 let dialogs = null;
+let trialsFold = null;
 
 function listHeight() {
   const l = $('v2mRecList');
@@ -49,19 +51,17 @@ export function initRecords(d) {
   });
   $('v2mPrevReveal').addEventListener('click', () => { if (S.records.file) reveal(S.records.file); });
   $('v2mPrevExport').addEventListener('click', () => openExportForSelected());
-  // TOS
-  $('v2mTosAll').addEventListener('change', function () {
-    S.tosSel.clear();
-    if (this.checked) tosDeletable().forEach(o => S.tosSel.add(o.key));
-    renderTos();
+  // 2026-12-26 三期（第 4/5 项）：试识别“预览结果”（md 逐字稿）、“原始 JSON”、每行“删除”
+  $('v2mTrials').addEventListener('click', e => {
+    const md = e.target.closest('[data-trial-md]');
+    if (md) { if (dialogs && dialogs.openFile) dialogs.openFile(md.getAttribute('data-trial-md')); return; }
+    const js = e.target.closest('[data-trial-result]');
+    if (js) { if (dialogs && dialogs.openFile) dialogs.openFile(js.getAttribute('data-trial-result')); return; }
+    const del = e.target.closest('[data-trial-del]');
+    if (del) deleteTrial(del.getAttribute('data-trial-del'));
   });
-  $('v2mTosList').addEventListener('change', e => {
-    const cb = e.target.closest('input[data-tos]'); if (!cb) return;
-    const k = cb.getAttribute('data-tos');
-    if (cb.checked) S.tosSel.add(k); else S.tosSel.delete(k);
-    renderTos();
-  });
-  $('v2mTosDel').addEventListener('click', deleteTos);
+  // 试识别任务区折叠/展开（图标与样式复用 Prompt 页 opt-section-toggle）
+  trialsFold = createFold({ section: $('v2mTrialSection'), header: $('v2mTrialHeader'), toggle: $('v2mTrialsToggle'), body: $('v2mTrials'), name: '试识别任务', expanded: true });
   // 导出弹窗
   $('v2mExpClose').addEventListener('click', closeExport);
   $('v2mExpCancel').addEventListener('click', closeExport);
@@ -168,7 +168,7 @@ async function openFile(path, files) {
   const body = $('v2mPreview');
   body.innerHTML = '<div class="v2m-empty">读取中…</div>';
   try {
-    const f = await readJson('/api/voice2md/file?path=' + encodeURIComponent(path));
+    const f = await readJson('/api/voice2md/file?path=' + encodeURIComponent(path) + '&any=1');
     S.records.file = f.path;
     // 服务端返回 realpath，可能与任务记录的输出路径写法不同（大小写/分隔符），再按文件名兜底高亮
     const tabs = list.length > 1 ? '<div class="ds-file-tabs" style="margin-bottom:8px">' + list.map(o => '<span class="ds-file-tab' + (o.abs === f.path || o.name === f.name ? ' is-active' : '') + '" data-tab="1" data-path="' + esc(o.abs) + '" style="cursor:pointer">' + esc(o.name) + '</span>').join('') + '</div>' : '';
@@ -215,78 +215,48 @@ async function doExport() {
   } finally { $('v2mExpGo').disabled = false; }
 }
 
-// ───────── TOS 对象 ─────────
-function tosDeletable() { return (S.tos && S.tos.items || []).filter(o => !o.deletedAt && o.deletable); }
-export async function loadTos() {
-  try {
-    const r = await readJson('/api/voice2md/tos');
-    S.tos = r;
-    for (const k of Array.from(S.tosSel)) if (!tosDeletable().some(o => o.key === k)) S.tosSel.delete(k);
-    renderTos();
-  } catch (e) { $('v2mTosList').innerHTML = '<div class="v2m-muted" style="color:#c62828">读取失败：' + esc(e.message || e) + '</div>'; }
-}
-function renderTos() {
-  const box = $('v2mTosList');
-  const r = S.tos;
-  if (!r) { box.innerHTML = '<div class="v2m-muted">加载中…</div>'; return; }
-  $('v2mTosHead').textContent = 'TOS 对象（' + r.active + ' 个未删除 · ' + r.activeBytesText + '；可删除 ' + r.deletable + '）';
-  $('v2mTosMsg').textContent = '只列 VCSOP 上传的 voice2md/ 前缀对象；你电脑上的源文件不受影响';
-  const live = (r.items || []).filter(o => !o.deletedAt);
-  const done = (r.items || []).filter(o => o.deletedAt).slice(0, 20);
-  $('v2mTosDel').disabled = !S.tosSel.size;
-  $('v2mTosDel').textContent = '删除所选' + (S.tosSel.size ? '（' + S.tosSel.size + '）' : '');
-  $('v2mTosAll').checked = !!tosDeletable().length && tosDeletable().every(o => S.tosSel.has(o.key));
-  if (!r.items || !r.items.length) { box.innerHTML = '<div class="v2m-muted">暂无上传记录：识别前会把音频副本上传到 TOS，转写完成后不会自动删除（可在“转写记录”里核对后清理）</div>'; return; }
-  const h = [];
-  live.forEach(o => {
-    const can = o.deletable;
-    const state = can ? (o.warning ? '<span style="color:#b26a00">' + esc(o.warning) + '</span>' : '<span style="color:#2e7d32">可删除</span>') : '<span style="color:#c62828">不可删除：' + esc(o.reason) + '</span>';
-    h.push('<div class="v2m-tos-item">' + (can ? '<input type="checkbox" data-tos="' + esc(o.key) + '"' + (S.tosSel.has(o.key) ? ' checked' : '') + '>' : '<input type="checkbox" disabled title="' + esc(o.reason) + '">') +
-      '<span class="v2m-tos-key" title="' + esc(o.bucket + '/' + o.key) + '">' + esc(o.key) + '</span>' +
-      '<span class="v2m-muted">' + esc(o.folder) + ' / ' + esc(o.audio) + (o.trial ? '（试识别）' : '') + ' · ' + esc(o.sizeText) + ' · ' + esc(fmtTime(o.uploadedAt)) + '</span>' + state + '</div>');
-  });
-  done.forEach(o => h.push('<div class="v2m-tos-item v2m-muted"><input type="checkbox" disabled><span class="v2m-tos-key">' + esc(o.key) + '</span><span>已删除 · ' + esc(fmtTime(o.deletedAt)) + '（结果已在本地）</span></div>'));
-  box.innerHTML = h.join('');
-}
-async function deleteTos() {
-  const keys = Array.from(S.tosSel);
-  if (!keys.length) return;
-  const live = (S.tos && S.tos.items || []).filter(o => !o.deletedAt);
-  const n = keys.filter(k => live.some(o => o.key === k && o.deletable)).length;
-  const m = live.filter(o => !o.deletable).length;
-  const buckets = Array.from(new Set(keys.map(k => { const o = live.find(x => x.key === k); return o ? o.bucket : ''; }).filter(Boolean))).join('、');
-  const bytes = keys.reduce((a, k) => { const o = live.find(x => x.key === k); return a + (o ? o.size || 0 : 0); }, 0);
-  const msg = '已核对：' + n + ' 个对象对应的转写结果都在本机' + (m ? '；另有 ' + m + ' 个（未勾选）因本地结果缺失不会删除' : '') + '。删除后若再需要同一音频的结果，需要重新上传并付费。\n将删除桶 ' + (buckets || '（未知）') + ' 中 ' + n + ' 个对象（' + fmtSize(bytes) + '）。确定？';
-  if (!(await confirmV2m(msg, '删除 ' + n + ' 个'))) return;
-  $('v2mTosDel').disabled = true;
-  try {
-    const r = await postJson('/api/voice2md/tos-delete', { keys });
-    toast('TOS 删除：成功 ' + r.deleted.length + '，跳过 ' + r.skipped.length + '，失败 ' + r.failed.length + (r.failed.length ? '（' + r.failed[0].reason + '）' : ''), 6000);
-    S.tosSel.clear();
-    S.tos = r.list;
-    renderTos();
-  } catch (e) {
-    toast('删除失败：' + (e.message || e));
-  } finally { $('v2mTosDel').disabled = !S.tosSel.size; }
-}
-
 // ───────── 试识别任务 ─────────
+// 2026-12-26 三期：每行加“删除”（运行中不可删）；“预览结果”打开 md 逐字稿（results/<request_id>.md，与 ① 默认 md 输出格式一致），
+// 旁边保留“原始 JSON”（results/<request_id>.json，API 原始结果）。
 export function renderTrials() {
   const box = $('v2mTrials');
   const list = (S.tasks && S.tasks.trials) || [];
+  $('v2mTrialsNote').textContent = list.length ? '共 ' + list.length + ' 条（最近完成在前；最多显示 50 条）' : '';
   if (!list.length) { box.innerHTML = '<div class="v2m-empty">暂无（在 设置 → 大模型API → 测试连接 下方“试识别 1 段…”）</div>'; return; }
-  const h = ['<table class="v2m-table"><thead><tr><th>测试音频</th><th>账户</th><th>档位</th><th>状态</th><th>结果</th><th>完成时间</th></tr></thead><tbody>'];
+  const h = ['<table class="v2m-table v2m-trial-table"><thead><tr><th>测试音频</th><th>账户</th><th>档位</th><th>状态</th><th>结果</th><th>完成时间</th><th>操作</th></tr></thead><tbody>'];
   list.forEach(t => {
     const cls = t.status === 'done' ? 'ok' : ACTIVE.includes(t.status) ? 'run' : 'bad';
-    const res = t.status === 'done' ? (t.utterances + ' 句 · ' + t.speakers + ' 个说话人' + (t.suspicious ? ' · 存疑 ' + t.suspicious : '')) : (t.error || '');
-    h.push('<tr><td>' + esc(t.audio) + '</td><td>' + esc(t.accountName) + '</td><td>' + esc(MODE_TEXT[t.mode] || t.mode) + '</td><td><span class="v2m-badge ' + cls + '">' + esc(STATUS_TEXT[t.status] || t.status) + '</span></td><td>' + esc(res) + '</td><td>' + esc(fmtTime(t.finishedAt)) + '</td></tr>');
+    const res = t.status === 'done' ? (t.utterances + ' 句 · ' + t.speakers + ' 个说话人' + (t.suspicious ? ' · 存疑 ' + t.suspicious : '')) : (t.error || (ACTIVE.includes(t.status) ? '进行中…' : ''));
+    const mdPath = t.status === 'done' ? (t.resultMd || '') : '';
+    const jsonPath = t.status === 'done' ? (t.result || '') : '';
+    const resHtml = esc(res)
+      + (mdPath ? ' <span class="v2m-link" data-trial-md="' + esc(mdPath) + '" title="md 逐字稿（按说话人分段，同 ① 输出格式 md）">预览结果</span>' : (jsonPath ? ' <span class="v2m-link" data-trial-result="' + esc(jsonPath) + '">预览结果</span>' : ''))
+      + (jsonPath ? ' <span class="v2m-link" data-trial-result="' + esc(jsonPath) + '" title="火山引擎 API 原始结果 JSON（results/<request_id>.json）">原始 JSON</span>' : '');
+    const ops = ACTIVE.includes(t.status)
+      ? '<span class="v2m-link is-off" title="试识别进行中，不能删除">删除</span>'
+      : '<span class="v2m-link danger" data-trial-del="' + esc(t.key) + '" title="删除这条试识别记录（同时删除本机 results/ 中该任务的 JSON 与 MD；TOS 对象需在“③ TOS 对象”清理）">删除</span>';
+    h.push('<tr><td>' + esc(t.audio) + '</td><td>' + esc(t.accountName) + '</td><td>' + esc(MODE_TEXT[t.mode] || t.mode) + '</td><td><span class="v2m-badge ' + cls + '">' + esc(STATUS_TEXT[t.status] || t.status) + '</span></td><td>' + resHtml + '</td><td>' + esc(fmtTime(t.finishedAt || t.createdAt)) + '</td><td class="v2m-ops">' + ops + '</td></tr>');
   });
   h.push('</tbody></table>');
   box.innerHTML = h.join('');
+}
+async function deleteTrial(key) {
+  const t = ((S.tasks && S.tasks.trials) || []).find(x => x.key === key);
+  if (!t) return;
+  const msg = '删除试识别任务“' + t.audio + '” · ' + (MODE_TEXT[t.mode] || t.mode) + ' · ' + fmtTime(t.finishedAt || t.createdAt) + '？\n'
+    + '将同时删除本机 results/ 中该任务的 md 逐字稿与原始 JSON' + (t.requestId ? '（request_id ' + String(t.requestId).slice(0, 8) + '…）' : '（没有结果文件）') + '。\n'
+    + 'TOS 中的音频副本不受影响，可在“③ TOS 对象”中核对后清理。';
+  if (!(await confirmV2m(msg, '删除'))) return;
+  try {
+    const r = await postJson('/api/voice2md/trial-delete', { keys: [key] });
+    if (r.removed.length) toast('已删除 1 条试识别记录' + (r.files.length ? '（本机结果文件 ' + r.files.length + ' 个）' : ''), 4000);
+    else toast('未删除：' + ((r.skipped[0] && r.skipped[0].reason) || '任务不存在'));
+    await loadTasks(); renderTrials();
+  } catch (e) { toast('删除失败：' + (e.message || e)); }
 }
 
 export async function refreshRecordsTab() {
   S.records.limit = computeLimit();
   fillAccountFilter();
-  await Promise.all([loadRecords(), loadTos(), loadTasks().then(renderTrials).catch(() => {})]);
+  await Promise.all([loadRecords(), loadTasks().then(renderTrials).catch(() => {})]);
 }

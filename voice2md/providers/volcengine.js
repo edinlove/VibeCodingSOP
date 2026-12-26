@@ -36,10 +36,12 @@ function guessFormat(url) {
   for (const f of ['mp3', 'wav', 'ogg', 'm4a']) if (lower.includes('.' + f)) return f;
   return 'mp3';
 }
-function buildPayload(url, fmt, hotwords, summary) {
+// 2026-12-26 第 5 轮：识别选项可配置（ddc / ssd 由任务记录带入；缺省 = 原固定值 itn/punc/ddc 开、ssd 300）
+function buildPayload(url, fmt, hotwords, summary, asr) {
+  const o = Object.assign({ itn: true, punc: true, ddc: true, ssd: '300' }, asr || {});
   const request = {
-    model_name: 'bigmodel', enable_itn: true, enable_punc: true, enable_ddc: true,
-    enable_speaker_info: true, show_utterances: true, ssd_version: '300',
+    model_name: 'bigmodel', enable_itn: o.itn !== false, enable_punc: o.punc !== false, enable_ddc: o.ddc !== false,
+    enable_speaker_info: true, show_utterances: true, ssd_version: String(o.ssd) === '200' ? '200' : '300',
   };
   const ctx = {};
   if (hotwords && hotwords.length) ctx.hotwords = hotwords.map(w => ({ word: w }));
@@ -63,10 +65,10 @@ async function httpJson(url, body, h, timeoutMs) {
   } finally { clearTimeout(t); }
 }
 function detail(r) { let d = '[' + (r.code || ('HTTP ' + r.http)) + '] ' + (r.message || ''); if (r.logid) d += ' (logid: ' + r.logid + ')'; return d; }
-async function submitTask(audioUrl, account, fmt, hotwords, summary, mode) {
+async function submitTask(audioUrl, account, fmt, hotwords, summary, mode, asr) {
   const requestId = crypto.randomUUID();
   const ep = endpoints(account, mode);
-  const r = await httpJson(ep.submit, buildPayload(audioUrl, fmt, hotwords, summary), headers(account.secrets.apiKey, account.settings.resourceId, requestId, true), 60000);
+  const r = await httpJson(ep.submit, buildPayload(audioUrl, fmt, hotwords, summary, asr), headers(account.secrets.apiKey, account.settings.resourceId, requestId, true), 60000);
   if (!r.code) throw new Error('提交失败：HTTP ' + r.http + (r.text ? ' ' + r.text.slice(0, 200) : '') + '（无 X-Api-Status-Code）');
   if (r.code !== '20000000') throw new Error('提交失败：' + detail(r));
   return requestId;
@@ -118,7 +120,7 @@ async function submit(ctx, account, job) {
   try {
     if (ctx.onState) ctx.onState('uploading');
     const up = await uploadLocal(ctx, account, prep.file, job.onUploadProgress);
-    const requestId = await submitTask(up.url, account, prep.fmt, job.hotwords, job.summary, job.mode);
+    const requestId = await submitTask(up.url, account, prep.fmt, job.hotwords, job.summary, job.mode, job.asrOptions);
     return { requestId, storageKey: up.key, converted: prep.converted };
   } catch (e) {
     if (prep.m4aDirect && String(e && e.message).includes('45000151')) {
@@ -129,7 +131,7 @@ async function submit(ctx, account, job) {
       await audio.transcode(ff.ffmpeg, ff.ffprobe, job.file, dst);
       if (ctx.onState) ctx.onState('uploading');
       const up = await uploadLocal(ctx, account, dst, job.onUploadProgress);
-      const requestId = await submitTask(up.url, account, 'mp3', job.hotwords, job.summary, job.mode);
+      const requestId = await submitTask(up.url, account, 'mp3', job.hotwords, job.summary, job.mode, job.asrOptions);
       return { requestId, storageKey: up.key, converted: dst };
     }
     throw e;

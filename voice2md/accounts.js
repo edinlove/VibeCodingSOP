@@ -158,6 +158,16 @@ function setDefault(workDir, id) {
   write(workDir, data, 'default');
   return { data, account: acc };
 }
+// 2026-12-26 三期（第 3 项）：设置 → 大模型API 每个账户“保存”之后的“停用/启用”按钮。只切换 enabled，不读取/提交表单字段，避免未保存的修改被一起写入。
+function setEnabled(workDir, id, enabled) {
+  const r = read(workDir); const data = r.data;
+  const acc = data.accounts.find(a => a.id === id);
+  if (!acc) throw bad('账户不存在：' + id, 404);
+  acc.enabled = !!enabled;
+  acc.updatedAt = new Date().toISOString();
+  write(workDir, data, acc.enabled ? 'enable' : 'disable');
+  return { data, account: acc };
+}
 function updateStatus(workDir, id, status) {
   const r = read(workDir); const data = r.data;
   const acc = data.accounts.find(a => a.id === id);
@@ -199,4 +209,4 @@ function shortName(name) {
   if (!s) s = 'service';
   return Array.from(s).slice(0, 30).join('');
 }
-module.exports = { SCHEMA, TYPES, paths, read, write, save, remove, setDefault, updateStatus, publicView, list, missing, shortName, mask, bad };
+module.exports = { SCHEMA, TYPES, paths, read, write, save, remove, setDefault, setEnabled, updateStatus, publicView, list, missing, shortName, mask, bad };

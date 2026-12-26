@@ -3285,7 +3285,8 @@ const server = http.createServer((req, res) => {
     const realBase = real(BASE_DIR);
     const realWork = real(WORK_DIR);
     // 静态目录本身位于数据目录内（如测试夹具）时不拦截，否则整个站点 403
-    const dirs = [path.join(BASE_DIR, '.git')].concat(inside(realBase, realWork) ? [] : [WORK_DIR]);
+    // 2026-12-26 二期：静态根下的 vcsop/（开发期真实数据目录）始终拦截；WORK_DIR 另拦
+    const dirs = [path.join(BASE_DIR, '.git'), path.join(BASE_DIR, 'vcsop')].concat(inside(realBase, realWork) ? [] : [WORK_DIR]);
     const blocked = dirs.some(d => inside(rf, real(d)));
     if (blocked) {
       res.writeHead(403, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
