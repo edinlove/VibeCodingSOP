@@ -93,7 +93,8 @@
     const diag = parse ? { blocking: parse.diagnostics.filter(d => d.level === 'blocking').length, hint: parse.diagnostics.filter(d => d.level !== 'blocking').length } : { blocking: 0, hint: 0 };
     const files = Object.keys(deck.files).sort().map(rel => ({ path: 'deck/' + rel.replace(/\\/g, '/'), bytes: Buffer.isBuffer(deck.files[rel]) ? deck.files[rel].length : Buffer.byteLength(String(deck.files[rel]), 'utf8') }));
     const manifest = {
-      schema: MANIFEST_SCHEMA, id: id, title: String(slide.title || ''), subtitle: String(slide.subtitle || ''),
+      // 2026-12-27 第 7 轮 Bug 5：题目/标题（options.title）优先，留空才用 c 中 # 后的标题；与 slide-deck.js 渲染一致
+      schema: MANIFEST_SCHEMA, id: id, title: String(options.title || slide.title || ''), subtitle: String(options.subtitle || slide.subtitle || ''),
       template: { id: tpl.id, name: tpl.name, engine: deck.meta.engine, renderer: tpl.renderer },
       pages: stats.pages, contentPages: stats.contents, layouts: stats.layouts,
       source: source, options: options, diagnostics: diag,

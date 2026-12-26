@@ -443,7 +443,8 @@ test('L6：元数据区左卡片 2/3 + 右只读 Markdown 预览 1/3；“显示
   assert.ok(tocAt < prev.indexOf('</aside>'), '目录在预览面板内');
   assert.match(prev.slice(tocAt, tocAt + 40), /id="metaPreviewToc" hidden/);
   // 本页此前未加载 marked，预览依赖本地 assets/marked.min.js，且在页面模块之前加载
-  const markedAt = html.indexOf('src="assets/marked.min.js"');
+  // 2026-12-27 第 7 轮：经典脚本带 ?v= 版本号（服务端对 ?v= 给长缓存），改文件时同步改版本号
+  const markedAt = html.indexOf('src="assets/marked.min.js?v=');
   assert.ok(markedAt > -1 && markedAt < html.indexOf('src="./src/pages/prompt-optimization/index.js"'), 'marked 在入口模块前加载');
   const css = read('styles/prompt-optimization.css');
   const splitRule = (css.match(/\.meta-split\s*\{([^}]*)\}/) || [,''])[1];

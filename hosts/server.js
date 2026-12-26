@@ -151,34 +151,115 @@ function rotateLogIfNeeded(file) {
     try { fs.renameSync(from, file + '.' + i); } catch (_) {}
   }
 }
+// 2026-12-27 第 8 轮批次 1（C）：日志改为异步批量写入。
+// 原来每个请求（debugLog 开启时）同步 open/stat/rotate/write/close，阻塞事件循环；现在 logXxx 只格式化并入内存队列
+// （时间戳取调用时刻），setImmediate 后用 fs.promises 异步批量写入（同一文件一批只 open/write/close 一次，轮转在批内做）。
+// 读日志（/api/log/tail）前、/api/log 写 client 日志后、进程退出前，先把该文件的队列同步落盘，保证读到的内容完整。
+// Windows/SMB 的 O_APPEND 曾返回 EBADF 或写入 NUL：写入方式不变，仍显式写到文件尾；日志失败不影响主流程。
+const logQueues = new Map(); // file -> { lines: [], scheduled, flushing, pending }
+function logQueue(file) {
+  let q = logQueues.get(file);
+  if (!q) { q = { lines: [], scheduled: false, flushing: false, pending: null }; logQueues.set(file, q); }
+  return q;
+}
+function takeLogBatch(file) {
+  const q = logQueues.get(file);
+  if (!q || !q.lines.length) return '';
+  return q.lines.splice(0, q.lines.length).join('\n') + '\n';
+}
+function writeLogBatchSync(file, chunk) {
+  if (!chunk || !LOG_DIR) return;
+  try {
+    if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR, { recursive: true });
+    rotateLogIfNeeded(file);
+    const exists = fs.existsSync(file);
+    const fd = fs.openSync(file, exists ? 'r+' : 'wx');
+    try {
+      const bytes = Buffer.from(chunk, 'utf-8');
+      fs.writeSync(fd, bytes, 0, bytes.length, exists ? fs.fstatSync(fd).size : 0);
+    } finally { fs.closeSync(fd); }
+  } catch (_) { /* 日志写入失败不影响主流程 */ }
+}
+async function rotateLogIfNeededAsync(file) {
+  let st;
+  try { st = await fs.promises.stat(file); } catch (_) { return; }
+  if (!st.isFile() || st.size < LOG_MAX_BYTES) return;
+  try { await fs.promises.unlink(file + '.' + (LOG_KEEP + 1)); } catch (_) {}
+  for (let i = LOG_KEEP; i >= 1; i--) {
+    const from = i === 1 ? file : file + '.' + (i - 1);
+    try { await fs.promises.rename(from, file + '.' + i); } catch (_) {}
+  }
+}
+async function writeLogBatch(file, chunk) {
+  if (!chunk || !LOG_DIR) return;
+  try {
+    await fs.promises.mkdir(LOG_DIR, { recursive: true });
+    await rotateLogIfNeededAsync(file);
+    let fh;
+    try { fh = await fs.promises.open(file, 'r+'); }
+    catch (e) { if (e && e.code === 'ENOENT') fh = await fs.promises.open(file, 'wx'); else throw e; }
+    try {
+      const st = await fh.stat();
+      const bytes = Buffer.from(chunk, 'utf-8');
+      await fh.write(bytes, 0, bytes.length, st.size);
+    } finally { await fh.close(); }
+  } catch (_) { /* 日志写入失败不影响主流程 */ }
+}
+function flushLogQueue(file) {
+  const q = logQueues.get(file);
+  if (!q) return Promise.resolve();
+  q.scheduled = false;
+  if (q.flushing) return q.pending || Promise.resolve();
+  if (!q.lines.length) { logQueues.delete(file); return Promise.resolve(); }
+  q.flushing = true;
+  q.pending = (async () => {
+    try {
+      while (q.lines.length) await writeLogBatch(file, takeLogBatch(file));
+    } finally {
+      q.flushing = false;
+      if (q.scheduled) { q.scheduled = false; scheduleLogFlush(file); }
+      else if (!q.lines.length) logQueues.delete(file);
+    }
+  })();
+  return q.pending;
+}
+function scheduleLogFlush(file) {
+  const q = logQueue(file);
+  if (q.scheduled || q.flushing) return;
+  q.scheduled = true;
+  setImmediate(() => { flushLogQueue(file); });
+}
+// 把某文件的待写日志同步落盘（读日志前、进程退出前）。
+function flushLogsSync(stream) {
+  const file = logPath(stream);
+  const q = logQueues.get(file);
+  if (!q) return;
+  q.scheduled = false;
+  writeLogBatchSync(file, takeLogBatch(file));
+  if (!q.flushing && !q.lines.length) logQueues.delete(file);
+}
 function writeLogLine(stream, level, msg, data) {
   try {
     if (!LOG_DIR) return;
-    if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR, { recursive: true });
-    const file = logPath(stream);
-    rotateLogIfNeeded(file);
     let dataStr = null;
     if (data !== undefined && data !== null) {
       try { dataStr = JSON.stringify(data); } catch (_) { dataStr = String(data); }
       if (dataStr && dataStr.length > 4000) dataStr = dataStr.slice(0, 4000) + '…';
     }
     const line = JSON.stringify({ t: new Date().toISOString(), level, msg: String(msg).slice(0, 2000), data: dataStr });
-    // Windows/SMB 的 O_APPEND 曾返回 EBADF 或写入 NUL；这里不依赖追加模式。
-    // 同一服务实例内同步写入，显式写到已读取的文件尾位置；日志失败仍不影响主流程。
-    const exists = fs.existsSync(file);
-    const fd = fs.openSync(file, exists ? 'r+' : 'wx');
-    try {
-      const bytes = Buffer.from(line + '\n', 'utf-8');
-      fs.writeSync(fd, bytes, 0, bytes.length, exists ? fs.fstatSync(fd).size : 0);
-    } finally { fs.closeSync(fd); }
+    const file = logPath(stream);
+    logQueue(file).lines.push(line);
+    scheduleLogFlush(file);
   } catch (_) { /* 日志写入失败不影响主流程 */ }
 }
 function readLogTail(stream, lines) {
+  flushLogsSync(stream);
   let content = '';
   try { content = fs.readFileSync(logPath(stream), 'utf-8'); } catch (_) { return []; }
   const all = content.split('\n').filter(Boolean);
   return all.slice(-lines);
 }
+process.on('exit', () => { try { flushLogsSync('server'); flushLogsSync('client'); } catch (_) {} });
 
 // ---------- 通用工具（模块级，便于单元测试） ----------
 
@@ -784,6 +865,22 @@ function deckscriptRoot() {
   const def = deckscriptDefaultRoot();
   if (!v) return { configured: '', root: def, defaultRoot: def };
   return { configured: v, root: path.resolve(WORK_DIR, v), defaultRoot: def };
+}
+// 2026-12-27 第 7 轮 Bug 1：Slide 输入脚本（c）默认目录（设置 → 配置 →“Slide 输入脚本目录”）。
+// config.json 的 slideScriptDir；留空 = 跟随“面向对象脚本工作目录”（deckscriptRoot，未配置时 = 数据目录 vcsop/deckscript/）。
+function slideScriptRoot() {
+  const cfg = readProjectConfig();
+  const v = typeof cfg.slideScriptDir === 'string' ? cfg.slideScriptDir.trim() : '';
+  const d = deckscriptRoot();
+  if (!v) return { configured: '', root: d.root, defaultRoot: d.root, followsDeckScript: true };
+  return { configured: v, root: path.resolve(WORK_DIR, v), defaultRoot: d.root, followsDeckScript: false };
+}
+function slideScriptInfo() {
+  const r = slideScriptRoot();
+  let exists = false;
+  try { exists = fs.statSync(r.root).isDirectory(); } catch (_) {}
+  return { configured: r.configured, root: r.root.replace(/\\/g, '/'), defaultRoot: r.defaultRoot.replace(/\\/g, '/'), exists,
+    isDefault: !r.configured, followsDeckScript: r.followsDeckScript };
 }
 function scenarioRoot() { return path.join(deckscriptDefaultRoot(), 'scenarios'); }
 function scenarioConfigPath() { return path.join(deckscriptDefaultRoot(), 'scenario-config.json'); }
@@ -2194,7 +2291,7 @@ const server = http.createServer((req, res) => {
     req.setEncoding('utf8'); // 按字符串解码，避免多字节字符跨 chunk 被拆成 U+FFFD
     let size = 0;
     req.on('data', chunk => { size += chunk.length; if (size <= CLIENT_LOG_MAX_BODY) body += chunk; });
-    req.on('end', () => {
+    req.on('end', async () => {
       if (size > CLIENT_LOG_MAX_BODY) {
         res.writeHead(413, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'log body too large' }));
@@ -2209,6 +2306,8 @@ const server = http.createServer((req, res) => {
       const level = LOG_LEVELS.indexOf(parsed && parsed.level) >= 0 ? parsed.level : 'info';
       const msg = String((parsed && parsed.msg) || '').slice(0, 2000) || '(empty)';
       writeLogLine('client', level, msg, parsed ? parsed.data : null);
+      // 2026-12-27 批次 1（C）：client 日志量小，响应前落盘，前端上报后立即 /api/log/tail 能读到。
+      try { flushLogsSync('client'); } catch (_) {}
       res.writeHead(204);
       res.end();
     });
@@ -2395,6 +2494,45 @@ const server = http.createServer((req, res) => {
           logInfo('deckScriptDir updated to', raw || '(默认)', '->', resolved);
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: true, configured: raw, root: resolved.replace(/\\/g, '/'), defaultRoot: deckscriptDefaultRoot().replace(/\\/g, '/'), exists: true, isDefault: !raw }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'INVALID_PATH', message: err.message }));
+        }
+      });
+      return;
+    }
+  }
+  // 2026-12-27 第 7 轮 Bug 1：Slide“输入脚本（c）默认目录”（设置 → 配置 →“Slide 输入脚本目录”）。
+  // GET 读取；POST { path } 保存（空 = 恢复默认 = 跟随“面向对象脚本工作目录”）。规则同 /api/config/deckscript-dir。
+  if (urlPath === '/api/config/slide-dir') {
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(slideScriptInfo()));
+      return;
+    }
+    if (req.method === 'POST') {
+      let body = '', size = 0;
+      req.setEncoding('utf8');
+      req.on('data', chunk => { size += chunk.length; if (size <= 8 * 1024) body += chunk; });
+      req.on('end', () => {
+        try {
+          const parsed = JSON.parse(body || '{}');
+          const raw = parsed.path === undefined || parsed.path === null ? '' : String(parsed.path).trim();
+          if (raw.length > 1024 || raw.indexOf('\u0000') !== -1) throw new Error('路径过长或包含非法字符');
+          const resolved = raw ? path.resolve(WORK_DIR, raw) : deckscriptRoot().root;
+          let st = null;
+          try { st = fs.statSync(resolved); } catch (_) {}
+          if (!st || !st.isDirectory()) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'TREE_DIR_NOT_FOUND', message: '目录不存在或不是文件夹：' + resolved }));
+            return;
+          }
+          const cfg = readProjectConfig();
+          if (raw) cfg.slideScriptDir = raw; else delete cfg.slideScriptDir;
+          writeAtomic(configJsonPath(), JSON.stringify(cfg, null, 2) + '\n');
+          logInfo('slideScriptDir updated to', raw || '(跟随面向对象脚本工作目录)', '->', resolved);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(Object.assign({ success: true }, slideScriptInfo())));
         } catch (err) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'INVALID_PATH', message: err.message }));
@@ -2651,13 +2789,14 @@ const server = http.createServer((req, res) => {
       // 工作目录树（A1）：插件模式下 BASE_DIR 是插件代码目录，数据在 WORK_DIR；
       // L 阶段起根目录可由设置“配置”页指定（默认 WORK_DIR）。
       // 2026-12-25 DeckScript：?root=deckScript 时改用“面向对象脚本工作目录”（只允许 opt / deckScript 两个根）。
+      // 2026-12-27 第 7 轮：新增 ?root=slide（Slide 输入脚本 c 的默认目录，默认跟随 deckScript，可在设置中单独指定）。
       const rootParam = new URL(req.url, 'http://localhost').searchParams.get('root') || 'opt';
-      if (rootParam !== 'opt' && rootParam !== 'deckScript') {
+      if (rootParam !== 'opt' && rootParam !== 'deckScript' && rootParam !== 'slide') {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'INVALID_ROOT' }));
         return;
       }
-      const treeRoot = rootParam === 'deckScript' ? deckscriptRoot().root : optimizationTreeRoot().root;
+      const treeRoot = rootParam === 'deckScript' ? deckscriptRoot().root : rootParam === 'slide' ? slideScriptRoot().root : optimizationTreeRoot().root;
       if (!fs.existsSync(treeRoot)) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'TREE_DIR_NOT_FOUND', message: '工作目录配置路径不存在：' + treeRoot, root: treeRoot }));
@@ -3309,8 +3448,11 @@ const server = http.createServer((req, res) => {
 
   const ext = path.extname(filePath).toLowerCase();
   // 2026-12-26 A2：带 hash 的构建产物长缓存（见下方 isHashedAssetPath）；其余文件仍 no-cache + ETag
+  // 2026-12-27 小优化①：非 hash 的经典脚本/样式/图标（js/parser.js、assets/marked.min.js 等）在页面里带 ?v=<版本>
+  //   → 同一 URL 内容视为不变，可长缓存；改文件时页面里的 v 要一起改（否则浏览器不重新下载）。
   const staticRelUrl = '/' + path.relative(BASE_DIR, filePath).split(path.sep).join('/');
-  const staticImmutable = isHashedAssetPath(staticRelUrl);
+  const staticVersioned = !!new URL(req.url, 'http://localhost').searchParams.get('v') && /\.(js|mjs|css|png|jpe?g|gif|svg|webp|woff2?|ttf)$/.test(ext);
+  const staticImmutable = isHashedAssetPath(staticRelUrl) || staticVersioned;
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -3364,6 +3506,15 @@ let hourlyTimer = null;
 server.on('close', function() {
   if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
 });
+
+// 2026-12-27 首屏卡顿排查：Node 默认 keepAliveTimeout=5s，空闲 5 秒后服务端主动断开，
+// 浏览器下次请求要重新建 TCP 连接（个别机器上每次建连/首包要 1 秒以上），冷加载 90 个左右
+// 请求会被拆成十几批慢连接。延长到 30 秒，并发 6 个连接基本整页复用。
+// headersTimeout 必须大于 keepAliveTimeout（Node 要求），保留 5 秒余量。
+server.keepAliveTimeout = 30000;
+server.headersTimeout = 35000;
+// TCP 层保活：只用于避免长连接被中间设备（防火墙/杀毒的网络层）提前回收，开销可忽略
+server.on('connection', (socket) => { try { socket.setKeepAlive(true, 10000); } catch (_) {} });
 
 // 2026-12-24：第三参 options：{ seed:false } 供测试跳过种子复制（避免污染 tmp 夹具与项目）。
 // 2026-12-26：options.home：'vcsop' | 'plab'（宿主设置：首页显示）。
@@ -3430,6 +3581,8 @@ module.exports = {
   server,
   _internal: {
     isHashedAssetPath,
+    slideScriptRoot,
+    slideScriptInfo,
     configureWorkDir,
     getRuntimePaths,
     sanitizeFileName,
@@ -3446,6 +3599,10 @@ module.exports = {
     createBackupContent,
     cleanupOldBackups,
     MAX_BODY_SIZE,
+    flushLogsSync,
+    flushLogQueue,
+    logQueues,
+    writeLogLine,
     readProjectConfig,
     readAppVersion,
     configJsonPath,

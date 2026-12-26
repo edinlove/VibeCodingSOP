@@ -102,8 +102,9 @@ function createTodolistNode(node) {
 function createTodolistDropdown(node, field, options, defaultValue) {
     // Icon paths for status and type
     var iconMap = {
-      'status': { 'N': 'icon-N-mini.jpg', 'O': 'icon-O-mini.jpg', 'D': 'icon-D-mini.jpg', 'U': 'icon-U-mini.jpg', 'C': 'icon-C-mini.jpg' },
-      'type': { 'R': 'icon-R-mini.jpg', 'F': 'icon-F-mini.jpg', 'P': 'icon-P-mini.jpg' }
+      // 2026-12-27 第 7 轮：完整路径（dist 由 vite-plugin-asset-refs 改成带 hash 的 ?url）
+      'status': { 'N': 'assets/icon-N-mini.jpg', 'O': 'assets/icon-O-mini.jpg', 'D': 'assets/icon-D-mini.jpg', 'U': 'assets/icon-U-mini.jpg', 'C': 'assets/icon-C-mini.jpg' },
+      'type': { 'R': 'assets/icon-R-mini.jpg', 'F': 'assets/icon-F-mini.jpg', 'P': 'assets/icon-P-mini.jpg' }
     };
     var useIcon = field === 'status' || field === 'type';
     
@@ -117,7 +118,7 @@ function createTodolistDropdown(node, field, options, defaultValue) {
       var icon = document.createElement('img');
       icon.className = 'node-dropdown-icon';
       var iconFile = iconMap[field][node[field] || defaultValue] || iconMap[field][options[0]];
-      icon.src = 'assets/' + iconFile;
+      icon.src = iconFile;
       icon.alt = node[field] || defaultValue;
       trigger.appendChild(icon);
     } else {
@@ -148,7 +149,7 @@ function createTodolistDropdown(node, field, options, defaultValue) {
       if (useIcon) {
         var itemIcon = document.createElement('img');
         var itemIconFile = iconMap[field][opt] || iconMap[field][options[0]];
-        itemIcon.src = 'assets/' + itemIconFile;
+        itemIcon.src = itemIconFile;
         itemIcon.alt = opt;
         item.appendChild(itemIcon);
       } else {

@@ -1,4 +1,6 @@
 # VibeCodingSOP — Markdown 思维导图编辑器
+> **2026-12-27 经典脚本 `?v=` 维护规则写入本文（第 8 轮批次 1，需求①）**：`js/parser.js`、`js/framework-instantiate.js`、`js/deck-framework.js`、`assets/marked.min.js` 以及 `styles/*.css?v=` 这类带 `v=` 的经典资源由服务端返回 1 年 immutable 缓存，**改了文件必须同步改所有引用页面的 `?v=`**。规则与“文件 → 引用页面”对照表见「性能与缓存」节末「经典脚本 `?v=` 版本号维护」。
+
 > **2026-12-24 文件系统/系统服务分离（已实施，测试 193/193）**：代码在项目根（宿主入口 `hosts/`：server.js、extension.js、obsidian/）；**内置种子只读放在 `seeds/`**（`seeds/library/`、`seeds/frameworks/`，随 Git 与插件包发布）；**用户数据全部放在 `<数据目录>/vcsop/`**（`todos/ library/ frameworks/ historylog/ exports/ backups/ logs/ seed.json`，三端统一，不进 Git）。数据根布局、每个配置值存在哪个文件（seed.json / meta.json / framework.json / framework-config.json / promptTemplateConfig.json / promptTemplateLibrary.json）以及来源徽标判定，见 [框架与模板配置来源维护说明](./docs/VCSOP-框架与模板配置来源维护说明.md)。下文凡出现 `prompt/`、`todo/`、`templates/frameworks/`、根目录 `library/` 等旧路径，均为历史记录，现行为准以本文「文件系统与系统服务分离」节为准。
 
 > 本文是构建、打包、部署与数据存储的**唯一维护入口**。以后凡改动构建命令、端口、数据目录、备份策略，都请同步更新本文。英文版 [README-EN.md](./README-EN.md) 可能滞后，以本文为准。
@@ -216,6 +218,8 @@ release/
 
 版本号以 `package.json` 中的 `version` 字段为唯一来源。运行构建脚本时，会自动同步到 `obsidian/manifest.json`。**只需修改 `package.json` 一处即可。**
 
+> 注意：经典脚本（`js/*.js`、`assets/marked.min.js`）和带 `?v=` 的 CSS 是另一套缓存机制，改它们时要同步改页面里的 `?v=`，见「性能与缓存」节末「经典脚本 `?v=` 版本号维护」。
+
 ## 目录结构
 
 ```text
@@ -299,7 +303,8 @@ vcsop ` JSON 块与可选正文组成；子节点标题层级由 `#` 推导，�
 
 - 模块顶层只放 `import`、函数声明和少量 `addEventListener` 注册；不要放依赖其他模块状态的初始化语句。`state.js` 先求值且是叶子模块（不导入其他页面模块），`S` 对象承载原 IIFE 闭包中的全部全局变量。
 - 页面模块之间可以循环导入，因为只有函数级调用；`settings.js` 负责把 `applyFontSize/applyTheme/applyLayoutFromSettings` 挂到 `S.SETTINGS_SELECTS`，避免 `state→settings→logs→state` 的加载期 TDZ。
-- `js/parser.js` 仍是 UMD 经典脚本，必须在模块脚本之前引入；页面通过 `src/core/format.js` 的 `VCSOPParser`/`requireParser()` 访问，不改 parser 的 CommonJS 测试。
+- `js/parser.js` 仍是 UMD 经典脚本，带 `defer` 并写在模块脚本之前；页面通过 `src/core/format.js` 的 `VCSOPParser`/`requireParser()` 访问（2026-12-27 起改为惰性读取 `globalThis.VCSOPParser`），不改 parser 的 CommonJS 测试。所有经典脚本（parser.js、framework-instantiate.js、deck-framework.js、marked.min.js）都带 `defer`，并带 `?v=<版本>`；改了文件必须同时改各页面里的 `?v=`，否则浏览器继续用旧缓存（见《VCSOP-页面加载速度排查与优化建议.md》）。
+- **不要在模块顶层读取全局对象**：dist 中 Vite 把模块入口放在 `<head>`，模块会先于所有 defer 经典脚本执行。`globalThis.VCSOPParser` / `VCSOPDeck` / `VCSOPFrameworkInstantiate` / `marked` 必须在函数里用的时候再读；依赖 parser 的初始化放进 `DOMContentLoaded` 之后（参考 `src/pages/main/init.js` 的 `boot()`）。
 - 其余 4 个页面已在 D3 拆分（`src/pages/table-viewer/`、`prompt-library/`、`prompt-optimization/`、`prompt-historylog/`），共享 `src/core/`；各页 `index.js` 为入口，与主页面约定相同。
 
 ## 打包配置
@@ -373,6 +378,29 @@ node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时
 - **静态资源（B4）**：HTML/CSS/JS/JSON/SVG/MD 带 `ETag`（`W/"<mtimeMs36>-<size36>"`）与 `Last-Modified`，浏览器下次请求带 `If-None-Match` 命中返回 `304`（无响应体）；`Cache-Control: no-cache`（允许缓存但每次校验，修改后立即生效；不再 `no-store`）。文本类型 >1KB 且客户端接受 gzip 时返回 gzip（内存缓存，键为路径+mtime，最多 64 项），带 `Content-Encoding: gzip` 与 `Vary: Accept-Encoding`。**API 响应不 gzip、不加缓存头**（保持原有语义）。
 - **iframe 懒加载（B5）**：主页面 `index.html` 的 Table 视图、Prompt 的 Optimization/HistoryLog/Library 三个 iframe 初始不带 `src`，首次点击对应按钮/Tab 才加载；已加载的不重载。`prompt-optimization` 的消息链（`SELECTED_NODES_DATA`、`REQUEST_NODES`、`RELOAD_TEMPLATES`、`UPDATE_JOURNAL`、`TEMPLATE_LIBRARY_UPDATED`）保持不变。首屏不再请求 4 个 iframe 页面与 Tabulator。
 - **Tabulator 本地化（B5）**：`table-viewer.html` 本地优先加载 `assets/vendor/tabulator.min.js`、`tabulator.min.css`（5.5.2），文件不存在时回退 unpkg CDN。**2026-12-18 起 Table 视图只读**：列定义无编辑器，所有行统一深色底（`#1e1e1e`）+ 亮色文字，ID 前后列不再有色差（Tabulator 默认奇数行灰白底、白字白底已用 `!important` 覆盖）；`index.html` 在 `fullRender()`/`refreshNodeViews()` 后 300ms 防抖推送 `updateData`（仅 Table 面板打开且 iframe 就绪时），子页面保留表头筛选/滚动位置；**点击行不选中**（不可选中、不高亮，不切换右侧信息栏，选中节点只在画布/右侧信息栏进行）。下载步骤见 [assets/vendor/README.md](./assets/vendor/README.md)（Mac 上用 curl，项目根目录执行）。未下载 vendor 时功能可用（需网络），R-PERF-06 在验证清单中标记“跳过”。
+
+### 经典脚本 `?v=` 版本号维护（2026-12-27 起）
+
+`js/parser.js`、`js/framework-instantiate.js`、`js/deck-framework.js`、`assets/marked.min.js` 是经典脚本（UMD，不经 Vite 打包，文件名没有 hash），各页面还引用了带 `?v=` 的 CSS（`styles/*.css?v=…`）。
+服务端对带 `?v=` 的 js/css/图片返回 `public, max-age=31536000, immutable`（1 年，见 `hosts/server.js` 的 `staticVersioned`），浏览器会一直用缓存里的旧文件。
+
+**规则**：改了上面任一文件（或任一 `styles/*.css`）后，必须把**所有引用它的页面**里的 `?v=` 改成同一个新值，否则浏览器最长 1 年会继续用旧缓存。
+
+- 新值格式：`YYYYMMDD` + 两位序号（当天第 N 次修改，如 `2026122701`、`2026122702`），与 `package.json` 版本号无关。
+- 引用对照（改左侧 → 改右侧页面的 `?v=`）：
+
+| 经典资源 | 被哪些页面引用（改它就要改这些页面的 `?v=`） |
+|---|---|
+| `js/parser.js` | `index.html`、`prompt-optimization.html` |
+| `js/framework-instantiate.js` | `index.html` |
+| `js/deck-framework.js` | `prompt-library.html`、`prompt-optimization.html` |
+| `assets/marked.min.js` | `index.html`、`deckscript.html`、`frameworks.html`、`prompt-historylog.html`、`prompt-optimization.html`、`voice2md.html`（`slide.html` 不引用） |
+| `styles/*.css`（每个文件单独改） | 引用该 CSS 的所有 `*.html`（PowerShell：`Select-String -Path *.html -SimpleMatch 'styles/xxx.css?v='`） |
+
+- `src/**`、Vite 打包的模块与样式**不用管**：构建后文件名带 hash，`hosts/server.js` 的 `isHashedAssetPath` 给它们 1 年 immutable 缓存，改代码重新 `npm run build` 即可。
+- 新增经典脚本或新页面时：所有经典脚本 `src` 都带 `?v=`，并在 `test/p13.test.js` 里补断言。
+- 症状：改了代码但页面没变 → 先看 Network 里脚本 URL 的 `?v=` 有没有变；`Ctrl+F5` 强制刷新可临时绕过。
+- 自检：`npm test`（`test/p13.test.js` 检查每个页面的经典脚本都带 `?v=2026…`）。注意它**发现不了“文件改了、v 没变”**，仍需人工遵守本规则。
 
 ## 节点同步与 TodoList（B6，2026-12-17 起）
 
@@ -457,6 +485,7 @@ set +o pipefail
 
 - 格式：JSON Lines，每行 `{"t": ISO 时间, "level": debug|info|warn|error, "msg": 摘要, "data": 摘要对象或 null}`；msg ≤ 2000 字符、data ≤ 4000 字符；**不记录节点正文**，只记文件名/uuid/错误摘要。
 - 轮转：每个文件达到 5MB（`LOG_MAX_BYTES`）时轮转为 `server.log.1`，旧档依次后移，保留 5 份（`LOG_KEEP`，`.1`~`.5`）。写入失败只忽略，不影响保存等主流程。
+- **异步批量写入（2026-12-27 起，第 8 轮批次 1 C）**：`logInfo/logWarn/logError/logDebug` 只把行放进内存队列（时间戳取调用时刻），下一轮事件循环用 `fs.promises` 批量写入（同一文件一批只 open/write/close 一次），请求处理期间不再同步读写日志文件。`GET /api/log/tail` 读取前、`POST /api/log` 响应前、进程退出前会先把该文件队列同步落盘，读到的是完整内容；进程被强杀时最多丢失最后几毫秒内的日志。
 - `POST /api/log`：前端上报，body 上限 64KB（超出 413），非法 JSON 400，未知 level 归为 info；`GET /api/log/tail?stream=server|client&lines=200`：返回 `{stream, file, lines[]}`（lines 为原始行字符串，最多 500 行）。
 - 设置面板「诊断与日志」：显示日志路径、复制日志目录、查看最近 200 行（server/client）；调试日志开关只控制 debug 级，info/warn/error 始终记录。
 - 前端 `clientLog()` 在浏览器离线（`navigator.onLine === false`）或最近一次请求确认服务已停止时跳过上报，避免控制台/网络面板刷屏；下一次成功请求后自动恢复。

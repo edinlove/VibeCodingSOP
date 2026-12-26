@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { resolve, relative, isAbsolute } from 'node:path';
 import { cpSync, existsSync } from 'node:fs';
+import { vcsopAssetRefs } from './scripts/vite-plugin-asset-refs.mjs';
 
 const SKIP = new Set([
   '.DS_Store', '.historylog', '.bak', '__pycache__', 'node_modules',
@@ -46,7 +47,8 @@ export default defineConfig({
   root: process.cwd(),
   base: '/',
   publicDir: false,
-  plugins: [copyStaticDirs()],
+  // 2026-12-27：JS 字符串里的 assets/ 图标 → 构建产物带 hash（长缓存）
+  plugins: [vcsopAssetRefs(process.cwd()), copyStaticDirs()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -581,6 +581,27 @@ test('LOG：非法/超长 body 被拒绝；服务端写操作与 4xx 记入 serv
   assert.ok(fs.readFileSync(I.logPath('client'), 'utf-8').includes('unknown level'), '未知 level 归为 info 仍写入');
 });
 
+test('批次1 C：日志队列——writeLogLine 只入队，异步批量落盘；flushLogQueue 后立即可读；读 tail 前同步落盘', async () => {
+  const file = I.logPath('server');
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean).length : 0;
+  I.writeLogLine('server', 'info', 'queued-a-' + Date.now(), { k: 1 });
+  I.writeLogLine('server', 'warn', 'queued-b-' + Date.now(), null);
+  assert.ok(I.logQueues.has(file), '写日志只入队');
+  await I.flushLogQueue(file);
+  const lines = fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean);
+  assert.ok(lines.length >= before + 2, '批量落盘两条');
+  const a = JSON.parse(lines[lines.length - 2]);
+  const b = JSON.parse(lines[lines.length - 1]);
+  assert.ok(a.msg.startsWith('queued-a-') && b.msg.startsWith('queued-b-'), '顺序保持');
+  assert.strictEqual(b.level, 'warn');
+  assert.ok(a.t && !Number.isNaN(Date.parse(a.t)));
+  // 入队后不 flush，直接读 tail：readLogTail 先同步落盘，能读到
+  I.writeLogLine('server', 'error', 'queued-sync-' + Date.now(), null);
+  const tail = I.readLogTail('server', 1);
+  assert.strictEqual(tail.length, 1);
+  assert.ok(JSON.parse(tail[0]).msg.startsWith('queued-sync-'), 'readLogTail 前同步落盘');
+});
+
 test('LOG：超过 5MB 轮转为 server.log.1，保留 5 份', () => {
   const f = path.join(tmpDir('logrotate'), 'server.log');
   fs.writeFileSync(f, 'x'.repeat(I.LOG_MAX_BYTES + 10));

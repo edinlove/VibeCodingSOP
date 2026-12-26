@@ -35,8 +35,10 @@ S.DEFAULT_PRIORITY = '2️⃣';
 S.autoTempSaveTimer = null;
 S.saveStateTimer = null;
 S.subtreeHCacheVer = 0;
-S.STATUS_MAP = {N:'icon-N-mini.jpg',O:'icon-O-mini.jpg',D:'icon-D-mini.jpg',U:'icon-U-mini.jpg',C:'icon-C-mini.jpg'};
-S.TYPE_MAP = {R:'icon-R-mini.jpg',F:'icon-F-mini.jpg',P:'icon-P-mini.jpg'};
+// 2026-12-27 第 7 轮小优化②：映射直接存完整路径 'assets/…'，dist 构建时由 scripts/vite-plugin-asset-refs.mjs
+// 改成带 hash 的 ?url 导入（可长缓存）；源码模式路径不变。
+S.STATUS_MAP = {N:'assets/icon-N-mini.jpg',O:'assets/icon-O-mini.jpg',D:'assets/icon-D-mini.jpg',U:'assets/icon-U-mini.jpg',C:'assets/icon-C-mini.jpg'};
+S.TYPE_MAP = {R:'assets/icon-R-mini.jpg',F:'assets/icon-F-mini.jpg',P:'assets/icon-P-mini.jpg'};
 S.isDragging = false;
 S.dragNodeId = null;
 S.dragStartX = 0;

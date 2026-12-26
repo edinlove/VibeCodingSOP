@@ -161,7 +161,7 @@ function createDropdown(node, field, iconMap, selected) {
     trigger.className = 'node-dropdown-trigger';
     var img = document.createElement('img');
     img.className = 'node-dropdown-icon';
-    img.src = '/assets/' + iconMap[selected];
+    img.src = iconMap[selected]; // 2026-12-27 第 7 轮：映射里已是 'assets/…' 完整路径（dist 为带 hash 的 ?url）
     img.alt = selected;
     var arrow = document.createElement('span');
     arrow.className = 'node-dropdown-arrow';
@@ -178,7 +178,7 @@ function createDropdown(node, field, iconMap, selected) {
       if (keys[i]===selected) item.classList.add('selected');
       item.setAttribute('data-value', keys[i]);
       var itemImg = document.createElement('img');
-      itemImg.src = '/assets/' + iconMap[keys[i]];
+      itemImg.src = iconMap[keys[i]];
       itemImg.alt = keys[i];
       item.appendChild(itemImg);
       menu.appendChild(item);

@@ -57,5 +57,7 @@ window.addEventListener('message', event => {
   }
   // 设置页 / DeckScript 页改动了默认工作目录：Slide 页打开时同步重新读取（输入目录默认 vcsop/deckscript）
   if (d.type === 'DECKSCRIPT_DIR_UPDATED' && isSlidePageOpen()) post({ type: 'RELOAD_DECKSCRIPT_DIR' });
+  // 2026-12-27 第 7 轮：设置页“Slide 输入脚本目录”或 Slide 页“设为默认”改动后重新读取
+  if (d.type === 'SLIDE_DIR_UPDATED' && isSlidePageOpen()) post({ type: 'RELOAD_SLIDE_DIR' });
 });
 export { post as postToSlideFrame };

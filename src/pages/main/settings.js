@@ -218,6 +218,72 @@ function initDeckScriptDirConfig() {
     saveBtn.addEventListener('click', function() { saveDeckScriptDirPath(input.value.trim()); });
     resetBtn.addEventListener('click', function() { input.value = ''; saveDeckScriptDirPath(''); });
     input.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); saveDeckScriptDirPath(input.value.trim()); } });
+    var browse = document.getElementById('settingsDeckScriptDirBrowseBtn');
+    if (browse) browse.addEventListener('click', function() { browseInto('settingsDeckScriptDirInput', 'settingsDeckScriptDirNote', null); });
+  }
+
+// 2026-12-27 第 7 轮 Bug 1：Slide 输入脚本目录（config.json 的 slideScriptDir；留空 = 跟随面向对象脚本工作目录）。
+function renderSlideDirInfo(info) {
+    var input = document.getElementById('settingsSlideDirInput');
+    var resolved = document.getElementById('settingsSlideDirResolved');
+    if (!info) return;
+    if (input) { input.value = info.configured || ''; input.placeholder = '留空 = 跟随“面向对象脚本工作目录”（' + (info.defaultRoot || '') + '）'; }
+    if (resolved) resolved.textContent = (info.root || '') + (info.exists === false ? '（目录不存在，打开 Slide 时显示空列表）' : '') + (info.isDefault ? '（默认' + (info.followsDeckScript ? '，跟随面向对象脚本工作目录' : '') + '）' : '');
+  }
+function loadSlideDirInfo() {
+    if (!document.getElementById('settingsSlideDirInput')) return;
+    fetch('/api/config/slide-dir').then(function(r) { return r.json(); })
+      .then(renderSlideDirInfo)
+      .catch(function(e) { var el = document.getElementById('settingsSlideDirResolved'); if (el) el.textContent = '读取失败：' + e.message; });
+  }
+function saveSlideDirPath(p) {
+    fetch('/api/config/slide-dir', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p })
+    })
+      .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, j: j }; }); })
+      .then(function(res) {
+        if (!res.ok || res.j.error) { showToastMsg('保存失败：' + (res.j.message || res.j.error || '未知错误')); return; }
+        renderSlideDirInfo(res.j);
+        var note = document.getElementById('settingsSlideDirNote');
+        if (note) note.textContent = '已保存：' + res.j.root + '（写入 config.json，重启后保持）。Slide 页“输入脚本（c）”立即重新读取。';
+        showToastMsg('Slide 输入脚本目录已保存');
+        var sl = document.getElementById('slideIframe');
+        if (sl && sl.getAttribute('src') && sl.contentWindow) { try { sl.contentWindow.postMessage({ type: 'RELOAD_SLIDE_DIR' }, '*'); } catch (_) {} }
+        // DeckScript 目录改动会影响 Slide 的默认（跟随）目录：同步刷新 Slide 的设置卡
+        loadSlideDirInfo();
+        if (S.currentFileName) addLog(S.currentFileName, 'success', 'Slide 输入脚本目录已更新：' + res.j.root);
+      })
+      .catch(function() { showToastMsg('保存失败：网络错误'); });
+  }
+// 选择目录…：与 voice2md 设置相同，用 /api/dialog/open-folder（系统对话框）；不可用时提示手动粘贴路径
+function browseInto(inputId, noteId, done) {
+    var note = noteId ? document.getElementById(noteId) : null;
+    var say = function(t) { if (note) note.textContent = t; };
+    say('正在打开系统文件夹对话框（只在运行服务的电脑上弹出）…');
+    fetch('/api/dialog/open-folder', { method: 'POST', headers: { 'x-vcsop-dialog': '1', 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function(r) { return r.json(); })
+      .then(function(j) {
+        if (!j) return;
+        if (j.cancelled) { say('已取消选择。'); return; }
+        if (j.error || !j.path) { say('系统对话框不可用：' + (j.error || '未返回路径') + '。请在输入框中直接粘贴绝对路径。'); return; }
+        var el = document.getElementById(inputId);
+        if (el) el.value = j.path;
+        say('已选择：' + j.path + '。点“保存路径”生效。');
+        if (done) done(j.path);
+      })
+      .catch(function(e) { say('系统对话框不可用：' + e.message + '。请在输入框中直接粘贴绝对路径。'); });
+  }
+function initSlideDirConfig() {
+    var saveBtn = document.getElementById('settingsSlideDirSaveBtn');
+    var resetBtn = document.getElementById('settingsSlideDirResetBtn');
+    var input = document.getElementById('settingsSlideDirInput');
+    if (!saveBtn || !resetBtn || !input) return;
+    saveBtn.addEventListener('click', function() { saveSlideDirPath(input.value.trim()); });
+    resetBtn.addEventListener('click', function() { input.value = ''; saveSlideDirPath(''); });
+    input.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); saveSlideDirPath(input.value.trim()); } });
+    var browse = document.getElementById('settingsSlideDirBrowseBtn');
+    if (browse) browse.addEventListener('click', function() { browseInto('settingsSlideDirInput', 'settingsSlideDirNote', null); });
+    loadSlideDirInfo();
   }
 
 // 2026-12-26 plab 一期：plab 知识库（设置 → 配置 → “plab 知识库”，位于“面向对象脚本工作目录”之后）。
@@ -385,6 +451,7 @@ function syncSettingsExtraUI() {
     if (reloadScenarioConfig) reloadScenarioConfig();
     loadOptTreeInfo();
     loadDeckScriptDirInfo();
+    loadSlideDirInfo();
     loadPlabStatus();
   }
 
@@ -469,6 +536,7 @@ function initSettingsExtra() {
     initOptTreeConfig();
     initScenarioConfig();
     initDeckScriptDirConfig();
+    initSlideDirConfig();
     initPlabConfig();
     import('./voice2mdSettings.js').then(m => m.initVoice2mdSettings()).catch(() => {}); // 2026-12-26 voice2md 设置卡
   }

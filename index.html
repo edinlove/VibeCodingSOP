@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/styles/theme-enhanced.css?v=2026053103" id="themeEnhancedLink" />
     <link rel="stylesheet" href="/styles/light-theme.css?v=2026121701" />
     <link rel="stylesheet" href="/styles/scrollbars.css?v=2026122322">
-    <script src="assets/marked.min.js" defer></script>
+    <script src="assets/marked.min.js?v=2026122701" defer></script>
   </head>
   <body>
 
@@ -85,8 +85,8 @@
         <div class="md-panel-header">
           <span id="mdPanelTitle">Markdown预览</span>
           <div class="md-panel-tabs">
-            <button class="md-tab active" id="mdTabPreview" data-tooltip="预览"><img src="assets/icon-preview-node-info.png" alt="预览" /></button>
-            <button class="md-tab icon-btn" id="downloadTempMdBtn" data-tooltip="下载"><img src="assets/icon-download-md.png" alt="下载" /></button>
+            <button class="md-tab active" id="mdTabPreview" data-tooltip="预览"><img src="assets/icon-preview-node-info.png" alt="预览" loading="lazy" /></button>
+            <button class="md-tab icon-btn" id="downloadTempMdBtn" data-tooltip="下载"><img src="assets/icon-download-md.png" alt="下载" loading="lazy" /></button>
           </div>
         </div>
         <div class="md-panel-body" id="mdPanelBody">
@@ -117,11 +117,11 @@
           <div class="file-picker-tab-content active" id="tabLocalContent">
             <div class="file-picker-upload-section" id="filePickerUploadSection">
               <div class="file-picker-upload-row">
-                <button class="fp-upload-btn" id="localSelectFileBtn" data-tooltip="选择文件"><img src="assets/icon-mdfolder-open.png" alt="选择文件" /></button>
+                <button class="fp-upload-btn" id="localSelectFileBtn" data-tooltip="选择文件"><img src="assets/icon-mdfolder-open.png" alt="选择文件" loading="lazy" /></button>
                 <span class="fp-selected-file" id="localSelectedFile">未选择文件</span>
               </div>
               <div class="file-picker-upload-row">
-                <button class="fp-upload-btn primary" id="localUploadBtn" data-tooltip="上传文件"><img src="assets/icon-uploadmdfile.png" alt="上传" /></button>
+                <button class="fp-upload-btn primary" id="localUploadBtn" data-tooltip="上传文件"><img src="assets/icon-uploadmdfile.png" alt="上传" loading="lazy" /></button>
                 <div class="fp-progress-container" id="localProgressContainer" style="display:none;">
                   <div class="fp-progress-bar" id="localProgressBar"></div>
                 </div>
@@ -435,9 +435,9 @@
             <label class="config-label">Type:</label>
             <div class="config-control">
               <div class="type-icon-selector" id="typeSelect">
-                <div class="type-icon-item" data-value="R" title="R"><img src="/assets/icon-R-mini.jpg" alt="R" /></div>
-                <div class="type-icon-item" data-value="F" title="F"><img src="/assets/icon-F-mini.jpg" alt="F" /></div>
-                <div class="type-icon-item" data-value="P" title="P"><img src="/assets/icon-P-mini.jpg" alt="P" /></div>
+                <div class="type-icon-item" data-value="R" title="R"><img src="assets/icon-R-mini.jpg" alt="R" /></div>
+                <div class="type-icon-item" data-value="F" title="F"><img src="assets/icon-F-mini.jpg" alt="F" /></div>
+                <div class="type-icon-item" data-value="P" title="P"><img src="assets/icon-P-mini.jpg" alt="P" /></div>
               </div>
               <span class="batch-hint" id="batchTypeHint"></span>
             </div>
@@ -469,11 +469,11 @@
             <label class="config-label">Status:</label>
             <div class="config-control">
               <div class="icon-selector" id="statusSelect">
-                <div class="icon-item" data-value="N"><img src="/assets/icon-N-mini.jpg" alt="N"></div>
-                <div class="icon-item" data-value="O"><img src="/assets/icon-O-mini.jpg" alt="O"></div>
-                <div class="icon-item" data-value="D"><img src="/assets/icon-D-mini.jpg" alt="D"></div>
-                <div class="icon-item" data-value="U"><img src="/assets/icon-U-mini.jpg" alt="U"></div>
-                <div class="icon-item" data-value="C"><img src="/assets/icon-C-mini.jpg" alt="C"></div>
+                <div class="icon-item" data-value="N"><img src="assets/icon-N-mini.jpg" alt="N"></div>
+                <div class="icon-item" data-value="O"><img src="assets/icon-O-mini.jpg" alt="O"></div>
+                <div class="icon-item" data-value="D"><img src="assets/icon-D-mini.jpg" alt="D"></div>
+                <div class="icon-item" data-value="U"><img src="assets/icon-U-mini.jpg" alt="U"></div>
+                <div class="icon-item" data-value="C"><img src="assets/icon-C-mini.jpg" alt="C"></div>
               </div>
               <span class="batch-hint" id="batchStatusHint"></span>
             </div>
@@ -715,6 +715,7 @@
           <div class="settings-field">
             <label>默认打开目录</label>
             <input type="text" class="settings-input settings-grow" id="settingsDeckScriptDirInput" placeholder="留空 = 默认目录" spellcheck="false" autocomplete="off" />
+            <button class="settings-btn" id="settingsDeckScriptDirBrowseBtn" title="打开系统文件夹对话框（只在运行服务的电脑上弹出）">选择目录…</button>
           </div>
           <div class="settings-field">
             <button class="settings-btn settings-btn-primary" id="settingsDeckScriptDirSaveBtn">保存路径</button>
@@ -725,6 +726,24 @@
             <div class="settings-value" id="settingsDeckScriptDirResolved">加载中...</div>
           </div>
           <div class="settings-note" id="settingsDeckScriptDirNote">默认 = 数据目录下的 vcsop/deckscript/，生成的“面向对象内容提示词 b”存放在这里。DeckScript 页“面向对象脚本工作目录”首次打开时显示此目录，可在页面上临时“打开”其他文件夹（不改本设置）。场景库固定在数据目录 vcsop/deckscript/scenarios/，三端一致。</div>
+        </div>
+        <!-- 2026-12-27 第 7 轮 Bug 1：Slide 输入脚本（c）默认目录（config.json 的 slideScriptDir；留空 = 跟随上面的“面向对象脚本工作目录”） -->
+        <div class="settings-group" id="settingsSlideDir">
+          <div class="settings-group-title">Slide 输入脚本目录</div>
+          <div class="settings-field">
+            <label>默认打开目录</label>
+            <input type="text" class="settings-input settings-grow" id="settingsSlideDirInput" placeholder="留空 = 跟随“面向对象脚本工作目录”" spellcheck="false" autocomplete="off" />
+            <button class="settings-btn" id="settingsSlideDirBrowseBtn" title="打开系统文件夹对话框（只在运行服务的电脑上弹出）">选择目录…</button>
+          </div>
+          <div class="settings-field">
+            <button class="settings-btn settings-btn-primary" id="settingsSlideDirSaveBtn">保存路径</button>
+            <button class="settings-btn" id="settingsSlideDirResetBtn">恢复默认</button>
+          </div>
+          <div class="settings-field">
+            <label>实际路径</label>
+            <div class="settings-value" id="settingsSlideDirResolved">加载中...</div>
+          </div>
+          <div class="settings-note" id="settingsSlideDirNote">Slide 页“输入脚本（c）”默认从这里选择 AI 生成的面向对象内容脚本 c.md。留空 = 跟随“面向对象脚本工作目录”（阶段 B 输出目录 vcsop/deckscript/），也可把 c.md 放在 b 旁边一起选。保存在 config.json，网页 / Obsidian / VS Code 共用；Slide 页的“打开”只临时浏览其他文件夹（不改本设置），“设为默认”会把当前目录写到这里。</div>
         </div>
         <!-- 2026-12-26 plab 一期：Paulolab 知识库（vault 目录 / 站点名称存数据目录 vcsop/plab/plab.json，三端唯一真实值 R8 A） -->
         <div class="settings-group" id="settingsPlab">
@@ -1283,8 +1302,8 @@
         </div>
       </div>
     </div>
-        <script src="js/parser.js"></script>
-        <script src="js/framework-instantiate.js"></script>
+        <script src="js/parser.js?v=2026122701" defer></script>
+        <script src="js/framework-instantiate.js?v=2026122701" defer></script>
     <script type="module" src="./src/pages/main/index.js"></script>
 
 

@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DeckScript</title>
 <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-library.css?v=2026122501">
-<link rel="stylesheet" href="styles/frameworks.css?v=2026122501">
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122501">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122501">
-<link rel="stylesheet" href="styles/scrollbars.css?v=2026122501">
+<link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
+<link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122701">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122702">
+<link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
 <div class="library-container ds-container">
@@ -28,38 +28,46 @@
 
   <!-- ========== 页签 ①：面向对象脚本编辑 ========== -->
   <div class="ds-page ds-editor" id="dsPageEditor">
+    <!-- 2026-12-27 批次 1 需求②：上半区（工作目录 + 配置）框内滚动；生成后预览出现在其下方，与 Optimization 生成 Deck 预览同款 -->
+    <div class="ds-top" id="dsTop">
     <!-- 区域一：面向对象脚本工作目录（布局参考 Optimization 工作目录（可读写）配置） -->
     <div class="opt-section ds-section ds-workdir" id="dsWorkdirSection">
-      <div class="opt-section-header">
+      <div class="opt-section-header" id="dsWorkdirHeader">
         <span class="opt-section-title">面向对象脚本工作目录</span>
         <span class="ds-head-note" id="dsWorkdirNote">选择你交给大模型后得到的全量内容脚本 a（md / txt / html / pdf）</span>
         <div class="opt-header-actions">
           <button type="button" class="ds-btn" id="dsOpen" title="选择电脑上的文件夹（本机弹系统文件夹对话框；远程访问改用页内“选择文件夹”窗口）">打开</button>
           <button type="button" class="opt-icon-btn" id="dsRefreshTree" title="刷新文件树"><img src="assets/icon-refresh.png" alt="刷新"></button>
           <button type="button" class="ds-btn" id="dsSetDefault" title="把当前目录写入 设置 → 配置 → 面向对象脚本工作目录">设为默认</button>
+          <button type="button" class="opt-icon-btn opt-section-toggle" id="dsWorkdirToggle" aria-expanded="true" aria-controls="dsWorkdirBody" aria-label="折叠面向对象脚本工作目录"><img src="assets/icon-template-expand-up.png" alt=""></button>
         </div>
       </div>
-      <div class="ds-path-row">
-        <span class="ds-path-label">当前目录</span>
-        <span class="ds-path" id="dsPath" title="">加载中…</span>
-        <span class="ds-path-flag" id="dsPathFlag"></span>
-      </div>
-      <div class="opt-tree-split">
-        <div class="opt-file-tree" id="dsTree">加载中...</div>
-        <div class="opt-selected-pane">
-          <div class="opt-selected-head" id="dsSelectedHead">已选文件/文件夹（0）</div>
-          <div class="opt-file-tree opt-selected-tree" id="dsSelectedList"><div class="opt-placeholder">未选择</div></div>
+      <div id="dsWorkdirBody">
+        <div class="ds-path-row">
+          <span class="ds-path-label">当前目录</span>
+          <span class="ds-path" id="dsPath" title="">加载中…</span>
+          <span class="ds-path-flag" id="dsPathFlag"></span>
+        </div>
+        <div class="opt-tree-split">
+          <div class="opt-file-tree" id="dsTree">加载中...</div>
+          <div class="opt-selected-pane">
+            <div class="opt-selected-head" id="dsSelectedHead">已选文件/文件夹（0）</div>
+            <div class="opt-file-tree opt-selected-tree" id="dsSelectedList"><div class="opt-placeholder">未选择</div></div>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- 区域二：面向对象脚本配置（逻辑参考 Prompt 包 / Deck 规则栈） -->
     <div class="opt-section ds-section ds-config" id="dsConfigSection">
-      <div class="opt-section-header">
+      <div class="opt-section-header" id="dsConfigHeader">
         <span class="opt-section-title">面向对象脚本配置</span>
         <span class="ds-head-note" id="dsScenarioSource">场景来自“面向对象场景库”；页面上的修改只作用于本次生成，不写回场景库</span>
+        <div class="opt-header-actions">
+          <button type="button" class="opt-icon-btn opt-section-toggle" id="dsConfigToggle" aria-expanded="true" aria-controls="dsConfigBody" aria-label="折叠面向对象脚本配置"><img src="assets/icon-template-expand-up.png" alt=""></button>
+        </div>
       </div>
-      <div class="ds-config-body">
+      <div class="ds-config-body" id="dsConfigBody">
         <div class="opt-subtabs ds-subtabs" role="tablist">
           <button type="button" class="opt-subtab is-active" id="dsSubScenarioBtn" role="tab" aria-selected="true">场景配置</button>
           <button type="button" class="opt-subtab" id="dsSubPolicyBtn" role="tab" aria-selected="false">内容策略（只读预览 + 覆盖）</button>
@@ -102,15 +110,16 @@
         </div>
       </div>
     </div>
+    </div><!-- /#dsTop -->
 
-    <!-- 生成预览（生成后显示，与 Optimization 的 Deck 预览块同款） -->
+    <!-- 生成预览（生成后显示，与 Optimization 的 Deck 预览块同款：展开时占下半区、框内滚动，折叠时只留标题行） -->
     <div class="ds-preview" id="dsPreview" hidden>
-      <div class="ds-preview-head" id="dsPreviewHead">
+      <div class="ds-preview-head" id="dsPreviewHead" title="点击标题行折叠/展开预览">
         <span class="ds-preview-title">面向对象内容提示词 b（预览）</span>
         <span class="ds-preview-files" id="dsPreviewFiles"></span>
         <span class="fw-spacer"></span>
         <button type="button" class="opt-icon-btn ds-preview-toggle" id="dsPreviewToggle" title="折叠/展开预览" aria-expanded="true"><img src="assets/icon-template-expand-up.png" alt=""></button>
-        <button type="button" class="prompt-close-btn" id="dsPreviewClose" title="关闭预览" aria-label="关闭">&#x2715;</button>
+        <button type="button" class="settings-close-btn" id="dsPreviewClose" title="关闭预览" aria-label="关闭">&#x2715;</button>
       </div>
       <div class="ds-preview-body" id="dsPreviewBody">
         <div class="ds-preview-main">
@@ -226,7 +235,7 @@
 </div>
 
 <div class="toast-msg" id="toastMsg"></div>
-<script src="assets/marked.min.js"></script>
+<script src="assets/marked.min.js?v=2026122701" defer></script>
 <script type="module" src="./src/pages/deckscript/index.js"></script>
 </body>
 </html>

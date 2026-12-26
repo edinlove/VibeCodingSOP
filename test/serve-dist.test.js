@@ -136,7 +136,9 @@ test('C：index.html 隐藏面板 <img> 带 loading="lazy"，工具栏可见图�
     if (inToolbar) assert.ok(!/loading="lazy"/.test(i.tag), '工具栏图标不加 lazy：' + idBefore);
   }
   // 隐藏容器内必须全部 lazy：挂载编辑 #attachOverlay、弹窗、plab 浮层页头
-  const lazyIds = ['attachOpenMapBtn', 'attachOpenFileBtn', 'attachUrlAddBtn', 'tempSaveModalBtn', 'bodyModalTabEdit', 'bodyModalSaveBtn', 'plabAuditBtn', 'plabCollectionBtn', 'plabNewTabLink', 'mainlineTaskBtn', 'nodeSearchBtn'];
+  const lazyIds = ['attachOpenMapBtn', 'attachOpenFileBtn', 'attachUrlAddBtn', 'tempSaveModalBtn', 'bodyModalTabEdit', 'bodyModalSaveBtn', 'plabAuditBtn', 'plabCollectionBtn', 'plabNewTabLink', 'mainlineTaskBtn', 'nodeSearchBtn',
+    // 2026-12-27 第 8 轮：Markdown 预览面板（打开时才显示）、打开文件弹窗上传区
+    'mdTabPreview', 'downloadTempMdBtn', 'localSelectFileBtn', 'localUploadBtn'];
   for (const id of lazyIds) {
     const at = html.indexOf('id="' + id + '"');
     assert.ok(at > 0, id);

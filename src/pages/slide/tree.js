@@ -1,11 +1,12 @@
 // 2026-12-25 阶段 C（Slide）“输入脚本（c）”：布局与交互同 DeckScript 的“面向对象脚本工作目录”。
-// 默认目录 = 设置 → 配置 →“面向对象脚本工作目录”（阶段 B 输出目录 vcsop/deckscript/）；只选一个 md 文件作为 c。
-import { S, $, esc, readJson, fmtSize, joinRel, isMd, setStatus, baseName } from './state.js';
+// 2026-12-27 第 7 轮 Bug 1：默认目录 = 设置 → 配置 →“Slide 输入脚本目录”（config.json slideScriptDir；
+//   未配置时跟随“面向对象脚本工作目录”，即阶段 B 输出目录 vcsop/deckscript/）；页面上“设为默认”写回该配置。只选一个 md 文件作为 c。
+import { S, $, esc, readJson, postJson, toast, fmtSize, joinRel, isMd, setStatus, baseName } from './state.js';
 import { onScriptSelected } from './config.js';
 
 export async function loadDirInfo() {
   try {
-    S.dirInfo = await readJson('/api/config/deckscript-dir');
+    S.dirInfo = await readJson('/api/config/slide-dir');
   } catch (e) {
     S.dirInfo = null;
     setStatus('读取默认输入目录失败：' + (e.message || e), true);
@@ -22,24 +23,44 @@ function renderPathRow() {
   let f = '', fc = '';
   if (S.dirMode === 'temp') { f = '临时目录（仅本次使用）'; fc = 'is-temp'; }
   else if (info && !info.isDefault) { f = '设置中配置'; fc = 'is-config'; }
-  else { f = '默认目录'; fc = 'is-default'; }
+  else { f = info && info.followsDeckScript ? '默认（跟随面向对象脚本工作目录）' : '默认目录'; fc = 'is-default'; }
   flag.textContent = f; flag.className = 'ds-path-flag ' + fc;
 }
 function norm(p) { return String(p || '').replace(/\\/g, '/'); }
+
+// 2026-12-27：“设为默认”＝把当前目录写入 设置 → 配置 →“Slide 输入脚本目录”（/api/config/slide-dir）
+export async function setAsDefault() {
+  if (!S.treeRoot) return;
+  const btn = $('slSetDefault');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await postJson('/api/config/slide-dir', { path: S.treeRoot });
+    S.dirInfo = { configured: r.configured, root: r.root, defaultRoot: r.defaultRoot, exists: r.exists, isDefault: r.isDefault, followsDeckScript: r.followsDeckScript };
+    S.dirMode = 'root';
+    toast('已设为 Slide 默认目录：' + r.root);
+    try { window.parent.postMessage({ type: 'SLIDE_DIR_UPDATED' }, '*'); } catch (_) { /* 忽略 */ }
+    await loadTree();
+  } catch (e) {
+    toast('设置失败：' + (e.message || e));
+  } finally {
+    if (btn) btn.disabled = false;
+    renderPathRow();
+  }
+}
 
 export async function loadTree() {
   const box = $('slTree');
   box.innerHTML = '<div class="opt-placeholder">加载中…</div>';
   S.dirMode = 'root';
   try {
-    const data = await readJson('/api/files/tree?root=deckScript');
+    const data = await readJson('/api/files/tree?root=slide');
     S.treeRoot = norm(data.root);
     S.treeData = Array.isArray(data.tree) ? data.tree : [];
   } catch (e) {
     S.treeData = [];
     S.treeRoot = '';
     box.innerHTML = '<div class="deck-error ds-tree-err">' + esc('工作目录不可用：' + (e.message || e)) +
-      '。可在工具栏“设置 → 配置 → 面向对象脚本工作目录”修改，或点上方“打开”选择其他文件夹。</div>';
+      '。可在工具栏“设置 → 配置 → Slide 输入脚本目录”修改（留空 = 跟随面向对象脚本工作目录），或点上方“打开”选择其他文件夹。</div>';
   }
   dropMissingSelection();
   renderTree();

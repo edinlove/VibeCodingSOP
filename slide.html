@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Slide</title>
 <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-library.css?v=2026122501">
-<link rel="stylesheet" href="styles/frameworks.css?v=2026122501">
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122501">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122501">
-<link rel="stylesheet" href="styles/slide.css?v=2026122501">
-<link rel="stylesheet" href="styles/scrollbars.css?v=2026122501">
+<link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
+<link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122701">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122701">
+<link rel="stylesheet" href="styles/slide.css?v=2026122702">
+<link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
 <div class="library-container ds-container sl-container">
@@ -31,35 +31,42 @@
   <div class="ds-page ds-editor sl-config-page" id="slPageConfig">
     <!-- 区域一：输入脚本（c） -->
     <div class="opt-section ds-section sl-workdir" id="slWorkdirSection">
-      <div class="opt-section-header">
+      <div class="opt-section-header" id="slWorkdirHeader">
         <span class="opt-section-title">输入脚本（c）</span>
         <span class="ds-head-note" id="slWorkdirNote">选择 AI 按阶段 B 提示词生成的面向对象内容脚本 c（Markdown，页级结构 + 可选 JSON 附录）</span>
         <div class="opt-header-actions">
           <button type="button" class="ds-btn" id="slOpen" title="选择电脑上的文件夹（本机弹系统文件夹对话框；远程访问改用页内“选择文件夹”窗口）">打开</button>
           <button type="button" class="opt-icon-btn" id="slRefreshTree" title="刷新文件树"><img src="assets/icon-refresh.png" alt="刷新"></button>
+          <button type="button" class="ds-btn" id="slSetDefault" title="把当前目录写入 设置 → 配置 → Slide 输入脚本目录">设为默认</button>
+          <button type="button" class="opt-icon-btn opt-section-toggle" id="slWorkdirToggle" aria-expanded="true" aria-controls="slWorkdirBody" aria-label="折叠输入脚本"><img src="assets/icon-template-expand-up.png" alt=""></button>
         </div>
       </div>
-      <div class="ds-path-row">
-        <span class="ds-path-label">当前目录</span>
-        <span class="ds-path" id="slPath" title="">加载中…</span>
-        <span class="ds-path-flag" id="slPathFlag"></span>
-      </div>
-      <div class="opt-tree-split sl-tree-split">
-        <div class="opt-file-tree" id="slTree">加载中...</div>
-        <div class="opt-selected-pane">
-          <div class="opt-selected-head" id="slSelectedHead">已选脚本 c（0）</div>
-          <div class="opt-file-tree opt-selected-tree" id="slSelectedList"><div class="opt-placeholder">未选择</div></div>
+      <div id="slWorkdirBody">
+        <div class="ds-path-row">
+          <span class="ds-path-label">当前目录</span>
+          <span class="ds-path" id="slPath" title="">加载中…</span>
+          <span class="ds-path-flag" id="slPathFlag"></span>
+        </div>
+        <div class="opt-tree-split sl-tree-split">
+          <div class="opt-file-tree" id="slTree">加载中...</div>
+          <div class="opt-selected-pane">
+            <div class="opt-selected-head" id="slSelectedHead">已选脚本 c（0）</div>
+            <div class="opt-file-tree opt-selected-tree" id="slSelectedList"><div class="opt-placeholder">未选择</div></div>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- 区域二：演示配置 -->
     <div class="opt-section ds-section sl-deck-config" id="slDeckSection">
-      <div class="opt-section-header">
+      <div class="opt-section-header" id="slDeckHeader">
         <span class="opt-section-title">演示配置</span>
-        <span class="ds-head-note" id="slTplNote">模板、页脚与备注只影响本交付物；源 c 不改</span>
+        <span class="ds-head-note" id="slTplNote">模板、题目、页脚与备注只影响本交付物；源 c 不改</span>
+        <div class="opt-header-actions">
+          <button type="button" class="opt-icon-btn opt-section-toggle" id="slDeckToggle" aria-expanded="true" aria-controls="slDeckBody" aria-label="折叠演示配置"><img src="assets/icon-template-expand-up.png" alt=""></button>
+        </div>
       </div>
-      <div class="ds-config-body">
+      <div class="ds-config-body" id="slDeckBody">
         <div class="ds-form-grid">
           <label class="ds-field ds-field-full">模板
             <span class="ds-select-row">
@@ -67,6 +74,7 @@
               <span class="ds-muted" id="slTemplateDesc"></span>
             </span>
           </label>
+          <label class="ds-field ds-field-full">题目 / 标题<input type="text" id="slTitle" autocomplete="off" maxlength="120" placeholder="留空 = 使用脚本 c 中 # 后的题目"></label>
           <label class="ds-field">作者<input type="text" id="slAuthor" autocomplete="off" maxlength="60" placeholder="页脚左侧（可空）"></label>
           <label class="ds-field">机构<input type="text" id="slOrg" autocomplete="off" maxlength="80" placeholder="可空"></label>
           <label class="ds-field">日期<input type="text" id="slDate" autocomplete="off" maxlength="40" placeholder="可空，如 2026-12"></label>
@@ -83,15 +91,16 @@
 
     <!-- 区域三：幻灯片结构（vcsop-slide-json/1） -->
     <div class="opt-section ds-section sl-structure" id="slStructureSection">
-      <div class="opt-section-header">
+      <div class="opt-section-header" id="slStructureHeader">
         <span class="opt-section-title">幻灯片结构</span>
         <span class="ds-head-note" id="slStructureNote">解析得到的 vcsop-slide-json/1：默认只读摘要；展开后可编辑 JSON，生成时直接使用编辑结果（不再重新解析 c）</span>
         <div class="opt-header-actions">
           <button type="button" class="ds-btn" id="slEditJson" title="展开 / 收起 JSON 编辑">编辑 JSON</button>
           <button type="button" class="ds-btn" id="slResetJson" title="放弃编辑，按当前脚本 c 重新解析" disabled>重新解析 c</button>
+          <button type="button" class="opt-icon-btn opt-section-toggle" id="slStructureToggle" aria-expanded="true" aria-controls="slStructureBody" aria-label="折叠幻灯片结构"><img src="assets/icon-template-expand-up.png" alt=""></button>
         </div>
       </div>
-      <div class="sl-structure-body">
+      <div class="sl-structure-body" id="slStructureBody">
         <div class="ds-diagnostics" id="slDiagnostics"><div class="ds-muted">尚未选择脚本</div></div>
         <div class="sl-outline" id="slOutline"></div>
         <div class="sl-json-edit" id="slJsonEdit" hidden>

@@ -2,10 +2,14 @@
 // 页签 ① 配置（输入脚本 c + 演示配置 + 幻灯片结构）；页签 ② SlideLibrary（交付物清单：预览 / 编辑 / 重新打包 / 打开目录 / 删除）。
 // 主页面通过 #slideOverlay 内嵌本页；本页只发消息（SLIDE_CLOSE），数据全部经 /api/slide* 读写。
 import { S, $, toast, postToParent, readJson } from './state.js';
-import { loadDirInfo, loadTree, updateStats } from './tree.js';
+import { loadDirInfo, loadTree, updateStats, setAsDefault } from './tree.js';
 import { initBrowser, openFolderDialog, showBrowser, hideBrowser, isBrowserOpen } from './browser.js';
 import { initConfig, loadTemplates, renderDiagnostics, renderStructure } from './config.js';
 import { initLibrary, loadLibrary, renderLibrary } from './library.js';
+import { initFolds as initSectionFolds, sectionFolds } from './folds.js';
+
+// 2026-12-27 第 7 轮 Bug 3：页签①三个模块加折叠/展开（同 Prompt 页样式）；
+// 第 8 轮批次 2 之前改为手风琴（folds.js：同一时间只展开一个，标题栏始终可见，参考 Prompt → Optimization）。
 
 function showTab(tab) {
   S.tab = tab === 'library' ? 'library' : 'config';
@@ -34,6 +38,7 @@ window.addEventListener('message', e => {
   const d = e.data;
   if (!d || typeof d !== 'object') return;
   if (d.type === 'RELOAD_DECKSCRIPT_DIR') refreshAll();
+  if (d.type === 'RELOAD_SLIDE_DIR') refreshAll();
   if (d.type === 'RELOAD_SLIDES') loadLibrary();
 });
 function init() {
@@ -45,7 +50,9 @@ function init() {
   $('slRefresh').addEventListener('click', refreshAll);
   $('slRefreshTree').addEventListener('click', () => loadTree());
   $('slOpen').addEventListener('click', openFolderDialog);
+  $('slSetDefault').addEventListener('click', setAsDefault);
   document.addEventListener('keydown', onKeydown, true);
+  initSectionFolds();
   initConfig({ onGenerated: r => {
     S.lastGeneratedId = r.manifest.id;
     const url = r.url;
@@ -70,7 +77,7 @@ function init() {
   renderDiagnostics();
   renderStructure();
   // 排查入口（只暴露页面内部动作，不改数据）
-  window.__vcsopSlide = { refreshAll, showBrowser, hideBrowser, loadTree, showTab };
+  window.__vcsopSlide = { refreshAll, showBrowser, hideBrowser, loadTree, showTab, folds: () => sectionFolds() };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();

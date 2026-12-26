@@ -4,9 +4,18 @@
 import { S, $, toast, postToParent } from './state.js';
 import { loadDirInfo, loadTree, loadTempTree, setAsDefault } from './tree.js';
 import { initBrowser, openFolderDialog, showBrowser, hideBrowser, isBrowserOpen } from './browser.js';
-import { initEditor, useScenario, closePreview, updateGenStats } from './editor.js';
+import { initEditor, useScenario, closePreview, isPreviewOpen, updateGenStats } from './editor.js';
 import { initLibrary, loadScenarios, isEditOpen, closeEdit } from './library.js';
+import { createFold } from '../../core/ui/fold.js';
 
+// 2026-12-27 第 7 轮 Bug 2：页签①“面向对象脚本工作目录”“面向对象脚本配置”加折叠/展开（同 Prompt 页样式，createFold）
+let folds = null;
+function initFolds() {
+  folds = [
+    createFold({ section: $('dsWorkdirSection'), header: $('dsWorkdirHeader'), toggle: $('dsWorkdirToggle'), body: $('dsWorkdirBody'), name: '面向对象脚本工作目录', expanded: true }),
+    createFold({ section: $('dsConfigSection'), header: $('dsConfigHeader'), toggle: $('dsConfigToggle'), body: $('dsConfigBody'), name: '面向对象脚本配置', expanded: true })
+  ];
+}
 function showTab(tab) {
   S.tab = tab === 'library' ? 'library' : 'editor';
   $('dsPageEditor').hidden = S.tab !== 'editor';
@@ -34,8 +43,8 @@ function onKeydown(e) {
   if (e.key !== 'Escape') return;
   if (isBrowserOpen()) { e.preventDefault(); e.stopPropagation(); hideBrowser(); return; }
   if (isEditOpen()) { e.preventDefault(); e.stopPropagation(); closeEdit(); return; }
-  const pv = $('dsPreview');
-  if (pv && !pv.hidden && !pv.classList.contains('is-collapsed')) { e.preventDefault(); e.stopPropagation(); closePreview(); return; }
+  // 2026-12-27 批次 1 需求②：预览打开（展开或折叠）时 Esc 只关闭预览，不退出 DeckScript 浮层（同 Optimization）。
+  if (isPreviewOpen()) { e.preventDefault(); e.stopPropagation(); closePreview(); return; }
   e.preventDefault();
   closePage();
 }
@@ -69,13 +78,14 @@ function init() {
   $('dsOpen').addEventListener('click', openFolderDialog);
   $('dsSetDefault').addEventListener('click', setAsDefault);
   document.addEventListener('keydown', onKeydown, true);
+  initFolds();
   initEditor();
   initLibrary();
   initBrowser();
   refreshAll();
   updateGenStats();
   // 排查入口（与日志一致：不改变数据，只暴露页面内部动作）
-  window.__vcsopDeckScript = { loadTempTree, showBrowser, hideBrowser, refreshAll };
+  window.__vcsopDeckScript = { loadTempTree, showBrowser, hideBrowser, refreshAll, folds: () => folds };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();

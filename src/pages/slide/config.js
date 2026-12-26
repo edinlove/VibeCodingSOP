@@ -1,6 +1,7 @@
 // 2026-12-25 阶段 C（Slide）：配置页签。解析 c（POST /api/slide/parse）→ 诊断 + 结构摘要；生成（POST /api/slide/compile）。
 import { S, $, esc, toast, setStatus, readJson, postJson, templateName } from './state.js';
 import { updateStats } from './tree.js';
+import { expandSection } from './folds.js';
 
 const PREFS_KEY = 'vcsop-slide-config';
 let onGenerated = null;
@@ -8,7 +9,7 @@ export function initConfig(opts) { onGenerated = opts && opts.onGenerated; bindF
 
 function bindForm() {
   $('slTemplate').addEventListener('change', () => { S.templateId = $('slTemplate').value; savePrefs(); renderTemplateInfo(); updateStats(); });
-  ['slAuthor', 'slOrg', 'slDate', 'slPkuSubtitle', 'slPkuMotto'].forEach(id => $(id).addEventListener('input', savePrefs));
+  ['slTitle', 'slAuthor', 'slOrg', 'slDate', 'slPkuSubtitle', 'slPkuMotto'].forEach(id => $(id).addEventListener('input', savePrefs));
   ['slShowFooter', 'slShowPageNo', 'slShowNotes'].forEach(id => $(id).addEventListener('change', savePrefs));
   $('slEditJson').addEventListener('click', toggleJsonEdit);
   $('slResetJson').addEventListener('click', () => resetJson());
@@ -19,6 +20,7 @@ function restorePrefs() {
   let p = {};
   try { p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (_) { p = {}; }
   if (p.template) S.templateId = String(p.template);
+  $('slTitle').value = p.title || '';
   $('slAuthor').value = p.author || '';
   $('slOrg').value = p.org || '';
   $('slDate').value = p.date || '';
@@ -28,7 +30,7 @@ function restorePrefs() {
   if (p.showNotes === false) $('slShowNotes').checked = false;
 }
 function savePrefs() {
-  const p = { template: S.templateId, author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
+  const p = { template: S.templateId, title: $('slTitle').value.trim(), author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
     motto: $('slPkuMotto').value.trim(), showFooter: $('slShowFooter').checked, showPageNo: $('slShowPageNo').checked, showNotes: $('slShowNotes').checked };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (_) {}
 }
@@ -71,6 +73,8 @@ function renderTemplateInfo() {
 }
 function demoOptions() {
   return {
+    // 2026-12-27 第 7 轮 Bug 5：题目 / 标题（留空 = 用 c 中 # 后的题目；服务端 slide-deck.js options.title || slide.title）
+    title: $('slTitle').value.trim(),
     author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
     showFooter: $('slShowFooter').checked, showPageNo: $('slShowPageNo').checked, showNotes: $('slShowNotes').checked,
     motto: $('slPkuMotto').value.trim(), subtitle: $('slPkuSubtitle').value.trim()
@@ -157,13 +161,26 @@ export function renderStructure() {
 function fillJson() {
   const slide = slideObj();
   $('slJsonText').value = slide ? JSON.stringify(slide, null, 2) : '';
-  $('slJsonMsg').textContent = S.edited ? '使用编辑后的 JSON 生成（点“重新解析 c”放弃编辑）' : '修改后点“校验 JSON”检查格式；生成时优先使用编辑结果';
+  $('slJsonMsg').textContent = S.edited ? '使用编辑后的 JSON 生成（点“重新解析 c”放弃编辑）'
+    : slide ? '修改后点“校验 JSON”检查格式；生成时优先使用编辑结果'
+      : '尚未选择脚本 c：可以先在上方选择脚本 c，或直接粘贴 vcsop-slide-json/1 后点“校验 JSON”';
+  $('slJsonMsg').classList.remove('is-err');
 }
+// 2026-12-27 第 7 轮 Bug 4：编辑器在结构摘要下方、超出视口 → 看起来“没反应”。
+// 第 8 轮批次 2 之前：页签① 改为手风琴（folds.js），编辑器占“幻灯片结构”剩余高度、框内滚动；
+// 展开时确保“幻灯片结构”展开（其他模块折叠，标题栏始终可见），直接聚焦，不再 scrollIntoView。
 function toggleJsonEdit() {
   S.jsonOpen = !S.jsonOpen;
-  $('slJsonEdit').hidden = !S.jsonOpen;
-  $('slEditJson').textContent = S.jsonOpen ? '收起 JSON' : '编辑 JSON';
-  if (S.jsonOpen) fillJson();
+  const ed = $('slJsonEdit'), btn = $('slEditJson');
+  ed.hidden = !S.jsonOpen;
+  btn.textContent = S.jsonOpen ? '收起 JSON' : '编辑 JSON';
+  btn.setAttribute('aria-expanded', String(S.jsonOpen));
+  if (S.jsonOpen) {
+    expandSection('structure');
+    fillJson();
+    const ta = $('slJsonText');
+    try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
+  }
 }
 function resetJson() {
   S.edited = null;

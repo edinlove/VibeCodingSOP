@@ -82,3 +82,25 @@
 /* 模板选择行：下拉框限宽，右侧说明文字占剩余宽度，过长省略（避免“PKU 红编译（slides.json） · 论文答辩 …”被截断） */
 .ds-select-row select { flex: 0 1 320px; min-width: 200px; }
 .ds-select-row .ds-muted { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#slWorkdirBody, #slDeckBody, #slStructureBody { min-width: 0; }
+
+/* 2026-12-27 第 8 轮（批次 2 之前，用户：“编辑 JSON 展开后三个模块标题栏都看不到了，也没法滚动/退出”）：
+   页签① 三模块手风琴（JS：src/pages/slide/folds.js，参考 Prompt → Optimization）。同一时间只展开一个；
+   展开的模块 flex:1 1 0、占剩余高度，body 框内滚动；折叠的只留标题栏（.ds-section flex:0 0 auto）；
+   三个标题栏（含折叠按钮、“编辑 JSON”）在任何状态下都可见、可点；底部状态行 .ds-footer fixed 始终贴底。 */
+.sl-config-page > .ds-section { flex: 0 0 auto; min-height: 0; }
+.sl-config-page > .ds-section.is-expanded { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.sl-config-page > .ds-section.is-expanded > .opt-section-header { flex: 0 0 auto; }
+.sl-config-page > .ds-section.is-expanded > #slWorkdirBody,
+.sl-config-page > .ds-section.is-expanded > .ds-config-body,
+.sl-config-page > .ds-section.is-expanded > .sl-structure-body { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+/* 幻灯片结构：诊断 / 摘要 / JSON 编辑器各自在框内滚动；JSON 编辑器展开后占剩余高度，textarea 随之伸缩 */
+#slStructureSection.is-expanded > .sl-structure-body { overflow: hidden; }
+.sl-structure-body > .ds-diagnostics { flex: 0 0 auto; }
+.sl-structure-body > .sl-outline { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+#slStructureSection.is-expanded .sl-json-edit:not([hidden]) { flex: 1 1 0; min-height: 0; }
+#slStructureSection.is-expanded .sl-json-edit:not([hidden]) textarea { flex: 1 1 0; min-height: 100px; height: auto; resize: none; }
+/* JSON 编辑展开时诊断与摘要让出高度（矮窗口 600px 下编辑器与按钮也不被底栏遮挡） */
+#slStructureSection.is-expanded:has(.sl-json-edit:not([hidden])) > .sl-structure-body > .ds-diagnostics { max-height: min(200px, 22vh); overflow-y: auto; }
+#slStructureSection.is-expanded:has(.sl-json-edit:not([hidden])) > .sl-structure-body > .sl-outline { max-height: 24%; }

@@ -89,7 +89,9 @@
 |---|---|---|---|---|---|
 | A1 开发时用构建产物 | 新增 `npm run serve:dist`：先 `build`，再以 `VCSOP_STATIC_DIR=dist` 启动 14729；改前端后重新 build（可加 watch 脚本） | 实测 DOMContentLoaded 3.16 s → 0.75 s，load 3.24 s → 1.09 s，JS 请求 46 → 10 | 半天 | 低；代价是改前端后要重 build | 已实施（第 6 轮） |
 | A2 构建产物长缓存 | `server.js` 静态服务：仅对带 hash 的 `/assets/<name>-<hash>.<ext>` 返回 `Cache-Control: public, max-age=31536000, immutable`；`index.html` 保持 `no-cache` | 普通刷新（F5）时带 hash 资源不再回源，只剩 HTML 与 API 请求 | 1 小时 | 低；文件名带 hash，内容变化必然换名 | 已实施（第 6 轮） |
-| B 大模块懒加载 | plab、Slide、voice2md、DeckScript、框架、大模型 API、设置页内部模块改成点击按钮时才 `import()` 并初始化 | 源码模式首屏 JS 请求 46 → 约 15–20；以后新增功能不再拖慢首屏 | 1–2 天；每个模块要把“加载即绑定事件”拆成“点击时初始化”，三宿主都要回归 | 中（改动面大） | 未做，后续版本 |
+| A2 补充：经典脚本 `?v=` 长缓存 | 页面中 `js/parser.js`、`js/deck-framework.js`、`assets/marked.min.js` 等经典脚本、样式、图标带 `?v=2026122701`；`server.js` 对带 `v=` 参数的 js/css/图片类静态文件同样返回 `immutable`（html 与其它文件不带） | F5 时这些文件也不再回源（304） | 1 小时 | 低；**改这些文件时必须同时改页面里的 `?v=`** | 已实施（第 7 轮） |
+| 补充：JS 字符串图标走 hash | 新增 `scripts/vite-plugin-asset-refs.mjs`（构建时）：`src/**/*.js` 中 `'assets/x.png'` 字面量改成 `?url` 导入，由 Vite 生成带 hash 的文件名，享受 A2 长缓存；源码模式不变 | 普通 F5 时挂载、TodoList、状态/类型下拉等图标全部命中缓存 | 2 小时 | 低；单测覆盖代码/字符串内 HTML/模板串/注释四种写法 | 已实施（第 7 轮） |
+| B 大模块懒加载 | plab、Slide、voice2md、DeckScript、框架、大模型 API、设置页内部模块改成点击按钮时才 `import()` 并初始化 | 源码模式首屏 JS 请求 46 → 约 15–20；以后新增功能不再拖慢首屏 | 1–2 天；每个模块要把“加载即绑定事件”拆成“点击时初始化”，三宿主都要回归 | 中（改动面大） | 未做，后续版本；**具体实施计划（B1 设置页懒加载 → B2 面板注册表 → B3 悬停预取）见《VCSOP-三项需求方案（待决策，未实施）.md》第 4 节** |
 | C 隐藏图标懒加载 | `index.html` 中设置面板、浮层等初始不可见的 `<img>` 加 `loading="lazy"`；工具栏可见图标保持不变 | 首屏图片请求 54 → 约 10 | 半天 + 回归测试 | 低 | 已实施（第 6 轮） |
 | D HTTP/2 | 需要 HTTPS（浏览器在 http 下不用 h2c），要自签证书 | 取消每域名 6 并发限制 | 大 | 高 | 不建议 |
 | E 拆分 index.html | 设置面板等 HTML 模板移到独立模板文件，打开设置页时再加载 | HTML 17 KB → 约 5 KB | 中 | 中 | 未做，后续，不急 |
@@ -127,8 +129,67 @@
    - 再勾 Disable cache → Shift+Ctrl+R，按 Img 过滤：不应看到 icon-mindmap-close、icon-referencefile、icon-hyperlink、icon-list-add、icon-temporary-save、icon-edit-node-info、icon-preview-node-info、icon-inspection、icon-editmenu、icon-opneinbrowser、icon-todo-*、icon-search（dist 下文件名后带 8 位 hash）；然后打开挂载编辑、TodoList、节点全文弹窗、plab 浮层，图标应正常显示，并在这时才出现请求。反馈 Img 请求数（修改前 54）与截图。
    - Console 有红色报错就截图发回。
 
-## 后续可做的小优化（已发现，未做，待决定）
+## 两项小优化（第 7 轮已实施，2026-12-27）
 
-1. **阻塞解析的经典脚本**：`index.html` 的 `<script src="assets/marked.min.js">`、`<script src="js/parser.js">`、`<script src="js/framework-instantiate.js">` 不带 hash、会阻塞 HTML 解析。两种改法：加 `defer`（按规范，defer 经典脚本与 module 脚本都在 DOMContentLoaded 前按文档顺序执行，执行顺序不变）；或加版本号 `?v=` 并让服务端对带 `v=` 的文件长缓存。预计 DCL 再缩短 100–300 ms，工作量 1–2 小时。
-2. **JavaScript 字符串里的图标路径**：源码 JS 中写死的 `assets/icon-*-mini.jpg`（8 个）、`icon-infoBar-reduce.png`、`icon-contentsindex-fold.png`、`icon-todolist.png`、挂载图标、`icon-annotation-down.png` 等不会被 Vite 改名，每次 F5 都要回源 304（每个 80–540 ms，排队后叠加）。改成 `new URL('../assets/x.png', import.meta.url).href` 让 Vite 生成带 hash 的文件名，之后享受 A2 长缓存。工作量约半天，风险低，需要回归三宿主。
-3. 上面两项都不影响功能，可以和 B（大模块懒加载）一起做，也可以单独排期。
+### ① 经典脚本 `?v=` 长缓存（第 8 轮起同时 `defer`）
+
+`index.html`、`prompt-library.html`、`prompt-optimization.html`、`prompt-historylog.html`、`frameworks.html`、`deckscript.html`、`slide.html`、`voice2md.html` 里所有经典脚本（marked.min.js、js/parser.js、js/framework-instantiate.js、js/deck-framework.js）的 `src` 都加了 `?v=2026122701`；`styles/*.css` 原本就带 `?v=`，同样享受长缓存。`hosts/server.js` 静态处理：URL 带 `v=` 参数且扩展名是 js/mjs/css/png/jpg/gif/svg/webp/woff/ttf 时返回 `public, max-age=31536000, immutable`（304 也带）；`index.html` 与其它文件仍 `no-cache`。Vite hash 产物规则（A2）不变。
+
+**第 7 轮为什么没用 `defer`**：dist 中 Vite 把 module 入口放在 `<head>`，parser.js 在 `<body>` 末尾。不带 defer 的经典脚本在解析到它的那一刻同步执行，所以 parser.js 一定先于模块运行；`src/core/format.js` 第 3 行在模块求值时读取 `globalThis.VCSOPParser`，`src/pages/prompt-optimization/deckOutput.js` 同理读取 `globalThis.VCSOPDeck`。如果直接加 defer，它们会排在模块之后，捕获变成 `undefined`。
+
+**第 8 轮起全部 `defer`**（首屏卡顿修复，见下节）：parser.js / framework-instantiate.js 不再阻塞 HTML 解析，与 marked、deck-framework 一样统一 `defer`。配套改动：`format.js` 的 `VCSOPParser` 改成 Proxy，用时才读取 `globalThis.VCSOPParser`（Node 里先设置全局对象再引用同样有效）；`init.js` 的 `S.data = createNode('Paulo')` 等初始化放进 `boot()`，parser 不在时等 `DOMContentLoaded`（defer 脚本先于此执行）。dist 中模块先于所有 defer 经典脚本执行，所以**任何新代码都不能在模块顶层读取 `globalThis.VCSOPParser` / `VCSOPDeck` / `VCSOPFrameworkInstantiate` / `marked`，必须在函数里读**。
+
+**维护规则**：以后修改 `js/parser.js`、`js/framework-instantiate.js`、`js/deck-framework.js`、`assets/marked.min.js` 或任何带 `?v=` 的经典资源后，必须同时把页面里的 `?v=` 改成一个新值（例如 `?v=2026122801`），否则浏览器会用旧缓存。新增/修改经典脚本时保持 `defer`，并写在模块入口之前。`test/p13.test.js` 会检查每个页面的经典脚本都带 `?v=2026…` 且都有 `defer`、按文档顺序写在模块入口之前，以及 `format.js` 的惰性读取行为。
+
+### ② JS 字符串里的图标走 hash
+
+新增 Vite 构建插件 `scripts/vite-plugin-asset-refs.mjs`（`vite.config.mjs` 中 `vcsopAssetRefs(process.cwd())`，`apply: 'build'`、`enforce: 'pre'`）：构建时扫描 `src/**/*.js`，把引号里的 `assets/<名>.<png|jpg|jpeg|gif|svg|webp|ico>`（可带 `./`）改成变量引用，并在模块顶部加 `import 变量 from '<相对路径>?url'`。区分四种写法：代码里的字符串 → 变量；模板字符串里 `<img src="assets/x.png">` → `${变量}`；普通字符串里的 HTML 片段 → `'<img src="' + 变量 + '">'`（含 `\"` 转义写法）；注释不改；文件不存在的路径不改。`?url` / `?raw` 模块跳过。小于 `assetsInlineLimit` 的图标由 Vite 内联为 `data:image`（不发请求）。
+
+同时把 `state.js` 的 `STATUS_MAP` / `TYPE_MAP`（状态 N/O/D/U/C、类型 R/F/P 的 mini 图标）和 TodoList 的同类映射改成完整路径 `'assets/icon-*-mini.jpg'`，`layout.js` / `todolist.js` 不再手工拼 `'/assets/' +`；`index.html` 中 8 个 `/assets/icon-*-mini.jpg` 改为相对路径，交给 Vite 改名。源码模式（`hosts` 下 `node server.js`）路径不变、行为不变。
+
+### 第 7 轮验收（Edge 无头 CDP，14793 dist 模式 + tmp/p13-data 伪数据，27/27 通过、0 页面错误）
+
+- 缓存头：`/assets/marked.min.js?v=2026122701`、`/js/parser.js?v=2026122701` = immutable；带 hash 图标（无 v）= immutable；`/assets/icon-plab.png`、`index.html` = no-cache；8 个页面的经典脚本都带 `?v=`。
+- 二次访问：新开同 profile 页面（相当于 F5）时 marked.min.js、js/parser.js、icon-deck 的 `transferSize` 都为 0；主页面 16 个图片请求全部是带 hash 的名字（原先 8 个 mini 图标不带 hash）。
+
+## 第 8 轮：首次打开“特别卡”的排查与修复（2026-12-27）
+
+**用户截图（`chrome_console_NetWork15.jpg`）**：勾了 Keep log + Disable cache，187 个请求 / 1.5 MB / Finish 3:35 / DCL 30.29 s / Load 32.11 s；最慢的单个请求 Time 11.57 s，几批请求分别在 5.3 s、6.7 s、11.4 s 附近完成；parser.js、icon-todo-* 各出现两次 → 至少累计了两次刷新（每次约 90 个请求）。
+
+**定位结论**：
+
+1. **不是服务端慢**。Node 直连每个静态文件 6–15 ms，API ≤ 105 ms（`/api/files/tree` 206 KB 99 ms）。本机 Edge/Chrome 无头冷加载（14793 dist）：43 个请求，DCL 1.1 s（127.0.0.1）/1.9 s（192.168.0.37），无 long task。
+2. **是“浏览器侧每个请求的等待时间 × 请求数”**。截图里一批请求要 5–11 秒才完成，等于每批 6 个并发连接每批要等 1.5–2 秒；本机模拟每请求 +300 ms → DCL 2.6 s，+800 ms → DCL 6.1 s，和“43 请求 ÷ 6 并发 × 单请求延迟”吻合。用户环境下 DCL 30 s，意味着每个请求平均要等 4 s 左右（新连接握手、防火墙/杀毒/代理逐个检查），再叠加 Keep log 里两次加载。
+3. **放大因素**：源码模式 105 个请求（dist 约 40 个）；Node 默认 `keepAliveTimeout = 5 s`，空闲 5 秒连接就被服务端断开，暂停/重建后下一批请求要重新建连；parser.js、framework-instantiate.js 是不带 defer 的经典脚本，排在 60 多个图片后面，它下载完之前 `DOMContentLoaded` 不会触发 → 图片的排队时间直接计入 DCL（截图里 parser.js 11.43 s 完成，DCL 30 s）。
+4. **Vite 警告**（`scripts/vite-plugin-asset-refs.js` ESM 写法被当 CommonJS 加载）只是将来 `configLoader: native` 的兼容性提示，和卡顿无关，但本轮顺手改成 `.mjs` 消除。
+
+**本轮修复**：
+
+| 改动 | 位置 | 作用 |
+| --- | --- | --- |
+| Keep-Alive 30 秒 | `hosts/server.js`（`server.keepAliveTimeout = 30000`、`headersTimeout = 35000`、TCP keepalive） | 6 个并发连接整页复用，不再每 5 秒空闲就重建连接 |
+| 经典脚本统一 `defer` | `index.html`、`prompt-optimization.html`、`prompt-library.html`、`frameworks.html`、`deckscript.html`、`voice2md.html` | 不阻塞 HTML 解析（图片、CSS 照常并行下载） |
+| parser 惰性读取 | `src/core/format.js`（Proxy + apply，`VCSOPParser('标题')` 仍可用） | defer 之后 dist 中模块先执行也不出错 |
+| 初始化等 parser | `src/pages/main/init.js`（`boot()`） | `createNode('Paulo')` 不再在 parser 加载前运行 |
+| 更多隐藏图标 lazy | `index.html`（Markdown 预览面板 2 个、打开文件弹窗 2 个） | 冷加载少发 4 个图片请求 |
+| Vite 插件改名 | `scripts/vite-plugin-asset-refs.mjs` | 消除 ESM-in-CJS 警告 |
+
+**验收**：全量测试 308/308（新增 p13 3 项：defer 规则、keep-alive、format.js 惰性）；`npm run build`（无 native 警告）、`build:vscode`（VSIX 404 条目 12.51 MB）、`build:obsidian`、`check:package-assets` 均 0。CDP（`tmp/p15-cdp-verify.js`，Chrome 无头，Disable cache）：dist 三页 0 异常 / 0 个 4xx；源码模式三页同样 0 异常；打开文件流程正常（弹出“保存现有文件”确认框）。
+
+**如果你那边还是慢，请按这个顺序自查（本机 Chrome）**：
+
+1. 打开 `http://192.168.0.37:14729/assets/icon-plab.png`，看 Network 里它的 Time 和 DevTools → Timing 的 Waiting (TTFB)、Queueing。单张小图 > 500 ms 说明是环境问题。
+2. 换成 `http://localhost:14729/` 打开同一页对比。localhost 明显快 → 局域网 IP 这条路径被拦截/代理了。
+3. Chrome 地址栏打开 `chrome://settings/system` 看“使用您计算机上的代理”；有 Clash/V2Ray/公司 VPN 之类，把 `192.168.0.37`、`*.local` 加进直连（绕过）列表。
+4. 用无痕窗口（扩展全部禁用）再打开一次；还慢就关掉第三方杀毒的“HTTPS/网络流量扫描”再试。
+5. 截图时只保留一次加载：先清空（Network 左上角 🚫），取消勾选 Keep log，只刷新一次再截图；需要的话同时开 Performance 录一段。
+
+## 第 8 轮追加 3：C 请求日志异步化（第 8 轮批次 1 已实施，2026-12-27）
+服务端每个请求的 `logDebug('request')` 原来每次同步 open/stat/rotate/write/close 日志文件（Node 单线程，请求一多就串行排队）。现已改为：`hosts/server.js writeLogLine` 只格式化文本、时间戳取调用时刻，按流（server / client）入内存队列，`setImmediate` 后由 `flushLogQueue` 用 `fs.promises` 一批 open + write + close（超过 5 MB 先异步轮转）。保证可读性：`readLogTail`（日志查看接口）前、`/api/log` 响应前、进程 `exit` 时都会先同步 `flushLogsSync`；日志级别、文件路径、行格式不变。测试：test/server.test.js 新增“批次1 C：日志队列”。注意：`process.exit()` 以外的强杀（任务管理器结束进程）最多丢最后几毫秒日志。
+
+## 仍可后续做的小优化
+
+1. **A 根节点首屏直出 + B 小图标内联**：第 8 轮批次 2（待用户确认）。
+2. **B 大模块懒加载**：见上表，未做，建议 1.0.33 之后、下一次加新功能模块之前单独排期；实施计划见《VCSOP-三项需求方案（待决策，未实施）.md》第 4 节（待决策）。
+3. **E 拆分 index.html**：不急。
+4. 上面两项（`?v=`、JS 字符串图标）已在第 7 轮做完，不影响功能。

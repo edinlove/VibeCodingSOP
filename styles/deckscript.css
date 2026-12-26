@@ -22,9 +22,13 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-tab:focus-visible { outline: 2px solid #6c9; outline-offset: -2px; }
 
 /* 页内容区 */
-.ds-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 3px; }
+/* 2026-12-27 批次 1 需求②：页签① 不再整页滚动（#dsTop 框内滚动 + 预览占下半区）；页签② 场景库仍整页滚动。底部状态行固定，容器为其预留高度。 */
+.ds-page { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 3px; padding: 3px; }
 .ds-page[hidden] { display: none !important; }
-.ds-library-page { display: block; }
+.ds-library-page { display: block; overflow-y: auto; }
+.ds-container.library-container { padding-bottom: 38px; }
+/* 上半区：工作目录 + 面向对象脚本配置（框内滚动；标题行吸顶） */
+.ds-top { flex: 1 1 0; min-height: 120px; min-width: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 3px; }
 .ds-section { flex: 0 0 auto; margin: 0; overflow: visible; }
 .ds-section > .opt-section-header { position: sticky; top: 0; z-index: 6; border-radius: 6px 6px 0 0; gap: 8px; }
 .ds-head-note { flex: 1 1 auto; min-width: 0; font-size: 11px; color: #8f8f8f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -94,15 +98,21 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-policy-card textarea { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; resize: vertical; outline: none; }
 .ds-policy-card textarea:disabled { opacity: .4; }
 
-/* ---------- 预览（生成后显示） ---------- */
-.ds-preview { flex: 1 1 auto; min-height: 300px; display: flex; flex-direction: column; border: 1px solid #555; border-radius: 4px; background: #232323; }
+/* ---------- 预览（生成后显示；与 Optimization 生成 Deck 预览块同款：展开时占下半区、框内滚动，折叠时只留标题行） ---------- */
+.ds-preview { flex: 0 0 auto; min-height: 0; display: flex; flex-direction: column; border: 1px solid #555; border-radius: 4px; background: #232323; }
 .ds-preview[hidden] { display: none !important; }
+.ds-preview.is-expanded { flex: 1 1 0; min-height: 0; }
+/* 预览展开时上半区占 2/3（支持 :has 的 Chromium/Electron；不支持时两者均分） */
+#dsPageEditor:has(> .ds-preview.is-expanded:not([hidden])) > #dsTop { flex: 2 1 0; }
 .ds-preview.is-collapsed { flex: 0 0 auto; min-height: 0; }
 .ds-preview.is-collapsed .ds-preview-body, .ds-preview.is-collapsed .ds-preview-actions { display: none; }
-.ds-preview-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #555; background: #333; flex-shrink: 0; }
+.ds-preview-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #555; background: #333; flex-shrink: 0; cursor: default; user-select: none; }
 .ds-preview-title { font-size: 12px; font-weight: 600; color: #ddd; }
 .ds-preview-files { font-size: 11px; color: #9a9a9a; }
 .ds-preview-toggle img { width: 12px; height: 12px; }
+/* 关闭按钮：与工具栏-设置页关闭按钮一致（settings-close-btn） */
+.ds-preview-head .settings-close-btn { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #3a3a3a; border: 1px solid #4a4a4a; border-radius: 3px; color: #999; font-size: 10px; cursor: pointer; transition: all 0.15s ease; user-select: none; line-height: 1; padding: 0; }
+.ds-preview-head .settings-close-btn:hover { background: #e04040; border-color: #e04040; color: #fff; }
 .ds-preview-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 220px; }
 .ds-preview-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .ds-diagnostics { flex-shrink: 0; padding: 5px 8px; border-bottom: 1px solid #3a3a3a; font-size: 11px; line-height: 1.55; max-height: 30%; overflow-y: auto; }
@@ -149,7 +159,8 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-library-page .library-filters { flex-shrink: 0; }
 
 /* ---------- 底部状态行（始终在底部） ---------- */
-.opt-footer.ds-footer { position: static; top: auto; bottom: auto; left: auto; right: auto; flex: 0 0 auto; z-index: 20; padding: 4px 8px; gap: 10px; min-height: 32px; }
+/* 2026-12-27 批次 1 需求②：状态行 + “生成Deck（面向对象内容提示词）/取消”固定在 iframe 底部（与 Optimization 一致），生成后按钮不会被预览挤出视口。 */
+.opt-footer.ds-footer { position: fixed; top: auto; bottom: 0; left: 0; right: 0; flex: 0 0 auto; z-index: 100; padding: 4px 8px; gap: 10px; min-height: 32px; }
 .ds-footer .opt-footer-left { flex: 1 1 auto; min-width: 0; align-items: center; gap: 4px 12px; }
 .ds-footer .opt-stat { white-space: nowrap; }
 .ds-footer .opt-stat b { max-width: 28vw; display: inline-block; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
@@ -204,3 +215,7 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
   .ds-preview-body { grid-template-columns: minmax(0, 1fr); }
   .ds-preview-side { display: none; }
 }
+
+/* ===== 2026-12-27 第 7 轮：页签① 模块折叠/展开（createFold → body.hidden；作者样式 display:flex 会覆盖 UA [hidden]，这里强制） ===== */
+[hidden] { display: none !important; }
+.ds-section.is-collapsed > .opt-section-header .opt-section-toggle img { opacity: .9; }

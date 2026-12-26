@@ -287,8 +287,7 @@ export function renderPreview(res, keepMsg) {
   S.previewIdx = 0;
   const box = $('dsPreview');
   box.hidden = false;
-  box.classList.remove('is-collapsed');
-  setToggleIcon(true);
+  setPreviewExpanded(true);
   $('dsDiagnostics').innerHTML = diagHtml(res.diagnostics || []);
   const tabs = $('dsFileTabs');
   tabs.innerHTML = (res.files || []).map((f, i) =>
@@ -301,7 +300,8 @@ export function renderPreview(res, keepMsg) {
   copyBtn.disabled = saveBtn.disabled;
   if (!keepMsg) setPreviewMsg('');
   renderFile(0);
-  setTimeout(() => box.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30);
+  // 2026-12-27 批次 1 需求②：预览块是页签①下半区的可折叠块（同 Optimization 生成 Deck 预览），生成后占住下半区、
+  // 上半区框内滚动，底部状态行与生成按钮固定可见，不再整页滚动到预览。
 }
 function renderFile(idx) {
   const res = S.preview;
@@ -371,13 +371,34 @@ function setToggleIcon(open) {
   const img = b.querySelector('img');
   if (img) img.src = open ? './assets/icon-template-expand-up.png' : './assets/icon-template-expand-down.png';
 }
+// 2026-12-27 批次 1 需求②：展开 is-expanded（flex 占下半区）/折叠 is-collapsed（只留标题行），与 Optimization 预览块同款。
+export function setPreviewExpanded(expanded) {
+  const box = $('dsPreview');
+  if (!box) return;
+  box.classList.toggle('is-expanded', !!expanded);
+  box.classList.toggle('is-collapsed', !expanded);
+  setToggleIcon(!!expanded);
+}
 export function togglePreview() {
   const box = $('dsPreview');
-  const open = box.classList.contains('is-collapsed');
-  box.classList.toggle('is-collapsed', !open);
-  setToggleIcon(open);
+  setPreviewExpanded(!box.classList.contains('is-expanded'));
 }
-export function closePreview() { S.preview = null; $('dsPreview').hidden = true; }
+// 关闭 = 隐藏 + 清空（同 Optimization closePreview），再次生成时重新渲染。
+export function closePreview() {
+  S.preview = null;
+  S.previewIdx = 0;
+  const box = $('dsPreview');
+  if (!box) return;
+  box.hidden = true;
+  box.classList.remove('is-expanded', 'is-collapsed');
+  ['dsDiagnostics', 'dsFileTabs', 'dsPreviewContent', 'dsToc'].forEach(id => { const el = $(id); if (el) el.innerHTML = ''; });
+  const pf = $('dsPreviewFiles'); if (pf) pf.textContent = '';
+  setPreviewMsg('');
+  const saveBtn = $('dsSaveFiles'), copyBtn = $('dsCopyAll');
+  if (saveBtn) saveBtn.disabled = true;
+  if (copyBtn) copyBtn.disabled = true;
+}
+export function isPreviewOpen() { const box = $('dsPreview'); return !!(box && !box.hidden); }
 
 // ---------- 操作 ----------
 export function copyCurrent() {
@@ -405,6 +426,11 @@ export function initEditor() {
   $('dsGenerate').addEventListener('click', saveGenerate);
   $('dsSaveFiles').addEventListener('click', saveGenerate);
   $('dsPreviewToggle').addEventListener('click', togglePreview);
+  // 标题行空白处点击也切换折叠/展开（按钮除外，同 Optimization 预览块）
+  $('dsPreviewHead').addEventListener('click', e => {
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    togglePreview();
+  });
   $('dsPreviewClose').addEventListener('click', closePreview);
   $('dsCopyAll').addEventListener('click', copyCurrent);
   $('dsOpenFolder').addEventListener('click', openOutFolder);

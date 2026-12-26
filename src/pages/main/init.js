@@ -27,22 +27,26 @@ fetch('/api/config')
     })
     .catch(function() { /* 静默失败 */ });
 
-S.data = createNode('Paulo');
+// 2026-12-27 首屏卡顿：js/parser.js 改为 defer。源码模式下经典脚本先于模块执行；dist 中 Vite 把模块入口
+// 放在 <head>，模块会先于 defer 的 parser.js 执行，而 createNode() 要用 VCSOPParser.normalizeNodeV2。
+// 所以初始化整段推迟到 parser 可用之后：源码模式立即执行；dist 在 DOMContentLoaded 时执行（defer 脚本先于此）。
+function boot() {
+  S.data = createNode('Paulo');
 
-refreshSeq();
+  refreshSeq();
 
-S.selectedId = S.data.id;
+  S.selectedId = S.data.id;
 
-setupPanelEvents();
+  setupPanelEvents();
 
-fullRender();
-initLineNumbers();
+  fullRender();
+  initLineNumbers();
 
-initCanvas();
+  initCanvas();
 
-startAutoSave();
+  startAutoSave();
 
-if (S.savedMaxBackups) {
+  if (S.savedMaxBackups) {
     fetch('/api/config/max-backups', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -50,13 +54,24 @@ if (S.savedMaxBackups) {
     }).catch(function() {});
   }
 
-applyStyleToggles();
+  applyStyleToggles();
 
-initStyleToggles();
+  initStyleToggles();
+}
 
+// DOMContentLoaded 监听放在 boot 之外：boot 本身可能在 DOMContentLoaded 派发过程中才执行，
+// 派发过程中新加的同类监听不会被本次事件调用，放进 boot 会让 initSettingsExtra 永远不执行。
 document.addEventListener('DOMContentLoaded', function() {
-    try { initSettingsExtra(); } catch (e) { console.error('设置初始化失败', e); }
-  });
+    try { initSettingsExtra(); } catch (e) { console.error('设置初始化失败', e); } }
+  );
+
+if (globalThis.VCSOPParser) {
+  boot();
+} else if (document.readyState === 'complete') {
+  boot();
+} else {
+  document.addEventListener('DOMContentLoaded', boot, { once: true });
+}
 
 try {
     applyTheme(readSetting('md_theme') || 'dark');
