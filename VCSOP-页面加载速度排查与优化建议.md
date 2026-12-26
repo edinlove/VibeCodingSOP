@@ -39,6 +39,29 @@
 - dist 模式的图片请求反而更多（62 个），因为构建后图标文件名变化、多了 modulepreload 的图标，但 JS 请求的大头去掉了。
 - 两次测量之间有波动（源码模式 192.168.0.37 比 127.0.0.1 还快），但“源码 118 个请求 / dist 86 个请求、DCL 差 2–4 倍”的结论在两个地址上都成立。
 
+### 修改后（A1 + A2 + C 已实施，2026-12-27 00:55 用户无痕 Chrome 实测 192.168.0.37）
+
+| 测量 | 修改前（Edge 无头，源码） | 修改后（Chrome 无痕，dist，3 次） |
+|---|---|---|
+| 请求总数 | 118 | 79（Network）/ 55–56（performance resource） |
+| 图片请求（performance img） | 54 | 30（其中约 23 个是 Vite 内联的 data:image，0 ms） |
+| 传输量（冷加载） | 约 1.2 MB | 547 KB |
+| DOMContentLoaded | 3160 / 1795 ms | 640 / 792 / 720 ms（Network 面板 907 ms） |
+| load | 3236 / 2391 ms | 1339 / 1366 / 1428 ms |
+| 普通 F5 | — | 79 请求、传输 55.2 KB、带 hash 资源全部 (disk cache)、DCL 596 ms、load 1.45 s |
+| 打开挂载编辑 / TodoList / 节点全文弹窗 / plab 后 | — | img 30 → 52，请求 56 → 101（按需加载） |
+
+注意：用户第一次截图（有扩展的普通 Chrome 窗口，Keep log 勾选）显示冷加载 47 秒、249 个请求，这是测量环境问题：页面里出现非本项目的脚本（frames_handler.js、onload_start.js 等扩展注入），记录又累计了多次刷新；服务端同一时刻用 Node 测 37 个资源 6 并发 0.31 秒、100 并发 0.32 秒。用无痕窗口（默认禁用扩展）+ 清空记录后恢复正常。
+
+### C 验收中几个“意外出现/没有出现”的图标的解释（已逐一核实代码与构建产物）
+
+- 出现 icon-preview-node-info：Markdown 面板“预览”页签（可见）与节点全文弹窗用的是同一个文件，浏览器只请求一次。
+- 出现 icon-todo-mainlinetask / icon-todolist-delay / icon-search：TodoList 面板收起时按钮条仍在视口内（width:0 不裁剪），属于可见元素，懒加载会照常加载，无害。
+- 没有出现 icon-todolist-ongoing / icon-list-add：Vite 会把小于 4 KB 的图片内联为 data:image/png;base64 写进 HTML（dist/index.html 共 41 处），不发网络请求，DevTools 中显示为 0 ms 的 data:image 记录。
+- 没有出现 icon-temporary-save：它只在“节点信息全文”弹窗（#nodeModal）里，本次打开的是双击节点的正文弹窗（#bodyModal）。
+- 没有出现 icon-contentsindex-unfold：它是 Markdown 目录按钮的隐藏状态图标（style="display:none"），设计上不加载。
+- 打开挂载编辑、plab 后才出现的 icon-mindmap-close.png / icon-referencefile.png / icon-hyperlink.png / icon-inspection.png 等不带 hash 的请求来自 JavaScript 字符串引用（links.js 挂载图标列、md.js 元数据块）或 CSS 背景图，本来就要加载，见下方后续优化。
+
 ## 为什么“比以前慢”
 
 每次新增一个功能模块（DeckScript、Slide、plab、voice2md、框架、大模型 API），主页面入口就多一行静态导入，还会多几个图标。源码模式下这些都是独立请求，而且不管用不用得到都会加载：打开思维导图时，设置页、plab、Slide 等模块的代码也一起加载。
@@ -103,3 +126,9 @@
    - 取消 Disable cache → F5：`/assets/*-HASH.*` 的 Size 列应显示 (memory cache) 或 (disk cache)，Requests 数明显减少，截图。
    - 再勾 Disable cache → Shift+Ctrl+R，按 Img 过滤：不应看到 icon-mindmap-close、icon-referencefile、icon-hyperlink、icon-list-add、icon-temporary-save、icon-edit-node-info、icon-preview-node-info、icon-inspection、icon-editmenu、icon-opneinbrowser、icon-todo-*、icon-search（dist 下文件名后带 8 位 hash）；然后打开挂载编辑、TodoList、节点全文弹窗、plab 浮层，图标应正常显示，并在这时才出现请求。反馈 Img 请求数（修改前 54）与截图。
    - Console 有红色报错就截图发回。
+
+## 后续可做的小优化（已发现，未做，待决定）
+
+1. **阻塞解析的经典脚本**：`index.html` 的 `<script src="assets/marked.min.js">`、`<script src="js/parser.js">`、`<script src="js/framework-instantiate.js">` 不带 hash、会阻塞 HTML 解析。两种改法：加 `defer`（按规范，defer 经典脚本与 module 脚本都在 DOMContentLoaded 前按文档顺序执行，执行顺序不变）；或加版本号 `?v=` 并让服务端对带 `v=` 的文件长缓存。预计 DCL 再缩短 100–300 ms，工作量 1–2 小时。
+2. **JavaScript 字符串里的图标路径**：源码 JS 中写死的 `assets/icon-*-mini.jpg`（8 个）、`icon-infoBar-reduce.png`、`icon-contentsindex-fold.png`、`icon-todolist.png`、挂载图标、`icon-annotation-down.png` 等不会被 Vite 改名，每次 F5 都要回源 304（每个 80–540 ms，排队后叠加）。改成 `new URL('../assets/x.png', import.meta.url).href` 让 Vite 生成带 hash 的文件名，之后享受 A2 长缓存。工作量约半天，风险低，需要回归三宿主。
+3. 上面两项都不影响功能，可以和 B（大模块懒加载）一起做，也可以单独排期。
