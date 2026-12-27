@@ -6,10 +6,10 @@ import { addLog } from './logs.js';
 import { closeSettingsPanel } from './modals.js';
 import { S } from './state.js';
 import { applyLineNumbersVisible } from '../../core/lineNumbers.js';
-import { initLibraryConfig, reloadLibraryConfig } from './libraryConfig.js';
-import { initFrameworkConfig, reloadFrameworkConfig } from './frameworkConfig.js';
-import { initScenarioConfig, reloadScenarioConfig } from './scenarioConfig.js';
-import { showPlabPage } from './plabPanel.js';
+// 2026-12-27 第 8 轮批次 4（B1）：以下 4 个模块改为懒加载（切到“配置”页签才加载），见 settingsLazy.js：
+//   libraryConfig / frameworkConfig / scenarioConfig（三个分组卡片）+ voice2mdSettings；plabPanel 改经 panelRegistry 打开。
+import { isSettingsConfigLoaded, isSettingsVoice2mdLoaded, setSettingsConfigRefresher, settingsConfigModules, settingsVoice2mdModule } from './settingsLazy.js';
+import { openPanel } from './panelRegistry.js';
 // 设置项与处理函数的挂接：state.js 是叶子模块（不导入其他页面模块），
 // 否则 state→settings→logs/md/files→state 会在模块加载期读取尚未初始化的 S（TDZ 报错）。
 S.SETTINGS_SELECTS.forEach(function (it) {
@@ -283,7 +283,7 @@ function initSlideDirConfig() {
     input.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); saveSlideDirPath(input.value.trim()); } });
     var browse = document.getElementById('settingsSlideDirBrowseBtn');
     if (browse) browse.addEventListener('click', function() { browseInto('settingsSlideDirInput', 'settingsSlideDirNote', null); });
-    loadSlideDirInfo();
+    // 2026-12-27 第 8 轮批次 4（B1）：数据读取移到 refreshConfigTab()（切到“配置”页签时），启动不再发请求
   }
 
 // 2026-12-26 plab 一期：plab 知识库（设置 → 配置 → “plab 知识库”，位于“面向对象脚本工作目录”之后）。
@@ -426,7 +426,8 @@ function initPlabConfig() {
     if (nameInput) nameInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); savePlabSiteName(); } });
     if (homeSave) homeSave.addEventListener('click', savePlabHome);
     if (rebuild) rebuild.addEventListener('click', rebuildPlabCache);
-    if (openBtn) openBtn.addEventListener('click', function() { closeSettingsPanel(); showPlabPage(); });
+    // 2026-12-27 第 8 轮批次 4（B2）：plab 面板懒加载，首次打开时才加载模块
+    if (openBtn) openBtn.addEventListener('click', function() { closeSettingsPanel(); openPanel('plab').catch(function() {}); });
     if (newTab) newTab.addEventListener('click', function() { try { window.open('/plab/', '_blank', 'noopener'); } catch (_) {} });
     var manual = document.getElementById('settingsPlabManualBtn');
     if (manual) manual.addEventListener('click', function() { openPlabDoc('05-站点维护/03-维护手册/维护手册'); });
@@ -445,15 +446,36 @@ function syncSettingsExtraUI() {
       var v = readSetting(item.key);
       el.checked = (v === '') ? item.defOn : (v === '1');
     });
-    // 打开设置时刷新 Library 配置（读取最新 config/library，避免显示旧数据）
-    if (reloadLibraryConfig) reloadLibraryConfig();
-    if (reloadFrameworkConfig) reloadFrameworkConfig();
-    if (reloadScenarioConfig) reloadScenarioConfig();
+    // 2026-12-27 第 8 轮批次 4（B1）：配置页数据只在当前是“配置”页签时刷新（首次进入由 logs.js showSettingsTab 加载）
+    if (currentSettingsPage() === 'config') refreshConfigTab();
+  }
+
+// 当前激活的设置页签（backup / config / api / appearance / shortcut / log）
+function currentSettingsPage() {
+    var t = document.querySelector('#settingsTabs .settings-tab.active');
+    return t ? (t.getAttribute('data-page') || '') : '';
+  }
+// 设置 → 配置 页签数据刷新：已加载的分组卡片重新读取（未加载的等切到“配置”页签时由 settingsLazy 加载）；
+// 工作目录 / 面向对象脚本工作目录 / Slide 输入脚本目录 / plab 知识库 四个卡片是轻量 GET，每次进“配置”页签都读最新值。
+// light=true：settingsLazy 首次加载刚调用过 init*（各自读过数据），只刷新轻量卡片，避免重复请求。
+function refreshConfigTab(light) {
+    var mods = settingsConfigModules();
+    if (mods && !light) {
+      try { mods.library.reloadLibraryConfig(); } catch (e) { /* 单个卡片失败不影响其他卡片 */ }
+      try { mods.framework.reloadFrameworkConfig(); } catch (e) { /* 同上 */ }
+      try { mods.scenario.reloadScenarioConfig(); } catch (e) { /* 同上 */ }
+    }
+    if (!light && isSettingsVoice2mdLoaded()) {
+      var v = settingsVoice2mdModule();
+      try { if (v && v.loadVoice2mdSettings) v.loadVoice2mdSettings(); } catch (e) { /* 同上 */ }
+    }
     loadOptTreeInfo();
     loadDeckScriptDirInfo();
     loadSlideDirInfo();
     loadPlabStatus();
   }
+// settingsLazy.loadSettingsConfig() 首次加载三个分组卡片后调用一次（加载 + 刷新同一轮）
+setSettingsConfigRefresher(refreshConfigTab);
 
 function initSettingsExtra() {
     // 初次应用（默认值与旧行为一致：13px、深色、130/60/16、正文默认折叠、Ctrl 多选开）
@@ -531,14 +553,12 @@ function initSettingsExtra() {
     }
     var closeBtn = document.getElementById('settingsCloseBtn');
     if (closeBtn) closeBtn.addEventListener('click', closeSettingsPanel);
-    initLibraryConfig();
-    initFrameworkConfig();
+    // 2026-12-27 第 8 轮批次 4（B1）：Library / 框架 / 场景库 三个分组卡片与 voice2md 卡片改为切到“配置”页签时才加载（settingsLazy.js）。
+    // 以下 init* 只绑定按钮（不发请求），保留在启动时执行。
     initOptTreeConfig();
-    initScenarioConfig();
     initDeckScriptDirConfig();
     initSlideDirConfig();
     initPlabConfig();
-    import('./voice2mdSettings.js').then(m => m.initVoice2mdSettings()).catch(() => {}); // 2026-12-26 voice2md 设置卡
   }
 
-export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initDeckScriptDirConfig, initPlabConfig, initSettingsExtra, initOptTreeConfig, loadLogViewer, loadPlabStatus, readSetting, showLogViewer, syncSettingsExtraUI, writeSetting };
+export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initDeckScriptDirConfig, initPlabConfig, initSettingsExtra, initOptTreeConfig, loadLogViewer, loadPlabStatus, readSetting, refreshConfigTab, showLogViewer, syncSettingsExtraUI, writeSetting };

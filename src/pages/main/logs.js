@@ -8,6 +8,7 @@ import { clearTempAfterSave, clearTempSavesForFile } from './modals.js';
 import { panToNode } from './panel.js';
 import { doAutoTempSave } from './tree.js';
 import { S } from './state.js';
+import { onSettingsTabShown } from './settingsLazy.js'; // 2026-12-27 第 8 轮批次 4（B1）：配置 / 大模型API 页签懒加载
 
 if (S.maxBackupsSelect) S.maxBackupsSelect.value = String(S.maxBackups);
 
@@ -32,8 +33,9 @@ if (S.maxBackupsSelect) S.maxBackupsSelect.value = String(S.maxBackups);
       pages[j].style.display = on ? (pages[j].id === 'settingsPageLog' ? 'flex' : '') : 'none';
     }
     if (page === 'log') updateLogPanel();
-    // 2026-12-26 voice2md：切到“大模型API”时通知 apiAccounts.js 刷新并定位账户（voice2md 页“管理账户…”/“去设置”）
-    if (page === 'api') { try { document.dispatchEvent(new CustomEvent('vcsop-settings-api', { detail: detail || {} })); } catch (_) { /* 忽略 */ } }
+    // 2026-12-27 第 8 轮批次 4（B1）：首次切到“配置”/“大模型API”才加载对应模块（settingsLazy.js）；
+    // “大模型API”在 apiAccounts.js 加载完成后再通知它刷新并定位账户（voice2md 页“管理账户…”/“去设置”）。
+    if (page === 'config' || page === 'api') onSettingsTabShown(page, detail);
   }
   // voice2mdPanel.js 打开设置并定位页签（避免与 modals.js 形成循环 import）
   window.__vcsopShowSettingsTab = showSettingsTab;

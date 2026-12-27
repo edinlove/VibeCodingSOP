@@ -14,6 +14,7 @@ import { readSetting, syncSettingsExtraUI } from './settings.js';
 import { tempNodeKey, tempNodePrefix } from './storage.js';
 import { doAutoTempSave, findNode, generateMetadata, tempSaveAllNodes } from './tree.js';
 import { S } from './state.js';
+import { closeLazyPanels } from './panelRegistry.js'; // 2026-12-27 第 8 轮批次 4（B2）：懒加载浮层面板注册表（叶子模块）
 
 function setNodeModalMode(mode) {
     S.nodeModalMode = mode;
@@ -488,6 +489,8 @@ function closeAllPanels() {
     if (promptPanel) promptPanel.classList.remove('prompt-panel-open');
     S.promptPanelOpen = false;
     S.tableViewOpen = false;
+    // 2026-12-27 第 8 轮批次 4（B2）：框架 / DeckScript / Slide / plab / voice2md 懒加载浮层，已加载且打开的也收起
+    closeLazyPanels();
   }
 
 function openSettingsPanel() {

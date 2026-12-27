@@ -54,7 +54,9 @@ test('主页面框架按钮：浮层内嵌 frameworks.html；旧“框架管理�
   assert.match(panel, /FRAMEWORK_CLOSE/);
   assert.match(panel, /FRAMEWORK_CREATE/);
   assert.match(panel, /requestFrameworkCreate/);
-  assert.match(read('src/pages/main/index.js'), /import '\.\/frameworksPanel\.js';/);
+  // 2026-12-27 第 8 轮批次 4（B2）：框架面板改为懒加载（panelRegistry.js 动态 import，点击“框架”按钮时加载）
+  assert.doesNotMatch(read('src/pages/main/index.js'), /import '\.\/frameworksPanel\.js';/);
+  assert.match(read('src/pages/main/panelRegistry.js'), /import\('\.\/frameworksPanel\.js'\)/);
   const html = read('index.html');
   assert.match(html, /id="frameworksBtn" data-tooltip="框架"/);
   assert.match(html, /id="frameworksOverlay"/);
@@ -86,7 +88,8 @@ test('设置 → 配置：框架分组&标签在 Library 上方，四子页签�
   assert.match(fc, /\/api\/frameworks\/config/);
   assert.match(fc, /splitList/);
   assert.match(read('styles/main.css'), /\.fwcfg-row \{[^}]*flex-wrap: nowrap;/, '框架分组每行单行不换行');
-  assert.match(read('src/pages/main/settings.js'), /initFrameworkConfig\(\);/);
+  // 2026-12-27 第 8 轮批次 4（B1）：initFrameworkConfig 移到 settingsLazy.js（切到“配置”页签时加载）
+  assert.match(read('src/pages/main/settingsLazy.js'), /initFrameworkConfig\(\);/);
   assert.match(read('src/pages/main/settings.js'), /reloadFrameworkConfig\(\)/);
   const lc = read('src/pages/main/libraryConfig.js');
   assert.match(lc, /promptTemplateSources/);

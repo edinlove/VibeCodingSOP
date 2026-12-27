@@ -321,7 +321,10 @@ test('deckScript 主页面：工具栏按钮在 Table 视图与保存之间，�
   const panel = read('src/pages/main/deckscriptPanel.js');
   assert.match(panel, /'deckscriptIframe'/);
   assert.match(panel, /DECKSCRIPT_CLOSE/);
-  assert.match(read('src/pages/main/index.js'), /import '\.\/deckscriptPanel\.js';/);
+  // 2026-12-27 第 8 轮批次 4（B2）：DeckScript 面板改为懒加载——index.js 不再静态 import，改由 panelRegistry.js 动态加载
+  assert.doesNotMatch(read('src/pages/main/index.js'), /import '\.\/deckscriptPanel\.js';/);
+  assert.match(read('src/pages/main/panelRegistry.js'), /import\('\.\/deckscriptPanel\.js'\)/);
+  assert.match(read('src/pages/main/panelRegistry.js'), /deckscript: \{ button: 'deckScriptBtn'/);
   assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'icon-deck.png')));
 });
 test('deckScript 设置：面向对象脚本工作目录 + 场景库分组&标签', () => {
@@ -336,7 +339,9 @@ test('deckScript 设置：面向对象脚本工作目录 + 场景库分组&标�
   assert.ok(iLib > 0 && iSc > iLib, '场景库分组&标签位于 Library 分组&标签下方');
   const settings = read('src/pages/main/settings.js');
   assert.match(settings, /\/api\/config\/deckscript-dir/);
-  assert.match(settings, /scenarioConfig/);
+  // 2026-12-27 第 8 轮批次 4（B1）：scenarioConfig 改为切到“配置”页签才加载（settingsLazy.js）
+  assert.doesNotMatch(settings, /import [^;]*from '\.\/scenarioConfig\.js'/);
+  assert.match(read('src/pages/main/settingsLazy.js'), /import\('\.\/scenarioConfig\.js'\)/);
   const sc = read('src/pages/main/scenarioConfig.js');
   assert.match(sc, /\/api\/deckscript\/config/);
   assert.match(sc, /SCENARIO_CONFIG_UPDATED/);

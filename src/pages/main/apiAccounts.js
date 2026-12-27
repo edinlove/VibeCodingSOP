@@ -7,6 +7,7 @@
 // 唯一真实值：<数据目录>/vcsop/api/accounts.json（服务端 voice2md/accounts.js）；页面只显示掩码；写接口带 Origin + x-vcsop-api: 1。
 import { showToastMsg } from '../../core/ui/toast.js';
 import { createFold } from '../../core/ui/fold.js';
+import { loadPanel } from './panelRegistry.js'; // 2026-12-27 第 8 轮批次 4（B2）：voice2md 浮层懒加载
 
 const OPEN_KEY = 'vcsop.api.openId';
 const S = { list: null, cards: new Map(), draft: null, openId: '' };
@@ -381,9 +382,12 @@ function toggleSecrets(card, ids, rowIds, btn) {
   updateDirty(card);
 }
 function openRecordsTab() {
-  // 设置页在主页面内（不是 iframe）：用 document 自定义事件通知 voice2mdPanel.js → 关设置面板 → 打开 voice2md 浮层 → 切到 ② 转写记录
-  try { document.dispatchEvent(new CustomEvent('vcsop-voice2md-open-records')); return true; } catch (_) { /* 忽略 */ }
-  return false;
+  // 设置页在主页面内（不是 iframe）：用 document 自定义事件通知 voice2mdPanel.js → 关设置面板 → 打开 voice2md 浮层 → 切到 ② 转写记录。
+  // 2026-12-27 第 8 轮批次 4（B2）：voice2mdPanel.js 改为懒加载，先加载（init 绑定该事件监听）再派发。
+  return loadPanel('voice2md').then(() => {
+    try { document.dispatchEvent(new CustomEvent('vcsop-voice2md-open-records')); return true; } catch (_) { /* 忽略 */ }
+    return false;
+  }).catch(() => false);
 }
 function notifyReload() {
   try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'VOICE2MD_RELOAD' }, '*'); } catch (_) { /* 忽略 */ }

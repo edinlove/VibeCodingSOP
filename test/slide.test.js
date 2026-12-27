@@ -399,11 +399,15 @@ test('slide 页面装配：工具栏按钮顺序、浮层、入口、设置页�
   assert.match(html, /id="slideBtn" data-tooltip="Slide"[\s\S]{0,200}assets\/icon-slide\.png[\s\S]{0,120}<span class="toast">Slide<\/span>/);
   assert.match(html, /id="slideOverlay"[\s\S]{0,200}data-src="slide\.html"/);
   assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'icon-slide.png')));
-  assert.match(read('src/pages/main/index.js'), /import '\.\/slidePanel\.js'/);
+  // 2026-12-27 第 8 轮批次 4（B2）：Slide 面板改为懒加载（panelRegistry.js 动态 import）
+  assert.doesNotMatch(read('src/pages/main/index.js'), /import '\.\/slidePanel\.js'/);
+  assert.match(read('src/pages/main/panelRegistry.js'), /import\('\.\/slidePanel\.js'\)/);
   const panel = read('src/pages/main/slidePanel.js');
   assert.match(panel, /SLIDE_CLOSE/);
   assert.match(panel, /RELOAD_DECKSCRIPT_DIR/);
-  assert.match(panel, /hideDeckScriptPage/);
+  // 2026-12-27 第 8 轮批次 4（B2）：与 DeckScript / plab 等的互斥改由 closeAllPanels() → panelRegistry.closeLazyPanels() 统一收起
+  assert.match(panel, /closeAllPanels\(\)/);
+  assert.match(panel, /registerPanel\('slide', \{ show: showSlidePage, hide: hideSlidePage, isOpen: isSlidePageOpen \}\)/);
   assert.match(read('src/pages/main/settings.js'), /slideIframe/);
   const page = read('slide.html');
   assert.match(page, /styles\/slide\.css/);

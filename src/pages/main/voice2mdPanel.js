@@ -3,11 +3,11 @@
 // 2026-12-26 二期：去掉浮层左侧竖条页头，“在新标签页打开”移入页面工具栏“刷新”右侧（voice2md.html #v2mNewTab）。
 // 页内“管理账户…”/“去设置”→ postMessage VOICE2MD_OPEN_SETTINGS_API → 父页面打开 设置 → 大模型API 并定位账户（Q27 A）。
 // 设置 → 大模型API“去 ② 转写记录 查看”→ postMessage VOICE2MD_OPEN_RECORDS → 关设置面板、开 voice2md 浮层并切到 ②。
+// 2026-12-27 第 8 轮批次 4（B2）：模块懒加载，监听在 init() 中绑定（幂等）并 registerPanel；
+// apiAccounts.js 的“去 ② 转写记录”改为经 panelRegistry.loadPanel('voice2md') 后再 openRecordsTab。
 import { ensureIframeLoaded } from './prompt.js';
 import { closeAllPanels, openSettingsPanel, closeSettingsPanel } from './modals.js';
-import { hideDeckScriptPage, isDeckScriptPageOpen } from './deckscriptPanel.js';
-import { hideSlidePage, isSlidePageOpen } from './slidePanel.js';
-import { hidePlabPage, isPlabPageOpen } from './plabPanel.js';
+import { registerPanel } from './panelRegistry.js';
 const OVERLAY = 'voice2mdOverlay';
 const FRAME = 'voice2mdIframe';
 function $(id) { return document.getElementById(id); }
@@ -15,9 +15,6 @@ export function showVoice2mdPage() {
   const overlay = $(OVERLAY);
   if (!overlay) return;
   closeAllPanels();
-  if (isDeckScriptPageOpen()) hideDeckScriptPage();
-  if (isSlidePageOpen()) hideSlidePage();
-  if (isPlabPageOpen()) hidePlabPage();
   ensureIframeLoaded(FRAME);
   overlay.style.display = 'flex';
 }
@@ -46,37 +43,43 @@ export function openRecordsTab() {
   try { const d = frame.contentWindow && frame.contentWindow.document; ready = !!d && d.readyState === 'complete' && !!d.getElementById('v2mTabRecords'); } catch (_) { ready = false; }
   if (ready) send(); else frame.addEventListener('load', send, { once: true });
 }
-document.addEventListener('click', e => {
-  const t = e.target;
-  if (!t || !t.closest) return;
-  if (t.closest('#voice2mdBtn')) { showVoice2mdPage(); return; }
-  if (t.closest('.left-toolbar .toolbar-btn') && isVoice2mdPageOpen()) hideVoice2mdPage();
-  if (t.closest('#frameworksBtn') && isVoice2mdPageOpen()) hideVoice2mdPage();
-}, true);
-// 设置 → 大模型API“去 ② 转写记录 查看”（主页面内 dispatch；apiAccounts.js）
-document.addEventListener('vcsop-voice2md-open-records', openRecordsTab);
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || !isVoice2mdPageOpen()) return;
-  e.stopPropagation();
-  hideVoice2mdPage();
-}, true);
-window.addEventListener('message', event => {
-  const frame = $(FRAME);
-  if (!frame || !frame.contentWindow || event.source !== frame.contentWindow || !event.data || !event.data.type) return;
-  if (event.data.type === 'VOICE2MD_CLOSE') hideVoice2mdPage();
-  if (event.data.type === 'VOICE2MD_OPEN_SETTINGS_API') openSettingsApi(event.data.accountId);
-  if (event.data.type === 'VOICE2MD_OPEN_RECORDS') openRecordsTab();
-});
 
-// 2026-12-26 三期：设置页在主页面内（不是 iframe），保存/删除/停用/启用账户后由这里转发 RELOAD 给浮层 iframe
-document.addEventListener('vcsop-voice2md-reload', () => {
-  const frame = $(FRAME);
-  if (frame && frame.getAttribute('src')) { try { frame.contentWindow.postMessage({ type: 'RELOAD' }, '*'); } catch (_) { /* 忽略 */ } }
-});
-// 设置页改了 ffmpeg / 默认档位 / 账户：已打开的 voice2md 页重新读取状态
-window.addEventListener('message', event => {
-  const d = event.data;
-  if (!d || typeof d !== 'object' || d.type !== 'VOICE2MD_RELOAD') return;
-  const frame = $(FRAME);
-  if (frame && frame.getAttribute('src')) { try { frame.contentWindow.postMessage({ type: 'RELOAD' }, '*'); } catch (_) { /* 忽略 */ } }
-});
+let inited = false;
+export function init() {
+  if (inited) return;
+  inited = true;
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('.left-toolbar .toolbar-btn') && !t.closest('#voice2mdBtn') && isVoice2mdPageOpen()) hideVoice2mdPage();
+  }, true);
+  // 设置 → 大模型API“去 ② 转写记录 查看”（主页面内 dispatch；apiAccounts.js）
+  document.addEventListener('vcsop-voice2md-open-records', openRecordsTab);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !isVoice2mdPageOpen()) return;
+    e.stopPropagation();
+    hideVoice2mdPage();
+  }, true);
+  window.addEventListener('message', event => {
+    const frame = $(FRAME);
+    if (!frame || !frame.contentWindow || event.source !== frame.contentWindow || !event.data || !event.data.type) return;
+    if (event.data.type === 'VOICE2MD_CLOSE') hideVoice2mdPage();
+    if (event.data.type === 'VOICE2MD_OPEN_SETTINGS_API') openSettingsApi(event.data.accountId);
+    if (event.data.type === 'VOICE2MD_OPEN_RECORDS') openRecordsTab();
+  });
+
+  // 2026-12-26 三期：设置页在主页面内（不是 iframe），保存/删除/停用/启用账户后由这里转发 RELOAD 给浮层 iframe
+  document.addEventListener('vcsop-voice2md-reload', () => {
+    const frame = $(FRAME);
+    if (frame && frame.getAttribute('src')) { try { frame.contentWindow.postMessage({ type: 'RELOAD' }, '*'); } catch (_) { /* 忽略 */ } }
+  });
+  // 设置页改了 ffmpeg / 默认档位 / 账户：已打开的 voice2md 页重新读取状态
+  window.addEventListener('message', event => {
+    const d = event.data;
+    if (!d || typeof d !== 'object' || d.type !== 'VOICE2MD_RELOAD') return;
+    const frame = $(FRAME);
+    if (frame && frame.getAttribute('src')) { try { frame.contentWindow.postMessage({ type: 'RELOAD' }, '*'); } catch (_) { /* 忽略 */ } }
+  });
+  registerPanel('voice2md', { show: showVoice2mdPage, hide: hideVoice2mdPage, isOpen: isVoice2mdPageOpen });
+}
+init();

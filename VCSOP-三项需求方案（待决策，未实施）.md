@@ -1,4 +1,4 @@
-# VCSOP 三项需求方案（② ① 已实施于第 8 轮批次 1、③ 已实施于批次 3，2026-12-27；④ 待实施，文件名保留）
+# VCSOP 三项需求方案（② ① 已实施于第 8 轮批次 1、③ 已实施于批次 3、④ 已实施于批次 4，2026-12-27；文件名保留）
 > **2026-12-27 03:00 批次 1 已实施（用户“确认，开始做第 1 批”）**：② P4（DeckScript 预览 = Prompt/Optimization 生成 Deck 同款：`#dsTop` 框内滚动、预览在其下方、底部按钮 fixed、预览头 settings-close-btn 关闭 + 标题行折叠、Esc 只关预览）已实施；① R1（README「经典脚本 `?v=` 版本号维护（2026-12-27 起）」）已实施；C 请求日志异步化（`hosts/server.js` 内存队列 + `fs.promises` 批量写入，`readLogTail` / `/api/log` / exit 前同步 flush）已实施。全量 313/313、build / build:vscode / build:obsidian / check:package-assets 均 0，CDP tmp/b1-cdp.js 0 页面错误，详见 AGENTS.md 第 2 行。下一批：批次 2（A + B）。
 
 > **2026-12-27 02:50 用户回复（决策已确认，尚未实施）**：需求②按“参考 Prompt 页 Optimization 生成 Deck 预览的交互与样式”重新设计（见 1.3，取代 P2）；Q2 R1；Q3 M2；Q4 附录 D 放在 c 的 JSON 附录之后；Q5 A（只在 b 里说明，不改代码解析）；Q6 是（VCSOP 自身提示词文件加生成信息）；Q7 现在排期，做到 B1+B2、B4 评估、B3 可选；Q8 按本文顺序、③ 与 ④ 分两轮。三项需求与加载方案 A/B/C/D 的综合开发顺序见第 7 节。
@@ -269,6 +269,28 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 
 - HTTP/2（本地单用户收益小、插件端不支持）、拆 `index.html`（E 方案，另一条线）、核心画布/节点/挂载/选择模块懒加载（首屏必需）。
 
+### 4.4 实施记录（2026-12-27 第 8 轮批次 4，B1 + B2 + B3 已实施，B4 评估后不做）
+
+用户“可以，开始第四批吧”，按 4.2 默认值执行。全量 **321 项（不含 frontend-build）319 通过、0 失败**（2 跳过为既有平台跳过；新增 `test/panel-lazy.test.js` 5 项），frontend-build 3/3 单跑；`build` / `build:vscode`（VSIX 388 文件 12.63 MB）/ `build:obsidian` / `check:package-assets` 均 0。未提交、未发布；14729 未动。
+
+**与计划的差异（均按计划意图实现）**：
+
+- B1 的 loader 落在新文件 `src/pages/main/settingsLazy.js`（叶子模块，只做动态 import），而不是写在 `settings.js` 里：settings.js 被 logs.js 等静态依赖，loader 单独放才能被测试在 Node 里直接执行。`apiAccounts` 不走 `init()`，而是在页签显示后加载模块再 dispatch `'vcsop-settings-api'`（原监听保留在模块内）。
+- B1 首次打开“配置”页签：3 个配置模块加载后调用 `refreshConfigTab(true)`（light），跳过 `/api/config` 与 `reloadLibraryConfig / reloadFrameworkConfig / reloadScenarioConfig`，各接口只请求一次；此后每次打开设置（页签在“配置”）仍走原来的全量刷新。
+- `initSettingsExtra()` 仍绑定工作目录 / DeckScript 目录 / Slide 目录 / plab 四个轻量卡的按钮，但不发请求；Slide 目录卡不再在启动时 `loadSlideDirInfo()`。
+- B2 的工具栏按钮委托放在新文件 `src/pages/main/panelLazy.js`（捕获阶段 click 委托 + B3 悬停预取），`#frameworkNewBtn`“从框架新建”也改为首次点击才 `import('./frameworkManager.js')`。面板 `show()` 只调 `closeAllPanels()`（内部 `closeLazyPanels()`），不再互相静态 import。
+- B3 已顺带实施：`pointerover` 100 ms 后 `loadPanel(name)`（只 import + init，不显示），`pointerout` / 页面隐藏时取消。
+
+**B4 评估结论：不做。** `todolist.js`（37.5 KB 源码）被 `panel.js` 静态 import（`renderActiveTodolist`），`layout.js` / `panel.js` 每次选择节点、渲染时都 `scheduleTodolistRefresh()`，属于首屏右侧面板渲染热路径；改为懒加载后热路径里要动态 import（异步空闪、竞态），首屏收益有限 → 维持静态。
+
+**结果**：
+
+- 主 chunk `index-*.js` **417,271 B → 338,083 B（−79,188 B，约 −19%；gzip 115,778 B（zlib level 9））**。比 4.3 预测的“约 200 kB”少，原因：B2 的面板模块本身很小（框架 / DeckScript / Slide / voice2md 面板各 1–2 kB），plabPanel 16.96 kB（含 plabMaintain）；B1 的 4 个配置模块在 4.1 的 317.63 kB 基线里约 108 kB 源码、min 后约 70 kB，其余大头（links / files / modals / panel / layout / selection / shortcuts 等）属首屏必需。新懒加载 chunk：apiAccounts 19.69、libraryConfig 14.40、frameworkConfig 10.11、scenarioConfig 9.31、voice2mdSettings 3.77、frameworkManager 7.59、frameworksPanel 1.85、deckscriptPanel 1.16、slidePanel 1.17、plabPanel 16.96、voice2mdPanel 2.04 kB。
+- 启动 API 请求减少：不再发 `/api/prompt/config`、`/api/prompt/library`、`/api/library/sources`、`/api/frameworks/config`、`/api/frameworks/meta`、`/api/deckscript/config`、`/api/deckscript/scenarios`、`/api/config/optimization-tree`、`/api/config/deckscript-dir`、`/api/config/slide-dir`、`/api/plab/status`、`/api/voice2md/status`、`/api/accounts`。
+- CDP（`tmp/b4-cdp.js`，14797 dist + 临时数据目录，Chrome 无头）：首屏 DCL 865–905 ms / load 883–930 ms（14729 当前源码模式不具备对比条件，14797 稳定 dist 下复跑两次一致），首屏无任何懒加载 chunk、无上述 API；悬停 voice2md 按钮 900 ms 内 chunk 已加载且浮层未显示；5 个面板按钮逐个打开 / Esc 关闭 / DeckScript→Slide 互斥 / 点设置时 Slide 收起；设置默认“备份”页签不发配置请求，切“配置”一次加载（13 个请求，无重复），切“大模型API”才加载 apiAccounts；“打开 plab 页”“从框架新建”均正常；0 异常 / 0 console 错误。截图 `tmp/b4-*.png`。
+- 手动验收：停掉 14797 后用户重新 `npm run serve:dist:watch`（14729）；Chrome 无痕冷加载 → 打开设置“配置” / “大模型API”、逐个点 5 个面板按钮 + Esc、互斥、悬停按钮、设置里“打开 plab 页”。
+- 回滚：删除 `panelLazy.js` / `settingsLazy.js` / `panelRegistry.js` 的引入，恢复对应静态 import 即可。
+
 ### 4.3 预期收益与验收
 
 - 预计：主 chunk 317.6 kB → **约 200 kB 左右**（B1+B2，±20 kB），gzip 113 kB → 约 75 kB；启动 API 请求 −7。本地 127.0.0.1 下 DCL 预计改善 100–200 ms；远程（Mac / Wi‑Fi）受益更大。
@@ -302,6 +324,7 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 - **Q8 顺序**：按“② → ① → ③ → ④，③ 与 ④ 分两轮”。实施顺序已并入第 7 节。
 - **批次 1 完成（2026-12-27 03:00）**：② P4 + ① R1 + C 请求日志异步化已实施；313/313、三构建 + check:package-assets 均 0；CDP 0 页面错误；未提交、未发布，14729 未动。
 - **批次 2 完成（2026-12-27 03:40）**：A 根节点首屏直出 + B 小图标内联（`assetsInlineLimit: 12000`）；313/313 + frontend-build 单跑、三构建 + check:package-assets 均 0；CDP FCP 中位约 −25%。
+- **批次 4 完成（2026-12-27 11:55）**：④ B1 + B2 + B3 已实施，B4 评估不做（见 4.4）；321 项 + frontend-build 单跑、三构建 + check:package-assets 均 0；主 chunk −19%；CDP 0 异常；未提交、未发布，14729 未动。
 - **批次 3 完成（2026-12-27 11:20）**：③ M2 已实施（见 3.8）；316/316、frontend-build 单跑、三构建 + check:package-assets 均 0；CDP 0 页面错误；未提交、未发布，14729 未动。下一步批次 4（④ B1 → B2，B3/B4 评估）待用户确认。
 
 确认后我会把第 4 节复制进《VCSOP-页面加载速度排查与优化建议》的 B 项，并按 AGENTS.md 的格式记录本轮。
@@ -322,7 +345,7 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 | **1**（已完成 2026-12-27） | ② P4 + ① R1 + C | ② 是用户直接反馈的界面 Bug；① 纯文档；C 只动服务端日志一行区。三者互不依赖、改动小，合一轮 | 约半天 | deckscript 测试 + p13 + 全量；deckscript CDP |
 | **2**（已完成 2026-12-27） | A + B（首屏加载） | 用户“高优先级解决”的加载问题；改 index.html 静态结构与构建配置，不改 JS 架构，与 D 分离 | 约 1 天 | CDP 节点出现时间（`tmp/p16-nodeappear.js`）前后对比、请求数 68 → 约 25、三构建 + check:package-assets |
 | **3**（已完成 2026-12-27） | ③ M2 | 输出物格式；**越早做，a/c 越早带模型标记**；`js/deck-framework.js`、`prompt-optimization.css`、`deckscript.css` 按 ① 规则 bump `?v=` 到 2026122703（index 不引用 deck-framework，实际为 prompt-library / prompt-optimization）。实施记录见 3.8 | 实际约半天 | deck-framework / deckscript / slide 测试 + 全量 316/316 + CDP（tmp/b3-cdp.js） |
-| **4**（待确认） | ④ B1 → B2（→ B3、B4 评估） | 改加载架构，回归面最大，单独一轮；以批次 2 后的数字为基线验收 | 约 1.5–2 天 | 新增 panel-lazy 测试 + 全量 + 6 面板 CDP 冒烟 |
+| **4**（已完成 2026-12-27） | ④ B1 + B2 + B3（B4 评估不做） | 改加载架构，回归面最大，单独一轮；以批次 2 后的数字为基线验收 | 实际约 1 天 | 新增 panel-lazy 测试 5 项 + 全量 321/319 + 5 面板 CDP 冒烟（tmp/b4-cdp.js） |
 
 **依赖与冲突**：
 

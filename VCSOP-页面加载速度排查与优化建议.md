@@ -91,7 +91,7 @@
 | A2 构建产物长缓存 | `server.js` 静态服务：仅对带 hash 的 `/assets/<name>-<hash>.<ext>` 返回 `Cache-Control: public, max-age=31536000, immutable`；`index.html` 保持 `no-cache` | 普通刷新（F5）时带 hash 资源不再回源，只剩 HTML 与 API 请求 | 1 小时 | 低；文件名带 hash，内容变化必然换名 | 已实施（第 6 轮） |
 | A2 补充：经典脚本 `?v=` 长缓存 | 页面中 `js/parser.js`、`js/deck-framework.js`、`assets/marked.min.js` 等经典脚本、样式、图标带 `?v=2026122701`；`server.js` 对带 `v=` 参数的 js/css/图片类静态文件同样返回 `immutable`（html 与其它文件不带） | F5 时这些文件也不再回源（304） | 1 小时 | 低；**改这些文件时必须同时改页面里的 `?v=`** | 已实施（第 7 轮） |
 | 补充：JS 字符串图标走 hash | 新增 `scripts/vite-plugin-asset-refs.mjs`（构建时）：`src/**/*.js` 中 `'assets/x.png'` 字面量改成 `?url` 导入，由 Vite 生成带 hash 的文件名，享受 A2 长缓存；源码模式不变 | 普通 F5 时挂载、TodoList、状态/类型下拉等图标全部命中缓存 | 2 小时 | 低；单测覆盖代码/字符串内 HTML/模板串/注释四种写法 | 已实施（第 7 轮） |
-| B 大模块懒加载 | plab、Slide、voice2md、DeckScript、框架、大模型 API、设置页内部模块改成点击按钮时才 `import()` 并初始化 | 源码模式首屏 JS 请求 46 → 约 15–20；以后新增功能不再拖慢首屏 | 1–2 天；每个模块要把“加载即绑定事件”拆成“点击时初始化”，三宿主都要回归 | 中（改动面大） | 未做，后续版本；**具体实施计划（B1 设置页懒加载 → B2 面板注册表 → B3 悬停预取）见《VCSOP-三项需求方案（待决策，未实施）.md》第 4 节** |
+| B 大模块懒加载 | plab、Slide、voice2md、DeckScript、框架、大模型 API、设置页内部模块改成点击按钮时才 `import()` 并初始化 | 源码模式首屏 JS 请求 46 → 约 15–20；以后新增功能不再拖慢首屏 | 1–2 天；每个模块要把“加载即绑定事件”拆成“点击时初始化”，三宿主都要回归 | 中（改动面大） | 已实施（第 8 轮批次 4：B1 设置页 → B2 面板注册表 → B3 悬停预取；B4 TodoList 评估不做），见文末“第 8 轮批次 4” |
 | C 隐藏图标懒加载 | `index.html` 中设置面板、浮层等初始不可见的 `<img>` 加 `loading="lazy"`；工具栏可见图标保持不变 | 首屏图片请求 54 → 约 10 | 半天 + 回归测试 | 低 | 已实施（第 6 轮） |
 | D HTTP/2 | 需要 HTTPS（浏览器在 http 下不用 h2c），要自签证书 | 取消每域名 6 并发限制 | 大 | 高 | 不建议 |
 | E 拆分 index.html | 设置面板等 HTML 模板移到独立模板文件，打开设置页时再加载 | HTML 17 KB → 约 5 KB | 中 | 中 | 未做，后续，不急 |
@@ -190,7 +190,7 @@
 ## 仍可后续做的小优化
 
 1. ~~A 根节点首屏直出 + B 小图标内联~~：第 8 轮批次 2 已实施（见文末“第 8 轮批次 2”）。
-2. **B 大模块懒加载**：见上表，未做，建议 1.0.33 之后、下一次加新功能模块之前单独排期；实施计划见《VCSOP-三项需求方案（待决策，未实施）.md》第 4 节（待决策）。
+2. ~~B 大模块懒加载~~：第 8 轮批次 4 已实施（B1 + B2 + B3；B4 TodoList 评估后不做，见文末“第 8 轮批次 4”与《VCSOP-三项需求方案（待决策，未实施）.md》4.4）。
 3. **E 拆分 index.html**：不急。
 4. 上面两项（`?v=`、JS 字符串图标）已在第 7 轮做完，不影响功能。
 
@@ -219,3 +219,18 @@
 
 
 **手动验收**：dist 已重建为新版。14729 现无监听（03:40 检查时用户未运行/已停止 serve:dist:watch，本轮未动它），请先 `npm run serve:dist:watch` 再打开 `http://localhost:14729/`；Chrome 无痕窗口 Shift+Ctrl+R，第一帧就应看到画布 + 居中的根节点（标题为上次文件的根节点标题）；点击/双击节点正常；Network 里 Img 首屏请求应只剩大图与 favicon（约 1 个）。测试：test/serve-dist.test.js 新增“批次 2 A”“批次 2 B”2 项。
+
+## 第 8 轮批次 4：D / B 大模块懒加载（B1 + B2 + B3 已实施，B4 不做，2026-12-27）
+
+用户“可以，开始第四批吧”。按《VCSOP-三项需求方案（待决策，未实施）.md》第 4 节执行，详细实施记录见该文档 4.4。要点：
+
+| 项 | 做法 | 结果 |
+|---|---|---|
+| B1 设置页内部懒加载 | 新增 `src/pages/main/settingsLazy.js`：打开设置“配置”页签才动态 import libraryConfig / frameworkConfig / scenarioConfig / voice2mdSettings；切“大模型API”才加载 apiAccounts。首次加载走轻量刷新（light），避免同一接口请求两次 | 启动不再发 13 个设置类 API（prompt/library/frameworks/deckscript config、optimization-tree、deckscript-dir、slide-dir、plab/status、voice2md/status、accounts 等） |
+| B2 浮层面板注册表懒加载 | 新增 `panelRegistry.js`（registerPanel / loadPanel / openPanel / closeLazyPanels）+ `panelLazy.js`（捕获阶段点击委托 5 个工具栏按钮，“从框架新建”首次点击才加载 frameworkManager）；5 个面板模块的顶层事件监听搬进幂等 `init()`，面板互斥由 `closeAllPanels() → closeLazyPanels()` 统一处理 | 面板模块与 plabMaintain 移出主 chunk |
+| B3 悬停预取 | 按钮 `pointerover` 100 ms 后只加载模块（不显示），`pointerout` 取消 | 点击时基本无等待 |
+| B4 TodoList | 评估：`todolist.js` 被 `panel.js` 静态 import，且每次选择/渲染都刷新，属首屏右侧面板热路径 | 不做 |
+
+主 chunk `index-*.js` 417,271 B → **338,083 B（−19%，gzip 116.80 kB）**；新增懒加载 chunk 11 个（apiAccounts 19.69、plabPanel 16.96、libraryConfig 14.40、frameworkConfig 10.11、scenarioConfig 9.31、frameworkManager 7.59 kB 等）。14797 dist + 临时数据 CDP（`tmp/b4-cdp.js`）：首屏无懒加载 chunk、无设置类 API，DCL 865–905 ms；5 个面板开关 / Esc / 互斥 / 设置页签懒加载 / “打开 plab 页” / “从框架新建”均正常，0 错误。
+
+**手动验收**：14729 现无监听（用户已自行停止），请先 `npm run serve:dist:watch` 再打开 `http://localhost:14729/`；无痕冷加载后在 Network 里确认首屏没有 `apiAccounts-*`、`libraryConfig-*`、`plabPanel-*` 等 chunk，也没有 `/api/prompt/config`、`/api/accounts`；打开设置 → “配置”页签时这些卡片才出现；“大模型API”页签才加载账户卡；逐个点 5 个面板按钮 + Esc、DeckScript→Slide 互斥；悬停按钮再点开应很快。
