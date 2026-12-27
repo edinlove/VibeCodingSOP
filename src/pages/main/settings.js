@@ -473,7 +473,52 @@ function refreshConfigTab(light) {
     loadDeckScriptDirInfo();
     loadSlideDirInfo();
     loadPlabStatus();
+    loadLlmConfig(); // 2026-12-27 第 8 批 D-1：大模型调用（远程档位 / 分段 / 超时）
   }
+// 2026-12-27 第 8 批 D-1：大模型调用设置（accounts.json 顶层 llm；GET/POST /api/llm/config）
+var LLM_REMOTE_LABEL = { local: '仅本机', lan: '本机 + 局域网 / Tailscale（公网拒绝）', public: '本机 + 局域网 + 公网' };
+function llmConfigMsg(t, err) { var n = document.getElementById('settingsLlmNote'); if (n) { n.textContent = t; n.classList.toggle('is-err', !!err); } }
+function renderLlmRemoteNow(remote) {
+  var el = document.getElementById('settingsLlmRemoteNow'); if (!el) return;
+  if (!remote) { el.textContent = ''; return; }
+  el.textContent = '当前访问：' + (remote.ip || '?') + '（' + (remote.category || '') + '）· ' + (remote.allowed ? '允许调用' : '已拒绝：' + (remote.reason || ''));
+}
+function loadLlmConfig() {
+  var sel = document.getElementById('settingsLlmRemote'); if (!sel) return;
+  fetch('/api/llm/config', { cache: 'no-store' }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d || !d.config) return;
+    var c = d.config;
+    sel.value = c.remote || 'lan';
+    var w = document.getElementById('settingsLlmPublicWarn'); if (w) w.hidden = sel.value !== 'public';
+    var s = document.getElementById('settingsLlmSegment'); if (s) s.value = String(c.segmentChars || 60000);
+    var t = document.getElementById('settingsLlmTimeout'); if (t) t.value = String(c.timeoutSeconds || 300);
+    renderLlmRemoteNow(d.remote);
+  }).catch(function() { llmConfigMsg('读取大模型调用设置失败（不影响其他设置）', true); });
+}
+var LLM_DEFAULT_NOTE = '账户与 Key 在工具栏 → 设置 → “大模型API” → 文本处理 配置；调用记录写入 <数据目录>/vcsop/historylog/llm/（最近 50 条，不含 Key）。';
+function initLlmConfig() {
+  var sel = document.getElementById('settingsLlmRemote'); if (!sel) return;
+  llmConfigMsg(LLM_DEFAULT_NOTE, false);
+  sel.addEventListener('change', function() { var w = document.getElementById('settingsLlmPublicWarn'); if (w) w.hidden = sel.value !== 'public'; });
+  var b = document.getElementById('settingsLlmSaveBtn'); if (!b) return;
+  b.addEventListener('click', function() {
+    var seg = Number(document.getElementById('settingsLlmSegment').value) || 60000;
+    var to = Number(document.getElementById('settingsLlmTimeout').value) || 300;
+    if (sel.value === 'public' && !window.confirm('允许公网访问大模型调用：任何能打开本服务的人都可以用你的 Key 消耗费用。确定？')) return;
+    b.disabled = true; llmConfigMsg('保存中…', false);
+    fetch('/api/llm/config', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'x-vcsop-api': '1' }, body: JSON.stringify({ remote: sel.value, segmentChars: seg, timeoutSeconds: to }) })
+      .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+      .then(function(x) {
+        b.disabled = false;
+        if (!x.ok || !x.d || !x.d.ok) { llmConfigMsg('保存失败：' + ((x.d && (x.d.message || x.d.error)) || '未知错误'), true); return; }
+        var c = x.d.config;
+        llmConfigMsg('已保存：' + (LLM_REMOTE_LABEL[c.remote] || c.remote) + ' · 分段 ' + c.segmentChars + ' 字 · 超时 ' + c.timeoutSeconds + ' 秒 · 并发 ' + c.concurrency + '。', false);
+        try { showToastMsg('大模型调用设置已保存'); } catch (e) { /* 忽略 */ }
+        loadLlmConfig();
+      })
+      .catch(function() { b.disabled = false; llmConfigMsg('保存失败：网络错误', true); });
+  });
+}
 // settingsLazy.loadSettingsConfig() 首次加载三个分组卡片后调用一次（加载 + 刷新同一轮）
 setSettingsConfigRefresher(refreshConfigTab);
 
@@ -559,6 +604,7 @@ function initSettingsExtra() {
     initDeckScriptDirConfig();
     initSlideDirConfig();
     initPlabConfig();
+    initLlmConfig(); // 2026-12-27 第 8 批：只绑定按钮，切到“配置”页签时 loadLlmConfig 读数据
   }
 
-export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initDeckScriptDirConfig, initPlabConfig, initSettingsExtra, initOptTreeConfig, loadLogViewer, loadPlabStatus, readSetting, refreshConfigTab, showLogViewer, syncSettingsExtraUI, writeSetting };
+export { applyBodyDefault, applyFontSize, applyLayoutFromSettings, applyTheme, closeLogViewer, copyTextToClipboard, initDeckScriptDirConfig, initLlmConfig, initPlabConfig, initSettingsExtra, initOptTreeConfig, loadLlmConfig, loadLogViewer, loadPlabStatus, readSetting, refreshConfigTab, showLogViewer, syncSettingsExtraUI, writeSetting };

@@ -672,7 +672,8 @@ test('第 4 轮 需求 2 / 大模型API 重设计（Q1–Q10 A）UI 静态断言
   const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
   assert.deepStrictEqual(dup, [], '大模型API 区块内 id 不重复');
   const aj = rd('src/pages/main/apiAccounts.js');
-  for (const k of ['vcsop.api.openId', 'localStorage', 'cancelDraft', 'startDraft', 'closeOthers', 'beforeunload', '阶段 D 启用', '尚未保存，放弃']) assert.ok(aj.includes(k), k);
+  // 2026-12-27 第 8 批：文本处理已启用，原“阶段 D 启用”灰卡改为可配置账户（第 8 批测试 test/llm.test.js 覆盖细节）
+  for (const k of ['vcsop.api.openId', 'localStorage', 'cancelDraft', 'startDraft', 'closeOthers', 'beforeunload', '文本处理（文本模型）', '尚未保存，放弃']) assert.ok(aj.includes(k), k);
   assert.ok(/import \{ createFold \} from '\.\.\/\.\.\/core\/ui\/fold\.js'/.test(aj), '复用共享 fold.js');
   assert.ok(fs.existsSync(path.join(path.join(__dirname, '..'), 'src/core/ui/fold.js')) && !fs.existsSync(path.join(path.join(__dirname, '..'), 'src/pages/voice2md/fold.js')), 'fold.js 已挪到 core/ui');
   const mc = rd('styles/main.css');

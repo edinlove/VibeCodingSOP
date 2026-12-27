@@ -447,7 +447,9 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 |---|---|---|---|---|
 | **6（已完成 2026-12-27）** | C-5 B 侧栏分组树 + Q6 生成时预选分组/标签 + 卡片标签字段 | 无 | 约 1.5 天 | 见 9.5：340/340、frontend-build 3/3、三构建 + check 0、CDP 0 异常 |
 | **7（已完成 2026-12-27）** | C-4 C 按字段编辑（抽屉 + field op + 服务端重建 + 版式规则按 9.3 = A+B+C） | 9.3 决策；C-5 完成后卡片布局已定 | 约 2–2.25 天 | 见 9.6：348/348、frontend-build 3/3、三构建 + check 0、CDP 两引擎 0 异常 |
-| 之后 | 仍保留：D-1/D-2/D-4、Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令），D 阶段立项方案见第 10 节（待决策）；`D:\github-code\qflab` 已由用户删除（批次 6 确认不存在）；14729 用户已于 13:27 重启 | | | |
+| **7 之后性能修复（已完成 2026-12-27）** | 首帧网格 + 面板打开慢（悬停预取 iframe、空闲只预载 plab） | 见 9.7 | — | 356/356、三构建 + check 0、CDP 0 异常 |
+| **8（已完成 2026-12-27）** | D-1 文本模型接入（DeepSeek / 千问 / 智谱 GLM / Kimi / OpenAI 兼容，流式 + 取消，远程档位）+ D-4 底层（分段、任务表、调用记录）；D-2 放第 9 批 | 第 10 节 10.1 / 10.7 决策 | 约 1.75 天 | 见 10.5.1：371/371、三构建 + check 0、CDP（mock，不花费用）0 异常 |
+| 之后 | 第 9 批 = D-2 各页面“直接生成” + 只导出提示词（10.6）；仍保留：Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令） | | | |
 
 每批结束仍按惯例：全量测试、`build / build:vscode / build:obsidian / check:package-assets`、CDP 验收、AGENTS.md 记录；不提交、不发布；不 kill 14729（只读访问；临时服务另起端口，收尾停止）。
 
@@ -490,7 +492,7 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 
 **如果用户浏览器仍然慢**：先用无痕窗口或禁用扩展测试；在 Chrome 地址栏打开 chrome://net-export 录一段，看请求是否经过代理；VS Code、Manus 等占满 CPU 时，Chrome 处理 300 KB 脚本和 300 多个请求会明显变慢。
 
-## 10. 阶段 D 立项方案（第 8 批起，2026-12-27 15:40 决策完成，待用户指令开始第 8 批；未实施）
+## 10. 阶段 D 立项方案（2026-12-27 15:40 决策完成；第 8 批 = D-1 + D-4 底层已实施 16:20，见 10.5.1；第 9 批待指令）
 
 > 背景：阶段 C 方案 Q15 选 A“阶段 D 立项时重新出方案”；第 5 批保留的 D-1/D-2/D-4 即本方案的三项（D-3 余额/用量/费用估算已于 12:31 取消）。阶段 C 第 8 节“移交阶段 D 的大模型清单”是本方案的输入。
 
@@ -555,6 +557,44 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 | 测试 | `test/llm.test.js`：预设表、账户规范化、`classifyClient` 五类、SSE 解析、取消/超时、参数降级（Kimi 温度 400 → 去温度重试；GLM thinking disabled 400 → enabled low）、`splitText`、HTTP 路由 + 掩码 + 远程 403、本地 mock 端到端 | 新增；`package.json` scripts.test 加 `llm` |
 | CDP 验收 | `tmp/llm-mock.js` 本地 mock OpenAI 兼容服务（14790，流式/错误注入），设置页新增 DeepSeek（指向 mock）→ 测试连接 → 流式调用 → 取消 → 远程档位切换后 403；**不花真实 API 费用**；另起 1479x 临时服务，14729 只读 | `tmp/d8-cdp.js` |
 
+### 10.5.1 第 8 批实施记录（2026-12-27，D-1 + D-4 底层，已实施）
+
+用户“开始第 8 批”；全部按 10.1 / 10.7 的推荐决策（Q1 B、Q2 A + 千问 / 智谱 GLM / Kimi、Q3 A、Q4 A、Q5 A、Q6 推荐、Q7 A、Q8 A、Q9 A、Q10 A）。千问、智谱 GLM、Kimi 都提供 OpenAI 兼容 `/chat/completions`，只做“预设”，不单独写协议。
+
+**服务端（新模块）**：
+
+- `voice2md/net.js`：`normalizeIp`、`classifyClient(ip, localAddresses)` → loopback / local-ip / private（含 100.64.0.0/10）/ public，`isAllowed(cfg, kind, ip)` 按档位 lan（默认）/ local / all 放行；`normalizeLlmConfig` 校验全局配置；IPv4-mapped IPv6 先归一。
+- `voice2md/providers/llm-presets.js`：`LLM_PRESETS`（deepseek / qwen / zhipu / kimi / openai-compatible；ollama 灰）、`presetFor`、`thinkingFor`（自动：DeepSeek 关闭、GLM-5.x 开启 low、Kimi / 千问不传；返回 `{body, note}`）、`temperatureFor`（Kimi k3.x 固定 1.0 → 不发送并注明）。
+- `voice2md/providers/llm-openai.js`：`chat`（流式 SSE 与非流式，解析 `data:` 行 / `[DONE]` / usage 末块，`reasoning_content` 只计数）、`listModels`（`GET /models`，解析上下文长度）、`testAccount`（max_tokens 16，“回复 OK”；**有响应即通过**——部分兼容服务不认 max_tokens 太小而返回 400）、`AbortController` 超时、错误分类（401/403/404/429/5xx/网络）、**参数 400 降级**：错误信息点名 thinking / temperature / max_tokens 时记入 `omittedKeys` 并重试一次。
+- `voice2md/llm-split.js`：`splitText(text, limit)` 按标题 / 段落切分，段内超限再按句切（不丢字）。
+- `voice2md/llm-jobs.js`：任务表（内存 + 每个完成 / 失败 / 取消的任务写一份 `vcsop/historylog/llm/` 记录，`GET /api/llm/jobs` 只回最近 50 条；记录文件**不自动删除**——项目规则：日志只在指令时删除；不含 Key）、状态 running / done / error / cancelled、已收字符数、usage、耗时、取消、超时（绝对计时）、并发 1（排队）。
+
+**已改**：`voice2md/accounts.js`（llm 类型与 `normalizeSettings`：baseUrl、model ≤120、temperature 可空 [0,2)、maxTokens 可空 ≤131072、thinking `{mode: auto|off|on, effort: ''|low|high|max}`、contextTokens；publicView 掩码 `secretsMasked.apiKey`、`lastTestOk / lastTestMessage`）；`voice2md/providers/index.js`（llm 分派）；`voice2md/index.js`（`_llm` 路由：`GET /api/llm/status`、`GET/POST /api/llm/config`、`GET /api/llm/jobs`、`GET /api/llm/models?accountId`、`POST /api/llm/test`、`POST /api/llm/cancel`、`POST /api/llm/split`（分段预览，不调用）、`POST /api/llm/chat`（SSE）；写接口带 Origin + `x-vcsop-api: 1`；全局配置 `accounts.json` 顶层 `llm`：`remote` lan / local / all、`segmentChars` 60000 [5000–400000]、`timeoutSeconds` 300 [30–1800]、`concurrency` 1 [1–4]、`contextRatio` 0.1–0.9 默认 0.5，改前备份 `backups/api/`）；`hosts/server.js`（注入 `getClientIp` = 环境变量 `VCSOP_LLM_CLIENT_IP`（仅供测试 / CDP 模拟远程）或 `req.socket.remoteAddress`；`/api/llm/*` 交给 voice2md 控制器）。
+
+SSE 事件：`remote`（来源分类与是否放行）→ `queued` → `start{job}` → `chunk{text,chars}` → `usage` → `done{job,text,model,usage,omitted,notes,durationMs,record}` / `error{job,message,status: error|timeout|cancelled}`。客户端断开（`res.on('close')`）即取消上游。
+
+**前端**：
+
+- `src/pages/main/llmClient.js`（新）：`sseParser()` 纯函数 + `streamChat()`（fetch + ReadableStream，回调 onEvent，返回 `{cancel()}`）。
+- `apiAccounts.js`：“大模型API”页分为“语音识别（账户）”与“文本处理（文本模型）”两组；文本卡片（`#v2mApiCardTpl` 内 `llmBody`）：服务类型下拉（选预设自动填 Base URL 与首个常用模型）、名称、启用、设为默认、API Key（掩码显示，改 / 清除）、模型 + “获取模型列表”下拉（带上下文长度，选中后写 `contextTokens`，显示“分段阈值 ≈ …”）、temperature（留空不发送）、max_tokens（留空不发送）、思考模式 + 强度、测试连接（不付费）、试调用（流式、可取消、输出区逐字追加）、最近调用（`loadJobs`，chat 结束后 400ms 刷新）、删除 / 停用文案按类型；Ollama 灰卡“阶段 D 后续启用”。
+- `index.html`：设置 → 配置新增“大模型调用（文本模型）”卡片 `#settingsLlm`（位于 Slide 目录之后、plab 之前）：远程访问下拉、分段阈值、单次超时、并发、保存、当前访问来源判定、公网警告（`.v2m-warn-text`）。
+- `settings.js`：`initLlmConfig / loadLlmConfig`（`refreshConfigTab` 调用；读取后**不覆盖**状态行，默认说明在 `initLlmConfig` 里写一次，保存提示“已保存：… ”不会被重写）。
+- `styles/main.css`（`.v2m-llm-out / .v2m-llm-jobs / .v2m-llm-job / .v2m-warn-text`）；`index.html` main.css `?v=` → 2026122801。
+
+**踩坑**：
+
+- 测试 mock：Node 16+ `req.on('close')` 在请求体读完时就触发，不能用来判断客户端断开；服务端用 `res.on('close')`，mock 里清定时器也要用 `res` 的事件。
+- 参数降级最初每次重试都重新 `buildRequest`，省略的参数又“复活”了；改为在任务对象上保存 `omittedKeys` Set，重试时重新删除。
+- 卡片模板里模型输入框同时有 `data-f="llmModels"` 与 `data-el="llmModelsSel"`，`fetchModels` 取 `card.f.llmModelsSel` 为 undefined（“Cannot set properties of undefined (setting 'innerHTML')”）；改为 `card.els.llmModelsSel || card.f.llmModels`。
+- 设置卡保存后 `loadLlmConfig()` 把“已保存”覆盖回默认说明；默认说明只在 init 时写。
+- 预设字段是 `models: [...]`（没有单值 `model`）。
+
+**测试**：`test/llm.test.js` 15 项：① 预设类型与 Base URL（DeepSeek / 千问 / 智谱 / Kimi / OpenAI 兼容，Ollama 灰）；② 思考与温度策略（DeepSeek 关闭、GLM-5.x 强制 low、GLM-4.x 可关、Kimi k3.x 不传 temperature）；③ 参数降级（Kimi 温度 400、GLM thinking disabled 400 → 省略后重试成功）；④ 网络分类与三档远程策略（纯函数）；⑤ 分段逐字还原、阈值换算与 60000 兜底；⑥ 账户规范化（temperature 可空、maxTokens 可空、thinking、contextTokens、缺 Key 提示）；⑦ 前端 `llmClient.sseParser` 实际执行（分块、注释 ping、多行 data、末尾无空行）；⑧ HTTP status / config / jobs、GET 无明文 Key、写接口需 `x-vcsop-api`；⑨ 获取模型列表（带 context_length）与测试连接；⑩ 流式试调用（remote→queued→start→chunk→usage→done）且记录写 `historylog/llm` 不含 Key；⑪ 取消 → `error status=cancelled`，已结束再取消 404；⑫ 超时 504；⑬ 远程访问：`VCSOP_LLM_CLIENT_IP=203.0.113.9` 模拟公网 → 默认 lan 403，切 public 放行；⑭ `/api/llm/split` 分段预览；⑮ 前端静态装配。`test/voice2md.test.js` 一处文案断言同步（“阶段 D 启用” → “文本处理（文本模型）”）。`package.json` scripts.test 末尾加 `test/llm.test.js`。
+
+**验收**：全量 `npm test` 371/371；`build / build:vscode / build:obsidian / check:package-assets` 均 0（VSIX 1.0.33，12979.4 KB）。CDP（`tmp/llm-mock.js` 14790 + `node scripts/serve-dist.js 14797 --skip-build` + `tmp/d8-work` 伪数据；脚本 `tmp/d8-cdp.js`）：文本处理组“（尚未配置）”→ 新增 DeepSeek 卡（指向 mock）→ 默认启用文案 → 保存 → 测试通过（“已响应”）→ 分段预览 1 段逐字一致 → mock-fast 流式完成并写记录 `20261227-161946-Mock-文本模型-llm-*.md` → 获取模型列表下拉 3 个（mock-pro 128000 tokens / mock-fast 64000 / mock-mini），上下文“128000 tokens（分段阈值 ≈ 91428 字）” → mock-pro 流式取消（服务端 cancelled，最近调用“已取消”）→ 停用确认文案 → 设置卡位于 Slide 之后、remote lan / 60000 / 300、当前访问 127.0.0.1 允许 → 保存 70000 / 240 → “已保存：本机 + 局域网 / Tailscale（公网拒绝） · 分段 70000 字 · 超时 240 秒 · 并发 1。”→ 服务端日志“远程 lan · 分段 70000 字 · 超时 240 秒 · 并发 1”→ 公网警告显示。0 console 错误（另有 2 个与本批无关的 4xx：空伪数据下 `/plab/` 500 与 `/api/prompt/config` 404，批次 6/7 的 CDP 数据目录已播种过）。截图 `tmp/d8-llm-new-card.png`、`tmp/d8-llm-streaming.png`、`tmp/d8-settings-llm.png`。远程 403 由 test/llm.test.js 第 ⑬ 项在 HTTP 层覆盖（CDP 页面来源始终是本机）。未提交、未发布；14729 未动（收尾时 14729 无监听，用户已自行停止）；14797 与 14790 收尾已停止。
+
+**未做（按决策）**：D-2 各页面“直接生成”（第 9 批，10.6）；D-3 已取消；Ollama 本地调用（灰卡）。
+
 ### 10.6 第 9 批实施计划（D-2 直接生成 + 只导出提示词，约 1.5–2 天）
 
 | 页面 | 新增 | 说明 |
@@ -578,4 +618,4 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 
 Q-1 三宿主（网页 / Obsidian / VS Code）+ Mac 总验收（需要你在实机上操作，我出逐项清单与判定标准）；Q-2 提交 / 发布；Q-3 根目录 `.md` 整理。三项都等你明确指令。
 
-**第 8 批范围（已定）**：D-1 + D-4 底层，按 10.5；厂商预设 DeepSeek / 通义千问 / 智谱 GLM / Kimi / OpenAI 兼容（Ollama 灰）；远程档位 A；模型列表下拉 + 手填；调用记录 `vcsop/historylog/llm/`（最近 50 条、不含 Key）；阈值 = 模型上下文 50% 或 60000 字符兜底；测试用 tmp/llm-mock.js 不花费用。第 9 批 = 10.6（D-2 + 只导出提示词；合并调用只合并不改写）。
+**第 8 批（已实施 2026-12-27 16:20，见 10.5.1）**：D-1 + D-4 底层，按 10.5；厂商预设 DeepSeek / 通义千问 / 智谱 GLM / Kimi / OpenAI 兼容（Ollama 灰）；远程档位 A；模型列表下拉 + 手填；调用记录 `vcsop/historylog/llm/`（最近 50 条、不含 Key）；阈值 = 模型上下文 50% 或 60000 字符兜底；测试用 tmp/llm-mock.js 不花费用。第 9 批 = 10.6（D-2 + 只导出提示词；合并调用只合并不改写）。

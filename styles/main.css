@@ -4306,6 +4306,17 @@ body.ln-off .ln-preview { padding-left: 8px !important; }
 .settings-api-page .v2m-api-empty { padding: 24px; color: #888; font-size: 12px; line-height: 1.8; }
 .settings-api-page .v2m-api-empty[hidden] { display: none !important; }
 .settings-api-page .v2m-api-sub { margin: 12px 0 6px; padding-top: 8px; border-top: 1px dashed #3a3a3a; font-size: 12px; font-weight: 600; color: #aaa; }
+/* 2026-12-27 第 8 批 D-1：文本处理账户卡片（试调用输出 / 最近调用 / 公网警告） */
+.settings-api-page .v2m-llm-prompt { align-items: flex-start; }
+.settings-api-page .v2m-llm-prompt textarea { min-height: 64px; resize: vertical; font-family: inherit; }
+.settings-api-page .v2m-llm-out { margin: 6px 0; padding: 8px 10px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; background: #1b1b1b; border: 1px solid #333; border-radius: 6px; font-size: 12px; color: #ddd; }
+.settings-api-page .v2m-llm-jobs { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #aaa; }
+.settings-api-page .v2m-llm-job { padding: 2px 0; border-bottom: 1px dotted #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-api-page .v2m-llm-job.is-error, .settings-api-page .v2m-llm-job.is-timeout { color: #e57373; }
+.settings-api-page .v2m-llm-job.is-done { color: #81c784; }
+.settings-api-page .v2m-llm-job.is-running, .settings-api-page .v2m-llm-job.is-queued { color: #64b5f6; }
+#settingsLlm .v2m-warn-text { color: #ff8a80; font-size: 12px; }
+#settingsLlm .settings-note.is-err { color: #ff8a80; }
 .settings-api-page .v2m-api-status { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid #3a3a3a; margin-top: 10px; }
 .settings-api-page .v2m-api-msg { font-size: 12px; color: #999; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .settings-api-page .v2m-api-msg.is-err { color: #e07070; }

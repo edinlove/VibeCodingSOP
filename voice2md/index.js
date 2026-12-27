@@ -11,6 +11,12 @@ const audio = require('./audio');
 const format = require('./format');
 const providers = require('./providers');
 const { Scheduler, isInside } = require('./tasks');
+// 2026-12-27 第 8 批 D-1/D-4：文本模型（/api/llm/*）
+const net = require('./net');
+const llmOpenai = require('./providers/llm-openai');
+const llmPresets = require('./providers/llm-presets');
+const split = require('./llm-split');
+const { LlmJobs } = require('./llm-jobs');
 
 const V2M_HEADER = 'x-vcsop-voice2md';
 const API_HEADER = 'x-vcsop-api';
@@ -19,7 +25,7 @@ const MAX_PREVIEW = 5 * 1024 * 1024;
 const DECK_EXPORT_SUBDIR = 'voice2md-转写稿';
 
 class Voice2mdController {
-  // opts：{ getWorkDir(), getSeedDir?(), getDeckScriptDir?(), getHistoryDir?(), log? }
+  // opts：{ getWorkDir(), getSeedDir?(), getDeckScriptDir?(), getHistoryDir?(), log?, getClientIp?(req) }
   constructor(opts) {
     this.opts = opts || {};
     this.log = this.opts.log || console;
@@ -31,6 +37,12 @@ class Voice2mdController {
       log: this.log,
     });
     this.scanRoots = new Set();
+    // 2026-12-27 第 8 批：大模型调用任务（记录写 <HistoryLog>/llm/，不含 Key）
+    this.llmJobs = new LlmJobs({
+      getHistoryDir: () => (this.opts.getHistoryDir ? this.opts.getHistoryDir() : ''),
+      getConfig: () => accounts.llmConfig(this._wd()),
+      log: this.log,
+    });
   }
   _log(level, msg) { const f = this.log && this.log[level]; if (f) f.call(this.log, '[voice2md] ' + msg); }
   _wd() { return this.opts.getWorkDir(); }
@@ -67,6 +79,7 @@ class Voice2mdController {
   }
   handle(req, res, urlPath) {
     try {
+      if (urlPath === '/api/llm' || urlPath.startsWith('/api/llm/')) return this._llm(req, res, urlPath);
       if (urlPath === '/api/accounts' || urlPath.startsWith('/api/accounts/')) return this._accounts(req, res, urlPath);
       if (urlPath === '/api/voice2md' || urlPath.startsWith('/api/voice2md/')) return this._api(req, res, urlPath);
       this._json(res, 404, { ok: false, error: 'Not Found' });
@@ -112,6 +125,150 @@ class Voice2mdController {
   _q(req) { return new URLSearchParams((req.url.split('?')[1] || '')); }
 
   // ───────── 账户（设置 → 大模型API） ─────────
+  // ───────── 文本模型（/api/llm/*，第 8 批 D-1/D-4） ─────────
+  _clientInfo(req) {
+    const f = this.opts.getClientIp;
+    const ip = net.normalizeIp(f ? f(req) : (req.socket && req.socket.remoteAddress));
+    const locals = this.opts.getLocalAddresses ? this.opts.getLocalAddresses() : net.localAddresses();
+    const category = net.classifyClient(ip, locals);
+    const cfg = accounts.llmConfig(this._wd());
+    const pol = net.isAllowed(category, cfg);
+    return { ip, category, allowed: pol.allowed, reason: pol.reason, mode: cfg.remote };
+  }
+  _remoteView(info) { return { ip: info.ip, category: info.category, allowed: info.allowed, reason: info.reason, mode: info.mode, label: net.REMOTE_LABELS[info.mode] }; }
+  _llmGuard(req, res) {
+    const info = this._clientInfo(req);
+    if (!info.allowed) {
+      this._log('warn', `拒绝大模型调用：来源 ${info.ip || '-'}（${info.category}），档位 ${info.mode}`);
+      this._json(res, 403, { ok: false, error: 'REMOTE_FORBIDDEN', message: info.reason, remote: this._remoteView(info) });
+      return null;
+    }
+    return info;
+  }
+  _llmAccounts() {
+    const wd = this._wd();
+    const r = accounts.read(wd);
+    const list = r.data.accounts.filter(a => a.kind === 'llm').map(a => {
+      const v = accounts.publicView(a, r.data.defaults);
+      const miss = accounts.missing(a);
+      v.ready = !miss.length;
+      v.missing = miss;
+      return v;
+    });
+    return { data: r.data, list };
+  }
+  _pickLlm(id) {
+    const r = accounts.read(this._wd());
+    const all = r.data.accounts.filter(a => a.kind === 'llm');
+    let acc = id ? all.find(a => a.id === id) : (all.find(a => a.id === r.data.defaults.llm && a.enabled !== false) || all.find(a => a.enabled !== false) || all[0]);
+    if (id && !acc) throw accounts.bad('账户不存在：' + id, 404);
+    if (!acc) throw accounts.bad('还没有文本模型账户：设置 → 大模型API → 新增账户 → 文本处理', 400);
+    if (acc.enabled === false) throw accounts.bad('账户已停用：' + acc.name, 400);
+    return acc;
+  }
+  _sseHead(res) {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  }
+  _llm(req, res, urlPath) {
+    const wd = this._wd();
+    const m = req.method;
+    const q = this._q(req);
+    if (urlPath === '/api/llm/status' && m === 'GET') {
+      const info = this._clientInfo(req);
+      const r = this._llmAccounts();
+      this._json(res, 200, {
+        ok: true, config: accounts.llmConfig(wd), remote: this._remoteView(info), accounts: r.list,
+        presets: llmPresets.LLM_TYPES, remoteModes: net.REMOTE_MODES, remoteLabels: net.REMOTE_LABELS,
+        jobs: this.llmJobs.recent(10), active: this.llmJobs.activeCount(), queued: this.llmJobs.queue.length,
+      });
+      return true;
+    }
+    if (urlPath === '/api/llm/config' && m === 'GET') {
+      this._json(res, 200, { ok: true, config: accounts.llmConfig(wd), remote: this._remoteView(this._clientInfo(req)) });
+      return true;
+    }
+    if (urlPath === '/api/llm/jobs' && m === 'GET') { this._json(res, 200, { ok: true, jobs: this.llmJobs.recent(Math.min(50, parseInt(q.get('limit'), 10) || 50)), active: this.llmJobs.activeCount() }); return true; }
+    if (urlPath === '/api/llm/models' && m === 'GET') {
+      if (!this._llmGuard(req, res)) return true;
+      const done = async () => {
+        const acc = this._pickLlm(q.get('accountId') || '');
+        if (!acc.secrets || !acc.secrets.apiKey) throw accounts.bad('API Key 未配置');
+        if (!acc.settings || !acc.settings.baseUrl) throw accounts.bad('Base URL 未配置');
+        const models = await llmOpenai.listModels(acc, 20000);
+        this._log('info', `获取模型列表：${acc.name} → ${models.length} 个`);
+        this._json(res, 200, { ok: true, accountId: acc.id, models });
+      };
+      done().catch(err => { const code = err && err.statusCode ? err.statusCode : 400; this._json(res, code, { ok: false, error: 'BAD_REQUEST', message: err && err.message || String(err) }); });
+      return true;
+    }
+    const posts = { '/api/llm/config': 16 * 1024, '/api/llm/test': 4 * 1024, '/api/llm/chat': 4 * 1024 * 1024, '/api/llm/cancel': 4 * 1024, '/api/llm/split': 4 * 1024 * 1024 };
+    if (posts[urlPath]) {
+      if (m !== 'POST') { this._json(res, 405, { ok: false, error: 'Method Not Allowed', allow: 'POST' }); return true; }
+      if (!this._writeCheck(req, res, API_HEADER)) return true;
+      this._readJson(req, res, posts[urlPath], (data, done) => done(async () => {
+        if (urlPath === '/api/llm/config') {
+          const patch = {};
+          for (const k of ['remote', 'segmentChars', 'timeoutSeconds', 'concurrency', 'contextRatio']) if (Object.prototype.hasOwnProperty.call(data, k)) patch[k] = data[k];
+          const c = accounts.writeLlmConfig(wd, patch);
+          this._log('info', '大模型调用配置已保存：远程 ' + c.remote + ' · 分段 ' + c.segmentChars + ' 字 · 超时 ' + c.timeoutSeconds + ' 秒 · 并发 ' + c.concurrency);
+          this._json(res, 200, { ok: true, config: c });
+          return;
+        }
+        if (urlPath === '/api/llm/test') {
+          if (!this._llmGuard(req, res)) return;
+          const acc = this._pickLlm(data.accountId || '');
+          const miss = accounts.missing(acc);
+          if (miss.length) throw accounts.bad('凭据不全：缺少 ' + miss.join('、'));
+          const r = await llmOpenai.testAccount(acc);
+          const status = Object.assign({}, acc.status || {}, { lastTest: new Date().toISOString(), lastTestOk: r.ok, lastTestMessage: r.message });
+          accounts.updateStatus(wd, acc.id, status);
+          this._log(r.ok ? 'info' : 'warn', `文本模型测试：${acc.name} → ${r.ok ? '通过' : '失败'}（${r.message}）`);
+          this._json(res, 200, { ok: true, result: r, status });
+          return;
+        }
+        if (urlPath === '/api/llm/cancel') {
+          const r = this.llmJobs.cancel(data.jobId);
+          if (!r.ok) throw accounts.bad(r.message || '任务不存在或已结束', 404);
+          this._log('info', '大模型调用已取消：' + data.jobId);
+          this._json(res, 200, { ok: true, job: r.job });
+          return;
+        }
+        if (urlPath === '/api/llm/split') {
+          const acc = data.accountId ? this._pickLlm(data.accountId) : null;
+          const ctx = acc && acc.settings && acc.settings.contextTokens;
+          const cfg = accounts.llmConfig(wd);
+          const limit = data.limit ? Math.max(500, Math.min(400000, parseInt(data.limit, 10) || 60000)) : split.segmentLimit(cfg, ctx);
+          const segs = split.splitText(String(data.text || ''), limit);
+          const total = segs.reduce((n, s) => n + s.text.length, 0);
+          this._json(res, 200, { ok: true, limit, source: ctx ? 'context' : 'config', total, exact: segs.map(s => s.text).join('') === String(data.text || ''), segments: segs.map(s => ({ index: s.index, chars: s.chars, preview: s.text.replace(/\s+/g, ' ').slice(0, 80) })) });
+          return;
+        }
+        // /api/llm/chat：SSE
+        if (!this._llmGuard(req, res)) return;
+        const acc = this._pickLlm(data.accountId || '');
+        const miss = accounts.missing(acc);
+        if (miss.length) throw accounts.bad('凭据不全：缺少 ' + miss.join('、'));
+        const messages = (Array.isArray(data.messages) ? data.messages.slice(0, 20) : []).map(x => ({ role: x && x.role, content: String((x && x.content) || '').slice(0, 2 * 1024 * 1024) })).filter(x => x.content);
+        if (!messages.length) throw accounts.bad('messages 不能为空');
+        this._sseHead(res);
+        let closed = false;
+        const ping = setInterval(() => { if (!closed) { try { res.write(': ping\n\n'); } catch (_) { /* 已断开 */ } } }, 15000);
+        if (ping.unref) ping.unref();
+        res.on('close', () => { closed = true; clearInterval(ping); });
+        const send = (ev, obj) => { if (closed) return; try { res.write('event: ' + ev + '\ndata: ' + JSON.stringify(obj) + '\n\n'); } catch (_) { closed = true; } };
+        send('remote', { remote: this._remoteView(this._clientInfo(req)), account: { id: acc.id, name: acc.name, type: acc.type, model: acc.settings && acc.settings.model } });
+        const job = this.llmJobs.run({
+          account: acc, kind: String(data.kind || 'chat').slice(0, 40), messages, maxTokens: data.maxTokens,
+          onEvent: (ev, obj) => { send(ev, obj); if (ev === 'done' || ev === 'error') { clearInterval(ping); setTimeout(() => { if (!closed) { try { res.end(); } catch (_) { /* 忽略 */ } closed = true; } }, 30); } },
+        });
+        void job;
+      }));
+      return true;
+    }
+    this._json(res, 404, { ok: false, error: 'Not Found' });
+    return true;
+  }
+
   _accounts(req, res, urlPath) {
     const wd = this._wd();
     const m = req.method;

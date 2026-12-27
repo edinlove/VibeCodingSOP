@@ -4,17 +4,17 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const llmPresets = require('./providers/llm-presets');
+const net = require('./net');
 
 const SCHEMA = 1;
 const ASR_TYPES = [
   { id: 'volcengine-seedasr', kind: 'asr', name: '火山引擎 语音识别（SeedASR）', available: true,
     note: '标准版 / 闲时版；识别 API 只收公网 URL，需要配置 TOS（对象存储）' },
 ];
-const LLM_TYPES = [
-  { id: 'deepseek', kind: 'llm', name: 'DeepSeek', available: false, note: '阶段 D 启用' },
-  { id: 'openai-compatible', kind: 'llm', name: 'OpenAI 兼容（自定义 Base URL）', available: false, note: '阶段 D 启用' },
-  { id: 'ollama', kind: 'llm', name: '本地 Ollama', available: false, note: '阶段 D 启用' },
-];
+// 2026-12-27 第 8 批 D-1：文本模型启用（DeepSeek / 通义千问 / 智谱 GLM / Kimi / OpenAI 兼容；Ollama 仍灰卡）。
+// 预设（默认 Base URL、常用模型、参数怪癖）在 providers/llm-presets.js。
+const LLM_TYPES = llmPresets.LLM_TYPES;
 const TYPES = ASR_TYPES.concat(LLM_TYPES);
 const SECRET_KEYS = ['apiKey', 'accessKey', 'secretKey'];
 const STORAGE_KEYS = ['endpoint', 'bucket', 'region', 'accessKey', 'secretKey'];
@@ -27,7 +27,7 @@ function ts() {
   const d = new Date(); const p = n => String(n).padStart(2, '0');
   return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
 }
-function empty() { return { schema: SCHEMA, version: 0, updatedAt: null, defaults: { asr: null, llm: null }, accounts: [] }; }
+function empty() { return { schema: SCHEMA, version: 0, updatedAt: null, defaults: { asr: null, llm: null }, accounts: [], llm: net.normalizeLlmConfig() }; }
 function read(workDir) {
   const p = paths(workDir);
   let data = null;
@@ -80,6 +80,15 @@ function normalizeSettings(kind, s) {
   } else {
     out.baseUrl = str(o.baseUrl, 300);
     out.model = str(o.model, 120);
+    // temperature：留空 = 不发送（Kimi k3.x 固定 1.0）；范围 [0, 2)
+    const t = o.temperature;
+    if (t === null || t === undefined || String(t).trim() === '') out.temperature = null;
+    else { const n = Number(t); out.temperature = isFinite(n) && n >= 0 && n < 2 ? Math.round(n * 100) / 100 : null; }
+    out.maxTokens = (o.maxTokens === null || o.maxTokens === undefined || String(o.maxTokens).trim() === '') ? null : num(o.maxTokens, 0, 1, 131072) || null;
+    const th = o.thinking || {};
+    out.thinking = { mode: ['auto', 'off', 'on'].includes(th.mode) ? th.mode : 'auto', effort: ['low', 'high', 'max'].includes(th.effort) ? th.effort : '' };
+    const ct = num(o.contextTokens, 0, 0, 20000000);
+    if (ct > 0) out.contextTokens = ct;
   }
   return out;
 }
@@ -197,6 +206,11 @@ function list(workDir) {
 function missing(acc) {
   const sec = (acc && acc.secrets) || {}; const st = sec.storage || {}; const out = [];
   if (!sec.apiKey) out.push('API Key');
+  if (acc && acc.kind === 'llm') {
+    if (!(acc.settings && acc.settings.baseUrl)) out.push('Base URL');
+    if (!(acc.settings && acc.settings.model)) out.push('模型');
+    return out;
+  }
   if (!st.endpoint) out.push('TOS Endpoint');
   if (!st.bucket) out.push('TOS Bucket');
   if (!st.accessKey) out.push('TOS Access Key');
@@ -204,9 +218,17 @@ function missing(acc) {
   return out;
 }
 function shortName(name) {
-  let s = String(name || '').replace(/火山引擎|Volcengine|volcengine|SeedASR|seedasr|语音识别|ASR/g, '').replace(/[\\/:*?"<>|\r\n\t]/g, '').replace(/[（）()]/g, '').trim();
+  let s = String(name || '').replace(/火山引擎|Volcengine|volcengine|SeedASR|seedasr|语音识别|ASR/g, '').replace(/通义千问|阿里云百炼|DeepSeek|deepseek|OpenAI|openai|兼容/g, '').replace(/[\\/:*?"<>|\r\n\t]/g, '').replace(/[（）()]/g, '').trim();
   s = s.replace(/\s+/g, '-');
   if (!s) s = 'service';
   return Array.from(s).slice(0, 30).join('');
 }
-module.exports = { SCHEMA, TYPES, paths, read, write, save, remove, setDefault, setEnabled, updateStatus, publicView, list, missing, shortName, mask, bad };
+// 2026-12-27 第 8 批 D-1：大模型调用配置（远程档位、分段阈值、超时、并发）存在 accounts.json 的顶层 llm 字段（同一份文件、同一套备份 backups/api/）
+function llmConfig(workDir) { const r = read(workDir); return net.normalizeLlmConfig(r.data.llm); }
+function writeLlmConfig(workDir, patch) {
+  const r = read(workDir); const data = r.data;
+  data.llm = net.normalizeLlmConfig(Object.assign({}, data.llm || {}, patch || {}));
+  write(workDir, data, 'llm-config');
+  return data.llm;
+}
+module.exports = { SCHEMA, TYPES, paths, read, write, save, remove, setDefault, setEnabled, updateStatus, publicView, list, missing, shortName, mask, bad, llmConfig, writeLlmConfig };

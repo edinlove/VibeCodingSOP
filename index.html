@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>思维导图</title>
     <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="/styles/main.css?v=2026122601" />
+<link rel="stylesheet" href="/styles/main.css?v=2026122801" />
     <link rel="stylesheet" href="/styles/table-viewer.css?v=2026053102" />
     <link rel="stylesheet" href="/styles/theme-enhanced.css?v=2026053103" id="themeEnhancedLink" />
     <link rel="stylesheet" href="/styles/light-theme.css?v=2026121701" />
@@ -794,6 +794,36 @@
           </div>
           <div class="settings-note" id="settingsSlideDirNote">Slide 页“输入脚本（c）”默认从这里选择 AI 生成的面向对象内容脚本 c.md。留空 = 跟随“面向对象脚本工作目录”（阶段 B 输出目录 vcsop/deckscript/），也可把 c.md 放在 b 旁边一起选。保存在 config.json，网页 / Obsidian / VS Code 共用；Slide 页的“打开”只临时浏览其他文件夹（不改本设置），“设为默认”会把当前目录写到这里。</div>
         </div>
+        <!-- 2026-12-27 第 8 批 D-1/D-4：大模型调用（远程档位 / 分段阈值 / 超时 / 并发），存 accounts.json 顶层 llm（三端唯一真实值） -->
+        <div class="settings-group" id="settingsLlm">
+          <div class="settings-group-title">大模型调用（文本模型）</div>
+          <div class="settings-field">
+            <label>远程访问</label>
+            <select class="auto-save-interval" id="settingsLlmRemote" style="min-width:300px">
+              <option value="local">仅本机（其他设备一律拒绝）</option>
+              <option value="lan">本机 + 局域网 / Tailscale（公网拒绝，默认）</option>
+              <option value="public">本机 + 局域网 + 公网（危险）</option>
+            </select>
+            <span class="settings-value" id="settingsLlmRemoteNow">-</span>
+          </div>
+          <div class="settings-field" id="settingsLlmPublicWarn" hidden>
+            <span class="v2m-warn-text">允许公网访问时，任何能打开本服务的人都可以用你的 API Key 调用大模型并消耗费用；只在确实需要时开启。</span>
+          </div>
+          <div class="settings-field">
+            <label>分段阈值</label>
+            <input type="number" class="settings-input" id="settingsLlmSegment" min="5000" max="400000" step="1000" style="width:130px" />
+            <span class="settings-note" style="margin:0">字。长文超过时按段落/句子切段（逐字不丢）；模型列表带上下文长度时改用“上下文 × 50%”（最多 40 万字）</span>
+          </div>
+          <div class="settings-field">
+            <label>单次超时</label>
+            <input type="number" class="settings-input" id="settingsLlmTimeout" min="30" max="1800" step="10" style="width:110px" />
+            <span class="settings-note" style="margin:0">秒（30–1800）；另有并发 1（排队，按提交顺序）</span>
+          </div>
+          <div class="settings-field">
+            <button class="settings-btn settings-btn-primary" id="settingsLlmSaveBtn">保存调用设置</button>
+            <span class="settings-note" style="margin:0" id="settingsLlmNote">账户与 Key 在工具栏 → 设置 → “大模型API” → 文本处理 配置；调用记录写入 &lt;数据目录&gt;/vcsop/historylog/llm/（最近 50 条，不含 Key）。</span>
+          </div>
+        </div>
         <!-- 2026-12-26 plab 一期：Paulolab 知识库（vault 目录 / 站点名称存数据目录 vcsop/plab/plab.json，三端唯一真实值 R8 A） -->
         <div class="settings-group" id="settingsPlab">
           <div class="settings-group-title">plab 知识库</div>
@@ -1015,8 +1045,8 @@
         </div>
         <div class="settings-field">
           <label>状态</label>
-          <label class="toolbar-check"><input type="checkbox" data-f="enabled" checked> 启用（停用后不出现在 voice2md 的“识别服务”下拉里）</label>
-          <label class="toolbar-check"><input type="checkbox" data-f="default"> 设为默认语音识别服务</label>
+          <label class="toolbar-check"><input type="checkbox" data-f="enabled" checked> <span data-el="enabledLabel">启用（停用后不出现在 voice2md 的“识别服务”下拉里）</span></label>
+          <label class="toolbar-check"><input type="checkbox" data-f="default"> <span data-el="defaultLabel">设为默认语音识别服务</span></label>
         </div>
         <div class="v2m-api-sub">鉴权</div>
         <div class="settings-field">
@@ -1029,6 +1059,57 @@
           <label>新 API Key</label>
           <input type="password" class="settings-input settings-grow" data-f="apiKey" autocomplete="new-password" placeholder="输入后保存即替换；留空 = 不改" />
         </div>
+        <div data-el="llmBody" hidden>
+          <div class="v2m-api-sub">接口（OpenAI 兼容 /chat/completions）</div>
+          <div class="settings-field">
+            <label>Base URL</label>
+            <input type="text" class="settings-input settings-grow" data-f="llmBaseUrl" placeholder="https://api.deepseek.com/v1" autocomplete="off" />
+          </div>
+          <div class="settings-field">
+            <label>模型</label>
+            <input type="text" class="settings-input settings-grow" data-f="llmModel" placeholder="deepseek-flash" autocomplete="off" style="max-width:360px" />
+            <button class="settings-btn" type="button" data-el="modelsBtn" title="GET {Base URL}/models（保存后使用已保存的配置）">获取模型列表</button>
+            <select class="auto-save-interval" data-f="llmModels" data-el="llmModelsSel" hidden style="min-width:200px"></select>
+          </div>
+          <div class="v2m-api-sub">生成参数</div>
+          <div class="settings-field">
+            <label>temperature</label>
+            <input type="number" class="settings-input" data-f="temperature" min="0" max="1.99" step="0.1" style="width:110px" placeholder="0.4" />
+            <label>max_tokens</label>
+            <input type="number" class="settings-input" data-f="maxTokens" min="1" max="131072" step="1" style="width:130px" placeholder="留空 = 不发送" />
+            <span class="settings-note" style="margin:0">留空 = 不发送该参数</span>
+          </div>
+          <div class="settings-field">
+            <label>思考模式</label>
+            <select class="auto-save-interval" data-f="thinkMode"><option value="auto">自动（按服务类型推荐）</option><option value="off">关闭思考</option><option value="on">开启思考</option></select>
+            <select class="auto-save-interval" data-f="thinkEffort"><option value="">强度：按推荐</option><option value="low">low</option><option value="high">high</option><option value="max">max</option></select>
+            <span class="settings-note" style="margin:0">智谱 GLM-5.x 不能关闭思考（自动按 low）；Kimi k3.x temperature 固定 1.0</span>
+          </div>
+          <div class="settings-field">
+            <label>上下文</label>
+            <span class="settings-value" data-el="ctxInfo">-</span>
+            <span class="settings-note" style="margin:0">“获取模型列表”后自动记录；无记录时按设置 → 配置的分段阈值（默认 60000 字）</span>
+          </div>
+          <div class="v2m-api-sub">测试连接</div>
+          <div class="settings-field">
+            <button class="settings-btn settings-btn-primary" type="button" data-el="llmTestBtn">测试连接（极短请求，消耗少量 tokens）</button>
+            <span class="settings-note" style="margin:0">非流式，max_tokens=16；结果写入本卡状态与“最近调用”</span>
+          </div>
+          <div class="v2m-api-sub">试调用（流式，可取消）</div>
+          <div class="settings-field v2m-llm-prompt">
+            <textarea class="settings-input settings-grow" data-f="trialPrompt" rows="3" placeholder="输入一段测试文本（留空 = 默认短句）">用三句话介绍你自己，并说明你能做什么。</textarea>
+          </div>
+          <div class="settings-field">
+            <button class="settings-btn settings-btn-primary" type="button" data-el="chatBtn">发送（流式）</button>
+            <button class="settings-btn" type="button" data-el="chatCancel" hidden>取消</button>
+            <button class="settings-btn" type="button" data-el="splitBtn" title="按分段阈值预览会切成几段（只计算，不调用模型）">分段预览</button>
+            <span class="settings-note" style="margin:0" data-el="chatInfo"></span>
+          </div>
+          <pre class="v2m-llm-out" data-el="chatOut" hidden></pre>
+          <div class="v2m-api-sub">最近调用（记录：&lt;数据目录&gt;/vcsop/historylog/llm/）</div>
+          <div class="v2m-llm-jobs" data-el="jobs">-</div>
+        </div>
+        <div data-el="asrBody">
         <div class="settings-field">
           <label>Resource ID</label>
           <input type="text" class="settings-input settings-grow" data-f="resourceId" placeholder="volc.seedasr.auc" autocomplete="off" />
@@ -1082,6 +1163,7 @@
         <div class="v2m-api-sub">统计</div>
         <div class="settings-field">
           <span class="settings-value" data-el="stats">-</span>
+        </div>
         </div>
         <div class="v2m-acc-foot">
           <button class="settings-btn" type="button" data-el="deleteBtn">删除账户</button>

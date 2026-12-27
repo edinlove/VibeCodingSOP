@@ -1498,6 +1498,8 @@ function getVoice2md() {
       // 2026-12-27 第 5 批 V-1：导出到 DeckScript 工作目录（config.json deckScriptDir，留空 = 数据目录 vcsop/deckscript）
       getDeckScriptDir: () => deckscriptRoot().root,
       getHistoryDir: () => HISTORY_DIR,
+      // 2026-12-27 第 8 批 D-1：大模型调用按来源 IP 判定远程档位（环境变量 VCSOP_LLM_CLIENT_IP 仅供测试/CDP 模拟）
+      getClientIp: req => process.env.VCSOP_LLM_CLIENT_IP || (req.socket && req.socket.remoteAddress),
       log: {
         info: msg => logInfo(msg),
         warn: msg => logWarn(msg),
@@ -1529,7 +1531,8 @@ const server = http.createServer((req, res) => {
     return;
   }
   // 2026-12-26 voice2md：/api/voice2md/*（转写）与 /api/accounts/*（设置 → 大模型API）
-  if (urlPath === '/api/voice2md' || urlPath.startsWith('/api/voice2md/') || urlPath === '/api/accounts' || urlPath.startsWith('/api/accounts/')) {
+  // 2026-12-27 第 8 批 D-1：/api/llm/*（文本模型调用，远程档位见 voice2md/net.js）
+  if (urlPath === '/api/voice2md' || urlPath.startsWith('/api/voice2md/') || urlPath === '/api/accounts' || urlPath.startsWith('/api/accounts/') || urlPath === '/api/llm' || urlPath.startsWith('/api/llm/')) {
     getVoice2md().handle(req, res, urlPath);
     return;
   }
