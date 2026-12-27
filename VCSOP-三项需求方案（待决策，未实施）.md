@@ -447,7 +447,7 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 |---|---|---|---|---|
 | **6（已完成 2026-12-27）** | C-5 B 侧栏分组树 + Q6 生成时预选分组/标签 + 卡片标签字段 | 无 | 约 1.5 天 | 见 9.5：340/340、frontend-build 3/3、三构建 + check 0、CDP 0 异常 |
 | **7（已完成 2026-12-27）** | C-4 C 按字段编辑（抽屉 + field op + 服务端重建 + 版式规则按 9.3 = A+B+C） | 9.3 决策；C-5 完成后卡片布局已定 | 约 2–2.25 天 | 见 9.6：348/348、frontend-build 3/3、三构建 + check 0、CDP 两引擎 0 异常 |
-| 之后 | 仍保留：D-1/D-2/D-4、Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令）；`D:\github-code\qflab` 已由用户删除（批次 6 确认不存在）；14729 用户已于 13:27 重启 | | | |
+| 之后 | 仍保留：D-1/D-2/D-4、Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令），D 阶段立项方案见第 10 节（待决策）；`D:\github-code\qflab` 已由用户删除（批次 6 确认不存在）；14729 用户已于 13:27 重启 | | | |
 
 每批结束仍按惯例：全量测试、`build / build:vscode / build:obsidian / check:package-assets`、CDP 验收、AGENTS.md 记录；不提交、不发布；不 kill 14729（只读访问；临时服务另起端口，收尾停止）。
 
@@ -489,3 +489,93 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 **验收**：新增 test/boot-firstpaint.test.js 4 项，全量 356/356；build / build:vscode / build:obsidian / check:package-assets 均为 0。未提交、未发布，14729 未动。
 
 **如果用户浏览器仍然慢**：先用无痕窗口或禁用扩展测试；在 Chrome 地址栏打开 chrome://net-export 录一段，看请求是否经过代理；VS Code、Manus 等占满 CPU 时，Chrome 处理 300 KB 脚本和 300 多个请求会明显变慢。
+
+## 10. 阶段 D 立项方案（第 8 批起，2026-12-27 15:40 决策完成，待用户指令开始第 8 批；未实施）
+
+> 背景：阶段 C 方案 Q15 选 A“阶段 D 立项时重新出方案”；第 5 批保留的 D-1/D-2/D-4 即本方案的三项（D-3 余额/用量/费用估算已于 12:31 取消）。阶段 C 第 8 节“移交阶段 D 的大模型清单”是本方案的输入。
+
+### 10.1 决策记录（2026-12-27 15:34 用户回复）
+
+| # | 问题 | 用户决策 |
+|---|---|---|
+| Q1 | 第 8 批范围 | **B**：第 8 批 = D-1 + D-4 底层；D-2 放第 9 批，不放进第 8 批 |
+| Q2 | 启用哪些文本类型 | **A**：DeepSeek + OpenAI 兼容，Ollama 继续灰卡；追加要求：千问、智谱 GLM、Kimi（见 10.2） |
+| Q3 | 调用方式 | **A**：流式 SSE + 可取消 |
+| Q4 | 远程访问 | 15:40 **A**（见 10.3 与 10.7）：本机总允许；局域网 / 虚拟局域网默认允许（设置可关）；公网默认拒绝（设置可开，红色警告） |
+| Q5 | Prompt 生成的 a.md 落点 | **A**：DeckScript 工作目录 |
+| Q6 | 默认参数 | 按推荐；15:40 Q7–Q10 全部 A（见 10.7）；追加要求：有时只需要“提示词 .md”拿去给本项目没配置的模型，不需要调用（见 10.4） |
+
+### 10.2 四家国产大模型的接口形态（2026-12-27 查官方文档）
+
+结论：**千问、智谱 GLM、Kimi 与 DeepSeek 一样，都提供 OpenAI 兼容的 `/v1/chat/completions`，不需要为每家写一套协议**；差异只在“预设值”和少量参数怪癖，所以做法是“一个通用 OpenAI 兼容调用器 + 4 个厂商预设”，数据上 `type` 仍记厂商（以后加厂商只加预设）。
+
+| 厂商 | Base URL（OpenAI 兼容） | 当前主力模型（官方文档 2026-12） | 参数怪癖（预设里处理） |
+|---|---|---|---|
+| DeepSeek | `https://api.deepseek.com` | `deepseek-flash`（V4.1 Flash，最新）、`deepseek-v4-pro`；旧名 `deepseek-chat` / `deepseek-reasoner` 已于 2026-07-24 停用 | 默认开启思考（`thinking.type` enabled/disabled），思考模式下 `temperature` 不生效；`deepseek-flash` 可关思考 |
+| 通义千问（阿里云百炼） | `https://dashscope.aliyuncs.com/compatible-mode/v1`（旧域名仍可用）；建议用业务空间专属域名 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | `qwen4-max`、`qwen3.8-max`、`qwen3.7-plus` 等（以“获取模型列表”为准） | Key 按地域绑定（北京/新加坡 Key 不通用）；`temperature` 范围 [0,2)，不建议 0 |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `GLM-5.4`、`GLM-5.3`、`GLM-5.3-Flash`、`GLM-4.7`、`GLM-4.7-Flash`（免费） | GLM-5.3/5.4/5.3-Flash **不能关闭思考**（传 `thinking.type=disabled` 会报错），只能调 `reasoning_effort` low/high/max；GLM-4.x 可关 |
+| Kimi（月之暗面） | `https://api.moonshot.cn/v1`（国际站 `https://api.moonshot.ai/v1`） | `kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed`、`kimi-k3`；`kimi-latest`、`moonshot-v1-*`、`kimi-k2*` 已下线 | `kimi-k3.x` 的 `temperature` **固定 1.0，显式传值会被拒绝**；流式末块带 usage |
+
+账户卡片设计：服务类型下拉 = DeepSeek / 通义千问 / 智谱 GLM / Kimi / OpenAI 兼容（自定义）/ Ollama（灰）。选厂商后自动填 Base URL 与“常用模型”候选；**“获取模型列表”按钮**调 `GET {BaseUrl}/models` 下拉选（四家都支持），也可手填。高级项：temperature（**留空 = 不发送**，Kimi k3.x 靠这个避开报错）、max_tokens（留空 = 不发送）、思考模式（自动 / 关闭 / 开启 + 强度 low/high/max；自动 = 按预设：DeepSeek 关闭、GLM-5.x 开启 low、Kimi/千问 不传）。服务端遇到 400 且错误信息点名某个参数（thinking / temperature / max_tokens）时，**去掉该参数自动重试一次**，并在状态里注明“已自动省略参数 X”。
+
+### 10.3 “远程访问”澄清（Q4 重新决策）
+
+**含义**：VCSOP 服务监听 `0.0.0.0:14729`，同一局域网里任何设备都能访问。“远程访问”= 请求的 TCP 来源 IP 不是本机回环。按来源分五类：
+
+| 场景 | 浏览器地址 | 服务端看到的来源 | 分类 |
+|---|---|---|---|
+| 本机浏览器，127.0.0.1 | `http://127.0.0.1:14729/` | 127.0.0.1 / ::1 | 本机回环 |
+| **本机浏览器，用本机网卡 IP**（你平时就是 `http://192.168.0.37:14729/`） | `http://192.168.0.37:14729/` | **192.168.0.37（本机网卡，不是回环）** | 本机网卡 —— 若只认回环会被误伤 |
+| Mac 访问 Windows 上的服务 | Mac 上 `http://192.168.0.37:14729/` | Mac 的 192.168.0.x | **局域网（这就是“远程访问”）** |
+| Tailscale 等虚拟局域网 | `http://100.x.x.x:14729/` | 100.64.0.0/10 | 虚拟局域网 |
+| 公网（路由器端口转发 / 公网 IP / 反向代理） | `http://<公网>:14729/` | 任意公网 IP | 公网 |
+
+**现状**：语音识别的火山 Key 在服务端调用，目前**不限制远程**——你在 Mac 上已经能用转写。如果 D-1 默认“只允许本机”，Mac 上就不能用大模型功能，和 ASR 不一致。
+
+**Q4 新选项（推荐 A）**：
+- **A**：本机（回环 + 本机网卡）总是允许；局域网 / 虚拟局域网默认允许，设置 → 配置“大模型调用”卡片里可关闭（关闭后这些来源调用返回 403，提示“本机设置禁止局域网调用大模型”）；公网默认拒绝，可开启（红色警告“公网地址访问时请自行确保网络环境安全”）。
+- B：只允许本机（回环 + 本机网卡）；Mac 上不能调用大模型，只能复制/导出提示词。
+- C：不限制（与现在 ASR 一致）。
+
+### 10.4 只导出提示词、不调用大模型（Q2/Q6 追加要求）
+
+保留并强化现有“复制 / 生成提示词”流程：Prompt 页在**没有配置任何文本模型**时，也能把 Deck 全量内容提示词导出为 `.md`（第 9 批做，落点同 Q5 A：DeckScript 工作目录 `vcsop/deckscript/<导图名>-全量内容-<YYYYMMDD-HHmmss>.md`，同时在 HistoryLog 留引用），你拿去粘贴给本项目没配置的模型。现有“目标模型”下拉（DeepSeek / Qwen / Kimi / GLM / 自定义…）继续写进附录 D“指定模型”，与实际调用哪个账户无关。
+
+### 10.5 第 8 批实施计划（D-1 + D-4 底层，约 1.75 天）
+
+| 模块 | 改动 | 文件 |
+|---|---|---|
+| 预设与账户 | `LLM_TYPES` 启用 deepseek / qwen / zhipu / kimi / openai-compatible（ollama 仍灰）；`LLM_PRESETS`（baseUrl、常用模型、思考模式默认、是否发送 temperature）；`normalizeSettings('llm')`：baseUrl(https)、model ≤120、temperature 可空 [0,2]、maxTokens 可空、thinking {mode, effort} | `voice2md/accounts.js` |
+| 通用调用器 | OpenAI 兼容 `/chat/completions`：流式 SSE 解析（`data:` 行、`[DONE]`、usage 末块、忽略 `reasoning_content` 只计数）、非流式、`GET /models`、超时（AbortController）、错误分类（401/403/404/429/5xx/网络）、参数 400 降级重试 | 新 `voice2md/providers/llm-openai.js` |
+| 分段与任务 | `splitText(text, limit)`：按 `#`/`##` 标题切，单段超限再按段落；任务表（内存 + 最近 50 条落盘 `vcsop/historylog/llm/`）：状态 running/done/error/cancelled、已收字符数、usage、耗时；取消；超时；并发上限（默认 1） | 新 `voice2md/llm-jobs.js` |
+| 来源判定 | `classifyClient(ip, localAddresses)` → loopback / local-ip / private / tailscale / public；按 Q4 档位放行 | 新 `voice2md/net.js`（纯函数，供测试） |
+| 路由 | `GET /api/llm/status`（可用账户、档位、阈值）；`GET /api/llm/models?accountId`；`POST /api/llm/test`（max_tokens 16，“回复 OK”）；`POST /api/llm/chat`（SSE：`start` / `chunk` / `usage` / `done` / `error`；body `{accountId?, messages}`）；`POST /api/llm/cancel {jobId}`；`GET /api/llm/jobs`；全部经 `voice2md` 控制器挂载，远程判定在前 | `voice2md/index.js`、`hosts/server.js`（路由前缀已覆盖 `/api/llm/*` 需新增判断） |
+| 前端 | 大模型API：文本处理分组可新增（厂商下拉）、卡片字段见 10.2、“获取模型列表”、测试连接、启用/默认/删除；折叠沿用 `.opt-section-toggle`；设置 → 配置新增“大模型调用”卡片：远程档位（Q4）、分段阈值（默认 60000 字符）、超时（默认 300 秒）、并发（默认 1） | `src/pages/main/apiAccounts.js`、`styles/settings-api*.css`（`?v=` 同步） |
+| 安全 | Key 只存 `vcsop/api/accounts.json`（已有备份 `backups/api/`）；GET 掩码；日志只记账户名、字符数、耗时、HTTP 状态，**不记 Key、不记全文**；HistoryLog 调用记录不含 Key | 同上 |
+| 测试 | `test/llm.test.js`：预设表、账户规范化、`classifyClient` 五类、SSE 解析、取消/超时、参数降级（Kimi 温度 400 → 去温度重试；GLM thinking disabled 400 → enabled low）、`splitText`、HTTP 路由 + 掩码 + 远程 403、本地 mock 端到端 | 新增；`package.json` scripts.test 加 `llm` |
+| CDP 验收 | `tmp/llm-mock.js` 本地 mock OpenAI 兼容服务（14790，流式/错误注入），设置页新增 DeepSeek（指向 mock）→ 测试连接 → 流式调用 → 取消 → 远程档位切换后 403；**不花真实 API 费用**；另起 1479x 临时服务，14729 只读 | `tmp/d8-cdp.js` |
+
+### 10.6 第 9 批实施计划（D-2 直接生成 + 只导出提示词，约 1.5–2 天）
+
+| 页面 | 新增 | 说明 |
+|---|---|---|
+| Prompt / Optimization → Deck 全量内容提示词 | ①“导出提示词（a.md）”——无需任何模型；②“调用大模型生成 a.md”——流式预览（交互同 Optimization 生成预览：按钮下方展开预览区、模块标题始终可见），确认后才写入 DeckScript 工作目录 + HistoryLog；未配置模型时②禁用并提示“设置 → 大模型API 新增文本模型” | 实际模型名（API 返回 `model`）写进附录 D“实际模型” |
+| DeckScript → c | 勾选 a 后“导出 b.md”（已有）+“调用大模型生成 c”：多份 a / b 超过阈值时分段生成，再“合并”调用（只合并不改写正文、文末只留一份附录 D）；结果用 Slide 解析器诊断（只提示）；确认后保存 c | 大模型没按格式返回时，给“原始文本”预览与“重新生成” |
+| Slide | 不直接调模型；从工作目录选 c 编译即可 | — |
+| 任务区 | 进度（段 2/5、已收 12,340 字）、取消、失败重试、最近调用记录（HistoryLog） | 复用第 8 批任务表 |
+
+### 10.7 补充决策（2026-12-27 15:40 用户“全部按推荐”：Q4 A、Q7 A、Q8 A、Q9 A、Q10 A）
+
+| # | 问题 | 选项 | 推荐 |
+|---|---|---|---|
+| Q4（重写） | 远程访问（见 10.3） | A 本机总允许 + 局域网默认允许（可关）+ 公网默认拒绝（可开）；B 只允许本机；C 不限制 | **A** |
+| Q7 | 模型名怎么填 | A 卡片“获取模型列表”下拉 + 可手填（四家都支持 `/models`）；B 只手填 | **A** |
+| Q8 | 调用记录存哪里 | A `<数据目录>/vcsop/historylog/llm/<时间戳>-<账户>-<id>.md`（请求摘要 + 响应全文 + usage + 错误；不含 Key），最近 50 条；B 只存内存，重启即丢 | **A** |
+| Q9 | 分段阈值 | A 模型列表返回上下文长度时取 50%，否则 60000 字符兜底，设置可改；B 固定 60000 | **A** |
+| Q10 | 第 9 批“合并调用” | A 合并时只允许合并/去重/排序，不改写正文，Slide 诊断照常提示；B 允许改写 | **A** |
+
+### 10.8 之后（等指令）
+
+Q-1 三宿主（网页 / Obsidian / VS Code）+ Mac 总验收（需要你在实机上操作，我出逐项清单与判定标准）；Q-2 提交 / 发布；Q-3 根目录 `.md` 整理。三项都等你明确指令。
+
+**第 8 批范围（已定）**：D-1 + D-4 底层，按 10.5；厂商预设 DeepSeek / 通义千问 / 智谱 GLM / Kimi / OpenAI 兼容（Ollama 灰）；远程档位 A；模型列表下拉 + 手填；调用记录 `vcsop/historylog/llm/`（最近 50 条、不含 Key）；阈值 = 模型上下文 50% 或 60000 字符兜底；测试用 tmp/llm-mock.js 不花费用。第 9 批 = 10.6（D-2 + 只导出提示词；合并调用只合并不改写）。
