@@ -276,6 +276,8 @@ async function startLlmGenerate() {
     accountId: $('deckLlmAccount').value || undefined,
     kind: 'deck-a',
     stages,
+    // 2026-12-27（M3）：HistoryLog 调用记录写工具版本与目标模型
+    toolVersion: S.version || '', modelHint: getModelHint(),
     signal: ctrl.signal,
     onChunk: c => { if (!llm || llm.ctrl !== ctrl) return; llm.text = c.text; scheduleLlmText(); },
   });

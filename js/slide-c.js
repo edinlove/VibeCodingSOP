@@ -221,11 +221,35 @@
     }
     return page;
   }
+  // 2026-12-27（M3）：c 文末“附录 D：生成信息”→ 来源模型（指定模型 / 实际模型 / 生成日期 / 由 VCSOP 哪个版本生成）。
+  // 格式与 deck-framework.js 的 generationInfoDraft、deckscript-generate.js 第 8 节一致；尖括号占位视为未填写。
+  // 注意：不能用 clean()——它会去掉“1.”这类列表编号，把版本号 1.0.33 变成 0.33
+  function genVal(v) { v = s(v || '').replace(/^\s*[-*+]\s+/, '').replace(/\*\*(.+?)\*\*/g, '$1').trim(); if (/^<.*>$/.test(v)) return ''; return v.slice(0, 160); }
+  function parseGenerationInfo(lines) {
+    if (!lines || !lines.length) return null;
+    const o = { specified: '', actual: '', date: '', toolVersion: '', promptFile: '', generatedAt: '', upstream: '' };
+    lines.forEach(function (l) {
+      const m = /^\s*[-*]?\s*(指定模型|实际模型|生成日期|提示词|上游)\s*[:：]\s*(.*)$/.exec(String(l || ''));
+      if (!m) return;
+      const k = m[1], v = genVal(m[2]);
+      if (k === '指定模型') o.specified = v === '未指定' ? '' : v;
+      else if (k === '实际模型') o.actual = v;
+      else if (k === '生成日期') o.date = v;
+      else if (k === '上游') o.upstream = v;
+      else if (k === '提示词') {
+        const pm = /^(.*?)[，,]\s*由\s*VCSOP\s+(.+?)\s+生成于\s+(.+)$/.exec(v);
+        if (pm) { o.promptFile = genVal(pm[1]); o.toolVersion = genVal(pm[2]).slice(0, 40); o.generatedAt = genVal(pm[3]).slice(0, 60); }
+        else o.promptFile = v;
+      }
+    });
+    if (!o.specified && !o.actual && !o.date && !o.toolVersion) return null;
+    return o;
+  }
   function parseMarkdownC(md) {
     const lines = md.split('\n');
     const scan = scanFences(lines);
     const doc = { title: '', subtitle: '', meta: {}, chapters: [], warnings: [], infos: [] };
-    let chapter = null, page = null, chapterNo = 0;
+    let chapter = null, page = null, chapterNo = 0, genLines = null;
     const flush = function () { if (page && chapter) chapter.pages.push(parsePage(page.heading, page.bodyLines, page.line)); page = null; };
     for (let i = 0; i < lines.length; i++) {
       if (scan.fenced[i]) { if (page) page.bodyLines.push(lines[i]); continue; }
@@ -233,13 +257,14 @@
       let m = /^(#{1,6})\s+(.*)$/.exec(line);
       if (m) {
         const level = m[1].length;
+        if (genLines && level <= 2) genLines = null; // 附录 D 内容到下一个一/二级标题为止
         if (level === 1) { flush(); if (chapter) { doc.chapters.push(chapter); chapter = null; } if (!doc.title) doc.title = stripHeadingNo(m[2]); continue; }
         if (level === 2) {
           flush(); if (chapter) doc.chapters.push(chapter);
           chapterNo += 1;
           chapter = { no: chapterNo, title: trim(m[2]), pages: [] };
           // 2026-12-27 批次 3（③ M2）：c 文末“附录 D：生成信息”是 VCSOP 追溯信息，单独识别为 info，不进“提示”计数
-          if (/^附录\s*[DＤ]\s*[:：]?\s*生成信息/.test(trim(m[2]))) { doc.infos.push({ code: 'generation-info', message: '已读取附录 D：生成信息（VCSOP 追溯信息，不进入页面）' }); chapter = null; doc.inAppendix = true; }
+          if (/^附录\s*[DＤ]\s*[:：]?\s*生成信息/.test(trim(m[2]))) { doc.infos.push({ code: 'generation-info', message: '已读取附录 D：生成信息（VCSOP 追溯信息，不进入页面）' }); chapter = null; doc.inAppendix = true; genLines = []; }
           else if (/^附录/.test(trim(m[2]))) { doc.warnings.push({ code: 'appendix-section', message: '已跳过附录章节：' + trim(m[2]) }); chapter = null; doc.inAppendix = true; } else doc.inAppendix = false;
           continue;
         }
@@ -247,6 +272,7 @@
         if (page) page.bodyLines.push(line);
         continue;
       }
+      if (genLines) { genLines.push(line); continue; }
       if (doc.inAppendix) continue;
       if (page) { page.bodyLines.push(line); continue; }
       const q = /^\s*>\s*(.*)$/.exec(line);
@@ -261,6 +287,7 @@
       }
     }
     flush(); if (chapter) doc.chapters.push(chapter);
+    doc.generation = parseGenerationInfo(genLines);
     return doc;
   }
   function countPages(doc) { return doc.chapters.reduce(function (n, c) { return n + c.pages.length; }, 0); }
@@ -373,12 +400,13 @@
       ok: !diagnostics.some(function (d) { return d.level === 'blocking'; }),
       diagnostics: diagnostics,
       slide: slide,
+      generation: doc.generation || null,
       meta: { title: doc.title, subtitle: doc.subtitle, meta: doc.meta, scenario: trim(ext.appendix && ext.appendix.scenario), chapters: doc.chapters.map(function (c) { return c.title; }), appendix: ext.found, roles: roles, crop: ext.found ? obj(ext.appendix.crop) || null : null, questions: arr(doc.questions).length },
       stats: { chapters: doc.chapters.length, pages: st.pages, contentPages: st.contents, layouts: st.layouts, diversify: slide.diversify.length }
     };
   }
   module.exports = {
     APPENDIX_SCHEMA: APPENDIX_SCHEMA, parseSlideScript: parseSlideScript, extractAppendix: extractAppendix,
-    parseMarkdownC: parseMarkdownC, mergeAppendix: mergeAppendix, parsePage: parsePage, roleOf: roleOf, clean: clean
+    parseMarkdownC: parseMarkdownC, mergeAppendix: mergeAppendix, parsePage: parsePage, roleOf: roleOf, clean: clean, parseGenerationInfo: parseGenerationInfo
   };
 })();

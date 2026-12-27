@@ -25,7 +25,7 @@ const MAX_PREVIEW = 5 * 1024 * 1024;
 const DECK_EXPORT_SUBDIR = 'voice2md-转写稿';
 
 class Voice2mdController {
-  // opts：{ getWorkDir(), getSeedDir?(), getDeckScriptDir?(), getHistoryDir?(), log?, getClientIp?(req) }
+  // opts：{ getWorkDir(), getSeedDir?(), getDeckScriptDir?(), getHistoryDir?(), getAppVersion?(), log?, getClientIp?(req) }
   constructor(opts) {
     this.opts = opts || {};
     this.log = this.opts.log || console;
@@ -41,6 +41,8 @@ class Voice2mdController {
     this.llmJobs = new LlmJobs({
       getHistoryDir: () => (this.opts.getHistoryDir ? this.opts.getHistoryDir() : ''),
       getConfig: () => accounts.llmConfig(this._wd()),
+      // 2026-12-27（M3）：HistoryLog 大模型调用记录写 VCSOP 版本
+      getAppVersion: () => (this.opts.getAppVersion ? this.opts.getAppVersion() : ''),
       log: this.log,
     });
   }
@@ -266,6 +268,8 @@ class Voice2mdController {
         send('remote', { remote: this._remoteView(this._clientInfo(req)), account: { id: acc.id, name: acc.name, type: acc.type, model: acc.settings && acc.settings.model } });
         const job = this.llmJobs.run({
           account: acc, kind: String(data.kind || 'chat').slice(0, 40), messages, maxTokens: data.maxTokens,
+          // 2026-12-27（M3）：Prompt / DeckScript 页面“调用大模型生成”时带上目标模型（toolVersion 留空由服务端补 readAppVersion）
+          toolVersion: data.toolVersion, modelHint: data.modelHint,
           onEvent: (ev, obj) => { send(ev, obj); if (ev === 'done' || ev === 'error') { clearInterval(ping); setTimeout(() => { if (!closed) { try { res.end(); } catch (_) { /* 忽略 */ } closed = true; } }, 30); } },
         });
         jobRef = job;

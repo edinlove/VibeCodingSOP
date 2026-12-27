@@ -9,11 +9,14 @@ const accounts = require('./accounts');
 
 const MAX_RECENT = 50;
 function nowIso() { return new Date().toISOString(); }
+// 2026-12-27（M3）：调用记录写 toolVersion / modelHint（HistoryLog 归档记录可追溯“哪个工具版本 + 指定哪个模型”）
+function cleanStr(v, n) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n || 80); }
 function stamp(d) { const p = n => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); }
 function preview(t, n) { const s = String(t || '').replace(/\s+/g, ' ').trim(); return Array.from(s).slice(0, n || 80).join('') + (s.length > (n || 80) ? '…' : ''); }
 function pub(job) {
   return {
     id: job.id, kind: job.kind, accountId: job.accountId, accountName: job.accountName, type: job.type, requestedModel: job.requestedModel,
+    toolVersion: job.toolVersion || '', modelHint: job.modelHint || '',
     model: job.model || '', status: job.status, createdAt: job.createdAt, startedAt: job.startedAt || null, finishedAt: job.finishedAt || null,
     inputChars: job.inputChars, outputChars: job.outputChars, reasoningChars: job.reasoningChars || 0, usage: job.usage || null,
     omitted: job.omitted || [], notes: job.notes || [], error: job.error || '', durationMs: job.durationMs || 0, record: job.recordPath || '',
@@ -30,6 +33,8 @@ class LlmJobs {
     this.queue = [];
   }
   _cfg() { return this.opts.getConfig ? this.opts.getConfig() : { timeoutSeconds: 300, concurrency: 1 }; }
+  // 页面没传 toolVersion 时用宿主注入的 VCSOP 版本（Obsidian / VS Code 走同一个 hosts/server.js）
+  _version() { try { return cleanStr(this.opts.getAppVersion ? this.opts.getAppVersion() : '', 40); } catch (_) { return ''; } }
   _schedule(fn) {
     const conc = Math.max(1, Number(this._cfg().concurrency) || 1);
     const start = () => {
@@ -39,10 +44,12 @@ class LlmJobs {
     };
     if (this.active < conc) start(); else this.queue.push(start);
   }
-  _create(account, kind, messages) {
+  _create(account, kind, messages, extra) {
+    const x = extra || {};
     const job = {
       id: 'llm-' + crypto.randomBytes(4).toString('hex'), kind: kind || 'chat', accountId: account.id, accountName: account.name, type: account.type,
       requestedModel: (account.settings && account.settings.model) || '', model: '', status: 'queued', createdAt: nowIso(),
+      toolVersion: cleanStr(x.toolVersion, 40) || this._version(), modelHint: cleanStr(x.modelHint, 80),
       messages: (messages || []).map(m => ({ role: m.role, content: String(m.content === undefined ? '' : m.content) })),
       inputChars: (messages || []).reduce((n, m) => n + String(m.content || '').length, 0),
       outputChars: 0, reasoningChars: 0, usage: null, omitted: [], notes: [], error: '', text: '', recordPath: '',
@@ -65,7 +72,7 @@ class LlmJobs {
   // 返回 job；事件：queued → start → chunk* → usage → done / error（status = error | timeout | cancelled）
   run(p) {
     const emit = (ev, o) => { try { if (p.onEvent) p.onEvent(ev, o); } catch (_) { /* 前端断开 */ } };
-    const job = this._create(p.account, p.kind, p.messages);
+    const job = this._create(p.account, p.kind, p.messages, { toolVersion: p.toolVersion, modelHint: p.modelHint });
     const ctl = new AbortController();
     job.ctl = ctl;
     emit('queued', { job: pub(job), position: this.queue.length + 1 });
@@ -110,6 +117,8 @@ class LlmJobs {
     L.push('- 任务：' + job.id + '（' + job.kind + '）');
     L.push('- 账户：' + job.accountName + '（' + job.type + '）');
     L.push('- 模型：请求 ' + (job.requestedModel || '-') + (job.model ? ' → 实际 ' + job.model : ''));
+    L.push('- 工具：VCSOP ' + (job.toolVersion || '未知'));
+    L.push('- 目标模型：' + (job.modelHint || '未指定') + '（生成提示词时的“目标模型”下拉；与上面“实际模型”对比）');
     L.push('- 状态：' + job.status + (job.error ? '：' + job.error : ''));
     L.push('- 时间：' + job.createdAt + ' → ' + (job.finishedAt || '-') + '（' + Math.round((job.durationMs || 0) / 1000) + ' 秒）');
     L.push('- 字符：输入 ' + job.inputChars + ' · 输出 ' + job.outputChars + (job.reasoningChars ? ' · 思考 ' + job.reasoningChars : ''));

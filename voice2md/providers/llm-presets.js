@@ -17,7 +17,8 @@ const LLM_TYPES = [
     note: 'kimi-k3.x 的 temperature 固定 1.0（显式传值会被拒绝），默认不发送；国际站 https://api.moonshot.ai/v1' },
   { id: 'openai-compatible', kind: 'llm', name: 'OpenAI 兼容（自定义 Base URL）', available: true, preset: false,
     baseUrl: '', models: [], note: '任何提供 OpenAI /v1/chat/completions 的服务' },
-  { id: 'ollama', kind: 'llm', name: '本地 Ollama', available: false, preset: false, note: '阶段 D 后续启用' },
+  // 2026-12-27：用户决定 Ollama 维持灰卡、推迟开发（开发时间待定）→ 文案“待开发”
+  { id: 'ollama', kind: 'llm', name: '本地 Ollama', available: false, preset: false, note: '待开发' },
 ];
 function presetOf(type) { return LLM_TYPES.find(t => t.id === type) || null; }
 function isZhipuForcedThinking(model) { return /^glm-5\.[3-9]/i.test(String(model || '')); }

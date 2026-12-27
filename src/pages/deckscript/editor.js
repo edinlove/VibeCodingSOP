@@ -603,6 +603,8 @@ async function startLlmC(opts) {
     accountId: $('dsLlmAccount').value || undefined,
     kind: 'deck-c',
     stages,
+    // 2026-12-27（M3）：HistoryLog 调用记录写目标模型（工具版本由服务端 readAppVersion 补）
+    modelHint: getModelHint(),
     signal: ctrl.signal,
     startAt,
     prevTexts: prev,

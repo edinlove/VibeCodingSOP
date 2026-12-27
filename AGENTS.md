@@ -1,4 +1,5 @@
 # AGENTS.md
+> **2026-12-27 第 10 轮（M3 来源模型 + SlideLibrary 卡片图标化 + README/AGENTS 全量校正；Ollama“待开发”；DeckScript 3 项永久取消；用户原话：“把‘常用命令’这部分信息，单独存一份到README.md中，放在最顶部…同意开始实施…M3…卡片底部的标签，由于数量太多、又太宽了，导致一行显示不下，已经超出了卡片的边界。请你从assets/中寻找合适的图标，尽可能用图标替换，并且鼠标悬停是有对于的Toast弹窗…DeckScript 预览区的 3 项后续…取消，以后也不用做…Ollama…推迟开发…改为‘待开发’…plab 二期维护工具，给我详细说说”；全量 **390/390**（新增 test/m3-source.test.js 7 项）、build / build:vscode（VSIX 1.0.34，13028.6 KB）/ build:obsidian / check:package-assets（224）均 0；CDP tmp/m3-cdp.js（14797 --skip-build + tmp/d9-work，新增 deckscript/m3-c.md）+ mock 14790 验证记录；未提交/未发布；14729 未动（watch 自动重建 dist）；14797/14790 收尾已停止）**：① **M3 Slide 来源模型**：`js/slide-c.js` `parseGenerationInfo`（**genVal 不用 clean()**——clean 会把“1.0.33”的“1.”当编号去掉；提示词行拆 promptFile/toolVersion/generatedAt；尖括号占位=空；“未指定”=空；全空 null）→ `parseSlideScript().generation` + info“已读取附录 D”；**附录 D 必须写在 ```json 附录之前**（extractJsonAppendix 截断其后的内容）；`slide-store.js normalizeGeneration`（白名单 specified/actual/date/toolVersion/promptFile/generatedAt/upstream，≤160）→ manifest.generation，list/get 旧值补 null，rebuild 保留；`hosts/server.js` parse 返回 generation、compile 透传 data.generation；`config.js` 诊断末尾“来源模型”`.sl-src-model`（genLabel/genTip，悬停/聚焦 350 ms Toast，`#slDiagnostics` 上 pointerover/focusin 委托）+ generate body.generation；library.js 卡片 model chip。② **HistoryLog**：`voice2md/llm-jobs.js` 记录加“- 工具：VCSOP x”（opts.getAppVersion，hosts/server.js 注入 readAppVersion）“- 目标模型：y”（/api/llm/chat data.modelHint）；`src/core/llmRun.js runStages` 每次请求带 toolVersion/modelHint；deckOutput.js / deckscript/editor.js 传入（目标模型=下拉选的，实际模型=API 返回/附录 D，用于选型对比）。实测记录：`- 工具：VCSOP 1.0.34` / `- 目标模型：Claude Opus 4.5（M3 验证）（生成提示词时的“目标模型”下拉；与上面“实际模型”对比）`。③ **SlideLibrary 卡片**：library.js `IC` 图标表（全部 assets 字符串字面量，dist 由 vite-plugin-asset-refs 内联）+ `slChip(icon,text,tip,extra)` + `actBtn(act,icon,label,tip)`（7 个 26 px 图标按钮，文字作 aria-label/title；删除确认态仍显示“确认删除？”），pointerover 350 ms → `toast(tip, 5200)`（focusin 立即）；**`.fw-btn` 没有任何全局样式（浏览器默认白底），白色线框图标看不见 → slide.css `.sl-container .fw-btn{background:#2f2f2f…}`**；`.sl-card{overflow:hidden}`、actions wrap、`.sl-chip-txt` 省略号、`#toastMsg{white-space:pre-line}`；slide.css ?v= → 2026122706。④ **Ollama**：llm-presets.js note“待开发”、apiAccounts.js 无 note 默认“待开发”，不进服务类型启用列表。⑤ **DeckScript Q11-B（手风琴）/ Q11-D（拖拽比例）/ Q11-6（放大时大模型区 60%）永久取消**。⑥ **plab 二期（已于 2026-12-26 实施，本轮只说明）**：plab 浮层页头左起“重复检查”（icon-inspection）/“生成合集目录”（icon-editmenu）/“在新标签页打开”（icon-opneinbrowser，/plab/ 无页头）/关闭；后端 `hosts/plab/collection.js`（只第一层、不递归、跳过 README.md/合集目录.md、≤50 文件夹、覆盖默认关+二次确认、写前备份 backups/plab/collections/<stamp>/、原子写）、`hosts/plab/audit.js`（`<!-- 目录列表 -->` 页手写列表与生成内容重复行；代码块/引用/注释不算；只读报告 + strip 二次确认，整份备份 backups/plab/audit/<stamp>/，服务端按最新扫描复核）；接口 GET /api/plab/tree、POST /api/plab/collection|audit（写接口 `x-vcsop-plab: 1`）；前端 `src/pages/main/plabMaintain.js`（合集：文件夹树 / 合集目录.md 预览 / 已选列表“将新建·将覆盖·已存在·跳过·无讲义”，dryRun；重复检查：HistoryLog 式分页，右列行级预览、重复行高亮）。⑦ **README**：顶部新增“常用命令”6 小节（启动/测试/VS Code/Obsidian/release/开发约定）；第 7 行进度、`node server.js`→`hosts\server.js`、npm test 行；另外修正 9 个页面（不是 5 个）、关键文件表、`npm run build` 只跑 vite 无自检、打包白名单含 vendor/slide-assets/plab/voice2md、check:package-assets 224 文件、设置页签（配置/大模型API/备份/外观/快捷键/日志）、自动测试节、Mac 旧地址注明历史。**AGENTS.md 非历史段同步**：技术栈（9 页、hosts/server.js、本地第三方）、当前基线 390/390、统一入口改为剩余开发计划整理+三项需求方案、目录结构旧树标历史并新增现行树、后端 API 路径 `vcsop/`、开发指南（hosts/、seeds/ 取代 ensurePromptDefaults、src/pages/prompt-library/modal.js、build-release --obsidian-only / --install）。⑧ CDP：2 张卡片 overflow=0（maxCard 0）、chip 全部带图标、model chip Toast 多行 204 字说明、分组/字段编辑按钮 Toast 正确；配置页选 m3-c.md → “已读取附录 D”说明 + 来源模型“deepseek-v4-pro-20261227 指定 DeepSeek V3.2-Exp · 生成日期 2026-12-27 · VCSOP 1.0.34”+ 多行 Toast；截图 tmp/m3-lib-toast.png、m3-lib-card.png、m3-cfg-src.png；笔记 tmp/m3-notes.md、tmp/m3-notes-2.md。**经验**：Slide 树选脚本是勾 checkbox（`.opt-file-tree-checkbox`）不是点行；分区折叠状态记 localStorage，CDP 悬停前先展开 `#slStructureToggle`；Node 脚本调写接口要带 `Origin` + `x-vcsop-api: 1`。文档：《VCSOP-剩余开发计划整理（2026-12-27）.md》（决策记录、Q-3b/M3 完成、Q11-B/D/6 取消、Ollama 待定、plab-2 已完成）；《VCSOP-三项需求方案（待决策，未实施）.md》M3 行、第 11 节“后续需要”划掉、新增第 12 节。**待用户确认**：`package.json` version 1.0.33→1.0.34 是否用户所改；14729 需用户重启/刷新以加载新 dist。
 > **2026-12-27 第 9 批后 DeckScript b 预览区布局（方案文档第 11 节，用户“全部按推荐。其中 Q11-7 提到的放大按钮图标，可以参考左侧‘节点元数据’这一行的‘扩展编辑’按钮，确保样式一致。”；A+C；全量 **383/383**（新增 test/deckscript-layout.test.js 4 项）、build（dist/index.html 540.76 kB）/ build:vscode（VSIX 1.0.33，395 文件 12979.2 KB）/ build:obsidian / check:package-assets 均 0（14729 watch 运行中，构建锁未等待）；CDP tmp/q11-cdp.js（14797 --skip-build + tmp/d9-work 伪数据）0 console 异常 / 0 个 4xx；未提交/未发布；14729 未动（用户自己启动）；14797 收尾已停止）**：① **生成按钮行（Q11-3）**：`deckscript.html` 两个页签之后、`#dsFooter` 之前新增 `.ds-ops-bar#dsOpsBar`（左 `#dsOpsMsg` 提示 + `fw-spacer` + `#dsGenerate`“生成Deck（面向对象内容提示词）” + `#dsCancel`“取消”），两个页签都可见；`#dsFooter` 删除 `.ds-footer-actions` 只留状态（“生成结果”仍在信息栏 = Q11-8）。`.ds-ops-bar{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:5px 8px;background:#2b2b2b;border-top:1px solid #555}`，`.ds-ops-msg` 11px 灰字单行省略、`:empty` 隐藏、`.is-err` 红字；按钮行是 `.ds-container` 最后一个 flex 子项，容器 `padding-bottom:38px` 给固定 footer 留位 → 按钮行自然在信息栏上一行，所有状态下 y 不变（CDP：按钮行 y=829、信息栏 y=873）。② **1:1 与全折叠占满（Q11-4 / Q11-1 A / Q11-2）**：`#dsPageEditor:has(> .ds-preview.is-expanded:not([hidden])) > #dsTop{flex:1 1 0}`（原 2 1 0）；`index.js initFolds` 两个 createFold 加 `onChange: syncTopSlim`，`folds.every(f => !f.open)` → `#dsTop.is-slim`，CSS `#dsTop.is-slim{flex:0 0 auto;min-height:0}`（两个分区都折叠时只占两个标题行，预览吃满空出高度；只折叠一个时另一个在 #dsTop 内占满，预览不变）；两分区仍独立折叠，不是手风琴。③ **放大/还原（Q11-1 C / Q11-7）**：预览头 `fw-spacer` 后 `#dsPreviewMax`（`icon-btn expand-node-btn ds-preview-max` + `assets/icon-expand-text.png`，与 index.html 574 行“节点元数据 → 扩展编辑”同款；deckscript.html 不引 main.css，故在 deckscript.css 里定义 `.ds-preview-head .ds-preview-max` 18×18、img 10px，hover 变亮、`[aria-pressed="true"]` 边框 #6c9 背景 #2c3a4a、`:disabled` .35）；`editor.js updateMaxBtn/setPreviewMax/togglePreviewMax`，放大 = `#dsPageEditor.is-preview-max`（CSS `#dsTop{display:none!important}`），title 放大“放大（隐藏上方编辑区，专注阅读 b）”/ 还原“还原（显示上方编辑区）”；`setPreviewExpanded(false)`、`closePreview()` 自动退出放大；折叠或关闭时 disabled。④ **提示与焦点（Q11-3 / Q11-5）**：`setPreviewMsg` 同时写 `#dsPreviewMsg` 与 `#dsOpsMsg`（预览折叠时也可见；DeckScript 的“生成”会先保存，所以实际显示“已保存：文件 → 目录”）；`renderPreview` 生成后保持展开、聚焦预览标题行（tabIndex=-1），`keepMsg` 为空时按钮行显示“已生成 N 个 b 文件 · 共 X 字（未保存；点“保存到工作目录”才写入）”/“未生成 b：有阻断问题…”。⑤ **?v= 与测试**：`deckscript.css` ?v= → 2026122802（deckscript.html / slide.html / voice2md.html）；`test/deckscript-layout.test.js` 4 项（DOM 顺序、CSS 规则、editor.js 逻辑、new Function 执行 fold.js 验证 onChange）；p13 的 2:1 断言改 1:1、?v= 2026122802；deck-llm 的 deckscript.css ?v= 2026122802；scripts.test 加 deckscript-layout。⑥ **CDP**（1584×905）：编辑区 y=30 高 799；两分区展开 + 预览 394/396（0.99）→ 折叠一个 394/396（另一分区占满）→ 都折叠 slim 63/727（+331）→ 放大 top display:none 预览 793 → 放大中折叠预览 自动还原 757/33 按钮 disabled → 往返恢复 394/396 → 页签② 按钮行仍在；保存后 `#dsOpsMsg` 与 `#dsPreviewMsg` 同文。截图 tmp/q11-0-initial.png、q11-1-expanded.png、q11-2-one-collapsed.png、q11-3-all-collapsed.png、q11-4-max.png、q11-5-max-then-collapse.png、q11-6-library-tab.png；笔记 tmp/q11-notes.md。**经验**：源文件行尾混用 CRLF/LF 时 V4A 多行 hunk 会匹配失败，用单行唯一上下文逐处改；DeckScript 页不引 main.css，`icon-btn / expand-node-btn` 的尺寸要在 deckscript.css 里自己写。文档：方案文档第 11 节标已实施、新增 11.5 实施记录。14729 需用户重启加载新 dist；B（手风琴）/ D（拖拽）/ Q11-6 未做。
 > **2026-12-27 第 9 批（D-2 各页面“直接生成” + 只导出提示词，用户“已配置真实 DeepSeek，测试通过，可以开始第 9 批”；按 10.6 / 10.4，Q5 A、Q10 A；全量 **379/379**（新增 test/deck-llm.test.js 8 项）、build（dist/index.html 540.76 kB，主 chunk index-BVLKo5tc.js 342,134 B）/ build:vscode（VSIX 1.0.33，12975.7 KB）/ build:obsidian（393 文件）/ check:package-assets 均 0；CDP tmp/d9-cdp.js（14797 --skip-build + tmp/d9-work 伪数据 + tmp/llm-mock.js 14790）0 console 错误 / 0 个 4xx，不花真实 API 费用；未提交/未发布；14729 收尾时无监听（用户已停），未动；14797 / 14790 收尾已停止）**：① **公共运行器 `src/core/llmRun.js`（新，不依赖 DOM，Node 测试直接执行）**：`pickLlmAccount`（记住的选择 → 默认 → 首个就绪）/ `accountLabel` / `llmStateText` / `fetchLlmStatus` / `fillAccountSelect` / `bindAccountSelect`（localStorage `vcsop.llm.account`，两页共用，与“目标模型”`vcsop.deck.modelHint` 无关）；`buildAStages`（a 单段）；`buildCStages`（b 各 part 按序号逐段，多于一份才追加“合并”阶段）；`assembleMessages`（合并指令 + 各段输出原文、围栏转义，要求“只按顺序合并、去重、统一编号，**不改写正文**；文末只保留一份附录 D”= Q10 A）；`stageMessages`（**合并阶段必须包成 `[{role:'user',content}]`**，原来返回字符串 → 服务端 400“messages 不能为空”）；`runStages`（startAt 续跑复用前段、中止保留已完成段）；`cancelJob`；`fillActualModel`（附录 D“实际模型：<占位>”换成 API 返回的 model，不靠大模型自报）；`checkGenerationInfo`。② **Prompt 页（Optimization → Deck 全量内容提示词预览页脚）**：“文本模型”下拉 + “导出提示词（a.md）”（**不调用模型**，没配模型也能用）+ “调用大模型生成 a.md”（按钮下方展开大模型区，模块标题始终可见；重新生成 Deck 预览时自动收起 = `renderPreview` 开头 `closeLlmBox()`）；导出/保存都走 `/api/deckscript/output`，写 `<DeckScript 工作目录>/<导图名>-全量内容-<stamp>.md`，并发 `UPDATE_JOURNAL`（filePath 相对数据目录，主页面保存后进 Journal / HistoryLog）；保存后状态“a.md 已保存：… → …；Journal 已追加（请在主页面保存）”。③ **DeckScript 页（b 预览页脚）**：“文本模型” + “调用大模型生成 c”；`startLlmC` **每次都先 `previewGenerate()` 重新 dryRun**（避免用旧 b）；进度“第 i / N 段 · 正在生成：…”→“完成 · N 段 · … 字”；停止 →“已取消（…；已完成的段保留，可‘重试’）”，“重试”从失败段续跑、“重新生成”从头；结果用 `POST /api/slide/parse {text,name}`（文本模式，不落盘）做 Slide 诊断（只提示不阻止：通过“N 章 · M 页 · 标题（K 条提示）”，阻断项红色列出，附录 D 等 info 另计）；保存名取**已选源 a 的基名** → `<基名>-面向对象内容-<stamp>.md`，保存后 `loadTree()`。④ **服务端**：`POST /api/deckscript/output`（8 MB；kind a/c；默认名 `-全量内容-` / `-面向对象内容-`；base 清洗（`..\..\evil:na?me` → `evilname`，空格 → `-`）；同名不覆盖 → -2/-3；records 只认 `historylog/llm/` 下真实存在的文件，并在这份记录末尾追加“本记录的输出已保存为：`<rel>`（全量内容脚本 a / 面向对象内容脚本 c）”，多段合并时每段记录都追加同一文件）；`POST /api/slide/parse` 新增 `{text,name}`。⑤ **停止即取消（CDP 发现的真问题）**：浏览器“停止”只 abort fetch，服务端任务继续跑到结束占并发 1 → 重试排队 39 秒。修法两层：前端 `runStages` 从 `queued/start` 事件记 `job.id`，signal 中止时 `cancelJob`（POST `/api/llm/cancel {jobId}`，同源 + `x-vcsop-api: 1`，失败不影响本地“已取消”）；服务端 `/api/llm/chat` 的 `res.on('close')` 里任务仍 queued/running 就 `llmJobs.cancel`（关页 / 刷新同样释放；`res.end()` 后 close 时任务已 done，不受影响）。⑥ **踩坑**：Prompt 页完成时最后一次 rAF 把“完成 · …”覆盖成“已收 N 字” → 只在 `llm.running` 时更新进度行；取消后也显示“重试”；Prompt 的说明类提示“已用 API 返回的模型名填入”用 `.ds-muted` 灰字，不用 ⚠；`.ds-preview-actions .ds-muted{flex:1 1 200px}` 会撑开状态行 → `.ds-preview-actions .ds-llm-state{flex:0 1 auto}`；`prompt-optimization.css / deckscript.css` ?v= → 2026122801（slide.html、voice2md.html 同步；p13.test.js / optimization-layout.test.js 断言同步；L10 正则允许 `<!--注释--> + #deckLlmBox` 插入）；CDP 用 `/__hits` 计数判断“导出不调用模型”时计数请求本身也被记入 → 只数 `/chat/completions`；tree 的 rel 相对数据根（`deckscript/d9-a.md`）；14797 必须重启才能加载 voice2md/index.js 的服务端改动。⑦ **CDP**：DeckScript 单段（572 字、Slide 2 章 9 页、实际模型 mock-pro、保存 `d9-a-面向对象内容-*.md`）→ 长文 28276 字按 20000 上限 2 段 + 合并（合并请求带各段输出）→ 慢速账户停止（服务端 cancelled、active 0；重试 38 秒 = mock-slow 本身速度）→ 关闭预览收起；Prompt 导出 a.md（4695 字，含生成信息与“文末必须追加 附录 D”，mock chat 调用 0）→ 慢速流式 → 停止（显示重试）→ 重试完成 → 保存并进主页面 Journal → 关闭预览；记录 8 份，5 份带“已保存为”。截图 tmp/d9-ds-c1.png、d9-ds-c-multi.png、d9-ds-c-retry.png、d9-prompt-preview.png、d9-prompt-stream.png、d9-prompt-done.png；笔记 tmp/d9-notes.md。⑧ 测试：deck-llm 8 项（账户选择；分段与合并消息；附录 D；runStages 端到端 a 单段 / c 两段 + 合并 / 续跑 / 已中止；**停止即取消**：慢速 mock 中止后 `/api/llm/jobs` 为 cancelled 且未跑完、重试立即完成、cancelJob 的 URL / 方法 / header / body；/api/deckscript/output；/api/slide/parse；前端静态装配与 ?v=）；package.json scripts.test 加 deck-llm。文档：《VCSOP-三项需求方案（待决策，未实施）.md》9.4 批次表第 9 批标已完成、新增 10.6.1 实施记录。建议：验收只用了模拟接口，正式用前可在 Prompt 页用真实 DeepSeek 生成一次 a.md、再在 DeckScript 页生成 c.md。
 > **2026-12-27 第 8 批（D-1 文本模型接入 + D-4 长文分段与任务底层，用户“开始第 8 批”；决策全按 10.1/10.7 推荐：Q1 B、Q2 A + 千问 / 智谱 GLM / Kimi、Q3 A、Q4 A、Q5 A、Q6 推荐、Q7 A、Q8 A、Q9 A、Q10 A；D-2 放第 9 批；全量 **371/371**（新增 test/llm.test.js 15 项）、build / build:vscode（VSIX 1.0.33，12979.4 KB）/ build:obsidian / check:package-assets 均 0；CDP tmp/d8-cdp.js（14797 --skip-build + tmp/d8-work 伪数据 + tmp/llm-mock.js 14790）0 console 错误，不花真实 API 费用；未提交/未发布；14729 收尾时无监听（用户已停），未动；14797 / 14790 收尾已停止）**：① **服务端（新）**：`voice2md/net.js`（normalizeIp、classifyClient → loopback/local-ip/private（含 100.64.0.0/10）/public、isAllowed 按 remote 档位 lan（默认）/local/all、normalizeLlmConfig）；`voice2md/providers/llm-presets.js`（LLM_PRESETS deepseek / qwen / zhipu / kimi / openai-compatible，ollama 灰；thinkingFor 自动：DeepSeek 关、GLM-5.x 开 low、Kimi/千问 不传；temperatureFor：Kimi k3.x 固定 1.0 → 不发送并注明）；`voice2md/providers/llm-openai.js`（chat 流式 SSE/非流式、listModels（context_length）、testAccount max_tokens 16“回复 OK”**有响应即通过**、AbortController 超时、错误分类、**参数 400 降级**：错误点名 thinking/temperature/max_tokens → 记 omittedKeys 重试一次）；`voice2md/llm-split.js`（splitText 按标题/段落/句子，不丢字）；`voice2md/llm-jobs.js`（任务表：running/done/error/cancelled、chunk 累计字数、usage、取消、绝对超时、并发 1 排队；每个终态任务写 `vcsop/historylog/llm/`，GET /api/llm/jobs 只回最近 50，**记录文件不自动删**，不含 Key）。② **已改**：accounts.js（llm 类型 normalizeSettings：baseUrl、model ≤120、temperature 可空 [0,2)、maxTokens 可空 ≤131072、thinking{mode,effort}、contextTokens；secretsMasked.apiKey、lastTestOk/lastTestMessage）；providers/index.js 分派；voice2md/index.js `_llm`：GET /api/llm/status、GET/POST /api/llm/config（accounts.json 顶层 `llm`：remote、segmentChars 60000[5000–400000]、timeoutSeconds 300[30–1800]、concurrency 1[1–4]、contextRatio 0.1–0.9 默认 0.5，改前备份 backups/api）、GET /api/llm/jobs、GET /api/llm/models?accountId、POST /api/llm/test、/cancel、/split（分段预览不调用）、/chat（SSE remote→queued→start→chunk{text,chars}→usage→done{job,text,model,usage,omitted,notes,durationMs,record} / error{job,message,status:error|timeout|cancelled}；写接口 Origin + x-vcsop-api: 1）；hosts/server.js 注入 getClientIp（env `VCSOP_LLM_CLIENT_IP` 仅供测试/CDP 模拟远程，否则 req.socket.remoteAddress）。③ **前端**：`src/pages/main/llmClient.js`（新，sseParser 纯函数 + streamChat fetch+ReadableStream，返回 {cancel()}）；apiAccounts.js“大模型API”分“语音识别（账户）/ 文本处理（文本模型）”两组，文本卡片：服务类型下拉选预设自动填 Base URL 与 `models[0]`（预设字段是 `models: [...]`，没有单值 model）、名称、启用、设为默认、Key（掩码 改/清除）、模型 + “获取模型列表”下拉（带上下文，选中写 contextTokens，显示“分段阈值 ≈ …”）、temperature/max_tokens（留空不发送）、思考模式 + 强度、测试连接、试调用（流式、可取消）、最近调用（loadJobs，chat 结束后 400ms 刷新）、删除/停用文案按 kind、Ollama 灰卡；index.html 设置→配置新增 `#settingsLlm`“大模型调用（文本模型）”（Slide 目录之后、plab 之前：远程访问下拉、分段阈值、单次超时、并发、保存、当前访问来源、公网红色警告）；settings.js initLlmConfig/loadLlmConfig（refreshConfigTab 调用；**load 不覆盖状态行**，默认说明在 init 写一次，否则“已保存”被冲掉）；main.css `.v2m-llm-out/.v2m-llm-jobs/.v2m-llm-job/.v2m-warn-text`，index.html main.css ?v= → 2026122801。④ **踩坑**：mock 里 Node 16+ `req.on('close')` 在请求读完就触发 → 服务端/测试都用 `res.on('close')` 判断断开、清定时器；参数降级最初每次重试 buildRequest 重建导致省略参数复活 → 任务对象保存 omittedKeys Set 重试时重删；卡片模板模型框同时有 data-f="llmModels" 与 data-el="llmModelsSel"，fetchModels 要取 `card.els.llmModelsSel || card.f.llmModels`；voice2md.test.js 文案断言“阶段 D 启用”→“文本处理（文本模型）”。⑤ **CDP**：文本处理“（尚未配置）”→ 新增 DeepSeek 卡指向 mock → 保存/测试通过/分段 1 段逐字一致 → mock-fast 流式完成写记录 → 模型列表 3 个（mock-pro 128000 tokens → 阈值 ≈ 91428 字）→ mock-pro 取消（服务端 cancelled）→ 停用确认 → 设置卡位置、remote lan、60000/300、当前 127.0.0.1 允许 → 保存 70000/240“已保存：本机 + 局域网 / Tailscale（公网拒绝）…”服务端日志一致 → 公网警告。远程 403 由 test 第 ⑬ 项（env 模拟公网 203.0.113.9）覆盖。截图 tmp/d8-llm-new-card.png、d8-llm-streaming.png、d8-settings-llm.png；笔记 tmp/d8-notes.md（外部接口资料与 URL）。⑥ 测试：test/llm.test.js 15 项；package.json scripts.test 加 test/llm.test.js。文档：《VCSOP-三项需求方案（待决策，未实施）.md》9.4 批次表加第 8 批已完成、新增 10.5.1 实施记录。下一步：第 9 批 = 10.6（D-2 直接生成 + 只导出提示词 a.md 落 DeckScript 工作目录；合并调用只合并不改写）。
@@ -41,75 +42,45 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 ## 技术栈
 
-- 前端：原生 HTML/CSS/JavaScript；**D1/D2（2026-12-18 起）主页面为 ES modules（`src/`），入口 `src/pages/main/index.js`**，index.html 不再有内联脚本；**D3（2026-12-18 起）其余 4 页也已拆成 ES modules**，入口分别为 `src/pages/table-viewer/index.js`、`prompt-library/index.js`、`prompt-optimization/index.js`、`prompt-historylog/index.js`
+- 前端：原生 HTML/CSS/JavaScript；**D1/D2（2026-12-18 起）主页面为 ES modules（`src/`），入口 `src/pages/main/index.js`**，index.html 不再有内联脚本（2026-12-27 起 `<body>` 后仅有一个加网格/主题类的启动脚本）；**D3（2026-12-18 起）其余 4 页也已拆成 ES modules**，之后新增 frameworks、deckscript、slide、voice2md 四页同样为 ES modules，**共 9 个页面**（`src/pages/<页面>/index.js`）
 - 格式：vcsop schema 2（不兼容旧格式）；`js/parser.js` 为经典脚本 UMD，无 DOM/Node 外部依赖，C1 不迁移到 ESM，D1 才做模块化适配
-- 依赖：marked.js（本地 `assets/marked.min.js`）；Vite 8.4.4 为开发依赖；**P4/D4（2026-12-23）起插件产物加载 Vite 构建结果**：`scripts/build-frontend.js` 构建并自检 `dist/`，VS Code/Obsidian 打包脚本先调用它再把 `dist/` 平铺到包根，包内不再含 `src/`；`server.js` 支持 `VCSOP_STATIC_DIR` 指向 `dist/`
+- 依赖：marked.js（本地 `assets/marked.min.js`）；Vite 8.4.4 为开发依赖；**P4/D4（2026-12-23）起插件产物加载 Vite 构建结果**：`scripts/build-frontend.js` 构建并自检 `dist/`（9 页 + 运行时静态文件，含构建锁 `scripts/build-lock.js`），VS Code/Obsidian 打包脚本先调用它再把 `dist/` 平铺到包根，包内不再含 `src/`；`hosts/server.js` 支持 `VCSOP_STATIC_DIR` 指向 `dist/`
+- 第三方（本地、随包发布）：Tabulator 5.5.2（`assets/vendor/`，仅 Table 视图）；plab 的 docsify / katex（`plab/assets/vendor/`）；Slide 的 pku-ppt 模板与运行时（`vendor/pku-ppt/`、`slide-assets/`）
 - 第三方：Tabulator 5.5.2（`assets/vendor/` 本地优先，缺失时回退 unpkg CDN；仅 Table 视图使用）
 - 存储：localStorage（暂存）+ 文件系统（持久化）
-- 离线优先（2026-12-18）：无外部字体（main.css 不再 @import Google Fonts，系统字体回退 Songti SC/STSong）、无外部脚本；favicon 本地（/assets/icon-logo.png，server.js 映射 /favicon.ico）；Tabulator 本地优先（assets/vendor 已含 5.5.2）
+- 离线优先（2026-12-18）：无外部字体（main.css 不再 @import Google Fonts，系统字体回退 Songti SC/STSong）、无外部脚本；favicon 本地（/assets/icon-logo.png，hosts/server.js 映射 /favicon.ico）；Tabulator 本地优先（assets/vendor 已含 5.5.2）
 - 运行模式：独立 HTTP Server / VS Code 插件（Extension Host + iframe）/ Obsidian 插件（Electron + iframe，桌面端 only）
-- **Windows开发根（2026-12-22起）：`D:\github-code\vcsop\VibeCodingSOP`**（用户所选父目录下实际项目）；系统Node26.15.1/npm11.21.3/Git2.56.1，npm ci/锁文件/vsce2.32.0已就绪。真实 `npm test`133/133、退出0、3.59秒；Vite build退出0。`framework-modal.test.js`先统一CRLF/LF再剥离import/export以兼容Node26 VM，生产模块未改。Git已有两项用户todo修改，禁止顺手reset；未commit、未发布。用户已确认Obsidian手动启动实机通过，但Mac B1与R-A/H仍待验收，详见 [本机开发环境检查](./VCSOP-Obsidian手动启动与本地开发评估.md)。
-- **当前统一入口：** [VCSOP当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md)，含依赖/数据复制判断、最新133项证据、下一步3.2、文档归档时机与D4/D5顺序。文档批量归档在B1 Mac验收后执行；35个HistoryLog当前已在Git跟踪，不能因`.gitignore`存在而误删或整体覆盖。
+- **Windows开发根（2026-12-22起）：`D:\github-code\vcsop\VibeCodingSOP`**；系统 Node 26.15.1 / npm 11.21.3 / Git 2.56.1，vsce 2.32.0 已就绪。**最新（2026-12-27 晚）真实 `npm test` 390/390、33 个文件、退出 0**（日志 `tmp/full-test-m3.log`）；`build` / `build:vscode` / `build:obsidian` / `check:package-assets`（224 个必需文件）均通过。`framework-modal.test.js` 先统一 CRLF/LF 再剥离 import/export 以兼容 Node26 VM，生产模块未改。禁止顺手 reset 用户改动；**未 commit、未发布**。三宿主与 Mac 正式验收并入 Q-1，详见 [剩余开发计划整理](./VCSOP-剩余开发计划整理（2026-12-27）.md)。
+- **当前统一入口：** [VCSOP-剩余开发计划整理（2026-12-27）](./VCSOP-剩余开发计划整理（2026-12-27）.md)（剩余任务、取消项、批次顺序）与 [VCSOP-三项需求方案（待决策，未实施）](./VCSOP-三项需求方案（待决策，未实施）.md)（各项方案、决策记录、实施记录）。**日常命令以 README.md 顶部「常用命令」为准**。文档批量归档在正式验收后执行；35个HistoryLog当前已在Git跟踪，不能因`.gitignore`存在而误删或整体覆盖。
 
 ## 目录结构
 
+> **现行目录（2026-12-27 起；2026-12-24“文件系统与系统服务分离”后的布局，详见 README.md「文件系统与系统服务分离」）。** 下方旧树（`data/todo/`、`prompt/`、根目录 `server.js`、`obsidian-dist/` 等）为 2026-12-22 前的历史记录，已失效。
+
 ```
-/workspace/projects/
-├── index.html                  # 主页面（思维导图 + Markdown面板 + 节点信息）
-├── src/                        # 前端 ES modules（D1/D2）
-│   ├── core/                   # 共享层：config、utils、toc、format（parser 适配）、store、logger、api/client、ui/toast、ui/confirm
-│   ├── pages/table-viewer/     # D3：loader（Tabulator 本地优先/CDN 回退）、app、ui（表头悬停提示）、index
-│   ├── pages/prompt-library/   # D3：state（含 filters）、utils、api、render（分组/计数/折叠/搜索筛选/组内拖拽排序）、modal（导入/编辑，名称+类型必填，标签/模型 3 列网格）、index
-│   ├── pages/prompt-optimization/ # D3：state、utils、api、metadata（节点卡片）、workspace（文件树）、template（模板集成）、filters（筛选/结果/常用）、selected（已选）、builder（Builder-md/json）、index
-│   ├── pages/prompt-historylog/ # D3：api（mode/q/types）、render（列表/新标记/常驻分页/Markdown/目录）、index（按高度算每页条数、RELOAD_HISTORYLOG 自动刷新）
-│   └── pages/main/             # 主页面 20 个模块：state、storage、tree、history、layout、selection、panel、nodeops、md、files、table、logs、todolist、prompt、modals、settings、libraryConfig、init、index、shortcuts
-├── table-viewer.html           # Table视图独立页面（Tabulator表格）
-├── prompt-library.html         # Prompt Library独立页面（iframe嵌入Prompt面板第3个Tab）
-├── prompt-optimization.html    # Prompt Optimization页面（iframe嵌入Prompt面板第2个Tab）
-├── prompt-historylog.html      # Prompt History Log页面（iframe嵌入Prompt面板第4个Tab）
-├── styles/
-│   ├── main.css                # 主样式
-│   ├── theme-enhanced.css      # 增强主题（设置开关控制）
-│   ├── table-viewer.css        # Table视图样式
-│   ├── prompt-library.css      # Prompt Library样式
-│   ├── prompt-optimization.css # Prompt Optimization样式
-│   └── prompt-historylog.css   # Prompt History Log样式
-├── assets/                     # 图标资源（仅保留被引用的文件）
-│   ├── marked.min.js           # Markdown渲染库（被 index.html / prompt-historylog.html 引用）
-│   ├── icon-logo.png           # 插件图标 / 工具栏图标
-│   ├── icon-open.png           # 打开文件夹按钮图标
-│   ├── vendor/                 # 可选第三方本地文件（tabulator.min.js/.css，见 README.md）
-│   └── ...                     # 各类功能图标（详见 assets/ 目录）
-├── js/
-│   ├── parser.js               # C1 v2 解析/校验/序列化/围栏扫描，浏览器与 CommonJS 共用
-│   ├── config.js               # 全局配置参数（已内联到 index.html，保留参考）
-│   ├── toc.js                  # 目录生成工具
-│   └── utils.js                # 通用工具函数
-├── server.js                   # HTTP 服务（支持独立运行 / 被 extension.js require）
-├── extension.js                # VS Code 插件入口（WebviewProvider + Server 管理）
-├── package.json                # Extension Manifest/npm脚本；files白名单先tmp暂存再打包
-├── config.json                 # 运行时配置（debugLog 等）
-├── data/                       # 数据目录（运行时生成）
-│   └── todo/                   # Markdown文件存储
-│       └── .bak/               # 自动备份目录
-├── prompt/                     # Prompt模板库
-│   ├── promptTemplateConfig.json   # 模板类型/标签枚举配置
-│   ├── promptTemplateLibrary.json  # 模板业务数据
-│   └── template/               # 模板MD文件存储
-├── obsidian/                   # Obsidian 插件源码
-│   ├── manifest.json           # 插件元数据（id / version / isDesktopOnly）
-│   ├── main.js                 # 插件入口（启动 Server / Ribbon Icon / 设置面板）
-│   └── styles.css              # 插件样式（iframe 容器尺寸）
-├── scripts/                    # 构建脚本
-│   ├── build-obsidian.js       # Obsidian 插件打包脚本（复制前端资源到 obsidian-dist/）
-│   ├── build-release.js / build-vscode.js  # 插件打包脚本
-│   └── vcsop-data.js           # 数据迁移工具（export/verify/import/doctor/rollback，零依赖）
-├── test/                       # 自动测试（10个显式入口文件，含 obsidian-lifecycle.test.js）
-├── tmp/                        # 验证日志与临时产物（gitignore，可整体删除；不写系统 /tmp）
-├── docs/                       # 文档
-│   └── obsidian-plugin-assessment.md  # Obsidian 插件可行性评估报告
-├── obsidian-dist/              # 构建输出（gitignore，Obsidian 插件安装包）
-└── DESIGN.md                   # 设计规范
+D:\github-code\vcsop\VibeCodingSOP\      # 系统服务（代码，进 Git）
+├── index.html, table-viewer.html, prompt-library.html, prompt-optimization.html,
+│   prompt-historylog.html, frameworks.html, deckscript.html, slide.html, voice2md.html   # 9 个页面
+├── vite.config.mjs             # 9 个入口；cacheDir 可由 VCSOP_VITE_CACHE_DIR 覆盖
+├── src/                        # 前端 ES modules
+│   ├── core/                   # config、utils、toc、format、store、logger、api、ui、lineNumbers、llmRun、modelHint
+│   ├── pages/main/             # state、tree、layout、selection、panel、files、md、table、logs、todolist、prompt、modals、settings(+settingsLazy)、libraryConfig、frameworkManager、frameworksPanel、deckscriptPanel、slidePanel、fields、plabPanel、plabMaintain、voice2mdPanel、apiAccounts、panelRegistry、panelLazy、init、index、shortcuts…
+│   └── pages/<页面>/           # table-viewer、prompt-library、prompt-optimization、prompt-historylog、frameworks、deckscript、slide、voice2md
+├── styles/                     # main.css、slide.css、voice2md.css、deckscript.css、light-theme.css 等
+├── assets/                     # 图标；marked.min.js；vendor/tabulator（仅 Table 视图）
+├── js/                         # 经典脚本/CommonJS：parser、deck-framework、framework-instantiate、library-defaults、deckscript-generate、slide-c/-store/-json/-layouts/-renderer/-deck/-zip/-fields、slide-render/*、config/toc/utils（历史参考）
+├── seeds/                      # 内置种子（只读，随包）：library/、frameworks/、voice2md/
+├── vendor/pku-ppt/             # Slide 模板（pku-red、tech-sharing、shared）
+├── slide-assets/               # Slide 交付页桥接（vcsop-bridge.js、vcsop-slide.*）
+├── plab/                       # plab 站点模板（docsify、vendor）
+├── voice2md/                   # voice2md 后端（providers/、accounts、llm-jobs、index…）
+├── hosts/                      # server.js、extension.js（VS Code）、obsidian/（manifest.json、main.js、styles.css）、plab/
+├── scripts/                    # build-frontend.js、build-lock.js、build-vscode.js、build-obsidian.js、build-release.js、check-package-assets.js、serve-dist.js、vite-plugin-asset-refs.mjs、vcsop-data.js
+├── test/                       # 33 个测试文件（node --test，清单见 package.json scripts.test）
+├── tmp/                        # 临时/日志（gitignore；没有指令不删除）
+├── docs/                       # 维护说明
+├── package.json                # version 唯一来源；files 白名单
+└── vcsop/                      # 用户数据（不进 Git；todos/ library/ frameworks/ historylog/ exports/ backups/ logs/ seed.json）
 ```
 
 **已删除的遗留文件（不影响功能）：**
@@ -146,22 +117,22 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 
 2026-12-17 服务控制为 A 方案；后续 Obsidian 实机发现宿主 require 不支持 require.resolve/cache，因此补充 server.js 启动参数、extension.js 显式目录传递及对应测试，未改 index.html/存储格式。**2026-12-22 手动启动维护：** `obsidian/main.js` 与测试 `node --check` 退出0，4项生命周期专项4/4、退出0；按 package.json scripts.test 的10文件入口直接 Node 测试（Windows UNC npm CLI 的 CMD 不支持当前目录），全套 **133/133、fail0、退出0、101.4秒**，入口检查与完整日志见 [手动启动与本地开发评估](./VCSOP-Obsidian手动启动与本地开发评估.md)。旧VSIX不包含本轮宿主改动，Mac需从当前源码重构建；Obsidian UI/宿主验收仍未完成，不宣称通过。见 [服务控制方案与实现记录](./VCSOP-Obsidian服务控制方案.md) 和 B 清单 R-PLT-03～09。
 
-### 后端 API（server.js）
+### 后端 API（hosts/server.js；2026-12-24 起路径为 `<数据目录>/vcsop/`，下表 `todo/`、`prompt/` 为旧写法）
 
 | 接口 | 方法 | 功能 |
 |------|------|------|
-| `/api/prompt/config` | GET | 读取 `prompt/promptTemplateConfig.json` |
+| `/api/prompt/config` | GET | 读取 `vcsop/library/promptTemplateConfig.json` |
 | `/api/prompt/config` | POST | 2026-12-18 Q1：保存 Library 配置（类型/标签/作用域/模型，需为 JSON 对象），自动备份，`writeAtomic` 写入；客户端随后同步模板库 |
-| `/api/prompt/library` | GET | 读取 `prompt/promptTemplateLibrary.json` |
-| `/api/prompt/library` | POST | 保存模板库 JSON（自动备份到 `todo/.bak/`） |
-| `/api/prompt/template` | POST | 保存模板 MD 文件（自动备份到 `todo/.bak/`） |
-| `/api/prompt/template/:file` | GET | 读取单个模板 MD 文件内容；兼容 `prompt/template/<名>.md`、`./prompt/template/<名>.md` 与裸文件名（路径穿越拒绝） |
+| `/api/prompt/library` | GET | 读取 `vcsop/library/promptTemplateLibrary.json` |
+| `/api/prompt/library` | POST | 保存模板库 JSON（自动备份到 `vcsop/backups/library/`） |
+| `/api/prompt/template` | POST | 保存模板 MD 文件（自动备份到 `vcsop/backups/library/`） |
+| `/api/prompt/template/:file` | GET | 读取单个模板 MD 文件内容（`vcsop/library/<general|rules|llm-instructions|snippets>/<名>.md`）；兼容旧 `prompt/template/<名>.md` 写法与裸文件名（路径穿越拒绝） |
 | `/api/config/debug` | POST | 6C：写 `config.json` 的 `debugLog`（保留其他键），重载日志级别；返回 `debugLog/logLevel` |
-| `/api/todo/files` | GET | 列出 `todo/*.md`（name/size/modified）；目录 mtime 变化或 1s TTL 到期才重建（B3） |
+| `/api/todo/files` | GET | 列出 `vcsop/todos/*.md`（name/size/modified）；目录 mtime 变化或 1s TTL 到期才重建（B3） |
 | `/api/prompt/historylog` | GET | 分页列出 historylog（`page/limit`）；2026-12-18：`mode=name/title/recent5/day1/week7` + `q`（文件名 / 文件名+内容 JSON title / 最近5个 / 最近1天 / 最近1周），`types=md,json` 筛选；旧参数 `searchType=uuid`（文件名）/`keyword`（内容）仍兼容；内容搜索只读 mtime 变化的文件（B3） |
 | `/api/prompt/historylog` | POST | 写 Builder 生成文件（保留 `.md/.json`，基名净化）；2026-12-18：同名已存在返回 **409 `{error:FILE_EXISTS, file}`**，不覆盖、不 +1；`overwrite:true` 仅供测试/维护 |
 | 静态文件 | GET | `ETag`/`Last-Modified`、`If-None-Match` → 304；文本资源 >1KB 且接受 gzip 时压缩（B4）；API 响应不受影响 |
-| 插件启动接口 | `startServer(port, workDir)` / `configureWorkDir()` | 启动前设置工作目录、todo/prompt/备份路径并重置索引；不依赖模块缓存。控制器复用模块，先完成旧实例 close 再重新 listen |
+| 插件启动接口 | `startServer(port, workDir)` / `configureWorkDir()` | 启动前设置工作目录（数据根 `<workDir>/vcsop`）并重置索引；不依赖模块缓存。控制器复用模块，先完成旧实例 close 再重新 listen。另有 `/api/slide/*`（parse/compile/list/get/fields/groups/meta…）、`/api/deckscript/*`、`/api/voice2md/*`、`/api/llm/*`、`/api/plab/*`（写接口需 `x-vcsop-plab` 头）、`/api/accounts` 等，见各模块源码 |
 
 ### 迁移工具（scripts/vcsop-data.js，B1/B2）
 
@@ -176,7 +147,7 @@ VibeCodingSOP（VCSOP-md2mind）是一个思维导图编辑器，支持 Markdown
 | 回滚 | `rollback()` | 当前 `todo/`、`prompt/` 移到 `.migrate-failed-<ts>/`，备份内容移回 |
 | CLI | `main(argv)` | 子命令 export/verify/import/doctor/rollback；退出码 0 成功、1 校验失败、2 用法/目标非空 |
 
-测试：`test/vcsop-data.test.js`（zip/CRC/UTF-8、导出→校验→导入、篡改检测、大小写冲突、NFC、链接重写幂等、doctor、rollback、CLI）；`npm test` 为 `node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js`，临时目录在项目根 `tmp/` 下并自动清理。B 阶段已由用户确认完成；C1 首轮 Mac 实跑 69 项（37 通过、32 失败，parser 29/server 21/vcsop-data 19），已按日志修复 `js/parser.js` 无限递归、`parseError` 取值、深度/未知字段/`journal: null`/未闭合围栏校验、测试断言按 `JSON.parse(r.meta)` 取值，以及 `scripts/vcsop-data.js` 链接重写与 doctor；修复后待 Mac 复测，未宣称通过。日志为 `./tmp/vcsop-c1-test.log`，不写系统 `/tmp`。
+测试：`test/vcsop-data.test.js`（zip/CRC/UTF-8、导出→校验→导入、篡改检测、大小写冲突、NFC、链接重写幂等、doctor、rollback、CLI）。**现行**：`npm test` = `package.json` `scripts.test` 中显式的 33 个文件（2026-12-27 晚 390/390、退出 0），临时目录在项目根 `tmp/` 下并自动清理。以下为历史：C1 首轮 Mac 实跑 69 项（37 通过、32 失败），已按日志修复 `js/parser.js` 无限递归、`parseError` 取值、深度/未知字段/`journal: null`/未闭合围栏校验、测试断言按 `JSON.parse(r.meta)` 取值，以及 `scripts/vcsop-data.js` 链接重写与 doctor。
 
 ### C2：Coze/prod 遗留清理（2026-12-17 起）
 
@@ -522,24 +493,24 @@ var V_GAP = 16;    // 垂直间距
 ```
 
 ### VS Code 插件相关
-- **修改模板存储路径**：`server.js` 中 `PROMPT_DIR` 和 `PROMPT_TEMPLATE_DIR`
-- **修改备份保留数量**：`server.js` 中 `maxBackups`（默认50，与MD备份共用）
-- **修改日志位置/轮转**：`server.js` 中 `LOG_DIR`（`<WORK_DIR>/logs`，随 `configureWorkDir` 重置）、`LOG_MAX_BYTES`（5MB）、`LOG_KEEP`（5）；日志函数 `logInfo/logWarn/logError/logDebug` 与 `writeLogLine/readLogTail/rotateLogIfNeeded`；前端 `clientLog()` 在 `index.html` 6C 设置段
-- **修改配置/库文件名**：`server.js` 中 `PROMPT_CONFIG_FILE` / `PROMPT_LIBRARY_FILE`
+- **修改模板存储路径**：`hosts/server.js` 中 `PROMPT_DIR`（= `<数据根>/library`；`PROMPT_TEMPLATE_DIR` 已不存在，模板按 general/rules/llm-instructions/snippets 子目录存放）
+- **修改备份保留数量**：`hosts/server.js` 中 `maxBackups`（默认 50，与 MD 备份共用）
+- **修改日志位置/轮转**：`hosts/server.js` 中 `LOG_DIR`（`<数据根>/logs`，随 `configureWorkDir` 重置）、`LOG_MAX_BYTES`（5MB）、`LOG_KEEP`（5）；日志函数 `logInfo/logWarn/logError/logDebug`（2026-12-27 起异步批量写）与 `readLogTail/rotateLogIfNeeded`；前端 `clientLog()` 在 `src/core/logger.js`
+- **修改配置/库文件名**：`hosts/server.js` 中 `PROMPT_CONFIG_PATH` / `PROMPT_LIBRARY_PATH`
 - **修改模板卡片样式**：`styles/prompt-library.css` 中 `.template-card`
-- **修改弹窗表单字段**：`prompt-library.html` 中 `#importModal` 表单
+- **修改弹窗表单字段**：`src/pages/prompt-library/modal.js`（`#importModal`）
 - **修改 Activity Bar 图标**：`package.json` 中 `viewsContainers`
-- **修改默认模板释放逻辑**：`extension.js` 中 `ensurePromptDefaults()`
+- **修改默认模板释放逻辑**：`seeds/`（只读种子）→ 启动时 `hosts/server.js` 补齐缺失文件并记入 `vcsop/seed.json`，不覆盖已有文件（旧 `ensurePromptDefaults()` 已移除）
 
 ### Obsidian 插件相关
-- **修改数据目录默认值**：`obsidian/main.js` 中 `loadSettings()` 的默认 `dataDir`
-- **修改 Ribbon 图标**：`obsidian/main.js` 中 `addRibbonIcon()` 第一个参数
-- **修改视图类型 ID**：`obsidian/main.js` 中 `VIEW_TYPE` 常量
-- **修改 manifest**：`obsidian/manifest.json` 中 `id` / `name` / `version`
-- **修改 iframe 样式**：`obsidian/styles.css` 中 `.vibecodingsop-view iframe`
-- **修改默认模板释放逻辑**：`obsidian/main.js` 中 `ensurePromptDefaults()`
-- **构建插件**：`node scripts/build-obsidian.js`
-- **构建并安装**：`node scripts/build-obsidian.js --install=/path/to/Vault/.obsidian/plugins/vibecodingsop`
+- **修改数据目录默认值**：`hosts/obsidian/main.js` 中 `loadSettings()` 的默认 `dataDir`（网页端 plab vault 默认见 L-5：`md2mind.plabVaultDir`，留空不改 `plab.json`）
+- **修改 Ribbon 图标**：`hosts/obsidian/main.js` 中 `addRibbonIcon()` 第一个参数
+- **修改视图类型 ID**：`hosts/obsidian/main.js` 中 `VIEW_TYPE` 常量
+- **修改 manifest**：`hosts/obsidian/manifest.json` 中 `id` / `name`（`version` 由 `package.json` 构建时同步）
+- **修改 iframe 样式**：`hosts/obsidian/styles.css` 中 `.vibecodingsop-view iframe`
+- **默认模板**：同 VS Code，由 `seeds/` 补齐（2026-12-24 起）
+- **构建插件**：`npm run build:obsidian`（= `node scripts/build-release.js --obsidian-only`，先构建前端）
+- **构建并安装**：`node scripts/build-release.js --install=<Vault>\.obsidian\plugins\vibecodingsop`（Windows PowerShell 见 README「常用命令」）
 
 ### 修改面板宽度
 修改 CSS 第127-200行的面板样式：
@@ -584,7 +555,7 @@ var V_GAP = 16;    // 垂直间距
 - [ ] 禁用隐藏：Enabled=false 的模板不显示
 - [ ] 导入流程：打开 MD 文件 → 填写元数据 → 保存入库
 - [ ] 编辑流程：点击编辑按钮 → 修改元数据 → 保存
-- [ ] 自动备份：保存前自动备份到 todo/.bak/
+- [ ] 自动备份：保存前自动备份到 `<数据目录>/vcsop/backups/library/`
 - [ ] ID 生成：新模板 ID 正确累加
 - [ ] 文件名：格式为 `标题-版本-日期.md`
 

@@ -111,7 +111,8 @@ export function cancelJob(jobId) {
 }
 
 // ---------- 运行 ----------
-// opts: { accountId, kind, stages, signal, startAt, prevTexts, onStage({index,total,stage}), onChunk({index,stage,text}), onStageDone({index,stage,text,done}) }
+// opts: { accountId, kind, stages, signal, startAt, prevTexts, toolVersion, modelHint, onStage({index,total,stage}), onChunk({index,stage,text}), onStageDone({index,stage,text,done}) }
+// 2026-12-27（M3）：toolVersion / modelHint 随请求发给服务端，写进 historylog/llm/*.md 调用记录（toolVersion 留空时服务端用 readAppVersion）
 // 返回 { results:[{text,model,usage,record,stage}], model, cancelled, error, failedAt }；cancelled 时保留已完成段。
 export async function runStages(opts) {
   const stages = opts.stages || [];
@@ -131,7 +132,8 @@ export async function runStages(opts) {
     if (opts.signal) opts.signal.addEventListener('abort', onAbort, { once: true });
     try {
       r = await streamChat({
-        body: { accountId: opts.accountId || undefined, kind: opts.kind || 'generate', messages, maxTokens: st.maxTokens },
+        body: { accountId: opts.accountId || undefined, kind: opts.kind || 'generate', messages, maxTokens: st.maxTokens,
+          toolVersion: opts.toolVersion || undefined, modelHint: opts.modelHint || undefined },
         signal: opts.signal,
         onEvent: (ev, d) => {
           if ((ev === 'queued' || ev === 'start') && d && d.job && d.job.id) jobId = d.job.id;

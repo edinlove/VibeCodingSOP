@@ -87,3 +87,28 @@ export function fmtTime(iso) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
 }
 export function templateName(id) { const t = S.templates.find(x => x.id === id); return (t && t.name) || id || '-'; }
+// 2026-12-27（M3）：来源模型 = c 文末“附录 D：生成信息”（js/slide-c.js parseGenerationInfo → manifest.generation）。
+// 配置页诊断与 SlideLibrary 卡片 chip 共用；完整说明用多行文本，Toast 样式在 slide.css 里改为 pre-line。
+export function fmtShortTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso || '');
+  const p = n => (n < 10 ? '0' : '') + n;
+  return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+export function genLabel(g) {
+  if (!g) return '未标注';
+  if (g.actual) return g.actual;
+  if (g.specified) return g.specified + '（指定）';
+  return '未填写';
+}
+export function genTip(g) {
+  if (!g) return '来源模型：c 文末没有“附录 D：生成信息”（生成时未追溯模型；旧交付物也如此）';
+  const L = ['来源模型（c 文末“附录 D：生成信息”）'];
+  L.push('实际模型：' + (g.actual || '未填写'));
+  L.push('指定模型：' + (g.specified || '未指定'));
+  if (g.date) L.push('生成日期：' + g.date);
+  if (g.toolVersion) L.push('提示词由 VCSOP ' + g.toolVersion + ' 生成于 ' + (g.generatedAt || '未知时间'));
+  if (g.promptFile) L.push('提示词：' + g.promptFile);
+  if (g.upstream && g.upstream !== '无') L.push('上游：' + g.upstream);
+  return L.join('\n');
+}

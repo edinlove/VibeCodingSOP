@@ -192,7 +192,7 @@
 |---|---|---|---|
 | M1 最小 | 只做 L2（提示词要求附录 D）+ L1（VCSOP 输出自动带工具版本），无 UI | 0.5–1 天 | 只想先积累数据 |
 | **M2（推荐）** | M1 + “目标模型”下拉（3.5） | +半天 | 便于“指定 vs 实际”对比、模型选型 |
-| M3 | M2 + Slide 配置/记录显示“来源模型”徽标 + HistoryLog 归档记录 `toolVersion/modelHint` | +半天 | 以后做也来得及，建议下一轮 |
+| M3 | M2 + Slide 配置/记录显示“来源模型”徽标 + HistoryLog 归档记录 `toolVersion/modelHint` | +半天 | **已实施（2026-12-27 18:45，用户 18:39“同意可以实施”），见第 12 节** |
 
 不建议：让 VCSOP 自己去调 API 问“这是什么模型”——阶段 D 才有大模型调用，且与本项目“只生成提示词”的定位冲突。
 
@@ -316,7 +316,7 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 
 - **Q1 需求②**：采用 **P4**（1.3，Prompt/Optimization 生成 Deck 预览同款布局），P2 作废。
 - **Q2 需求①**：**R1**（README 小节 + 对照表；不做 R2 `check:versions`）。
-- **Q3 需求③**：**M2**（L1 自动生成信息 + L2 附录 D + “目标模型”下拉；M3 留待以后）。
+- **Q3 需求③**：**M2**（L1 自动生成信息 + L2 附录 D + “目标模型”下拉）；M3 后来于 2026-12-27 18:39 由用户同意并实施（第 12 节）。
 - **Q4 附录 D 的位置**：c 的 JSON 附录**之后**。
 - **Q5 阶段 B 遇到 a 末尾的附录 D**：**A**（只在 b 里说明，不改代码解析）。
 - **Q6 VCSOP 自身提示词文件**加“VCSOP 生成信息”：**是**。
@@ -767,4 +767,36 @@ Q-1 三宿主（网页 / Obsidian / VS Code）+ Mac 总验收（需要你在实�
 
   保存后 `#dsOpsMsg` 与 `#dsPreviewMsg` 同文（s7.same=true）；0 个 console 异常、0 个 4xx；截图 `tmp/q11-0-initial.png`、`q11-1-expanded.png`、`q11-2-one-collapsed.png`、`q11-3-all-collapsed.png`、`q11-4-max.png`、`q11-5-max-then-collapse.png`、`q11-6-library-tab.png`。14797 收尾已停止。
 
-**后续需要**：14729 由用户自己重启（`npm run serve:dist` 或 `npm run serve:dist:watch`）以加载新 dist；B（手风琴）、D（拖拽分隔条）、Q11-6（放大时大模型区 60%）未做。
+**后续需要**：14729 由用户自己重启（`npm run serve:dist` 或 `npm run serve:dist:watch`）以加载新 dist；~~B（手风琴）、D（拖拽分隔条）、Q11-6（放大时大模型区 60%）未做~~ → **2026-12-27 18:39 用户明确“这一条任务取消，以后也不用做”**（B = Q11-B、D = Q11-D、Q11-6 三项永久取消）。
+
+## 12. 第 10 轮：M3 来源模型 + SlideLibrary 卡片图标化 + Ollama 推迟 + DeckScript 3 项取消（2026-12-27 18:39 用户提出，已实施）
+
+**用户原话要点**：① 把“常用命令”单独放到 README.md 最顶部（平时经常用）；② 同意修 README 3 处过时，并要求检查 README 与 AGENTS.md 其它与当前不符处，都修正到最新；③ 同意实施 M3（Slide 和 HistoryLog 显示来源模型）；SlideLibrary 卡片底部标签太多太宽、超出卡片边界，从 `assets/` 找合适图标尽可能替换，鼠标悬停有对应 Toast；④ DeckScript 预览区 3 项后续（手风琴 / 拖拽调比例 / 放大时大模型区 60%）取消，以后也不做；⑤ Ollama 维持灰卡、推迟开发，“阶段 D 后续启用”改为“待开发”，具体时间待定；⑥ 详细说明 plab 二期维护工具是什么、哪些功能。
+
+### 12.1 M3：来源模型
+
+| 环节 | 实现 |
+|---|---|
+| 解析 | `js/slide-c.js`：`parseGenerationInfo(lines)`（`genVal()` 只清理 CR/LF/TAB、截断，**不用 `clean()`**——它会把“1.0.33”的“1.”当编号去掉）；识别“附录 D：生成信息”二级标题（内容到下一个一/二级标题为止），输出 `{specified, actual, date, toolVersion, promptFile, generatedAt, upstream}`；“提示词：<文件>，由 VCSOP x 生成于 <时间>”拆成三字段；尖括号占位视为空；“未指定”→ ''；全空 → null；同时记 info“已读取附录 D：生成信息”（不进“提示”计数） |
+| 存储 | `js/slide-store.js`：`normalizeGeneration()`（白名单 7 字段、CR/LF/TAB 清理、≤160 字）写入交付物 `manifest.json` 的 `generation`；`list()`/`get()` 对旧 manifest 补 `null`（不回写）；按字段重建（rebuild）保留 |
+| 接口 | `hosts/server.js`：`POST /api/slide/parse` 返回 `generation`；`POST /api/slide/compile` 接受 `data.generation`（前端用解析结果），缺省时 compile 自行从 c 解析 |
+| 前端 | Slide 配置页诊断末尾“来源模型”块（`.sl-src-model`，图标 `icon-prompt.png`，显示 `genLabel()`：实际模型 / 指定（指定）/ 未填写 / 未标注；副行“指定 … · 生成日期 … · VCSOP …”），悬停 / 聚焦 350 ms 后 Toast `genTip()`（指定、实际、生成日期、提示词文件、生成时间、VCSOP 版本、上游，多行）；SlideLibrary 卡片“来源模型”chip，同上 Toast |
+| HistoryLog | `voice2md/llm-jobs.js`：每次调用记录（`vcsop/historylog/llm/*.md`）在“模型：请求 → 实际”之外写“- 工具：VCSOP <版本>”与“- 目标模型：<页面“目标模型”下拉>（未指定）”；版本由 `opts.getAppVersion`（`hosts/server.js` 注入 `readAppVersion()`）；`src/core/llmRun.js` 的 `runStages` 每次请求带 `toolVersion`、`modelHint`；Prompt 页（`deckOutput.js`）与 DeckScript 页（`editor.js`）传入 |
+| 说明 | “目标模型”= 生成提示词时下拉里选的模型（用户打算拿去别处用的模型）；“实际模型”= 调用 API 返回的 model（`fillActualModel` 填入附录 D）或大模型自报；二者都进记录，用于模型选型对比 |
+
+### 12.2 SlideLibrary 卡片标签图标化
+
+`src/pages/slide/library.js` 新增图标表 `IC`（group=icon-folder、template=icon-template-typegroup、tag=icon-annotation-up、source=icon-mdfileicon、pages=icon-slide、edits=icon-editmenu、created=icon-todolist-ongoing、updated=icon-mdsync-log、model=icon-prompt、hint=icon-preview-node-info、sha=icon-inspection、zip=icon-archivebak、id=icon-folder；按钮 preview=icon-opneinbrowser、fields=icon-edit-node-info、edit=icon-editmenu、meta=icon-annotation-up、repack=icon-archivebak、folder=icon-open、del=icon_node_delete.png）。元信息与标签改成 `.sl-chip`（图标 + 单行省略文本，标题文字不再单独显示），操作按钮改成 26 px 图标按钮（`.fw-btn.is-icon`，文字作 `aria-label`/title；删除确认态仍显示“确认删除？”）。悬停 / 键盘聚焦 350 ms → Toast 5.2 s，显示该标签或按钮的完整说明（`data-sl-tip`）。`styles/slide.css`：`.sl-card{overflow:hidden}`、`.sl-card-actions{flex-wrap:wrap}`、`.sl-chip-txt` 省略号（最大宽 240/140/160 px）、`#toastMsg{white-space:pre-line}`；`?v=` → `2026122705`。
+
+### 12.3 其它三项
+
+- DeckScript 3 项（Q11-B / Q11-D / Q11-6）：取消，代码不改。
+- Ollama：`voice2md/providers/llm-presets.js` 灰卡说明 → “待开发”；`apiAccounts.js` 无 note 时默认“待开发”；仍不进“服务类型”启用列表。
+- plab 二期维护工具：已于 2026-12-26 实施（“生成合集目录”`hosts/plab/collection.js` + “重复检查”`hosts/plab/audit.js`，入口在 plab 浮层页头，详见《VCSOP-整合plab方案评估.md》第 12 节）；本次只说明，未改代码。
+
+### 12.4 验证
+
+- 新测试 `test/m3-source.test.js` 7 项（附录 D 解析 / 占位与 null / manifest 写入与旧值兼容与 rebuild 保留 / HistoryLog 记录两路 toolVersion / 页面静态 chip + Toast + CSS + `?v=` + 配置页诊断区 Toast / 前端 runStages 传参 / Ollama 待开发文案）；全量 **390/390（33 个文件）**、退出 0。
+- `build` / `build:vscode`（`release/vibecodingsop-1.0.34.vsix`，13028.6 KB）/ `build:obsidian` / `check:package-assets`（224 个必需文件）均 0。
+- 顺带修复：`.fw-btn` 没有全局样式（浏览器默认白底），换成白色线框图标后看不见 → `slide.css` 加 `.sl-container .fw-btn{background:#2f2f2f;border:1px solid #555}`；slide.css `?v=` → `2026122706`。
+- CDP（14797 --skip-build + `tmp/d9-work`，新增 `deckscript/m3-c.md` = 原 c + 附录 D）：SlideLibrary 卡片 0 溢出、chip 与按钮图标、悬停 Toast；配置页选 m3-c.md → “来源模型”徽标“deepseek-v4-pro-20261227（实际）”与多行 Toast；截图 `tmp/m3-lib-toast.png`、`tmp/m3-lib-card.png`、`tmp/m3-cfg-src.png`。

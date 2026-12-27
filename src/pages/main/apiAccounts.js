@@ -1,5 +1,5 @@
 // 2026-12-26 第 4 轮 设置 → 大模型API 重设计（用户确认 Q1–Q10 全 A）：
-//   Q1 A 页签内按类型分组（语音识别 / 文本处理；文本处理阶段 D 启用，本期灰卡）；Q2 A 左列窄导航；
+//   Q1 A 页签内按类型分组（语音识别 / 文本处理；文本处理已启用，Ollama 灰卡“待开发”）；Q2 A 左列窄导航；
 //   Q3 A 手风琴（同一时间只展开一张卡）；Q4 A 每张卡片独立表单（切换/折叠不丢输入）；
 //   Q5 A 一个“新增账户 ▾”下拉（未启用类型灰色）；Q6 A 保存/停用/删除在卡片底部、只作用于该卡；
 //   Q7 A localStorage 记住最后展开的账户；Q8 A 未保存提示 + 取消新增确认 + 刷新页面提示；
@@ -234,7 +234,7 @@ function renderList() {
     const bad = !a.status || !a.status.lastTest || !a.status.lastTestOk;
     row(box, a.id, a.name, badges, sub, (ak === a.id ? ' is-active' : '') + (a.enabled ? '' : ' is-disabled') + (bad ? ' is-bad-sub' : ''), () => { const c = S.cards.get(a.id); if (c) openCard(c, true); });
   });
-  // 2026-12-27 第 8 批（D-1）：文本处理已启用（DeepSeek / 千问 / 智谱 / Kimi / OpenAI 兼容）；Ollama 继续灰卡
+  // 2026-12-27 第 8 批（D-1）：文本处理已启用（DeepSeek / 千问 / 智谱 / Kimi / OpenAI 兼容）；Ollama 继续灰卡（用户：推迟开发、文案“待开发”）
   groupHead(box, '文本处理（文本模型）');
   if (S.draft && S.draft.kind === 'llm') row(box, S.draft.key, S.draft.f.name.value.trim() || '新账户', ['未保存'], '填好后点卡片底部“保存”', ' is-draft' + (ak === S.draft.key ? ' is-active' : ''), () => openCard(S.draft, true));
   const llm = (S.list.accounts || []).filter(a => a.kind === 'llm');
@@ -258,7 +258,7 @@ function toggleMenu(show) {
     groupHead(m, title);
     typesOf(kind).forEach(t => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'v2m-api-new-item'; b.setAttribute('role', 'menuitem');
-      b.textContent = t.name + (t.available ? '' : '（' + (t.note || '阶段 D 启用') + '）'); b.disabled = !t.available;
+      b.textContent = t.name + (t.available ? '' : '（' + (t.note || '待开发') + '）'); b.disabled = !t.available;
       if (t.available) b.addEventListener('click', () => { toggleMenu(false); startDraft(t); });
       m.appendChild(b);
     });

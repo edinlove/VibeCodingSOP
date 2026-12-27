@@ -101,6 +101,17 @@
     return { name: path.basename(abs), rel: String(rel), dir: base.replace(/\\/g, '/'), abs: abs.replace(/\\/g, '/'), size: buf.length, chars: text.length, sha256: sha256(buf), mtime: st.mtime.toISOString(), text: text };
   }
   function publicSource(src) { return src ? { name: src.name, rel: src.rel, dir: src.dir, abs: src.abs, size: src.size, chars: src.chars, sha256: src.sha256, mtime: src.mtime } : null; }
+  // 2026-12-27（M3）：来源模型（c 文末附录 D：生成信息）→ manifest.generation；旧 manifest 缺省 null（只改返回值，不回写）
+  const GEN_FIELDS = ['specified', 'actual', 'date', 'toolVersion', 'promptFile', 'generatedAt', 'upstream'];
+  function normalizeGeneration(g) {
+    if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
+    const o = {}; let any = false;
+    GEN_FIELDS.forEach(function (k) {
+      const v = String(g[k] == null ? '' : g[k]).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 160);
+      o[k] = v; if (v) any = true;
+    });
+    return any ? o : null;
+  }
   // 解析 c → { ok, diagnostics, slide, meta, stats, source }
   function parseScript(dir, rel, opts) {
     const src = readScript(dir, rel);
@@ -155,7 +166,7 @@
       template: { id: tpl.id, name: tpl.name, engine: deck.meta.engine, renderer: tpl.renderer },
       pages: stats.pages, contentPages: stats.contents, layouts: stats.layouts,
       group: normalizeGroup(input.group), tags: normalizeTags(input.tags || []),
-      source: source, options: options, diagnostics: diag,
+      source: source, generation: normalizeGeneration(input.generation || (parse && parse.generation)), options: options, diagnostics: diag,
       createdAt: now.toISOString(), updatedAt: now.toISOString(), editCount: edits.length, editsCount: 0,
       files: files, zipBytes: zip.length, slideJsonSha256: sha256(JSON.stringify(slide)),
       notesInjected: !!deck.meta.notesInjected
@@ -188,6 +199,7 @@
       // 2026-12-27 第 6 批（C-5 B）：旧 manifest 无 group/tags → 输出统一补 '' / []（只改返回值，不回写文件）
       m.group = normalizeGroup(m.group);
       if (!Array.isArray(m.tags)) m.tags = [];
+      m.generation = normalizeGeneration(m.generation);
       out.push(m);
     }
     out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || b.id.localeCompare(a.id));
@@ -197,6 +209,7 @@
     if (!validId(id)) throw err('交付物 id 无效', 400);
     const m = readManifest(deliverableDir(workDir, id));
     if (!m) throw err('交付物不存在：' + id, 404);
+    m.generation = normalizeGeneration(m.generation); // 2026-12-27（M3）：旧 manifest 缺省 null（只改返回值）
     return m;
   }
   // 字段修改（runtime.js 的查找替换 op：{find, replace, slideIndex?, ts}）
@@ -497,6 +510,7 @@
     parseScript: parseScript, parseText: parseText, templates: templates, compile: compile, list: list, get: get,
     saveEdits: saveEdits, readEdits: readEdits, remove: remove, exportZip: exportZip, staticFile: staticFile,
     listGroups: listGroups, groupAction: groupAction, setMeta: setMeta,
+    normalizeGeneration: normalizeGeneration,
     fieldState: fieldState, rebuild: rebuild, resetFields: resetFields, readEditsDoc: readEditsDoc
   };
 })();

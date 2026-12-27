@@ -191,9 +191,9 @@ test('slide-fields：页面静态装配（卡片按钮、抽屉结构、Esc、�
   assert.match(html, /<div class="sl-fd-overlay" id="slFieldDrawer" hidden>/);
   for (const id of ['slFdTitle', 'slFdMeta', 'slFdMsg', 'slFdReload', 'slFdReset', 'slFdResetAll', 'slFdPreview', 'slFdSave', 'slFdClose', 'slFdPages', 'slFdForm']) assert.ok(html.includes('id="' + id + '"'), id);
   assert.match(html, /id="slFdClose"[^>]*class="settings-close-btn"|class="settings-close-btn" id="slFdClose"/);
-  assert.match(html, /styles\/slide\.css\?v=2026122704/, '第 7 批改 slide.css → ?v=2026122704');
+  assert.match(html, /styles\/slide\.css\?v=2026122706/, '第 7 批改 slide.css → ?v=2026122706');
   const lib = read('src/pages/slide/library.js');
-  assert.match(lib, /data-act="fields"/);
+  assert.match(lib, /actBtn\('fields', IC\.fields/);
   assert.match(lib, /import \{ openFields \} from '\.\/fields\.js'/);
   const fld = read('src/pages/slide/fields.js');
   assert.match(fld, /postJson\('\/api\/slide\/fields'/);

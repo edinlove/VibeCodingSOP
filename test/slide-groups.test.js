@@ -109,10 +109,10 @@ test('slide-groups：页面静态装配（侧栏、datalist、生成请求带 gr
   assert.match(html, /<input type="text" id="slGroup" list="slGroupList"/);
   assert.match(html, /<datalist id="slGroupList"><\/datalist>/);
   assert.match(html, /<input type="text" id="slTags"/);
-  assert.match(html, /styles\/slide\.css\?v=2026122704/);
+  assert.match(html, /styles\/slide\.css\?v=2026122706/);
   const lib = read('src/pages/slide/library.js');
   assert.match(lib, /S\.groups = r\.groups/);
-  assert.match(lib, /data-act="meta"/);
+  assert.match(lib, /actBtn\('meta', IC\.meta/);
   assert.match(lib, /postJson\('\/api\/slide\/meta'/);
   assert.match(lib, /postJson\('\/api\/slide\/groups'/);
   assert.doesNotMatch(lib, /window\.prompt\(|prompt\(/, '不用 prompt()（iframe 内会被拦截）');

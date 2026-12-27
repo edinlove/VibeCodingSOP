@@ -1,5 +1,5 @@
 // 2026-12-25 阶段 C（Slide）：配置页签。解析 c（POST /api/slide/parse）→ 诊断 + 结构摘要；生成（POST /api/slide/compile）。
-import { S, $, esc, toast, setStatus, readJson, postJson, templateName } from './state.js';
+import { S, $, esc, toast, setStatus, readJson, postJson, templateName, genLabel, genTip } from './state.js';
 import { updateStats } from './tree.js';
 import { expandSection } from './folds.js';
 
@@ -17,6 +17,13 @@ function bindForm() {
   $('slResetJson').addEventListener('click', () => resetJson());
   $('slValidateJson').addEventListener('click', validateJson);
   $('slGenerate').addEventListener('click', generate);
+  // 2026-12-27（M3）：诊断区里带 data-sl-tip 的块（来源模型）悬停 350 ms 显示 Toast，与 SlideLibrary 卡片同一交互
+  const diagBox = $('slDiagnostics');
+  let tipTimer = 0, tipEl = null;
+  const tipTarget = e => (e.target && e.target.closest ? e.target.closest('#slDiagnostics [data-sl-tip]') : null);
+  diagBox.addEventListener('pointerover', e => { const el = tipTarget(e); if (!el || el === tipEl) return; clearTimeout(tipTimer); tipEl = el; tipTimer = setTimeout(() => { const t = el.getAttribute('data-sl-tip'); if (t) toast(t, 5200); }, 350); });
+  diagBox.addEventListener('pointerout', e => { const el = tipTarget(e); if (!el || el !== tipEl) return; if (e.relatedTarget && el.contains(e.relatedTarget)) return; clearTimeout(tipTimer); tipEl = null; });
+  diagBox.addEventListener('focusin', e => { const el = tipTarget(e); if (el) { const t = el.getAttribute('data-sl-tip'); if (t) toast(t, 5200); } });
 }
 function restorePrefs() {
   let p = {};
@@ -145,6 +152,12 @@ export function renderDiagnostics() {
   if (p.stats) {
     parts.push('<div class="ds-diag-head">结构</div><div class="ds-diag">章节 ' + p.stats.chapters + ' · 页 ' + p.stats.pages + '（内容页 ' + p.stats.contentPages + '）· 布局 ' + esc(Object.keys(p.stats.layouts).map(k => k + '×' + p.stats.layouts[k]).join('，') || '-') + '</div>');
   }
+  // 2026-12-27（M3）：来源模型徽标（c 文末附录 D：生成信息）；悬停看指定模型 / 生成日期 / 工具版本
+  {
+    const g = p.generation || null;
+    const sub = g ? [g.specified ? '指定 ' + g.specified : '未指定', g.date ? '生成日期 ' + g.date : '', g.toolVersion ? 'VCSOP ' + g.toolVersion : ''].filter(Boolean).join(' · ') : '生成时写入交付物 manifest，卡片上显示“来源模型”徽标';
+    parts.push('<div class="ds-diag-head">来源模型</div><div class="ds-diag sl-src-model" data-sl-tip="' + esc(genTip(g)) + '"><img class="sl-chip-ico" src="' + 'assets/icon-prompt.png' + '" alt="" draggable="false"><span>' + esc(genLabel(g)) + '</span><span class="ds-muted">' + esc(sub) + '</span></div>');
+  }
   box.innerHTML = parts.join('');
   renderStatDiag();
 }
@@ -229,6 +242,8 @@ export async function generate() {
   setStatus('正在编译交付物…');
   try {
     const body = { template: S.templateId, options: demoOptions(), group: $('slGroup').value.trim(), tags: $('slTags').value.trim() };
+    // 2026-12-27（M3）：来源模型（编辑 JSON 生成时页面也要带上，服务端没收到就重新解析）
+    if (S.parse && S.parse.generation) body.generation = S.parse.generation;
     if (S.edited) { body.slideJson = S.edited; body.source = S.parse ? S.parse.source : null; }
     else { body.dir = S.selected.abs.replace(/[\\/][^\\/]+$/, ''); body.rel = S.selected.name; }
     const r = await postJson('/api/slide/compile', body);

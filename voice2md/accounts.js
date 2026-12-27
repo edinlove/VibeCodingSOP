@@ -1,5 +1,5 @@
 // 外部服务账户（唯一真实值）：<数据目录>/vcsop/api/accounts.json（Q23 A）。
-// voice2md 的语音识别账户与阶段 D 的大模型账户都放这里；GET 只回掩码，写前备份到 backups/api/。
+// voice2md 的语音识别账户与大模型（文本处理）账户都放这里；GET 只回掩码，写前备份到 backups/api/。
 'use strict';
 const fs = require('fs');
 const path = require('path');

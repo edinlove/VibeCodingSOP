@@ -1498,6 +1498,8 @@ function getVoice2md() {
       // 2026-12-27 第 5 批 V-1：导出到 DeckScript 工作目录（config.json deckScriptDir，留空 = 数据目录 vcsop/deckscript）
       getDeckScriptDir: () => deckscriptRoot().root,
       getHistoryDir: () => HISTORY_DIR,
+      // 2026-12-27（M3）：HistoryLog 大模型调用记录写 VCSOP 版本
+      getAppVersion: () => readAppVersion(),
       // 2026-12-27 第 8 批 D-1：大模型调用按来源 IP 判定远程档位（环境变量 VCSOP_LLM_CLIENT_IP 仅供测试/CDP 模拟）
       getClientIp: req => process.env.VCSOP_LLM_CLIENT_IP || (req.socket && req.socket.remoteAddress),
       log: {
@@ -3349,7 +3351,8 @@ const server = http.createServer((req, res) => {
       const r = typeof data.text === 'string'
         ? SlideStore.parseText(data.text, { name: String(data.name || '（未保存）').slice(0, 200) })
         : SlideStore.parseScript(data.dir, data.rel, {});
-      sendJson(res, { ok: r.ok, diagnostics: r.diagnostics, slide: r.slide, meta: r.meta, stats: r.stats, source: r.source });
+      // 2026-12-27（M3）：generation = c 文末“附录 D：生成信息”的指定模型 / 实际模型 / 生成日期 / VCSOP 版本
+      sendJson(res, { ok: r.ok, diagnostics: r.diagnostics, slide: r.slide, meta: r.meta, stats: r.stats, source: r.source, generation: r.generation || null });
     });
     return;
   }
@@ -3361,6 +3364,8 @@ const server = http.createServer((req, res) => {
       input.group = data.group; input.tags = data.tags;
       if (data.slideJson && typeof data.slideJson === 'object') { input.slide = data.slideJson; input.source = data.source && typeof data.source === 'object' ? data.source : null; }
       else { input.dir = data.dir; input.rel = data.rel; }
+      // 2026-12-27（M3）：来源模型写入 manifest（slide-store 校验字段与长度；旧 manifest 缺省为 null）
+      if (data.generation && typeof data.generation === 'object' && !Array.isArray(data.generation)) input.generation = data.generation;
       const m = SlideStore.compile(input);
       try { writeLogLine('server', 'info', '[slide] compile', { id: m.id, template: m.template.id, pages: m.pages }); } catch (_) {}
       sendJson(res, { ok: true, manifest: m, url: '/slides/' + m.id + '/index.html' });
