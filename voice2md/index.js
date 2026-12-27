@@ -252,15 +252,24 @@ class Voice2mdController {
         if (!messages.length) throw accounts.bad('messages 不能为空');
         this._sseHead(res);
         let closed = false;
+        // 2026-12-27 第 9 批：浏览器“停止”= abort fetch 只断开 SSE；任务若继续跑会占并发位（重试排队超时）→ 断开即取消
+        let jobRef = null;
         const ping = setInterval(() => { if (!closed) { try { res.write(': ping\n\n'); } catch (_) { /* 已断开 */ } } }, 15000);
         if (ping.unref) ping.unref();
-        res.on('close', () => { closed = true; clearInterval(ping); });
+        res.on('close', () => {
+          closed = true; clearInterval(ping);
+          if (jobRef && ['queued', 'running'].includes(jobRef.status)) {
+            try { const r = this.llmJobs.cancel(jobRef.id); if (r.ok) this._log('info', '大模型调用已随连接断开取消：' + jobRef.id); } catch (_) { /* 忽略 */ }
+          }
+        });
         const send = (ev, obj) => { if (closed) return; try { res.write('event: ' + ev + '\ndata: ' + JSON.stringify(obj) + '\n\n'); } catch (_) { closed = true; } };
         send('remote', { remote: this._remoteView(this._clientInfo(req)), account: { id: acc.id, name: acc.name, type: acc.type, model: acc.settings && acc.settings.model } });
         const job = this.llmJobs.run({
           account: acc, kind: String(data.kind || 'chat').slice(0, 40), messages, maxTokens: data.maxTokens,
           onEvent: (ev, obj) => { send(ev, obj); if (ev === 'done' || ev === 'error') { clearInterval(ping); setTimeout(() => { if (!closed) { try { res.end(); } catch (_) { /* 忽略 */ } closed = true; } }, 30); } },
         });
+        jobRef = job;
+        if (closed && ['queued', 'running'].includes(job.status)) { try { this.llmJobs.cancel(job.id); } catch (_) { /* 忽略 */ } }
         void job;
       }));
       return true;

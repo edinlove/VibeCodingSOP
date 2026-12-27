@@ -7,8 +7,8 @@
 <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
 <link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
 <link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122701">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122703">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122801">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122802">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
@@ -125,11 +125,29 @@
         <span class="ds-preview-title">面向对象内容提示词 b（预览）</span>
         <span class="ds-preview-files" id="dsPreviewFiles"></span>
         <span class="fw-spacer"></span>
+        <!-- 2026-12-27 第 9 批后追加（Q11-7）：放大/还原，隐藏上方编辑区专注阅读 b；图标与样式同左侧“节点元数据”的“扩展编辑”（icon-expand-text.png + icon-btn expand-node-btn） -->
+        <button type="button" class="icon-btn expand-node-btn ds-preview-max" id="dsPreviewMax" title="放大（隐藏上方编辑区）" aria-label="放大（隐藏上方编辑区）" aria-pressed="false"><img src="assets/icon-expand-text.png" alt="放大" /></button>
         <button type="button" class="opt-icon-btn ds-preview-toggle" id="dsPreviewToggle" title="折叠/展开预览" aria-expanded="true"><img src="assets/icon-template-expand-up.png" alt=""></button>
         <button type="button" class="settings-close-btn" id="dsPreviewClose" title="关闭预览" aria-label="关闭">&#x2715;</button>
       </div>
       <div class="ds-preview-body" id="dsPreviewBody">
         <div class="ds-preview-main">
+          <!-- 2026-12-27 第 9 批（D-2）：调用大模型生成 c（多份 b 逐段生成 + 合并调用；只合并不改写；Slide 解析只提示） -->
+          <div class="ds-llm-box" id="dsLlmBox" hidden>
+            <div class="ds-llm-head">
+              <b id="dsLlmTitle">面向对象内容脚本 c（大模型生成）</b>
+              <span class="ds-muted" id="dsLlmProg"></span>
+              <span class="fw-spacer"></span>
+              <button type="button" class="ds-btn" id="dsLlmStop" hidden>停止</button>
+              <button type="button" class="ds-btn" id="dsLlmRetry" hidden>重新生成</button>
+              <button type="button" class="ds-btn" id="dsLlmRetryFail" hidden>重试</button>
+              <button type="button" class="ds-btn primary" id="dsLlmSaveC" disabled>保存 c.md 到工作目录</button>
+              <button type="button" class="ds-btn" id="dsLlmClose" title="收起（不保存）">收起</button>
+            </div>
+            <div class="ds-llm-info" id="dsLlmInfo"></div>
+            <div class="ds-llm-diag" id="dsLlmDiag"></div>
+            <pre class="ds-llm-text" id="dsLlmText"></pre>
+          </div>
           <div class="ds-diagnostics" id="dsDiagnostics"></div>
           <div class="ds-file-tabs" id="dsFileTabs"></div>
           <div class="md-preview-content ds-preview-content" id="dsPreviewContent"></div>
@@ -142,6 +160,12 @@
       <div class="ds-preview-actions">
         <span class="ds-muted" id="dsPreviewMsg"></span>
         <span class="fw-spacer"></span>
+        <!-- 2026-12-27 第 9 批（D-2）：文本模型 + 调用大模型生成 c（b 仍用“保存到工作目录”导出） -->
+        <label class="ds-llm-account" title="设置 → 大模型API → 文本处理中的账户（默认账户优先；选择会记住）">文本模型
+          <select id="dsLlmAccount" disabled><option value="">正在读取…</option></select>
+        </label>
+        <span class="ds-muted ds-llm-state" id="dsLlmState"></span>
+        <button type="button" class="ds-btn primary" id="dsLlmGenC" title="按“分段上限”把 b 逐份交给文本模型生成，再合并（只合并不改写）；确认后才写入工作目录">调用大模型生成 c</button>
         <button type="button" class="ds-btn" id="dsCopyAll">复制全文</button>
         <button type="button" class="ds-btn" id="dsOpenFolder" title="在运行服务的电脑上打开输出文件夹">打开文件夹</button>
         <button type="button" class="ds-btn primary" id="dsSaveFiles">保存到工作目录</button>
@@ -164,7 +188,15 @@
     <div class="ds-library" id="dsLibrary"><div class="empty-state">正在加载场景…</div></div>
   </div>
 
-  <!-- ========== 底部状态行（固定，始终可见） ========== -->
+  <!-- 2026-12-27 第 9 批后追加（Q11-3）：生成按钮行，位于固定信息栏的上一行（同 Optimization 的 .opt-ops-bar）；左侧是生成 / 保存提示（预览折叠时也可见） -->
+  <div class="ds-ops-bar" id="dsOpsBar">
+    <span class="ds-ops-msg" id="dsOpsMsg"></span>
+    <span class="fw-spacer"></span>
+    <button type="button" class="opt-btn opt-btn-primary" id="dsGenerate" title="组装面向对象内容提示词 b（VCSOP 不调用大模型；b 交给大模型生成面向对象内容脚本 c）">生成Deck（面向对象内容提示词）</button>
+    <button type="button" class="opt-btn opt-btn-secondary opt-cancel-btn" id="dsCancel" title="关闭 DeckScript 页面">取消</button>
+  </div>
+
+  <!-- ========== 底部状态行（固定，始终可见；只有状态，没有按钮） ========== -->
   <div class="opt-footer ds-footer" id="dsFooter">
     <div class="opt-footer-left" id="dsStatus">
       <span class="opt-stat">工作目录：<b id="dsStatDir">-</b></span>
@@ -173,10 +205,6 @@
       <span class="opt-stat">场景：<b id="dsStatScenario">自定义</b></span>
       <span class="opt-stat">输出目录：<b id="dsStatOut">加载中…</b></span>
       <span class="opt-stat" id="dsStatResultWrap" hidden>生成结果：<b id="dsStatResult"></b></span>
-    </div>
-    <div class="ds-footer-actions">
-      <button type="button" class="opt-btn opt-btn-secondary opt-cancel-btn" id="dsCancel" title="关闭 DeckScript 页面">取消</button>
-      <button type="button" class="opt-btn opt-btn-primary" id="dsGenerate" title="组装面向对象内容提示词 b（VCSOP 不调用大模型；b 交给大模型生成面向对象内容脚本 c）">生成Deck（面向对象内容提示词）</button>
     </div>
   </div>
 </div>

@@ -9,6 +9,8 @@ import { loadDeckRuleSources, validateDeckSelection, getCheckedWorkspaceFiles, g
 import { requestDelivery, renderDeliveryResult } from '../../core/delivery.js';
 import { setDeckPreviewExpanded } from './layout.js';
 import { getModelHint, bindModelHint, readModelHint, modelHintLabel } from '../../core/modelHint.js';
+// 2026-12-27 第 9 批（D-2）：导出提示词（a.md，不调用）+ 调用大模型生成 a.md（流式，确认后才写入 DeckScript 工作目录）
+import { fetchLlmStatus, fillAccountSelect, bindAccountSelect, llmStateText, accountLabel, buildAStages, runStages, fillActualModel, checkGenerationInfo, fmtChars } from '../../core/llmRun.js';
 let generating = false;
 let pending = null;
 let savedBundleId = null;
@@ -166,6 +168,7 @@ function resetPreviewState() {
   pending = null;
   savedBundleId = null;
   savedJsonFile = null;
+  closeLlmBox();
   const res = $('deckDeliveryResult'); if (res) { res.hidden = true; res.innerHTML = ''; }
   const status = $('deckPreviewStatus'); if (status) status.textContent = '确认后才写入 HistoryLog；取消不落盘。';
   const exp = $('deckPreviewExport'); if (exp) exp.disabled = true;
@@ -180,6 +183,170 @@ function closePreview() {
   const el = $('deckPreviewOverlay'); if (el) el.style.display = 'none';
   const content = $('deckPreviewContent'); if (content) content.innerHTML = '';
   resetPreviewState();
+}
+
+// ---------- 第 9 批（D-2）：文本模型 ----------
+let llmStatus = null;
+let llm = null; // { ctrl, running, status, text, model, info, error, saved, startedAt, result }
+function postJson(url, body) {
+  return fetch(url, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+    .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) { const e = new Error(j.message || j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; }));
+}
+async function refreshLlmAccounts() {
+  try {
+    llmStatus = await fetchLlmStatus();
+    fillAccountSelect($('deckLlmAccount'), llmStatus);
+  } catch (e) {
+    llmStatus = { accounts: [], remote: null, loadError: e.message };
+    const s = $('deckLlmState'); if (s) s.textContent = '读取文本模型失败：' + e.message;
+  }
+  updateLlmControls();
+}
+function llmReady() { return !!(llmStatus && llmStatus.accounts && llmStatus.accounts.some(a => a.ready) && (!llmStatus.remote || llmStatus.remote.allowed !== false)); }
+function updateLlmControls() {
+  const gen = $('deckLlmGenerate'), exp = $('deckExportPrompt'), st = $('deckLlmState');
+  if (!gen) return;
+  const running = !!(llm && llm.running);
+  const can = llmReady();
+  gen.disabled = !can || !pending || running;
+  gen.title = can ? '调用文本模型生成全量内容脚本 a.md（流式、可取消；确认后才写入 DeckScript 工作目录）' : (llmStatus && !llmStatus.loadError ? llmStateText(llmStatus) : '正在读取文本模型…');
+  exp.disabled = !pending || running;
+  if (st && !(llmStatus && llmStatus.loadError)) st.textContent = llmStatus ? llmStateText(llmStatus) : '正在读取文本模型…';
+}
+function deckBaseName() {
+  return String(S.currentFileName || (S.currentTree && S.currentTree.title) || '未命名').replace(/\.md$/i, '');
+}
+function journalEntries(entries) {
+  try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'UPDATE_JOURNAL', entries, selectedNodeIds: S.selectedNodeIds || [] }, '*'); } catch (_) { /* 忽略 */ }
+}
+function setProg(text) { const el = $('deckLlmProg'); if (el) el.textContent = text; }
+let llmRaf = 0;
+function scheduleLlmText() {
+  if (llmRaf) return;
+  llmRaf = requestAnimationFrame(() => {
+    llmRaf = 0;
+    const pre = $('deckLlmText'); if (!pre || !llm) return;
+    const nearBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 60;
+    pre.textContent = llm.text;
+    if (nearBottom) pre.scrollTop = pre.scrollHeight;
+    // 结束时的最后一次 scheduleLlmText 不能覆盖“完成 / 已取消”状态行
+    if (llm.running) setProg('生成中… 已收 ' + fmtChars(llm.text.length) + (llm.startedAt ? ' · ' + Math.round((Date.now() - llm.startedAt) / 1000) + ' 秒' : ''));
+  });
+}
+function closeLlmBox() {
+  if (llm && llm.running && llm.ctrl) { try { llm.ctrl.abort(); } catch (_) { /* 忽略 */ } }
+  llm = null;
+  const box = $('deckLlmBox'); if (box) box.hidden = true;
+  const pre = $('deckLlmText'); if (pre) pre.textContent = '';
+  ['deckLlmProg', 'deckLlmInfo', 'deckLlmDiag'].forEach(id => { const el = $(id); if (el) { el.textContent = ''; el.innerHTML = ''; } });
+  const stop = $('deckLlmStop'); if (stop) stop.hidden = true;
+  const retry = $('deckLlmRetry'); if (retry) retry.hidden = true;
+  const save = $('deckLlmSave'); if (save) save.disabled = true;
+  updateLlmControls();
+}
+function renderLlmInfo(extra) {
+  const el = $('deckLlmInfo'); if (!el || !llm) return;
+  const sel = $('deckLlmAccount');
+  const acc = llmStatus && llmStatus.accounts ? llmStatus.accounts.find(a => a.id === sel.value) : null;
+  const parts = [];
+  parts.push('账户：' + escapeHtml(accountLabel(acc) || '默认文本模型'));
+  if (llm.model) parts.push('实际模型：' + escapeHtml(llm.model));
+  if (extra) parts.push(extra);
+  el.innerHTML = parts.join(' · ');
+}
+function renderLlmDiag(notes, ok) {
+  const el = $('deckLlmDiag'); if (!el) return;
+  // “已用 API 返回的模型名填入”是说明不是警告（ok 时显示绿色勾，说明用灰字）
+  const isNote = n => /^已用 API 返回的模型名填入/.test(n);
+  el.innerHTML = (ok ? '<div class="deck-check-ok">✔ 附录 D 已填写</div>' : '') + (notes || []).map(n => (isNote(n) ? '<div class="ds-muted">' + escapeHtml(n) + '</div>' : '<div class="fm-hint">⚠ ' + escapeHtml(n) + '</div>')).join('');
+}
+async function startLlmGenerate() {
+  if (!pending || !llmReady() || (llm && llm.running)) return;
+  const stages = buildAStages(pending.md, '全量内容脚本 a');
+  if (!stages.length) { showToast('提示词为空，无法调用', 5000); return; }
+  const ctrl = new AbortController();
+  llm = { ctrl, running: true, status: 'running', text: '', model: '', startedAt: Date.now(), result: null, saved: null, error: '' };
+  const box = $('deckLlmBox'); box.hidden = false;
+  $('deckLlmText').textContent = ''; $('deckLlmDiag').innerHTML = '';
+  renderLlmInfo();
+  $('deckLlmStop').hidden = false; $('deckLlmRetry').hidden = true; $('deckLlmSave').disabled = true;
+  setProg('生成中… 已收 0 字');
+  updateLlmControls();
+  const res = await runStages({
+    accountId: $('deckLlmAccount').value || undefined,
+    kind: 'deck-a',
+    stages,
+    signal: ctrl.signal,
+    onChunk: c => { if (!llm || llm.ctrl !== ctrl) return; llm.text = c.text; scheduleLlmText(); },
+  });
+  if (!llm || llm.ctrl !== ctrl) return; // 已被收起 / 新一次生成取代
+  llm.running = false;
+  $('deckLlmStop').hidden = true;
+  const sec = Math.round((Date.now() - llm.startedAt) / 1000);
+  if (res.cancelled) {
+    llm.status = 'cancelled';
+    setProg('已取消（已收 ' + fmtChars(llm.text.length) + '，未保存）');
+    renderLlmInfo('已取消');
+    $('deckLlmRetry').hidden = false;
+    showToast('已取消：未保存。', 5000);
+  } else if (res.error) {
+    llm.status = 'error'; llm.error = res.error;
+    setProg('失败：' + res.error);
+    renderLlmInfo('用时 ' + sec + ' 秒');
+    $('deckLlmRetry').hidden = false;
+    showToast('调用大模型失败：' + res.error, 7000);
+  } else {
+    const r0 = res.results[0] || { text: llm.text };
+    const f = fillActualModel(r0.text, res.model || r0.model);
+    llm.text = f.text; llm.model = res.model || r0.model || '';
+    llm.result = { text: f.text, record: r0.record || '', usage: r0.usage || null };
+    llm.status = 'done';
+    scheduleLlmText();
+    setProg('完成 · ' + fmtChars(llm.text.length) + ' · ' + sec + ' 秒（未保存）');
+    const u = r0.usage;
+    renderLlmInfo((u ? 'tokens ' + (u.prompt || 0) + '/' + (u.completion || 0) + '/' + (u.total || 0) + ' · ' : '') + '用时 ' + sec + ' 秒');
+    const c = checkGenerationInfo(llm.text, f.filled);
+    renderLlmDiag(c.notes, c.ok);
+    $('deckLlmSave').disabled = false;
+    $('deckLlmRetry').hidden = false;
+  }
+  updateLlmControls();
+}
+async function saveLlmA() {
+  if (!llm || llm.status !== 'done' || llm.saved) return;
+  const btn = $('deckLlmSave'); btn.disabled = true; btn.textContent = '保存中…';
+  try {
+    const r = await postJson('/api/deckscript/output', {
+      kind: 'a', base: deckBaseName(), content: llm.text,
+      meta: { model: llm.model, records: llm.result && llm.result.record ? [llm.result.record] : [], source: 'prompt-optimization' }
+    });
+    llm.saved = r.file;
+    const status = $('deckPreviewStatus');
+    if (status) status.textContent = 'a.md 已保存：' + r.file.name + ' → ' + r.file.dir + '；Journal 已追加（请在主页面保存）。';
+    showToast('a.md 已保存：' + r.file.name + '（' + r.file.dir + '）', 7000);
+    journalEntries([{ fileName: r.file.name, filePath: r.file.rel }]);
+    btn.textContent = '已保存';
+  } catch (e) {
+    showToast('保存 a.md 失败：' + e.message, 7000);
+    btn.textContent = '保存 a.md 到工作目录';
+    btn.disabled = false;
+  }
+}
+async function exportPrompt() {
+  if (!pending) return;
+  const btn = $('deckExportPrompt'); btn.disabled = true; btn.textContent = '导出中…';
+  try {
+    const r = await postJson('/api/deckscript/output', { kind: 'a', base: deckBaseName(), content: pending.md, meta: { source: 'export' } });
+    const status = $('deckPreviewStatus');
+    if (status) status.textContent = '提示词已导出：' + r.file.name + ' → ' + r.file.dir + '；Journal 已追加（请在主页面保存）。';
+    showToast('提示词已导出：' + r.file.name + '（可粘贴给本项目没配置的模型；不调用大模型）', 7000);
+    journalEntries([{ fileName: r.file.name, filePath: r.file.rel }]);
+  } catch (e) {
+    showToast('导出提示词失败：' + e.message, 7000);
+  } finally {
+    btn.textContent = '导出提示词（a.md）';
+    updateLlmControls();
+  }
 }
 async function generateDeck() {
   if (generating) return;
@@ -205,6 +372,7 @@ async function generateDeck() {
     // 每次生成默认展开预览；用户可折叠预览查看 Library 规则栈，再展开回来。
     setDeckPreviewExpanded(true);
     revealPreviewEnd();
+    updateLlmControls();
   } catch (e) { showToast('Deck 生成失败：' + e.message, 6000); }
   finally { generating = false; }
 }
@@ -249,6 +417,17 @@ export function bindDeckOutputEvents() {
   // 目标模型下拉：change 即存 localStorage，下次生成读取
   bindModelHint($('deckModelHint'), $('deckModelHintCustom'));
   $('deckBtn').addEventListener('click', generateDeck);
+  // 第 9 批（D-2）：文本模型下拉 / 导出提示词 / 调用大模型生成 a.md
+  bindAccountSelect($('deckLlmAccount'));
+  $('deckExportPrompt').addEventListener('click', exportPrompt);
+  $('deckLlmGenerate').addEventListener('click', startLlmGenerate);
+  $('deckLlmStop').addEventListener('click', () => { if (llm && llm.ctrl) { setProg('正在停止…'); try { llm.ctrl.abort(); } catch (_) { /* 忽略 */ } } });
+  $('deckLlmRetry').addEventListener('click', startLlmGenerate);
+  $('deckLlmSave').addEventListener('click', saveLlmA);
+  $('deckLlmClose').addEventListener('click', closeLlmBox);
+  $('deckPreviewCancel').addEventListener('click', () => { closeLlmBox(); });
+  $('deckPreviewClose').addEventListener('click', () => { closeLlmBox(); });
+  refreshLlmAccounts();
   $('deckPreviewConfirm').addEventListener('click', confirmDeck);
   $('deckPreviewExport').addEventListener('click', generateDelivery);
   $('deckPreviewCancel').addEventListener('click', closePreview);

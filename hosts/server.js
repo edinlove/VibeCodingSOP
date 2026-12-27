@@ -3293,6 +3293,48 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // 2026-12-27 第 9 批（D-2）：“调用大模型生成”的 a.md / c.md 保存到面向对象脚本工作目录。
+  // Q5 A：a 落 DeckScript 工作目录；c 同目录（Slide 输入目录留空时跟随它，可直接在 Slide 页选择）。
+  // 不覆盖：同名自动加 -2、-3（与 b 的保存规则一致）；文件名只取 basename 并去掉 Windows 非法字符；时间戳用服务端本机时间。
+  // meta.records：本次调用在 historylog/llm/*.md 的记录（绝对路径）→ 在记录末尾追加“已保存为”引用（10.4“HistoryLog 留引用”），不含 Key。
+  if (urlPath === '/api/deckscript/output' && req.method === 'POST') {
+    readBodyJson(req, res, 8 * 1024 * 1024, data => {
+      const kind = data.kind === 'c' ? 'c' : 'a';
+      const content = String(data.content == null ? '' : data.content);
+      if (!content.trim()) { const e = new Error('内容为空，未保存'); e.status = 400; throw e; }
+      if (content.length > 6 * 1024 * 1024) { const e = new Error('内容过大（超过 6 MB），未保存'); e.status = 413; throw e; }
+      const stamp = DeckScriptGen.stampNow(new Date());
+      const base = DeckScriptGen.sanitizeSegment(String(data.base || '未命名'), 60) || '未命名';
+      const defName = base + (kind === 'c' ? '-面向对象内容-' : '-全量内容-') + stamp + '.md';
+      let name = String(data.name || '').split(/[\\/]/).pop();
+      name = name.replace(/[\x00-\x1f\x7f<>:"|?*]/g, '').trim();
+      if (!name || name === '.md') name = defName;
+      if (!/\.md$/i.test(name)) name += '.md';
+      if (name.length > 160) name = name.slice(0, 157).replace(/\.md$/i, '') + '.md';
+      const dir = deckscriptRoot().root;
+      fs.mkdirSync(dir, { recursive: true });
+      let target = path.join(dir, name); let n = 2;
+      while (fs.existsSync(target)) { target = path.join(dir, name.replace(/\.md$/i, '') + '-' + n + '.md'); n++; }
+      const tmp = target + '.tmp-' + process.pid + '-' + Date.now();
+      fs.writeFileSync(tmp, content);
+      fs.renameSync(tmp, target);
+      const rel = path.relative(DATA_ROOT, target).replace(/\\/g, '/');
+      const meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
+      const records = [];
+      (Array.isArray(meta.records) ? meta.records.slice(0, 16) : []).forEach(rp => {
+        try {
+          const abs = path.resolve(String(rp || ''));
+          const llmDir = path.resolve(path.join(HISTORY_DIR, 'llm'));
+          if (!abs.startsWith(llmDir + path.sep) || !fs.existsSync(abs)) return;
+          fs.appendFileSync(abs, '\n> 本记录的输出已保存为：`' + rel + '`（' + (kind === 'c' ? '面向对象内容脚本 c' : '全量内容脚本 a') + '）\n');
+          records.push(abs.replace(/\\/g, '/'));
+        } catch (_) { /* 引用失败不影响保存 */ }
+      });
+      try { writeLogLine('server', 'info', '[deckscript] output', { kind, name: path.basename(target), chars: content.length, model: String(meta.model || '').slice(0, 120) }); } catch (_) {}
+      sendJson(res, { ok: true, kind, file: { name: path.basename(target), path: target.replace(/\\/g, '/'), rel, chars: content.length, dir: dir.replace(/\\/g, '/') }, records });
+    });
+    return;
+  }
 
   // ===== 2026-12-25 阶段 C（Slide）：确定性编译（c.md → vcsop-slide-json/1 → 模板渲染），不调用大模型 =====
   // 数据：<数据目录>/vcsop/slides/<id>/{manifest.json,data/slide.json,data/edits.json,deck/,deck.zip}；删除移到 backups/slides/。
@@ -3301,8 +3343,12 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (urlPath === '/api/slide/parse' && req.method === 'POST') {
-    readBodyJson(req, res, 64 * 1024, data => {
-      const r = SlideStore.parseScript(data.dir, data.rel, {});
+    // 2026-12-27 第 9 批（D-2）：DeckScript 页“调用大模型生成 c”在保存前用 Slide 解析器诊断（只提示，不阻断）。
+    // 传 {text} 时直接解析文本（不落盘）；传 {dir, rel} 时读取文件（原用法）。
+    readBodyJson(req, res, 8 * 1024 * 1024, data => {
+      const r = typeof data.text === 'string'
+        ? SlideStore.parseText(data.text, { name: String(data.name || '（未保存）').slice(0, 200) })
+        : SlideStore.parseScript(data.dir, data.rel, {});
       sendJson(res, { ok: r.ok, diagnostics: r.diagnostics, slide: r.slide, meta: r.meta, stats: r.stats, source: r.source });
     });
     return;

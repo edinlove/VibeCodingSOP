@@ -351,10 +351,10 @@ test('批次1 ②：DeckScript 页签① 分为 #dsTop（工作目录+配置）�
   assert.match(css, /\.ds-library-page \{[^}]*overflow-y: auto/, '页签② 仍整页滚动');
   assert.match(css, /\.ds-top \{[^}]*overflow-y: auto/, '#dsTop 框内滚动');
   assert.match(css, /\.ds-preview\.is-expanded \{[^}]*flex: 1 1 0/, '展开时占下半区');
-  assert.match(css, /#dsPageEditor:has\(> \.ds-preview\.is-expanded:not\(\[hidden\]\)\) > #dsTop/, '预览展开时上半区占 2/3');
+  assert.match(css, /#dsPageEditor:has\(> \.ds-preview\.is-expanded:not\(\[hidden\]\)\) > #dsTop \{ flex: 1 1 0; \}/, '预览展开时上半区与预览 1:1（2026-12-27 第 9 批后 Q11-4）');
   assert.match(css, /\.opt-footer\.ds-footer \{[^}]*position: fixed/, '状态行与生成按钮固定在底部');
   assert.match(css, /\.ds-preview-head \.settings-close-btn \{/, 'settings-close-btn 样式');
-  assert.match(html, /styles\/deckscript\.css\?v=2026122703/, 'deckscript.css 改后 ?v= 已更新');
+  assert.match(html, /styles\/deckscript\.css\?v=2026122802/, 'deckscript.css 改后 ?v= 已更新');
 });
 test('批次1 ②：renderPreview 不再 scrollIntoView；展开/折叠/关闭/标题行点击/Esc 行为同 Optimization', () => {
   const js = read('src/pages/deckscript/editor.js');

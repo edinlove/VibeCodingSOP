@@ -338,7 +338,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const refreshAt = wsHeader.indexOf('id="refreshWorkspaceBtn"'), toggleAt = wsHeader.indexOf('id="workspaceSectionToggle"');
   assert.ok(refreshAt > -1 && refreshAt < toggleAt, '刷新按钮在折叠按钮左边');
   assert.match(wsHeader.slice(refreshAt, toggleAt), /icon-refresh\.png/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122703/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122801/);
   const cssMain = fs.readFileSync(path.join(__dirname, '../styles/main.css'), 'utf8');
   assert.match(cssMain, /\.settings-panel #libCfgList\s*\{\s*max-height\s*:\s*none/, 'Library 分组配置完整展示');
   const wsSrc = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8');
@@ -732,7 +732,7 @@ test('L10：主指令/补充规则结果逐行排列；预览块带折叠/展开
   const html = read('prompt-optimization.html');
   assert.match(html, /id="deckPreviewToggle" aria-expanded="true" aria-controls="deckPreviewPanel"/);
   assert.match(html, /id="deckPreviewClose"/);
-  assert.match(html, /<div id="deckPreviewPanel" class="deck-preview-panel">[\s\n]*<div class="framework-modal-body deck-preview-body">[\s\n]*<div id="deckPreviewContent"><\/div>[\s\n]*<div class="deck-delivery-result" id="deckDeliveryResult" hidden><\/div>[\s\n]*<\/div>[\s\n]*<div class="framework-modal-footer">/, '标题行与按钮行保持原位');
+  assert.match(html, /<div id="deckPreviewPanel" class="deck-preview-panel">[\s\n]*<div class="framework-modal-body deck-preview-body">[\s\n]*<!--[\s\S]*?-->[\s\n]*<div class="deck-llm-box" id="deckLlmBox" hidden>[\s\S]*?<div id="deckPreviewContent"><\/div>[\s\n]*<div class="deck-delivery-result" id="deckDeliveryResult" hidden><\/div>[\s\n]*<\/div>[\s\n]*<div class="framework-modal-footer">/, '标题行与按钮行保持原位');
   assert.match(tail, /\.deck-preview-block\.is-collapsed \.deck-preview-panel \{ display:none !important; \}/);
   const out = read('src/pages/prompt-optimization/deckOutput.js');
   assert.match(out, /setDeckPreviewExpanded\(true\);/, '每次生成默认展开');

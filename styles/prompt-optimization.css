@@ -1013,3 +1013,22 @@ body { min-height:100vh; overflow-y:auto; }
 .opt-model-hint input { width: 200px; }
 .opt-model-hint select:focus, .opt-model-hint input:focus { border-color: #4a90d9; }
 .opt-model-hint [hidden] { display: none !important; }
+
+/* 2026-12-27 第 9 批（D-2）：Prompt → Deck“调用大模型生成 a.md”（流式预览区 + 页脚文本模型选择） */
+.deck-llm-box { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 46%; min-height: 120px; margin: 0 0 8px 0; border: 1px solid #5a6a7a; border-radius: 4px; background: #1b1f24; }
+.deck-llm-box[hidden] { display: none !important; }
+.deck-llm-head { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 1px solid #333; font-size: 12px; flex: 0 0 auto; }
+.deck-llm-head b { color: #e8e8e8; }
+.deck-llm-head button { background: #222; border: 1px solid #777; color: #ddd; border-radius: 3px; padding: 3px 8px; font-size: 12px; cursor: pointer; }
+.deck-llm-head button.primary { background: #2c3a4a; border-color: #6c9; color: #fff; }
+.deck-llm-head button:disabled { opacity: .45; cursor: not-allowed; }
+.deck-llm-head button[hidden] { display: none !important; }
+.deck-llm-info, .deck-llm-diag { flex: 0 0 auto; padding: 2px 8px; font-size: 11px; color: #a9b4bf; }
+.deck-llm-diag:empty, .deck-llm-info:empty { display: none; }
+.deck-llm-diag .deck-check-ok { color: #7fd18a; }
+.deck-llm-diag .fm-hint { color: #e0b050; }
+.deck-llm-text { flex: 1 1 auto; min-height: 60px; margin: 0; padding: 6px 8px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.5 Consolas, "Courier New", monospace; color: #d6d6d6; background: #14171a; border-top: 1px solid #2a2a2a; }
+.deck-preview-block .framework-modal-footer .deck-llm-account { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #b8b8b8; white-space: nowrap; flex: 0 0 auto; }
+.deck-llm-account select { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 3px 5px; max-width: 200px; }
+.deck-preview-block .framework-modal-footer .deck-llm-state { flex: 0 1 auto; font-size: 11px; color: #e0b050; }
+.deck-preview-block .framework-modal-footer .deck-llm-state:empty { display: none; }

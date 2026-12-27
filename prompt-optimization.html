@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122703">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122801">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122322">
 </head>
 <body>
@@ -259,11 +259,33 @@
         </div>
         <div id="deckPreviewPanel" class="deck-preview-panel">
           <div class="framework-modal-body deck-preview-body">
+            <!-- 2026-12-27 第 9 批（D-2）：调用大模型生成 a.md（流式；确认后才写入 DeckScript 工作目录） -->
+            <div class="deck-llm-box" id="deckLlmBox" hidden>
+              <div class="deck-llm-head">
+                <b id="deckLlmTitle">调用大模型生成 a.md</b>
+                <span class="fm-muted" id="deckLlmProg"></span>
+                <span class="fw-spacer"></span>
+                <button type="button" id="deckLlmStop" hidden>停止</button>
+                <button type="button" id="deckLlmRetry" hidden>重新生成</button>
+                <button type="button" class="primary" id="deckLlmSave" disabled>保存 a.md 到工作目录</button>
+                <button type="button" id="deckLlmClose" title="收起（已生成内容保留在记录里；不保存）">收起</button>
+              </div>
+              <div class="deck-llm-info" id="deckLlmInfo"></div>
+              <div class="deck-llm-diag" id="deckLlmDiag"></div>
+              <pre class="deck-llm-text" id="deckLlmText"></pre>
+            </div>
             <div id="deckPreviewContent"></div>
             <div class="deck-delivery-result" id="deckDeliveryResult" hidden></div>
           </div>
           <div class="framework-modal-footer">
             <span class="fm-muted" id="deckPreviewStatus">确认后才写入 HistoryLog；取消不落盘。</span>
+            <!-- 2026-12-27 第 9 批（D-2）：文本模型选择 + 导出提示词（不调用）/ 调用大模型生成 a.md -->
+            <label class="deck-llm-account" title="设置 → 大模型API → 文本处理中的账户（默认账户优先；选择会记住）">文本模型
+              <select id="deckLlmAccount" disabled><option value="">正在读取…</option></select>
+            </label>
+            <span class="fm-muted deck-llm-state" id="deckLlmState"></span>
+            <button type="button" id="deckExportPrompt" title="把这份“Deck 全量内容提示词”另存为 .md 到面向对象脚本工作目录（给本项目没配置的模型用；不调用大模型）">导出提示词（a.md）</button>
+            <button type="button" id="deckLlmGenerate" title="调用文本模型生成全量内容脚本 a.md（流式、可取消；确认后才写入工作目录）">调用大模型生成 a.md</button>
             <button type="button" id="deckPreviewExport" disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
             <button type="button" id="deckPreviewCancel">取消</button>
             <button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button>

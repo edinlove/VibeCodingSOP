@@ -449,7 +449,8 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 | **7（已完成 2026-12-27）** | C-4 C 按字段编辑（抽屉 + field op + 服务端重建 + 版式规则按 9.3 = A+B+C） | 9.3 决策；C-5 完成后卡片布局已定 | 约 2–2.25 天 | 见 9.6：348/348、frontend-build 3/3、三构建 + check 0、CDP 两引擎 0 异常 |
 | **7 之后性能修复（已完成 2026-12-27）** | 首帧网格 + 面板打开慢（悬停预取 iframe、空闲只预载 plab） | 见 9.7 | — | 356/356、三构建 + check 0、CDP 0 异常 |
 | **8（已完成 2026-12-27）** | D-1 文本模型接入（DeepSeek / 千问 / 智谱 GLM / Kimi / OpenAI 兼容，流式 + 取消，远程档位）+ D-4 底层（分段、任务表、调用记录）；D-2 放第 9 批 | 第 10 节 10.1 / 10.7 决策 | 约 1.75 天 | 见 10.5.1：371/371、三构建 + check 0、CDP（mock，不花费用）0 异常 |
-| 之后 | 第 9 批 = D-2 各页面“直接生成” + 只导出提示词（10.6）；仍保留：Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令） | | | |
+| **9（已完成 2026-12-27）** | D-2 各页面“直接生成” + 只导出提示词（10.6）；Q5 A、Q10 A | 第 8 批（D-1 + D-4） | 约 1.5 天 | 见 10.6.1：379/379、三构建 + check 0、CDP（mock，不花费用）0 异常 |
+| 之后 | 仍保留：Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令） | | | |
 
 每批结束仍按惯例：全量测试、`build / build:vscode / build:obsidian / check:package-assets`、CDP 验收、AGENTS.md 记录；不提交、不发布；不 kill 14729（只读访问；临时服务另起端口，收尾停止）。
 
@@ -492,7 +493,7 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 
 **如果用户浏览器仍然慢**：先用无痕窗口或禁用扩展测试；在 Chrome 地址栏打开 chrome://net-export 录一段，看请求是否经过代理；VS Code、Manus 等占满 CPU 时，Chrome 处理 300 KB 脚本和 300 多个请求会明显变慢。
 
-## 10. 阶段 D 立项方案（2026-12-27 15:40 决策完成；第 8 批 = D-1 + D-4 底层已实施 16:20，见 10.5.1；第 9 批待指令）
+## 10. 阶段 D 立项方案（2026-12-27 15:40 决策完成；第 8 批 = D-1 + D-4 底层已实施 16:20，见 10.5.1；第 9 批 = D-2 已实施 17:15，见 10.6.1）
 
 > 背景：阶段 C 方案 Q15 选 A“阶段 D 立项时重新出方案”；第 5 批保留的 D-1/D-2/D-4 即本方案的三项（D-3 余额/用量/费用估算已于 12:31 取消）。阶段 C 第 8 节“移交阶段 D 的大模型清单”是本方案的输入。
 
@@ -604,6 +605,35 @@ SSE 事件：`remote`（来源分类与是否放行）→ `queued` → `start{jo
 | Slide | 不直接调模型；从工作目录选 c 编译即可 | — |
 | 任务区 | 进度（段 2/5、已收 12,340 字）、取消、失败重试、最近调用记录（HistoryLog） | 复用第 8 批任务表 |
 
+### 10.6.1 第 9 批实施记录（2026-12-27，D-2 直接生成 + 只导出提示词，已实施）
+
+用户“已配置真实 DeepSeek，测试通过，可以开始第 9 批”。按 10.6 与 10.4 实施：每个生成提示词的页面都同时保留两条路——**“导出提示词（.md）”不调用任何模型**（没配模型也能用，拿去粘贴给本项目没配置过的模型），**“调用大模型生成”**走第 8 批的 /api/llm/chat（流式、可取消），确认后才写入文件。
+
+**公共运行器** `src/core/llmRun.js`（新；纯函数与运行逻辑不依赖 DOM，Node 测试直接执行）：`pickLlmAccount`（记住的选择 → 默认 → 首个就绪）、`accountLabel`、`llmStateText`（未配置 / 远程不允许的提示文案）、`fetchLlmStatus`、`fillAccountSelect / bindAccountSelect`（记 localStorage `vcsop.llm.account`，两页共用，与“目标模型”`vcsop.deck.modelHint` 无关）；`buildAStages`（a 单段）、`buildCStages`（b 的各 part 按序号逐段调用，多于一份才追加“合并”阶段）、`assembleMessages`（合并指令 + 各段输出原文，代码围栏转义；要求“只按顺序合并、去重、统一编号，不改写正文；文末只保留一份附录 D”，Q10 A）、`runStages`（从第 startAt 段续跑、复用前段结果；中止时保留已完成段）、`cancelJob`；`fillActualModel`（把附录 D 里“实际模型：<占位>”换成 API 返回的 `model`，不靠大模型自报；已填 / 无附录原样返回）、`checkGenerationInfo`（逐项提示：没有附录 D / 仍是占位 / 为空 / 已用 API 模型名填入）。
+
+**Prompt 页（Optimization → Deck 全量内容提示词预览页脚）**：新增“文本模型”下拉 + “导出提示词（a.md）”+“调用大模型生成 a.md”。导出：不调用模型，写 `<DeckScript 工作目录>/<导图名>-全量内容-<YYYYMMDD-HHmmss>.md`（不覆盖，重名加 -2、-3），同时向主页面发 `UPDATE_JOURNAL`（filePath 为相对数据目录的路径，主页面保存后进入 Journal / HistoryLog 引用）；没有文本模型时导出仍可用，生成按钮禁用并提示“设置 → 大模型API → 新增账户 → 文本处理”。生成：点按钮后在该模块下方展开大模型区（与 Optimization 生成预览一致，模块标题始终可见；重新生成 Deck 预览时自动收起），逐字流式显示、进度“生成中… 已收 N 字 · X 秒”，停止 → “已取消（已收 N 字，未保存）”并出现“重试”；完成 → “完成 · N 字 · X 秒（未保存）”，绿色“✔ 附录 D 已填写”，说明行“已用 API 返回的模型名填入”用灰字（不是警告）；“保存 a.md 到工作目录”确认后才落盘，状态行写明文件名、目录与“Journal 已追加（请在主页面保存）”。
+
+**DeckScript 页（面向对象脚本编辑 → b 预览页脚）**：新增“文本模型”下拉 + “调用大模型生成 c”。每次点击都先按当前选择重新 dryRun 生成 b（不写文件），避免用了旧预览；b 有多份时逐段调用并显示“第 i / N 段 · 正在生成：…”，全部完成后用合并指令再调用一次，结果再做一次 Slide 解析诊断（`/api/slide/parse` 文本模式，只提示、不阻止保存：通过 → “Slide 解析通过：N 章 · M 页 · 标题（K 条提示）”，阻断项红色列出，附录 D 等说明行另计）；失败显示“失败：原因”，“重试”从失败段续跑（前段保留），“重新生成”从头开始；保存为 `<源 a 基名>-面向对象内容-<时间戳>.md` 并刷新文件树（保存后可在 Slide 页直接选择）。
+
+**服务端**：`POST /api/deckscript/output`（8 MB；`{kind:'a'|'c', base, content, meta:{model, records[]}}`；默认名 `<base>-全量内容-<stamp>.md` / `<base>-面向对象内容-<stamp>.md`，base 清洗非法字符、空格转 -、防路径穿越；同名不覆盖；records 只接受 `historylog/llm/` 下真实存在的记录文件，并在这份记录末尾追加“本记录的输出已保存为：`<相对路径>`（全量内容脚本 a / 面向对象内容脚本 c）”，便于 HistoryLog 回溯）；`POST /api/slide/parse` 新增 `{text, name}` 文本模式（不落盘，`SlideStore.parseText`），原有文件模式不变。
+
+**停止即取消（CDP 发现的真问题）**：浏览器“停止”只 abort fetch、断开 SSE，服务端大模型任务继续跑到结束，占着并发 1 → 重试要排队 39 秒。修法两层：① 前端 `runStages` 从 `queued/start` 事件记下 `job.id`，signal 中止时调 `cancelJob`（POST `/api/llm/cancel {jobId}`，同源 + `x-vcsop-api: 1`，失败不影响本地“已取消”）；② 服务端 `/api/llm/chat` 的 `res.on('close')` 里，任务仍处于 queued / running 就取消（关页、刷新同样释放并发位）。取消后 `/api/llm/jobs` 里该任务状态为 cancelled，已收字数停在中止时的值。
+
+**踩坑**：
+
+- 合并阶段的 `stageMessages` 原本直接返回字符串 → 请求 messages 为空，服务端 400“messages 不能为空”；改为 `[{role:'user', content}]`（测试已覆盖）。
+- Prompt 页完成时的最后一次 rAF 刷新把“完成 · …”覆盖成“已收 N 字”，改为只有运行中才更新进度行；取消后也显示“重试”。
+- DeckScript 预览页每次重新 dryRun 后要 `closeLlmBox()`，否则会看到上一轮的 c 与旧账户名。
+- saveLlmC 文件名取“已选源 a”的基名（多选时第一个），而不是内部 dryRun 文件名。
+- CDP 脚本用 `/__hits` 计数判断“导出不调用模型”时，计数请求本身也会被记入 → 改为只数 `/chat/completions`。
+- CSS：`.ds-preview-actions .ds-muted{flex:1 1 200px}` 会把状态行撑开，大模型区状态单独设 `flex:0 1 auto`；`prompt-optimization.css / deckscript.css` 的 `?v=` → 2026122801（slide.html、voice2md.html 一并同步）。
+
+**测试**：新增 `test/deck-llm.test.js` 8 项：① 账户选择与状态文案；② 分段（a 单段、c part 排序、多段才合并、合并消息带各段原文与“只合并不改写”、围栏转义）；③ 附录 D 实际模型替换与自检提示；④ runStages 端到端（mock OpenAI 兼容 + 真实 /api/llm/chat：a 流式、c 两段 + 合并、续跑只调剩余段、开始前已中止）；⑤ 停止即取消（慢速 mock 中止后服务端 cancelled 且未跑完、重试立即完成、cancelJob 的 URL / 方法 / header / body）；⑥ /api/deckscript/output（默认名、清洗、不覆盖 -2、未命名、记录末尾追加、非法记录忽略、400 / 413）；⑦ /api/slide/parse 文本与文件两种模式；⑧ 前端静态装配与 `?v=`。`package.json` scripts.test 末尾加 `test/deck-llm.test.js`。
+
+**验收**：全量 `npm test` **379/379**；`build`（dist/index.html 540.76 kB，主 chunk index-BVLKo5tc.js 342,134 B）、`build:vscode`（VSIX 1.0.33，12975.7 KB）、`build:obsidian`（393 文件）、`check:package-assets` 均 0。CDP（`tmp/llm-mock.js` 14790 + 14797 `--skip-build` + `tmp/d9-work` 伪数据；脚本 `tmp/d9-cdp.js`）：DeckScript 单段（完成 572 字，Slide 解析 2 章 9 页，实际模型 mock-pro，保存 `d9-a-面向对象内容-*.md`）→ 长文按 20000 字上限分 2 段 + 合并（合并请求带各段输出，结果“合并后”，保存后 Slide 页可选）→ 慢速账户停止（“已取消…可重试”，服务端任务 cancelled、active 0，重试 38 秒 = 慢速 mock 本身速度，无排队）→ 关闭预览收起大模型区；Prompt 页导出提示词 a.md（4695 字，含生成信息与“文末必须追加 附录 D”，mock 调用数为 0）→ 慢速流式 → 停止（显示重试）→ 重试完成（附录 D 实际模型 mock-slow）→ 保存 `Paulo-全量内容-*.md` 并进入主页面 Journal → 关闭预览。调用记录 8 份，其中 5 份带“本记录的输出已保存为”。0 console 错误、0 个 4xx。截图 `tmp/d9-ds-c1.png`、`d9-ds-c-multi.png`、`d9-ds-c-retry.png`、`d9-prompt-preview.png`、`d9-prompt-stream.png`、`d9-prompt-done.png`。未提交、未发布；14729 未动（收尾时 14729 无监听，用户已自行停止）；14797 与 14790 收尾已停止。
+
+**建议**：验收只用了模拟接口（不花费用）。正式使用前可在 Prompt 页用真实 DeepSeek 生成一次 a.md，并在 DeckScript 页用这份 a.md 生成 c.md，确认长文（> 20000 字）时的分段与合并效果、实际模型名与附录 D 的写入；临时文件都在数据目录的 `vcsop/deckscript/`，可在 Slide 页直接选 c 编译。
+
 ### 10.7 补充决策（2026-12-27 15:40 用户“全部按推荐”：Q4 A、Q7 A、Q8 A、Q9 A、Q10 A）
 
 | # | 问题 | 选项 | 推荐 |
@@ -619,3 +649,122 @@ SSE 事件：`remote`（来源分类与是否放行）→ `queued` → `start{jo
 Q-1 三宿主（网页 / Obsidian / VS Code）+ Mac 总验收（需要你在实机上操作，我出逐项清单与判定标准）；Q-2 提交 / 发布；Q-3 根目录 `.md` 整理。三项都等你明确指令。
 
 **第 8 批（已实施 2026-12-27 16:20，见 10.5.1）**：D-1 + D-4 底层，按 10.5；厂商预设 DeepSeek / 通义千问 / 智谱 GLM / Kimi / OpenAI 兼容（Ollama 灰）；远程档位 A；模型列表下拉 + 手填；调用记录 `vcsop/historylog/llm/`（最近 50 条、不含 Key）；阈值 = 模型上下文 50% 或 60000 字符兜底；测试用 tmp/llm-mock.js 不花费用。第 9 批 = 10.6（D-2 + 只导出提示词；合并调用只合并不改写）。
+
+**第 9 批（已实施 2026-12-27 17:15，见 10.6.1）**：Prompt 页“导出提示词（a.md）”+“调用大模型生成 a.md”，DeckScript 页“调用大模型生成 c”（分段 + 只合并不改写的合并调用，Slide 解析诊断只提示）；保存才落盘，落点 DeckScript 工作目录，HistoryLog 调用记录末尾追加引用；停止即取消服务端任务（前端 cancelJob + 服务端断开即取消）。
+
+## 11. DeckScript「面向对象内容提示词 b（预览）」区布局改造（**已实施 2026-12-27 17:57**，A+C；用户 17:49“全部按推荐”+ Q11-7 放大按钮图标参考左侧“节点元数据”的“扩展编辑”；2026-12-27 17:42 用户提出）
+
+**用户反馈**：“① 面向对象脚本编辑”点“生成Deck（面向对象内容提示词）”后，“面向对象内容提示词 b（预览）”内容很多但区域很窄；即使把“面向对象脚本工作目录”“面向对象脚本配置”都折叠，预览区也不扩大，高度固定，只能折叠收缩。参考 Prompt → Optimization 的“Library 模板与 Deck 规则 → Deck 规则栈”：①生成按钮在底部信息栏（“选中节点数：1 … Deck 规则：0”那一行）的**上一行**，不在同一行；②生成后出现新区域“生成 Deck 内容框架包”，框内滚动，其他区域折叠时空出的高度全给它；③信息栏始终在最底部。
+
+### 11.1 现状（只读排查结论）
+
+**DeckScript 现在的结构**（`deckscript.html` + `styles/deckscript.css`）：
+
+| 层 | 类 / id | 布局 |
+|---|---|---|
+| 页面 | `.ds-container` | 高 100vh，纵向 flex，`padding-bottom:38px`（给固定信息栏留位） |
+| 页签 ① | `#dsPageEditor.ds-page` | `flex:1 1 auto; min-height:0; overflow:hidden`，纵向 flex |
+| 上半区 | `#dsTop` | **始终 `flex:2 1 0`**，框内滚动，装“工作目录”“配置”两个分区（各自可折叠、标题 sticky，两者可同时展开） |
+| 预览 | `#dsPreview` | 隐藏时 0；`.is-expanded` 时 `flex:1 1 0`；`.is-collapsed` 只留标题行；`#dsPageEditor:has(> .ds-preview.is-expanded) > #dsTop { flex:2 1 0 }` |
+| 信息栏 | `#dsFooter.opt-footer` | `position:fixed; bottom:0`，左边状态（工作目录 / 已选 / 源文件 / 场景 / 输出目录 / 生成结果），右边按钮 **取消 + 生成Deck（面向对象内容提示词）** |
+
+**为什么折叠后预览不扩大**：预览展开时，编辑区高度按“上半区 2 : 预览 1”固定分配。`#dsTop` 是独立的 flex 块，里面两个分区折叠只是内容变少，`#dsTop` 自己仍是 2 份高度，多出来的地方是空白；预览只能拿固定的 1 份。以 905 px 高的窗口估算：工具栏约 44、信息栏 38，编辑区约 823 → 上半区约 549（两个分区全折叠时其中约 490 是空白）、预览约 274。另外“生成”按钮和信息栏在同一行，按用户要求要单独一行。
+
+**Prompt 页为什么能做到**（`prompt-optimization.html` / `src/pages/prompt-optimization/layout.js` / `styles/prompt-optimization.css`）：① 三个分区（元数据整合 / 工作目录 / Library）是**手风琴**：展开一个自动折叠其他，展开区 `flex:1 1 0`，内容框内滚动；② 预览块 `#deckPreviewOverlay.deck-preview-block` 是 `.opt-container` 的**直接子块**，与 `.opt-bottom-row` 平级参与高度分配：预览展开时 `.opt-bottom-row.has-expanded{flex:2 1 0}`、预览 `flex:1 1 0`；**Library 折叠时 `.opt-bottom-row` 退回 `flex:0 0 auto`（只剩两个标题行），空出的高度全部给预览**；③ “生成 Deck（全量内容提示词）”按钮在 Library → Deck 规则栈子页签内容末尾的 `.opt-ops-bar`（sticky 贴在该区域底部），所以永远在信息栏上方一行；④ 信息栏 `.opt-footer` 固定底部、只有状态没有按钮。关键点只有一条：**上层容器会随内容收缩，预览用 `flex:1` 吃剩下的高度**；DeckScript 缺的正是这条。
+
+### 11.2 方案选项（供选择）
+
+| 方案 | 做法 | 效果 | 改动量 / 风险 |
+|---|---|---|---|
+| **A 最小改动：按钮上移 + 全折叠时预览占满** | ①“生成Deck（…）”+“取消”搬到编辑区底部新加的一行 `.ds-ops-bar`（信息栏只留状态，与 Prompt 一致）；②两个分区都折叠时，`#dsTop` 改 `flex:0 0 auto`（只剩两个标题行），预览 `flex:1` 占满；至少一个分区展开时仍是 2:1 | 折叠即放大（约 274 → 约 760 px，视口高度决定），按钮位置符合要求；两个分区仍可同时展开 | 小；`deckscript.html`、`deckscript.css`、`editor.js`（同步折叠类）、`test/deckscript.test.js` 静态断言 |
+| **B 与 Prompt 完全同款：手风琴 + 预览参与分配** | A + 两个分区改手风琴（展开一个自动折叠另一个，复用 `layout.js` 的手风琴规则） | 操作习惯与 Optimization 完全一致；展开任一分区时预览分 2:1 | 中；失去“工作目录和配置同时可见”；手风琴规则目前写在 prompt-optimization 模块里，需要抽成公共或复制到 DeckScript |
+| **C 放大 / 还原（预览可整页）** | 预览标题栏加“放大”按钮（图标按钮，aria-pressed）：放大时隐藏 `#dsTop`，预览占编辑区 100%；关闭预览自动还原 | 任何时候一键全屏阅读，不依赖用户去折叠分区 | 小；建议与 A 组合（A+C） |
+| **D 可拖拽分隔条** | 上半区与预览之间加分隔条，拖动调比例，双击复位；比例可记 localStorage | 最灵活，不改两个分区的折叠方式 | 中；新增拖拽交互与持久化，测试与 CDP 都要新增；可等以后有需要再做 |
+
+**推荐：A + C**。A 解决“折叠后不扩大 + 按钮位置”；C 解决“两个分区都要看时预览仍偏小”（不用强迫用户折叠或改手风琴）。B 的手风琴可随时再加（只需把 `#dsTop` 换成 `opt-bottom-row` 同款结构）；D 不建议现在做。
+
+### 11.3 A + C 的具体设计
+
+**结构**（`#dsPageEditor` 内，自上而下）：
+
+```
+#dsTop            flex:2 1 0（默认）/ flex:0 0 auto（.is-slim：两个分区都折叠）/ display:none（.is-max：预览放大）
+#dsPreview        隐藏 / .is-expanded（flex:1 1 0）/ .is-collapsed（只留标题行）
+.ds-ops-bar       新：flex:0 0 auto，编辑区最后一行 → 自然位于固定信息栏的上一行
+```
+
+**`.ds-ops-bar` 内容**：左侧生成提示（生成后“已生成 3 个 b 文件 · 28,276 字（未保存）”、保存后“已保存：… → 目录”等；这类提示现在写在预览底部操作行的 `#dsPreviewMsg`，预览折叠后就看不到了，移到这一行可一直可见）；右侧“生成Deck（面向对象内容提示词）”+“取消”。信息栏保留：工作目录 / 已选 / 源文件 a / 场景 / 输出目录 / 生成结果（`#dsStatResult`，保存后显示“N 个 → 目录”，现在只有保存后才出现，保持原样）。样式复用 `.opt-ops-bar` 的观感（右对齐、按钮样式一致）。
+
+**折叠联动**（`editor.js`）：监听 `#dsWorkdirToggle`、`#dsConfigToggle`（或读 `aria-expanded`），两个都是折叠 → `#dsTop.classList.add('is-slim')`，否则去掉；预览隐藏时也可以保持 slim（上半区占满，行为不变）。CSS：
+
+```css
+#dsPageEditor:has(> #dsPreview.is-expanded:not([hidden])) > #dsTop { flex: 2 1 0; }        /* 现状，改为 1 1 0 见 Q4 */
+#dsPageEditor:has(> #dsPreview.is-expanded:not([hidden])) > #dsTop.is-slim { flex: 0 0 auto; min-height: 0; }
+#dsPageEditor.is-preview-max > #dsTop { display: none; }
+```
+
+`:has()` 已用于 Prompt 的同一机制，Chrome / Edge 105+、VS Code 与 Obsidian 内置 Chromium 都支持；三端同一份 dist，行为一致。
+
+**放大 / 还原**：`#dsPreviewMax`（opt-icon-btn，放在预览标题栏“折叠”按钮左侧，title“放大（隐藏上方编辑区）/ 还原”），点一次加 `.is-preview-max` 并换图标与 aria-pressed，再点还原；`closePreview()` 时自动去掉；预览折叠时按钮禁用。新图标可从现有 `icon-template-expand-up/down` 派生，或你再给一个图标文件（`assets/`）。
+
+**细节**：
+
+- 预览高度变大后，内部本来就按“标题行 / 诊断 / 文件页签 / 内容（框内滚动）/ 目录侧栏”布局，无需改；第 9 批的大模型区 `.ds-llm-box{max-height:50%}` 会跟着变大（可考虑放大时 60%，见 Q6）。
+- 生成后预览出现时，不自动折叠分区（见 Q5）；预览出现后给预览头加 `tabindex="-1"` 并 focus（Esc 仍按现有顺序关闭）。
+- ② 面向对象场景库页签不受影响（信息栏仍只有状态，但那个页签本来就没有按钮）。
+- `deckscript.css` 的 `?v=` → 2026122802；`test/deckscript.test.js` 与 `test/deck-llm.test.js` 中“`#dsGenerate` 在 `#dsFooter` 里”一类静态断言要同步改（改前 grep 确认）。
+
+**验收计划**：全量测试 + 三构建 + `check:package-assets`；CDP（14797 `--skip-build` + 伪数据）四种状态截图与高度测量：①两个分区展开 + 预览展开；②折叠一个；③两个都折叠（预览应≈编辑区高度 − 两个标题行）；④放大（预览≈编辑区 100%），并确认信息栏始终在窗口最底部、y 坐标不变；关闭预览后还原。14729 只读不动。
+
+### 11.4 需要你决策
+
+| # | 问题 | 选项 | 推荐 |
+|---|---|---|---|
+| Q11-1 | 整体方案 | A / B / C 单用 / **A+C** / D | **A+C** |
+| Q11-2 | 两个分区（工作目录、配置）是否改手风琴（展开一个自动折叠另一个） | A 保持独立折叠（可同时展开）；B 改手风琴（同 Optimization） | **A**（配合 Q11-1 的“全折叠占满”已够用） |
+| Q11-3 | 生成按钮那一行放什么 | A “生成Deck（…）”+“取消”，信息栏只留状态（同 Prompt）；B 只放生成，取消留在信息栏 | **A** |
+| Q11-4 | 预览展开且分区也展开时的比例 | A 保持 2:1（现状）；B 改 1:1 | **B**（阅读 b 为主；需要时用“放大”） |
+| Q11-5 | 生成后是否自动折叠两个分区，把高度全给预览 | A 不自动（保留用户当前折叠状态）；B 自动折叠（首次生成后收起） | **A** |
+| Q11-6 | 大模型生成 c 的大模型区（`.ds-llm-box`）高度 | A 保持 max-height 50%；B 放大时 60%、平时 50% | **A**（先不改） |
+| Q11-7 | “放大/还原”按钮图标 | A 复用 `icon-template-expand-up/down` 派生；B 你提供一个新图标文件 | **A**；用户补充：参考左侧“节点元数据”的“扩展编辑”按钮（`assets/icon-expand-text.png`），确保样式一致 → 按此实施 |
+| Q11-8 | 信息栏“生成结果”（保存后“N 个 → 目录”） | A 保留在信息栏；B 移到生成按钮那一行 | **A** |
+| Q11-9 | 以后是否要 D（拖拽分隔条） | A 现在不做，以后需要再说；B 一起做 | **A** |
+
+**预计**：A+C 约 0.5 天（含测试与 CDP），B 再加约 0.25 天，D 再加约 0.5 天。
+
+### 11.5 实施记录（2026-12-27 17:52–17:58，A+C，未提交/未发布，14729 未动）
+
+**用户决策**：全部按推荐——Q11-1 A+C；Q11-2 A 两分区保持独立折叠；Q11-3 A 生成 + 取消放信息栏上一行、信息栏只留状态；Q11-4 B 1:1；Q11-5 A 生成后不自动折叠；Q11-6 A 大模型区高度不改；Q11-7 放大按钮图标与样式同左侧“节点元数据”的“扩展编辑”；Q11-8 A 信息栏“生成结果”保留；Q11-9 A 不做拖拽。
+
+**改动**：
+
+| 文件 | 内容 |
+|---|---|
+| `deckscript.html` | 预览标题行 `fw-spacer` 后新增 `#dsPreviewMax`（`icon-btn expand-node-btn ds-preview-max`，`assets/icon-expand-text.png`，`aria-pressed="false"`）；两个页签之后、`#dsFooter` 之前新增 `.ds-ops-bar#dsOpsBar`（左 `#dsOpsMsg` 提示 + 右 `#dsGenerate` + `#dsCancel`），两个页签都能看到；`#dsFooter` 删除 `.ds-footer-actions` 只留状态；`deckscript.css?v=2026122802` |
+| `styles/deckscript.css` | 预览展开时 `#dsTop` 由 `flex:2 1 0` 改 **`flex:1 1 0`（1:1）**；`#dsTop.is-slim{flex:0 0 auto;min-height:0}`（两分区都折叠时只占两个标题行）；`#dsPageEditor.is-preview-max > #dsTop{display:none!important}`；`.ds-ops-bar`（flex:0 0 auto、单行、`#2b2b2b` 背景、上边框 `#555`）、`.ds-ops-msg`（11px 灰字、单行省略、`:empty` 隐藏、`.is-err` 红字）；`.ds-preview-head .ds-preview-max` 18×18（img 10px，同预览头折叠/关闭按钮尺寸），hover 背景变亮，`[aria-pressed="true"]` 边框 `#6c9` 背景 `#2c3a4a`，`:disabled` 透明度 .35 |
+| `src/pages/deckscript/index.js` | `initFolds()` 两个 `createFold` 加 `onChange: syncTopSlim`；`syncTopSlim()` = `folds.every(f => !f.open)` → `#dsTop` 加/去 `is-slim`；初始化后同步一次 |
+| `src/pages/deckscript/editor.js` | `setPreviewMsg` 同时写 `#dsPreviewMsg` 与 `#dsOpsMsg`（预览折叠时提示仍可见）；新增 `updateMaxBtn/setPreviewMax/togglePreviewMax`（折叠或关闭预览时 disabled；放大时 `aria-pressed=true`、title“还原（显示上方编辑区）”，平时“放大（隐藏上方编辑区，专注阅读 b）”；img alt 同步）；`renderPreview` 生成后保持展开（Q11-5），`keepMsg` 为空时按钮行显示“已生成 N 个 b 文件 · 共 X 字（未保存；点“保存到工作目录”才写入）”或“未生成 b：有阻断问题…”，并聚焦预览标题行（`tabIndex=-1`）；`setPreviewExpanded(false)` / `closePreview()` 自动退出放大；`initEditor()` 绑定 `#dsPreviewMax` 点击 |
+| `slide.html`、`voice2md.html` | 引用的 `deckscript.css?v=` 同步 2026122802（README ?v= 规则） |
+| 测试 | `test/deckscript-layout.test.js`（新，4 项：DOM 顺序与按钮位置 / CSS 规则与图标同“扩展编辑” / JS 逻辑 / 实际执行 `fold.js` 验证 onChange）；`p13.test.js` 改 1:1 断言与 `?v=2026122802`；`deck-llm.test.js` 的 `deckscript.css?v=` → 2026122802（含 slide/voice2md）；`package.json` scripts.test 加 deckscript-layout |
+
+**与 11.3 草案的差异**：① 草案 `.is-max` 类改为 `#dsPageEditor.is-preview-max`（状态放在编辑区上，CSS 选择器更直接）；② 放大按钮类改为 `icon-btn expand-node-btn ds-preview-max`（用户要求与“扩展编辑”一致；`index.html` 574 行同款结构）；③ 生成后提示实际显示的是“已保存：文件 → 目录”（DeckScript 的“生成”会同时保存到工作目录，`renderPreview(dry, true)` 保留保存提示），`#dsOpsMsg` 与 `#dsPreviewMsg` 始终同文；④ 两分区只折叠一个时，另一个分区在 `#dsTop` 内占满（预览不变），两个都折叠才 `is-slim`——与 Q11-2“独立折叠”一致。
+
+**验证**：
+
+- 全量测试 **383/383**（新增 4 项）；`build`（dist/index.html 540.76 kB）/ `build:vscode`（VSIX 1.0.33，395 文件，12979.2 KB）/ `build:obsidian` / `check:package-assets` 均退出码 0（14729 watch 运行中，构建锁未触发等待）。
+- CDP（14797 `--skip-build` + `tmp/d9-work` 伪数据，1584×905，脚本 `tmp/q11-cdp.js`，结果 `tmp/q11-cdp-out.json`）：编辑区 y=30 高 799，生成按钮行 y=829 高 38，信息栏 y=873 高 32，**各状态均不变**；生成按钮底边 ≤ 信息栏顶边（不同一行）、信息栏按钮数 0。
+
+| 状态 | `#dsTop` 高 | 预览高 | 结果 |
+|---|---|---|---|
+| ① 两分区展开 + 预览 | 394 | 396 | 1:1（0.99） |
+| ② 折叠一个 | 394 | 396 | 另一个分区占满，预览不变 |
+| ③ 两个都折叠 | 63（两标题行） | 727 | `is-slim=true`，预览比 ① 多 331 px |
+| ④ 放大 | 0（display:none） | 793 | ≈ 编辑区 100%，按钮 pressed=true/title“还原” |
+| ⑤ 放大中折叠预览 | 757 | 33（标题行） | 自动退出放大，放大按钮 disabled |
+| ⑥ 还原往返 | 394 | 396 | 恢复 ① |
+| ⑧ 页签② | — | — | 按钮行仍在 y=829，信息栏 y=873 |
+| ⑨ 关闭预览 | 793 | 0 | 放大按钮 disabled |
+
+  保存后 `#dsOpsMsg` 与 `#dsPreviewMsg` 同文（s7.same=true）；0 个 console 异常、0 个 4xx；截图 `tmp/q11-0-initial.png`、`q11-1-expanded.png`、`q11-2-one-collapsed.png`、`q11-3-all-collapsed.png`、`q11-4-max.png`、`q11-5-max-then-collapse.png`、`q11-6-library-tab.png`。14797 收尾已停止。
+
+**后续需要**：14729 由用户自己重启（`npm run serve:dist` 或 `npm run serve:dist:watch`）以加载新 dist；B（手风琴）、D（拖拽分隔条）、Q11-6（放大时大模型区 60%）未做。

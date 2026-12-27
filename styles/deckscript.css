@@ -103,13 +103,25 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-preview[hidden] { display: none !important; }
 .ds-preview.is-expanded { flex: 1 1 0; min-height: 0; }
 /* 预览展开时上半区占 2/3（支持 :has 的 Chromium/Electron；不支持时两者均分） */
-#dsPageEditor:has(> .ds-preview.is-expanded:not([hidden])) > #dsTop { flex: 2 1 0; }
+/* 2026-12-27 第 9 批后追加（Q11-4）：分区与预览都展开时改为 1:1（阅读 b 为主，需要更大时点预览头“放大”） */
+#dsPageEditor:has(> .ds-preview.is-expanded:not([hidden])) > #dsTop { flex: 1 1 0; }
+/* 2026-12-27 第 9 批后追加（Q11-1/2）：两个分区都折叠时，上半区只占两个标题行，空出的高度全部给预览 */
+#dsPageEditor:has(> .ds-preview.is-expanded:not([hidden])) > #dsTop.is-slim { flex: 0 0 auto; min-height: 0; overflow: visible; }
+/* 2026-12-27 第 9 批后追加（Q11-1 C / Q11-7）：“放大”隐藏上方编辑区，预览占编辑区全部高度；“还原”恢复 */
+#dsPageEditor.is-preview-max > #dsTop { display: none !important; }
+#dsPageEditor.is-preview-max:has(> .ds-preview.is-expanded:not([hidden])) > #dsTop { flex: 0 0 auto; }
 .ds-preview.is-collapsed { flex: 0 0 auto; min-height: 0; }
 .ds-preview.is-collapsed .ds-preview-body, .ds-preview.is-collapsed .ds-preview-actions { display: none; }
 .ds-preview-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #555; background: #333; flex-shrink: 0; cursor: default; user-select: none; }
 .ds-preview-title { font-size: 12px; font-weight: 600; color: #ddd; }
 .ds-preview-files { font-size: 11px; color: #9a9a9a; }
 .ds-preview-toggle img { width: 12px; height: 12px; }
+/* 放大/还原：图标与样式同左侧“节点元数据”的“扩展编辑”（assets/icon-expand-text.png + .icon-btn.expand-node-btn），尺寸对齐预览头的折叠/关闭按钮 */
+.ds-preview-head .ds-preview-max { width: 18px; height: 18px; flex-shrink: 0; background: #3a3a3a; border: 1px solid #4a4a4a; border-radius: 3px; }
+.ds-preview-head .ds-preview-max img { width: 10px; height: 10px; }
+.ds-preview-head .ds-preview-max:hover:not(:disabled) { background: #505050; border-color: #666; opacity: 1; }
+.ds-preview-head .ds-preview-max[aria-pressed="true"] { background: #2c3a4a; border-color: #6c9; }
+.ds-preview-head .ds-preview-max:disabled { opacity: .35; cursor: default; transform: none; }
 /* 关闭按钮：与工具栏-设置页关闭按钮一致（settings-close-btn） */
 .ds-preview-head .settings-close-btn { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #3a3a3a; border: 1px solid #4a4a4a; border-radius: 3px; color: #999; font-size: 10px; cursor: pointer; transition: all 0.15s ease; user-select: none; line-height: 1; padding: 0; }
 .ds-preview-head .settings-close-btn:hover { background: #e04040; border-color: #e04040; color: #fff; }
@@ -223,3 +235,30 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-select-row .ds-model-custom { flex: 1 1 auto; background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; outline: none; min-width: 0; }
 .ds-select-row .ds-model-custom:focus { border-color: #4a90d9; }
 .ds-model-hint-row { display: flex; gap: 6px; }
+
+/* 2026-12-27 第 9 批（D-2）：DeckScript“调用大模型生成 c”（流式预览区 + 页脚文本模型选择） */
+.ds-llm-box { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 50%; min-height: 120px; margin: 6px 6px 0; border: 1px solid #5a6a7a; border-radius: 4px; background: #1b1f24; }
+.ds-llm-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid #333; font-size: 12px; flex-shrink: 0; flex-wrap: wrap; }
+.ds-llm-head b { color: #e8e8e8; }
+.ds-llm-head .ds-btn { height: 22px; padding: 0 8px; }
+.ds-llm-info, .ds-llm-diag { flex-shrink: 0; padding: 2px 8px; font-size: 11px; color: #a9b4bf; }
+.ds-llm-diag { max-height: 22%; overflow-y: auto; }
+.ds-llm-diag:empty, .ds-llm-info:empty { display: none; }
+.ds-llm-diag-list { margin: 2px 0 0 16px; }
+.ds-llm-diag-list li.warning { color: #e6c35c; }
+.ds-llm-diag-list li.blocking { color: #f0a0a0; }
+.ds-llm-text { flex: 1 1 auto; min-height: 60px; margin: 0; padding: 6px 8px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.5 Consolas, "Courier New", monospace; color: #d6d6d6; background: #14171a; border-top: 1px solid #2a2a2a; border-radius: 0 0 4px 4px; }
+.ds-preview-actions .ds-llm-account { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #b8b8b8; white-space: nowrap; flex-shrink: 0; }
+.ds-llm-account select { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 2px 5px; max-width: 200px; }
+.ds-preview-actions .ds-llm-state { flex: 0 1 auto; font-size: 11px; color: #e0c070; }
+.ds-preview-actions .ds-llm-state:empty { display: none; }
+
+/* ---------- 2026-12-27 第 9 批后追加（Q11-3）：生成按钮行（.ds-container 的最后一个 flex 子项，紧贴上方；
+   底部固定信息栏 #dsFooter 为其预留 38px（.ds-container.library-container padding-bottom），生成按钮不再和信息栏同一行） ---------- */
+.ds-ops-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: #2b2b2b; border-top: 1px solid #555; }
+.ds-ops-bar .fw-spacer { flex: 1 1 auto; }
+.ds-ops-bar .opt-btn { padding: 5px 14px; flex-shrink: 0; }
+.ds-ops-bar .opt-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ds-ops-msg { flex: 0 1 auto; min-width: 0; font-size: 11px; color: #9a9a9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-ops-msg.is-err { color: #f0a0a0; }
+.ds-ops-msg:empty { display: none; }

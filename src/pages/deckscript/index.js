@@ -9,12 +9,20 @@ import { initLibrary, loadScenarios, isEditOpen, closeEdit } from './library.js'
 import { createFold } from '../../core/ui/fold.js';
 
 // 2026-12-27 第 7 轮 Bug 2：页签①“面向对象脚本工作目录”“面向对象脚本配置”加折叠/展开（同 Prompt 页样式，createFold）
+// 2026-12-27 第 9 批后追加（Q11-1/2）：两分区保持独立折叠；两个都折叠时 #dsTop 加 is-slim（只占两个标题行），
+// 空出的高度全部给已展开的 b 预览（deckscript.css 中 #dsTop.is-slim 规则）。
 let folds = null;
+function syncTopSlim() {
+  const top = $('dsTop');
+  if (!top || !folds) return;
+  top.classList.toggle('is-slim', folds.every(f => !f.open));
+}
 function initFolds() {
   folds = [
-    createFold({ section: $('dsWorkdirSection'), header: $('dsWorkdirHeader'), toggle: $('dsWorkdirToggle'), body: $('dsWorkdirBody'), name: '面向对象脚本工作目录', expanded: true }),
-    createFold({ section: $('dsConfigSection'), header: $('dsConfigHeader'), toggle: $('dsConfigToggle'), body: $('dsConfigBody'), name: '面向对象脚本配置', expanded: true })
+    createFold({ section: $('dsWorkdirSection'), header: $('dsWorkdirHeader'), toggle: $('dsWorkdirToggle'), body: $('dsWorkdirBody'), name: '面向对象脚本工作目录', expanded: true, onChange: syncTopSlim }),
+    createFold({ section: $('dsConfigSection'), header: $('dsConfigHeader'), toggle: $('dsConfigToggle'), body: $('dsConfigBody'), name: '面向对象脚本配置', expanded: true, onChange: syncTopSlim })
   ];
+  syncTopSlim();
 }
 function showTab(tab) {
   S.tab = tab === 'library' ? 'library' : 'editor';
