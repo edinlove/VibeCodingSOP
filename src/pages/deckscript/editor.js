@@ -4,6 +4,7 @@
 // VCSOP 不调用大模型：b 交给大模型生成面向对象内容脚本 c（c 是阶段 C 的输入）。
 import { S, POLICY_FIELDS, $, esc, toast, postJson, splitLines, extOf, baseName, formatStampDate, copyText, EMBED_EXTS, currentScenario } from './state.js';
 import { updateStats } from './tree.js';
+import { getModelHint, bindModelHint } from '../../core/modelHint.js';
 
 const DEPTH_LABEL = { concise: '精炼', standard: '标准', detailed: '详尽' };
 const NOTES_LABEL = { speaker: '讲稿备注', qa: 'Q&A 预案', none: '不写备注' };
@@ -222,6 +223,8 @@ export function buildRequest(dryRun) {
     }
   };
   if (S.scenarioId) body.scenarioId = S.scenarioId;
+  // 2026-12-27 批次 3（③ M2）：目标模型 → 服务端写进 b 头部与“附录 D：生成信息”
+  body.modelHint = getModelHint();
   return body;
 }
 async function runGenerate(dryRun) {
@@ -419,6 +422,8 @@ export async function openOutFolder() {
 
 export function initEditor() {
   $('dsScenarioSelect').addEventListener('change', function() { useScenario(this.value); });
+  // 2026-12-27 批次 3（③ M2）：目标模型下拉（localStorage vcsop.deck.modelHint，与 Prompt 页共用）
+  bindModelHint($('dsModelHint'), $('dsModelHintCustom'));
   $('dsScenarioUseLib').addEventListener('click', () => window.dispatchEvent(new CustomEvent('ds:goto-library')));
   $('dsSubScenarioBtn').addEventListener('click', () => showSub('scenario'));
   $('dsSubPolicyBtn').addEventListener('click', () => showSub('policy'));

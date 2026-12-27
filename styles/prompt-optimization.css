@@ -1007,3 +1007,9 @@ body { min-height:100vh; overflow-y:auto; }
 #templateBody > .opt-ops-bar { flex:0 0 auto; margin-top:auto; position:sticky; }
 /* 子页签内容框去掉底部内边距，操作条下边线与内容框下边线（状态行上边线）重合。 */
 #libraryBody.opt-template-body { padding-bottom:0; }
+/* 2026-12-27 批次 3（③ M2）：Deck 子页签操作条“目标模型”下拉（localStorage vcsop.deck.modelHint，与 DeckScript 页共用） */
+.opt-ops-bar .opt-model-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #b8b8b8; white-space: nowrap; }
+.opt-model-hint select, .opt-model-hint input { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; outline: none; min-width: 0; }
+.opt-model-hint input { width: 200px; }
+.opt-model-hint select:focus, .opt-model-hint input:focus { border-color: #4a90d9; }
+.opt-model-hint [hidden] { display: none !important; }

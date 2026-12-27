@@ -8,6 +8,7 @@ import { saveDeckPair } from './api.js';
 import { loadDeckRuleSources, validateDeckSelection, getCheckedWorkspaceFiles, getWorkspaceTreeStats, renderDeckScope, buildModuleSettingsForDeck } from './deckRules.js';
 import { requestDelivery, renderDeliveryResult } from '../../core/delivery.js';
 import { setDeckPreviewExpanded } from './layout.js';
+import { getModelHint, bindModelHint, readModelHint, modelHintLabel } from '../../core/modelHint.js';
 let generating = false;
 let pending = null;
 let savedBundleId = null;
@@ -36,7 +37,10 @@ export function buildDeckPreview() {
     libraryRules: S.deckSources.libraryRules,
     workspace: { files: getCheckedWorkspaceFiles(), treeStats: getWorkspaceTreeStats() },
     fileName: S.currentFileName || (S.currentTree && S.currentTree.title) || '未命名',
-    moduleSettings: buildModuleSettingsForDeck()
+    moduleSettings: buildModuleSettingsForDeck(),
+    // 2026-12-27 批次 3（③ M2）：VCSOP 生成信息（L1）；modelHint = 页面“目标模型”下拉
+    toolVersion: S.version || '',
+    modelHint: getModelHint()
   });
   const diagnostics = mergeDiagnostics(output.diagnostics.concat(output.json ? D.validateContentFramework(output.json) : [], validateDeckSelection()));
   return { ...output, diagnostics, single, snapshot };
@@ -65,6 +69,7 @@ function summaryHtml(preview) {
     '<p><b>将生成：</b>' + escapeHtml(preview.bundle ? preview.bundle.mdFile : '（未生成文件名）') + '<br>' + escapeHtml(preview.bundle ? preview.bundle.jsonFile : '') + '</p>' +
     (tp ? '<div class="deck-preview-exec"><b>执行说明（' + escapeHtml(tp.title) + '）：</b><ol>' + tp.statements.map(s => '<li>' + escapeHtml(s) + '</li>').join('') + '</ol></div>' : '') +
     '<p><b>范围声明：</b>' + escapeHtml(scopeText) + '。</p>' +
+    (preview.json && preview.json.bundle ? '<p><b>生成信息（追加在 md 末尾）：</b>VCSOP ' + escapeHtml(preview.json.bundle.toolVersion || '未知') + ' · 指定模型 ' + escapeHtml(modelHintLabel(preview.json.bundle.modelHint)) + '；并要求大模型在 a 文末追加“附录 D：生成信息”。</p>' : '') +
     (asOf ? '<p><b>生成时间：</b>' + escapeHtml(D.asOfText(asOf)) + '（0 天 = 当天明确完成；未填工期 = 未知）</p>' : '') +
     '<p><b>主指令（任务定义，恰好 1 个）：</b>' + escapeHtml(lines.primary) + '</p>' +
     '<p><b>Library 补充规则（顺序即优先级）：</b>' + (lines.rules.length ? '<br>' + lines.rules.map(escapeHtml).join('<br>') : '无（仅按主指令执行）') + '</p>' +
@@ -241,6 +246,8 @@ async function generateDelivery() {
   } finally { delivering = false; btn.textContent = '生成交付包'; btn.disabled = !savedBundleId; }
 }
 export function bindDeckOutputEvents() {
+  // 目标模型下拉：change 即存 localStorage，下次生成读取
+  bindModelHint($('deckModelHint'), $('deckModelHintCustom'));
   $('deckBtn').addEventListener('click', generateDeck);
   $('deckPreviewConfirm').addEventListener('click', confirmDeck);
   $('deckPreviewExport').addEventListener('click', generateDelivery);

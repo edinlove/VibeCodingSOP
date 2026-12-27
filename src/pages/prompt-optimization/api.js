@@ -59,6 +59,8 @@ export function loadWorkDirConfig() {
       if (cfg && cfg.workDir) {
         S.WORK_DIR = cfg.workDir;
       }
+      // 2026-12-27 批次 3（③ M2）：Deck 全量内容提示词末尾“生成信息”写 VCSOP 版本
+      if (cfg && cfg.version) S.version = String(cfg.version);
     })
     .catch(function() {});
 }

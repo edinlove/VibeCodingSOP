@@ -112,7 +112,9 @@ export function renderDiagnostics() {
   const p = S.parse;
   if (!p) { box.innerHTML = '<div class="ds-muted">' + (S.selected ? '解析中…' : '尚未选择脚本') + '</div>'; renderStatDiag(); return; }
   const bl = p.diagnostics.filter(d => d.level === 'blocking');
-  const hints = p.diagnostics.filter(d => d.level !== 'blocking');
+  // 2026-12-27 批次 3（③ M2）：附录 D：生成信息 = info，单列为“说明”，不混入提示
+  const infos = p.diagnostics.filter(d => d.level === 'info');
+  const hints = p.diagnostics.filter(d => d.level !== 'blocking' && d.level !== 'info');
   const parts = [];
   if (bl.length) {
     parts.push('<div class="ds-diag-head is-err">阻断（' + bl.length + '）</div>');
@@ -122,6 +124,10 @@ export function renderDiagnostics() {
     parts.push('<div class="ds-diag-head is-warn">提示（' + hints.length + '）</div>');
     hints.forEach(d => parts.push('<div class="ds-diag is-warn">' + esc(d.message) + '</div>'));
   } else parts.push('<div class="ds-diag-head is-ok">无提示</div>');
+  if (infos.length) {
+    parts.push('<div class="ds-diag-head">说明（' + infos.length + '）</div>');
+    infos.forEach(d => parts.push('<div class="ds-diag">' + esc(d.message) + '</div>'));
+  }
   const m = p.meta || {};
   parts.push('<div class="ds-diag-head">检查了</div><div class="ds-diag">题目、章节（##）、页（###）、页类型、一句话主旨、要点、结构化素材（数据/对比/时间线/流程）、讲稿备注、JSON 附录（' + (m.appendix ? '有' : '无') + '）与正文一致性</div>');
   if (p.stats) {
@@ -136,7 +142,7 @@ function renderStatDiag() {
   const p = S.parse;
   if (!p) { el.textContent = '0 / 0'; return; }
   const b = p.diagnostics.filter(d => d.level === 'blocking').length;
-  const h = p.diagnostics.length - b;
+  const h = p.diagnostics.length - b - p.diagnostics.filter(d => d.level === 'info').length;
   el.textContent = b + ' / ' + h;
   el.classList.toggle('is-err', b > 0);
 }

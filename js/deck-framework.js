@@ -729,6 +729,8 @@
     var json = {
       schema: SCHEMA, kind: 'vcsop-content-framework', version: 1,
       bundle: { id: input.bundleId || bundleIdFor(at, input.random), createdAt: new Date(at).toISOString(), mdFile: names.mdFile, jsonFile: names.jsonFile,
+        // 2026-12-27 批次 3（③ M2）：VCSOP 生成信息（L1）。随归档 JSON 保存，交付重渲染时同样输出；旧归档缺这两项 → 显示“未知/未指定”。
+        toolVersion: genInfo(input.toolVersion).slice(0, 40), modelHint: genInfo(input.modelHint).slice(0, 80),
         sourceHash: fnv1a(stableStringify({ nodes: snapshot.nodes, primary: primary, rules: canonicalRules, modules: modulePages.map(function(p) { return p.md; }) })) },
       contract: { structureImmutable: true, factsImmutable: true, treeOrder: 'children', cancelledPolicy: 'exclude-whole-subtree', priority: ['structure', 'facts', 'metadata', 'instruction', 'libraryRules', 'knowledge'] },
       // P3：schema 仍为 content-framework/1（D8-B 兼容增量）；asOf 记录生成时刻与时区，工期 0 天 = 当天。
@@ -867,7 +869,21 @@
       if (infos.length) out.push('- 信息 ' + infos.length + ' 项：' + summaryOf(infos));
       out.push('- 完整诊断（code/severity/message/节点定位）见同名 JSON 的 diagnostics 字段。');
     }
-    return out.join('\n') + '\n';
+    // 2026-12-27 批次 3（③ M2）：L1 VCSOP 生成信息（自动、可靠）+ L2 要求大模型在 a 文末追加“附录 D：生成信息”。
+    // 统一加在渲染最后（不在模板里）：所有模板组合都生效，也不与用户可编辑的模板冲突。
+    var gb = json.bundle || {};
+    var gTv = genInfo(gb.toolVersion) || '未知', gMh = genInfo(gb.modelHint);
+    out.push('', '## 生成信息（VCSOP 自动附加）', '',
+      '- 工具：VCSOP ' + gTv + '（Prompt → 生成 Deck 全量内容提示词）',
+      '- 生成时间：' + asOfText(asOf),
+      '- 指定模型：' + (gMh || '未指定') + '（大模型在附录 D 中如实填写它实际使用的模型与版本）',
+      '- 归档：historylog/' + (gb.mdFile || '') + ' + ' + (gb.jsonFile || ''),
+      '', '## 输出要求：文末必须追加 附录 D', '',
+      '生成全量内容脚本 a 时，在 a 的最末尾（若另有文末 JSON 附录，放在 JSON 代码块之后）追加下面这段（内容原样照填，尖括号处由你填写）：', '',
+      '```markdown', generationInfoDraft({ modelHint: gMh, promptFile: gb.mdFile || '', toolVersion: gTv, generatedAt: asOfText(asOf),
+        upstream: '无（本文件是阶段 A 提示词生成的 a，没有上游附录 D）' }), '```', '',
+      '附录 D 只写生成信息，不复述正文；不得因为它删改正文内容。“实际模型”按你所知如实填写，不确定写“未知”，不得编造。');
+    return out.filter(function(l, i, a) { return !(l === '' && a[i - 1] === ''); }).join('\n').replace(/\n+$/, '') + '\n';
   }
   function validateContentFramework(json) {
     var diags = [];
@@ -940,9 +956,21 @@
       '- 归档：historylog/' + ((json.bundle && json.bundle.mdFile) || '') + ' + ' + ((json.bundle && json.bundle.jsonFile) || ''), '');
     return out.filter(function(l, i, a) { return !(l === '' && a[i - 1] === ''); }).join('\n').replace(/\n+$/, '') + '\n';
   }
+  function genInfo(v) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim(); }
+  // 附录 D 草案（Prompt 页的 a 与 DeckScript 的 b 共用同一格式；deckscript-generate.js 内有同格式副本，修改时同步）
+  function generationInfoDraft(o) {
+    o = o || {};
+    return ['## 附录 D：生成信息（VCSOP 追溯用）',
+      '- 指定模型：' + (genInfo(o.modelHint) || '未指定'),
+      '- 实际模型：<你所使用的模型名称与版本，按你所知如实填写；不确定写“未知”，不得编造>',
+      '- 生成日期：<YYYY-MM-DD>',
+      '- 提示词：' + genInfo(o.promptFile || '') + '，由 VCSOP ' + genInfo(o.toolVersion || '未知') + ' 生成于 ' + genInfo(o.generatedAt || ''),
+      '- 上游：' + genInfo(o.upstream || '无')].join('\n');
+  }
   return { SCHEMA: SCHEMA, normalizeDeckRole: normalizeDeckRole, deckRoleLabel: deckRoleLabel, utf8Bytes: utf8Bytes, stableStringify: stableStringify,
     collectTreeSnapshot: collectTreeSnapshot, buildModuleSummaries: buildModuleSummaries, buildProgressSummaries: buildProgressSummaries, collectDiagnostics: collectDiagnostics,
     deckFileNames: deckFileNames, buildContentFramework: buildContentFramework, renderContentFrameworkMd: renderContentFrameworkMd, validateContentFramework: validateContentFramework,
+    generationInfoDraft: generationInfoDraft,
     renderDeliveryReadme: renderDeliveryReadme,
     FRAGMENT_KINDS: FRAGMENT_KINDS, normalizeFragmentKind: normalizeFragmentKind, fragmentKindLabel: fragmentKindLabel,
     DEFAULT_FRAGMENTS: DEFAULT_FRAGMENTS, FRAGMENT_VARIABLES: FRAGMENT_VARIABLES, fragmentVariableHelp: fragmentVariableHelp,

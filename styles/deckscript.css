@@ -219,3 +219,7 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 /* ===== 2026-12-27 第 7 轮：页签① 模块折叠/展开（createFold → body.hidden；作者样式 display:flex 会覆盖 UA [hidden]，这里强制） ===== */
 [hidden] { display: none !important; }
 .ds-section.is-collapsed > .opt-section-header .opt-section-toggle img { opacity: .9; }
+/* 2026-12-27 批次 3（③ M2）：场景配置“目标模型”下拉 + 自定义输入框（复用 .ds-select-row） */
+.ds-select-row .ds-model-custom { flex: 1 1 auto; background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; outline: none; min-width: 0; }
+.ds-select-row .ds-model-custom:focus { border-color: #4a90d9; }
+.ds-model-hint-row { display: flex; gap: 6px; }

@@ -1,4 +1,4 @@
-# VCSOP 三项需求方案（② ① 已实施于第 8 轮批次 1，2026-12-27；③ ④ 待实施，文件名保留）
+# VCSOP 三项需求方案（② ① 已实施于第 8 轮批次 1、③ 已实施于批次 3，2026-12-27；④ 待实施，文件名保留）
 > **2026-12-27 03:00 批次 1 已实施（用户“确认，开始做第 1 批”）**：② P4（DeckScript 预览 = Prompt/Optimization 生成 Deck 同款：`#dsTop` 框内滚动、预览在其下方、底部按钮 fixed、预览头 settings-close-btn 关闭 + 标题行折叠、Esc 只关预览）已实施；① R1（README「经典脚本 `?v=` 版本号维护（2026-12-27 起）」）已实施；C 请求日志异步化（`hosts/server.js` 内存队列 + `fs.promises` 批量写入，`readLogTail` / `/api/log` / exit 前同步 flush）已实施。全量 313/313、build / build:vscode / build:obsidian / check:package-assets 均 0，CDP tmp/b1-cdp.js 0 页面错误，详见 AGENTS.md 第 2 行。下一批：批次 2（A + B）。
 
 > **2026-12-27 02:50 用户回复（决策已确认，尚未实施）**：需求②按“参考 Prompt 页 Optimization 生成 Deck 预览的交互与样式”重新设计（见 1.3，取代 P2）；Q2 R1；Q3 M2；Q4 附录 D 放在 c 的 JSON 附录之后；Q5 A（只在 b 里说明，不改代码解析）；Q6 是（VCSOP 自身提示词文件加生成信息）；Q7 现在排期，做到 B1+B2、B4 评估、B3 可选；Q8 按本文顺序、③ 与 ④ 分两轮。三项需求与加载方案 A/B/C/D 的综合开发顺序见第 7 节。
@@ -121,7 +121,7 @@
 
 ---
 
-## 3. 需求 ③：输出物末尾标注“AI 大模型版本 + 工具版本号”
+## 3. 需求 ③：输出物末尾标注“AI 大模型版本 + 工具版本号”（M2 **已实施** 2026-12-27 批次 3）
 
 ### 3.1 先回答“是否有必要”
 
@@ -195,6 +195,26 @@
 | M3 | M2 + Slide 配置/记录显示“来源模型”徽标 + HistoryLog 归档记录 `toolVersion/modelHint` | +半天 | 以后做也来得及，建议下一轮 |
 
 不建议：让 VCSOP 自己去调 API 问“这是什么模型”——阶段 D 才有大模型调用，且与本项目“只生成提示词”的定位冲突。
+
+### 3.8 实施记录（2026-12-27 第 8 轮批次 3，M2）
+
+与上文的差异（以本节为准）：
+
+| 项 | 计划 | 实际 |
+|---|---|---|
+| Prompt 页 L1/L2 位置 | “## 来源”之后 | `renderContentFrameworkMd()` 的**最末**（“## 诊断与待补”之后）：所有模板组合都生效；诊断汇总保持原位置 |
+| L1/L2 来源 | 运行时参数 | 写进 `json.bundle.toolVersion / modelHint`（`buildContentFramework` 入参），交付重渲染（`renderDeliveryReadme` 旁的 Deck.md）从归档 JSON 读，**不依赖运行时参数**；旧归档缺字段显示“未知 / 未指定”；`sourceHash` 不含这两项 |
+| 共享 UI | Prompt、DeckScript 各写一份 | 新增 `src/core/modelHint.js`（`vcsop.deck.modelHint`，CR/LF/TAB 清理、≤80 字；预设：DeepSeek、GPT（OpenAI）、Claude（Anthropic）、Gemini（Google）、Qwen（通义千问）、Kimi（Moonshot）、GLM（智谱）、Doubao（豆包）、自定义），两页共用，`change`/`blur` 即存 |
+| Prompt 页下拉 | `#deckBtn` 左侧 | `#deckOpsBar` 内 `#deckModelHint` + 自定义输入 `#deckModelHintCustom`；版本取自 `/api/config` 的 `version`（`api.js` 存入 `S.version`） |
+| DeckScript 下拉 | 场景行 | “场景”下方整行“目标模型”（`#dsModelHint` + `#dsModelHintCustom`），请求体 `modelHint`，服务端截断 80 字后传给 `buildPrompt` |
+| 多片段合并 | 保留附录 D | 合并指令加“文末只保留一份附录 D：合并时列出各片段实际使用的模型；各片段模型不同则逐条列出” |
+| Slide 附录 D | 1 行正则改 info | 已实施：`js/slide-c.js` 识别“附录 D：生成信息”→ info“已读取附录 D：生成信息（VCSOP 追溯信息，不进入页面）”；Slide 诊断新增“说明（N）”组，不计入提示数与 `#slStatDiag` 的 `b / h` |
+| `?v=` | bump index / prompt-library / prompt-optimization | `js/deck-framework.js?v=2026122703`（prompt-library、prompt-optimization）；`prompt-optimization.css`、`deckscript.css` 同样 bump；`test/optimization-layout.test.js`、`test/p13.test.js` 中的版本断言同步 |
+| server.test | dryRun 断言版本 | 未改 server.test；CDP `tmp/b3-cdp.js` 直接调 dryRun 断言头部“VCSOP 版本：1.0.33”与第 8 节 |
+
+测试：`deck-framework` / `deckscript` / `slide` 各 +1（顺序“诊断 → 生成信息 → 输出要求”且位于 md 最末、bundle 字段与控制字符清理、重渲染一致、旧归档“未知/未指定”；b 头部版本、第 8 节、自检项、合并规则、modelHint 归一化；c 附录 D 页数不变、记为 info 且不进页面）。
+
+CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）：DeckScript 自定义“DeepSeek V3.2-Exp”→ 预览含版本/指定模型/上游/自检，dryRun 原始 md 头部“> 由 VCSOP DeckScript 生成于 …；VCSOP 版本：1.0.33；场景：…”+“## 8. 文末生成信息”；Slide `c-lecture.md` → 无“说明”组、页 12、诊断 0/7，换 `c-lecture-d.md` → “说明（1）”+ info 文案，页 12、0/7 不变；主页面 → Prompt → Deck 子页签：下拉初值“自定义 + DeepSeek V3.2-Exp”（跨页 localStorage 生效），预览“生成信息（追加在 md 末尾）：VCSOP 1.0.33 · 指定模型 …”，确认成对保存后归档 md 末尾即两节；切预设“Claude（Anthropic）”→ 自定义框隐藏、存储更新；独立打开 `prompt-optimization.html` 下拉为 Claude。截图 `tmp/b3-ds-preview.png`、`tmp/b3-slide-appD.png`、`tmp/b3-prompt-deck.png`。
 
 ---
 
@@ -281,6 +301,8 @@
 - **Q7 需求④**：**现在排期**，做到 B1+B2；B4（TodoList）在 B1 实施时评估；B3（悬停预取）可选，默认顺带做。
 - **Q8 顺序**：按“② → ① → ③ → ④，③ 与 ④ 分两轮”。实施顺序已并入第 7 节。
 - **批次 1 完成（2026-12-27 03:00）**：② P4 + ① R1 + C 请求日志异步化已实施；313/313、三构建 + check:package-assets 均 0；CDP 0 页面错误；未提交、未发布，14729 未动。
+- **批次 2 完成（2026-12-27 03:40）**：A 根节点首屏直出 + B 小图标内联（`assetsInlineLimit: 12000`）；313/313 + frontend-build 单跑、三构建 + check:package-assets 均 0；CDP FCP 中位约 −25%。
+- **批次 3 完成（2026-12-27 11:20）**：③ M2 已实施（见 3.8）；316/316、frontend-build 单跑、三构建 + check:package-assets 均 0；CDP 0 页面错误；未提交、未发布，14729 未动。下一步批次 4（④ B1 → B2，B3/B4 评估）待用户确认。
 
 确认后我会把第 4 节复制进《VCSOP-页面加载速度排查与优化建议》的 B 项，并按 AGENTS.md 的格式记录本轮。
 
@@ -299,8 +321,8 @@
 |---|---|---|---|---|
 | **1**（已完成 2026-12-27） | ② P4 + ① R1 + C | ② 是用户直接反馈的界面 Bug；① 纯文档；C 只动服务端日志一行区。三者互不依赖、改动小，合一轮 | 约半天 | deckscript 测试 + p13 + 全量；deckscript CDP |
 | **2**（已完成 2026-12-27） | A + B（首屏加载） | 用户“高优先级解决”的加载问题；改 index.html 静态结构与构建配置，不改 JS 架构，与 D 分离 | 约 1 天 | CDP 节点出现时间（`tmp/p16-nodeappear.js`）前后对比、请求数 68 → 约 25、三构建 + check:package-assets |
-| **3** | ③ M2 | 输出物格式；**越早做，a/c 越早带模型标记**；改 `js/deck-framework.js` 时按刚写入的 ① 规则同步 bump `?v=`（index / prompt-library / prompt-optimization） | 约 1.5 天 | deck-framework / deckscript / slide / server 测试 + 全量 |
-| **4** | ④ B1 → B2（→ B3、B4 评估） | 改加载架构，回归面最大，单独一轮；以批次 2 后的数字为基线验收 | 约 1.5–2 天 | 新增 panel-lazy 测试 + 全量 + 6 面板 CDP 冒烟 |
+| **3**（已完成 2026-12-27） | ③ M2 | 输出物格式；**越早做，a/c 越早带模型标记**；`js/deck-framework.js`、`prompt-optimization.css`、`deckscript.css` 按 ① 规则 bump `?v=` 到 2026122703（index 不引用 deck-framework，实际为 prompt-library / prompt-optimization）。实施记录见 3.8 | 实际约半天 | deck-framework / deckscript / slide 测试 + 全量 316/316 + CDP（tmp/b3-cdp.js） |
+| **4**（待确认） | ④ B1 → B2（→ B3、B4 评估） | 改加载架构，回归面最大，单独一轮；以批次 2 后的数字为基线验收 | 约 1.5–2 天 | 新增 panel-lazy 测试 + 全量 + 6 面板 CDP 冒烟 |
 
 **依赖与冲突**：
 

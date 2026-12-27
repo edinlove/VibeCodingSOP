@@ -224,7 +224,7 @@
   function parseMarkdownC(md) {
     const lines = md.split('\n');
     const scan = scanFences(lines);
-    const doc = { title: '', subtitle: '', meta: {}, chapters: [], warnings: [] };
+    const doc = { title: '', subtitle: '', meta: {}, chapters: [], warnings: [], infos: [] };
     let chapter = null, page = null, chapterNo = 0;
     const flush = function () { if (page && chapter) chapter.pages.push(parsePage(page.heading, page.bodyLines, page.line)); page = null; };
     for (let i = 0; i < lines.length; i++) {
@@ -238,7 +238,9 @@
           flush(); if (chapter) doc.chapters.push(chapter);
           chapterNo += 1;
           chapter = { no: chapterNo, title: trim(m[2]), pages: [] };
-          if (/^附录/.test(trim(m[2]))) { doc.warnings.push({ code: 'appendix-section', message: '已跳过附录章节：' + trim(m[2]) }); chapter = null; doc.inAppendix = true; } else doc.inAppendix = false;
+          // 2026-12-27 批次 3（③ M2）：c 文末“附录 D：生成信息”是 VCSOP 追溯信息，单独识别为 info，不进“提示”计数
+          if (/^附录\s*[DＤ]\s*[:：]?\s*生成信息/.test(trim(m[2]))) { doc.infos.push({ code: 'generation-info', message: '已读取附录 D：生成信息（VCSOP 追溯信息，不进入页面）' }); chapter = null; doc.inAppendix = true; }
+          else if (/^附录/.test(trim(m[2]))) { doc.warnings.push({ code: 'appendix-section', message: '已跳过附录章节：' + trim(m[2]) }); chapter = null; doc.inAppendix = true; } else doc.inAppendix = false;
           continue;
         }
         if (level === 3) { if (doc.inAppendix || !chapter) continue; flush(); page = { heading: m[2], line: i + 1, bodyLines: [] }; continue; }
@@ -340,6 +342,7 @@
     const diagnostics = [];
     const ext = extractAppendix(text);
     const doc = parseMarkdownC(ext.md);
+    (doc.infos || []).forEach(function (w) { diagnostics.push({ level: 'info', code: w.code, message: w.message }); });
     doc.warnings.forEach(function (w) { diagnostics.push({ level: 'hint', code: w.code, message: w.message }); });
     if (!doc.title) diagnostics.push({ level: 'blocking', code: 'no-title', message: '没有一级标题“# 题目”' });
     if (!ext.found) diagnostics.push({ level: 'hint', code: 'no-appendix', message: '文末没有 vcsop-audience-script JSON 附录：按 Markdown 正文解析，布局判断会弱一些' });

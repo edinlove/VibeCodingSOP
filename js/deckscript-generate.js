@@ -256,6 +256,10 @@
     const options = Object.assign({ maxChars: DEFAULT_MAX_CHARS, jsonAppendix: true, toolFormat: 'generic' }, opts.options || {});
     const stamp = options.stamp || stampNow(options.now ? new Date(options.now) : new Date());
     const generatedAt = options.now ? new Date(options.now).toISOString() : new Date().toISOString();
+    // 2026-12-27 批次 3（③ M2）：VCSOP 生成信息（L1）+ 文末“附录 D：生成信息”要求（L2）。
+    const toolVersion = String(opts.toolVersion == null ? '' : opts.toolVersion).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 40) || '未知';
+    const modelHint = String(opts.modelHint == null ? '' : opts.modelHint).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
+    const gen = { toolVersion, modelHint, generatedAt };
     const sources = Array.isArray(opts.sources) ? opts.sources.filter(s => s && s.name) : [];
     const extras = Array.isArray(opts.extras) ? opts.extras.filter(x => x && x.name) : [];
     const diagnostics = [];
@@ -301,18 +305,21 @@
     const base = outputBaseName(names, sc.id, stamp);
     const files = [];
     if (!embed.length) {
-      files.push({ name: base + '.md', part: 0, parts: 0, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: '', total: 0, partTitle: '', partIdx: 0, partCount: 0, generatedAt, sc }) });
+      const name = base + '.md';
+      files.push({ name, part: 0, parts: 0, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: '', total: 0, partTitle: '', partIdx: 0, partCount: 0, generatedAt, sc, gen, name }) });
     } else if (parts.length === 1) {
-      files.push({ name: base + '.md', part: 0, parts: 1, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: parts[0], total: parts[0].length, partTitle: '', partIdx: 1, partCount: 1, generatedAt, sc }) });
+      const name = base + '.md';
+      files.push({ name, part: 0, parts: 1, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: parts[0], total: parts[0].length, partTitle: '', partIdx: 1, partCount: 1, generatedAt, sc, gen, name }) });
     } else {
       parts.forEach((p, i) => {
         const firstLine = (/^(#{1,6})\s+(.+)$/m.exec(p) || []);
         const partTitle = (firstLine[2] || ('第 ' + (i + 1) + ' 部分')).trim().slice(0, 80);
-        files.push({ name: base + '-part' + (i + 1) + 'of' + parts.length + '.md', part: i + 1, parts: parts.length, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: p, total: p.length, partTitle, partIdx: i + 1, partCount: parts.length, generatedAt, sc }) });
+        const name = base + '-part' + (i + 1) + 'of' + parts.length + '.md';
+        files.push({ name, part: i + 1, parts: parts.length, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: p, total: p.length, partTitle, partIdx: i + 1, partCount: parts.length, generatedAt, sc, gen, name }) });
       });
       files.push({ name: base + '-assemble.md', part: 0, parts: parts.length, assemble: true, content: renderAssemble({ scenario, sc, files, refs, options }) });
     }
-    return { files, diagnostics, scenario: sc, base, totalChars: sources.reduce((n, s) => n + (Number(s.size) || 0), 0) };
+    return { files, diagnostics, scenario: sc, base, toolVersion, modelHint, totalChars: sources.reduce((n, s) => n + (Number(s.size) || 0), 0) };
   }
 
   function normalizeText(text, ext) {
@@ -325,11 +332,12 @@
   function ordered(list, empty) { return list && list.length ? list.map((x, i) => (i + 1) + '. ' + x).join('\n') : '- ' + (empty || '无（由大模型判断）'); }
 
   function renderOne(c) {
-    const { scenario, addendum, extras, options, sources, embed, refs, body, partIdx, partCount, partTitle, generatedAt } = c;
+    const { scenario, addendum, extras, options, sources, embed, refs, body, partIdx, partCount, partTitle, generatedAt, gen, name } = c;
+    const g = gen || { toolVersion: '未知', modelHint: '' };
     const L = [];
     L.push('# 面向对象内容提示词：' + scenario.name);
     L.push('');
-    L.push('> 由 VCSOP DeckScript 生成于 ' + generatedAt + '；场景：' + scenario.name + '（' + scenario.id + '）');
+    L.push('> 由 VCSOP DeckScript 生成于 ' + generatedAt + '；VCSOP 版本：' + g.toolVersion + '；场景：' + scenario.name + '（' + scenario.id + '）');
     L.push('> 源脚本：' + sources.map(s => s.name).join('、'));
     L.push('');
     L.push('## 0. 使用说明');
@@ -433,11 +441,28 @@
     L.push('## 7. 自检清单');
     L.push('');
     const checks = scenario.checks.slice();
-    const common = ['焦点议题是否都已展开', '默认忽略项是否没有出现', '每个数字是否带单位和来源', '关键问题是否都能在 c 中找到回答', '必须包含项是否都在、必须排除项是否都不在'];
+    const common = ['焦点议题是否都已展开', '默认忽略项是否没有出现', '每个数字是否带单位和来源', '关键问题是否都能在 c 中找到回答', '必须包含项是否都在、必须排除项是否都不在', '文末附录 D 已追加（在 JSON 附录之后），且没有因此删改正文'];
     const jsonNote = options.jsonAppendix !== false ? '文末 JSON 附录与正文一致' : '结构符合第 6 节';
     L.push(checks.concat(common, [jsonNote]).map(x => '- [ ] ' + x).join('\n'));
     L.push('');
     L.push('完成后先逐条自查，在正文开头一行写“自检：通过”或“自检：第 N 条未通过（原因）”。');
+    L.push('');
+    // 2026-12-27 批次 3（③ M2）：L2——要求大模型在 c 文末追加“附录 D：生成信息”（Q4：放在 JSON 附录之后）。
+    // 阶段 B 的 a 末尾若已有附录 D（Q5 A）：只在“上游”里引用，不当正文改写。
+    L.push('## 8. 文末生成信息（必须附加，不属于正文）');
+    L.push('');
+    L.push('在输出脚本 c 的最末尾（若启用了文末 JSON 附录，放在 JSON 代码块之后）追加下面这段，尖括号处由你填写：');
+    L.push('');
+    L.push('```markdown');
+    L.push('## 附录 D：生成信息（VCSOP 追溯用）');
+    L.push('- 指定模型：' + (g.modelHint || '未指定'));
+    L.push('- 实际模型：<你所使用的模型名称与版本，按你所知如实填写；不确定写“未知”，不得编造>');
+    L.push('- 生成日期：<YYYY-MM-DD>');
+    L.push('- 提示词：' + (name || '') + '，由 VCSOP ' + g.toolVersion + ' 生成于 ' + generatedAt);
+    L.push('- 上游：<第 3 节 a 末尾“附录 D：生成信息”的“指定模型 / 实际模型 / 生成日期”三行；a 没有附录 D 写“无”>');
+    L.push('```');
+    L.push('');
+    L.push('第 3 节 a 末尾若有“附录 D：生成信息”，它不是正文：不要改写、不要把其中内容写进页面或章节，只在上面的“上游”里引用。附录 D 只写生成信息，不复述正文；不得因为它删改正文内容。');
     L.push('');
     return L.join('\n');
   }
@@ -459,6 +484,7 @@
     L.push('- 按顺序拼接，页编号与章节编号统一连续');
     L.push('- 目录、封面、总结页只保留一份（取第一部分的开头与最后一部分的结尾）');
     L.push('- 补一份完整的附录 A 裁剪说明、附录 B 关键问题与回答要点、附录 C JSON 附录');
+    L.push('- 文末只保留一份附录 D：合并时列出各片段实际使用的模型；各片段模型不同则逐条列出（指定模型取提示词原值）');
     L.push('- 合并后按原提示词第 7 节自检清单逐条检查');
     L.push('');
     if (refs.length) { L.push('需要以附件提供的源脚本：' + refs.map(r => r.name).join('、')); L.push(''); }

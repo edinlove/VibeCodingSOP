@@ -452,3 +452,19 @@ test('slide 打包配置：vite / build-frontend / build-vscode / package.json /
   for (const rel of ['slide.html', 'vendor/pku-ppt/pku-red/deck-stage.js', 'vendor/pku-ppt/templates/tech-sharing/style.css', 'slide-assets/vcsop-slide.css', 'js/slide-render/pku-red.js']) assert.ok(rep.required.includes(rel), '必需文件 ' + rel);
   assert.ok(!rep.missing.some(m => /^(vendor|slide-assets|js\/slide|slide\.html|styles\/slide\.css)/.test(m)), rep.missing.join('\n'));
 });
+// 2026-12-27 批次 3（③ M2）：c 文末“附录 D：生成信息”不影响页面，单独识别为 info
+test('批次3 M2：c 末尾带附录 D：生成信息 → 页数不变，记为 info 而不是“提示”', () => {
+  const D = '\n## 附录 D：生成信息（VCSOP 追溯用）\n- 指定模型：DeepSeek V3.2-Exp\n- 实际模型：DeepSeek V3.2-Exp\n- 生成日期：2026-12-27\n';
+  const a = SlideC.parseSlideScript(C_TEXT);
+  const b = SlideC.parseSlideScript(C_TEXT.replace(/\s*$/, '\n') + D);
+  assert.equal(b.stats.pages, a.stats.pages, '页数不变');
+  assert.equal(b.stats.chapters, a.stats.chapters);
+  assert.deepEqual(b.diagnostics.filter(d => d.level === 'blocking'), []);
+  const info = b.diagnostics.filter(d => d.code === 'generation-info');
+  assert.equal(info.length, 1);
+  assert.equal(info[0].level, 'info');
+  assert.ok(info[0].message.includes('不进入页面'));
+  const appN = (x) => x.diagnostics.filter(d => d.code === 'appendix-section').length;
+  assert.equal(appN(b), appN(a), '不再当作普通附录章节提示（附录 D 不算）');
+  assert.ok(JSON.stringify(b.slide || {}).indexOf('VCSOP 追溯用') < 0, '附录 D 内容不进页面');
+});

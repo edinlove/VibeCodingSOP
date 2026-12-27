@@ -291,3 +291,32 @@ test('交付目录 ID：本地可读时间 deck-YYYYMMDD-HHMMSS-xxxx，满足服
   const pad = n => String(n).padStart(2, '0');
   assert.ok(id.startsWith('deck-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-'), '日期取自生成时间');
 });
+// 2026-12-27 批次 3（③ M2）：VCSOP 生成信息（L1）+ 文末“附录 D：生成信息”要求（L2）
+test('批次3 M2：Deck 全量内容提示词末尾追加 VCSOP 生成信息与附录 D 要求，版本/目标模型来自参数并写入 bundle', () => {
+  const out = D.buildContentFramework(frameworkInput({ toolVersion: '1.0.33', modelHint: 'DeepSeek V3.2-Exp' }));
+  assert.deepEqual(out.diagnostics.filter(d => d.blocking), []);
+  assert.equal(out.bundle.toolVersion, '1.0.33');
+  assert.equal(out.bundle.modelHint, 'DeepSeek V3.2-Exp');
+  assert.equal(D.validateContentFramework(out.json).length, 0, '新增 bundle 字段不破坏校验');
+  const iSrc = out.md.indexOf('\n## 诊断与待补\n');
+  const iGen = out.md.indexOf('## 生成信息（VCSOP 自动附加）');
+  const iReq = out.md.indexOf('## 输出要求：文末必须追加 附录 D');
+  assert.ok(iSrc > 0 && iGen > iSrc && iReq > iGen, '顺序：诊断与待补 → 生成信息 → 输出要求 ' + JSON.stringify({ iSrc, iGen, iReq, tail: out.md.slice(-300) }));
+  assert.ok(out.md.trimEnd().endsWith('不得编造。'), '生成信息 + 输出要求位于 md 最末');
+  assert.ok(out.md.includes('VCSOP 1.0.33（Prompt → 生成 Deck 全量内容提示词）'));
+  assert.ok(out.md.includes('指定模型：DeepSeek V3.2-Exp'));
+  assert.ok(out.md.includes('## 附录 D：生成信息（VCSOP 追溯用）'));
+  assert.ok(out.md.includes('- 实际模型：<你所使用的模型名称与版本'));
+  assert.ok(out.md.includes('- 提示词：' + out.bundle.mdFile + '，由 VCSOP 1.0.33 生成于'));
+  assert.ok(out.md.includes('上游：无（本文件是阶段 A 提示词生成的 a'));
+  // 控制字符清理；未传 → 未知/未指定；交付重渲染（只有 json）输出一致
+  const x = D.buildContentFramework(frameworkInput({ toolVersion: '1.0\n33', modelHint: '' }));
+  assert.equal(x.bundle.toolVersion, '1.0 33');
+  assert.ok(x.md.includes('指定模型：未指定'));
+  const re = D.renderContentFrameworkMd(JSON.parse(JSON.stringify(out.json)));
+  assert.equal(re, out.md);
+  const old = JSON.parse(JSON.stringify(out.json)); delete old.bundle.toolVersion; delete old.bundle.modelHint;
+  const oldMd = D.renderContentFrameworkMd(old);
+  assert.ok(oldMd.includes('工具：VCSOP 未知') && oldMd.includes('指定模型：未指定'), '旧归档缺字段时显示未知/未指定');
+  assert.ok(!out.md.includes('取消私密正文'));
+});

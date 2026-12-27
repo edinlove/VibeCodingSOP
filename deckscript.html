@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
 <link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
 <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122701">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122702">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122703">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
@@ -80,6 +80,13 @@
               <span class="ds-select-row">
                 <select id="dsScenarioSelect"><option value="">自定义（不套用场景）</option></select>
                 <button type="button" class="ds-btn" id="dsScenarioUseLib" title="到“面向对象场景库”查看 / 编辑">场景库</button>
+              </span>
+            </label>
+            <!-- 2026-12-27 批次 3（③ M2）：目标模型 → b 文末“附录 D：生成信息”的“指定模型”（localStorage vcsop.deck.modelHint，与 Prompt 页共用） -->
+            <label class="ds-field ds-field-full" title="写进 b 文末“附录 D：生成信息”的“指定模型”；大模型需如实填写它实际使用的模型与版本">目标模型
+              <span class="ds-select-row">
+                <select id="dsModelHint"></select>
+                <input type="text" id="dsModelHintCustom" maxlength="80" autocomplete="off" placeholder="如 DeepSeek V3.2-Exp / GPT-5.1" hidden />
               </span>
             </label>
             <label class="ds-field ds-field-full">源文件（a，从上方“已选文件”中选；可多选，按文件名顺序拼接）
