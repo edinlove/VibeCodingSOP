@@ -1,7 +1,7 @@
 // 2026-12-27（M3：在 Slide 和 HistoryLog 里显示来源模型）测试。
 // 覆盖：① c 文末“附录 D：生成信息”→ slide-c 解析 generation（占位不填视为未填写、无附录 D 为 null）；
 // ② SlideStore.compile 写入 manifest.generation、list 旧 manifest 补 null、字段重建（rebuild）保留；
-// ③ /api/llm/chat 调用记录 historylog/llm/*.md 写“工具：VCSOP x / 目标模型：y”（页面传入；未传时服务端 readAppVersion）；
+// ③ /api/llm/chat 调用记录 historylog/llm/*.md 写“工具：VCSOP x”（页面传入；未传时服务端 readAppVersion）；第 11 批（4C）删除“目标模型”；
 // ④ 前端静态装配（SlideLibrary 卡片图标 chip + data-sl-tip + 悬停委托、配置页来源模型徽标、Ollama“待开发”）。
 'use strict';
 const test = require('node:test');
@@ -125,7 +125,8 @@ after(async () => {
   await new Promise(r => { mockSrv.closeAllConnections && mockSrv.closeAllConnections(); mockSrv.close(() => r()); });
   fs.rmSync(WORK, { recursive: true, force: true });
 });
-test('M3 HistoryLog：/api/llm/chat 记录写“工具：VCSOP x / 目标模型：y”（不含 Key）', async () => {
+// 2026-12-28 第 11 批（4C）：删除“目标模型”；记录只写“工具：VCSOP x”
+test('M3 HistoryLog（第 11 批 4C）：/api/llm/chat 记录写“工具：VCSOP x”，不再写“目标模型”（不含 Key）', async () => {
   const acc = accounts.list(WORK).accounts[0];
   const r = await post('/api/llm/chat', { accountId: acc.id, kind: 'deck-c', messages: [{ role: 'user', content: '写一段' }], toolVersion: '9.9.9-test', modelHint: 'Claude Opus 4.5（目标）' });
   assert.strictEqual(r.status, 200);
@@ -134,7 +135,7 @@ test('M3 HistoryLog：/api/llm/chat 记录写“工具：VCSOP x / 目标模型�
   assert.strictEqual(files.length, 1);
   const t = files[0];
   assert.match(t, /- 工具：VCSOP 9\.9\.9-test/, '页面传入的版本');
-  assert.match(t, /- 目标模型：Claude Opus 4\.5（目标）/, '目标模型');
+  assert.ok(!t.includes('目标模型'), '4C：旧客户端再传 modelHint 也不写“目标模型”');
   assert.match(t, /- 模型：请求 mock-flash → 实际 mock-flash-actual/);
   assert.ok(!t.includes(KEY), '记录不含 Key');
   // 未传 toolVersion → 服务端 readAppVersion（开发模式 = 项目 package.json 的 version）
@@ -144,7 +145,7 @@ test('M3 HistoryLog：/api/llm/chat 记录写“工具：VCSOP x / 目标模型�
   assert.strictEqual(all.length, 2);
   const t2 = all.find(x => x.includes('deck-a'));
   assert.ok(t2.indexOf('- 工具：VCSOP ' + pkg.version) >= 0, '未传时用 readAppVersion：' + pkg.version);
-  assert.match(t2, /- 目标模型：未指定/);
+  assert.ok(!t2.includes('目标模型'));
 });
 
 // ---------- ④ 前端 / 静态装配 ----------
@@ -184,14 +185,21 @@ test('M3 页面静态：SlideLibrary 卡片图标 chip + data-sl-tip + 悬停委
   assert.match(server, /if \(data\.generation && typeof data\.generation === 'object' && !Array\.isArray\(data\.generation\)\) input\.generation = data\.generation;/);
   assert.match(server, /getAppVersion: \(\) => readAppVersion\(\)/);
 });
-test('M3 前端调用：runStages 带 toolVersion / modelHint；Prompt 与 DeckScript 页面传入目标模型', () => {
+test('M3 前端调用（第 11 批 4C）：runStages 只带 toolVersion；modelHint.js 已删除，两页都不再传目标模型', () => {
   const lr = read('src/core/llmRun.js');
-  assert.match(lr, /toolVersion: opts\.toolVersion \|\| undefined, modelHint: opts\.modelHint \|\| undefined/);
-  assert.match(read('src/pages/prompt-optimization/deckOutput.js'), /toolVersion: S\.version \|\| '', modelHint: getModelHint\(\)/);
-  assert.match(read('src/pages/deckscript/editor.js'), /modelHint: getModelHint\(\)/);
+  assert.match(lr, /toolVersion: opts\.toolVersion \|\| undefined \}/);
+  assert.ok(!/modelHint:/.test(lr.replace(/\/\/.*$/gm, '')), 'runStages 请求体不再带 modelHint');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'src/core/modelHint.js')), 'modelHint.js 已删除（Q21 A）');
+  for (const f of ['src/pages/prompt-optimization/deckOutput.js', 'src/pages/deckscript/editor.js']) {
+    const src = read(f).replace(/\/\/.*$/gm, '');
+    assert.ok(!/getModelHint|bindModelHint|modelHint\.js/.test(src), f + ' 不再引用目标模型');
+    assert.ok(!/body\.modelHint|modelHint:/.test(src), f + ' 不再传 modelHint');
+  }
+  assert.ok(!/id="dsModelHint"|id="deckModelHint"/.test(read('deckscript.html') + read('prompt-optimization.html')), '两页都不再有目标模型下拉');
   assert.match(read('voice2md/llm-jobs.js'), /L\.push\('- 工具：VCSOP ' \+ \(job\.toolVersion \|\| '未知'\)\)/);
-  assert.match(read('voice2md/llm-jobs.js'), /L\.push\('- 目标模型：' \+ \(job\.modelHint \|\| '未指定'\)/);
-  assert.match(read('voice2md/index.js'), /toolVersion: data\.toolVersion, modelHint: data\.modelHint/);
+  assert.ok(!read('voice2md/llm-jobs.js').replace(/\/\/.*$/gm, '').includes('目标模型'));
+  assert.match(read('voice2md/index.js'), /toolVersion: data\.toolVersion,\s*$/m);
+  assert.ok(!read('voice2md/index.js').includes('modelHint'));
 });
 test('Ollama 灰卡文案：推迟开发，“待开发”（不再写“阶段 D”）', () => {
   const o = presets.LLM_TYPES.find(t => t.id === 'ollama');

@@ -361,7 +361,8 @@ test('deckScript 页面与构建清单：deckscript.html、vite、构建脚本�
   assert.ok(pkg.files.includes('js/deckscript-generate.js') || pkg.files.includes('js/') || pkg.files.includes('js') || pkg.files.includes('js/**'), '生成器随包发布');
 });
 // 2026-12-27 批次 3（③ M2）：b 头部 VCSOP 版本、第 8 节“文末生成信息”、合并指令保留附录 D
-test('批次3 M2：面向对象内容提示词 b 头部写 VCSOP 版本，第 8 节要求附录 D，合并指令只保留一份附录 D', () => {
+// 2026-12-28 第 11 批（4C）：附录 D 草案删除“指定模型”，上游只引用“实际模型 / 生成日期”
+test('批次3 M2 + 第 11 批 4C：面向对象内容提示词 b 头部写 VCSOP 版本，第 8 节要求附录 D（无“指定模型”），合并指令只保留一份附录 D', () => {
   const r = G.buildPrompt({ scenario: SRC_SCEN, toolVersion: '1.0.33', modelHint: 'Claude Sonnet 4.5',
     sources: [{ name: 'a.md', mode: 'embed', text: '# 一\n\n正文\n\n# 二\n\n更多正文', ext: '.md' }], options: { stamp: 'g1' } });
   const md = r.files[0].content;
@@ -372,16 +373,18 @@ test('批次3 M2：面向对象内容提示词 b 头部写 VCSOP 版本，第 8 
   assert.ok(i7 > 0 && i8 > i7, '第 8 节在自检清单之后');
   assert.ok(md.slice(i7, i8).includes('文末附录 D 已追加'), '自检清单含附录 D 项');
   assert.ok(md.includes('## 附录 D：生成信息（VCSOP 追溯用）'));
-  assert.ok(md.includes('- 指定模型：Claude Sonnet 4.5'));
+  assert.ok(!md.includes('- 指定模型：'), '4C：b 的附录 D 不再写“指定模型”（传了 modelHint 也不写）');
+  assert.equal(r.modelHint, undefined);
+  assert.deepEqual(r.overrides, [], '2A：未传覆盖时 overrides 为空');
+  assert.ok(md.includes('> 本次覆盖：无（全部用场景默认）'), '2A：b 头部写“本次覆盖”');
   assert.ok(md.includes('- 提示词：' + r.files[0].name + '，由 VCSOP 1.0.33 生成于'));
   assert.ok(md.includes('- 上游：<第 3 节 a 末尾'), 'Q5 A：a 的附录 D 只在“上游”里引用');
   assert.ok(md.includes('第 3 节 a 末尾若有“附录 D：生成信息”，它不是正文'));
   const dflt = G.buildPrompt({ scenario: SRC_SCEN, sources: [{ name: 'a.md', mode: 'embed', text: '# x', ext: '.md' }], options: { stamp: 'g2' } });
-  assert.ok(dflt.files[0].content.includes('；VCSOP 版本：未知；') && dflt.files[0].content.includes('- 指定模型：未指定'));
+  assert.ok(dflt.files[0].content.includes('；VCSOP 版本：未知；') && !dflt.files[0].content.includes('指定模型：'));
   const clean = G.buildPrompt({ scenario: SRC_SCEN, toolVersion: 'a\r\nb', modelHint: 'x'.repeat(200),
     sources: [{ name: 'a.md', mode: 'embed', text: '# x', ext: '.md' }], options: { stamp: 'g3' } });
   assert.equal(clean.toolVersion, 'a b');
-  assert.equal(clean.modelHint.length, 80);
   const sp = G.buildPrompt({ scenario: SRC_SCEN, sources: [{ name: 'a.md', mode: 'embed', text: '# 一\n' + '长'.repeat(40000) + '\n# 二\n' + '短'.repeat(5000), ext: '.md' }], options: { stamp: 'g4', maxChars: 30000 } });
   const asm = sp.files.find(f => f.assemble);
   assert.ok(asm, '超长拆分产生合并指令');

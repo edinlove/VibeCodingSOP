@@ -3,7 +3,7 @@
 // 分组 / 标签 / 来源名称 / 卡片显示来自 /api/deckscript/scenarios 返回的 config（设置 → 配置 → 场景库分组&标签）。
 // 所有写操作由服务端先备份到 backups/deckscript/，再原子写入。
 import { S, SOURCE_IDS, $, esc, toast, readJson, postJson, splitList, splitLines, sourceLabel } from './state.js';
-import { renderScenarioOptions, useScenario } from './editor.js';
+import { renderScenarioOptions, useScenario, overrideCount } from './editor.js';
 
 const LIST_FIELDS = ['concerns', 'questions', 'narrative', 'focus', 'condense', 'omit', 'keep', 'mustInclude', 'mustExclude', 'evidence', 'highlight', 'checks'];
 const TAIL = { id: '__other', name: '其他' };
@@ -102,7 +102,7 @@ function cardHtml(sc) {
     '<button class="icon-btn" data-act="use" title="在“面向对象脚本编辑”中使用该场景"><img src="assets/icon-deck.png" alt="使用"></button>' +
     '<button class="icon-btn" data-act="edit" title="编辑场景（受众/目的/主线/焦点/压缩/忽略/保留/关键问题/自检清单；先自动备份）"><img src="assets/icon-edit-node-info.png" alt="编辑"></button>' +
     '<button class="icon-btn" data-act="duplicate" title="复制为新场景（可改 id，原场景不变）"><img src="assets/icon-copy-metadata.png" alt="复制"></button>' +
-    '<button class="fw-tag-btn' + (off ? ' is-disabled' : '') + '" data-act="toggleEnabled" title="' + (off ? '启用（重新出现在脚本编辑的“场景”下拉中）' : '停用（不出现在脚本编辑的“场景”下拉中，可随时恢复）') + '" aria-label="' + (off ? '启用' : '停用') + '"><img src="assets/' + (off ? 'icon-framework-enable.png' : 'icon-framework-disable.png') + '" alt="' + (off ? '启用' : '停用') + '"></button>' +
+    '<button class="fw-tag-btn' + (off ? ' is-disabled' : '') + '" data-act="toggleEnabled" title="' + (off ? '启用（重新出现在脚本编辑的“场景包”列表中）' : '停用（不出现在脚本编辑的“场景包”列表中，可随时恢复）') + '" aria-label="' + (off ? '启用' : '停用') + '"><img src="assets/' + (off ? 'icon-framework-enable.png' : 'icon-framework-disable.png') + '" alt="' + (off ? '启用' : '停用') + '"></button>' +
     (canReset ? '<button class="fw-tag-btn" data-act="reset" title="恢复默认：用内置场景原文覆盖（先自动备份；同时清除收藏/停用）"><img src="assets/icon-refresh.png" alt="恢复默认"></button>' : '') +
     '</div></div></div>';
 }
@@ -134,11 +134,21 @@ export function render() {
 }
 
 // ---------- 卡片操作 ----------
+// 2A：改的是当前正在用的场景 → 保留覆盖（useScenario keepOv）；顺带 toast 说明
+// 2026-12-28 第 11 批 CDP：quiet=true 时只返回保留的覆盖数，由调用方拼进自己的提示（否则提示会被后面的“已保存场景”覆盖）
+function keepCurrentOverrides(sc, quiet) {
+  if (!sc || S.scenarioId !== sc.id) return 0;
+  const n = overrideCount();
+  useScenario(S.scenarioId, { keepOv: true });
+  if (n && !quiet) toast('已更新场景「' + sc.name + '」：本次 ' + n + ' 项覆盖已保留（场景默认已更新，未覆盖的项按新默认）', 6000);
+  return n;
+}
 async function postScenario(body, okMsg) {
   try {
     const r = await postJson('/api/deckscript/scenarios', body);
     applyData(r);
-    if (r.scenario && S.scenarioId === r.scenario.id) useScenario(S.scenarioId);
+    // 2026-12-28 第 11 批（2A）：编辑 / 重置的正是当前场景 → 保留本次覆盖（不静默清除用户的手工修改）
+    keepCurrentOverrides(r.scenario);
     if (okMsg) toast(okMsg);
     return r;
   } catch (e) {
@@ -160,7 +170,7 @@ async function onCardAct(btn) {
   if (act === 'reset') {
     if (!window.confirm('恢复默认：用内置场景原文覆盖「' + sc.name + '」（' + sc.id + '）？\n当前文件会先备份到 backups/deckscript/，收藏/停用状态同时清除。')) return;
     const r = await postScenario({ action: 'reset', id: sc.id }, '已恢复默认：' + sc.name);
-    if (r && S.scenarioId === sc.id) useScenario(sc.id);
+    keepCurrentOverrides(r && r.scenario, true);
   }
 }
 
@@ -259,8 +269,9 @@ async function saveEdit() {
     const action = mode === 'edit' ? 'save' : 'create';
     const r = await postJson('/api/deckscript/scenarios', { action, scenario: sc });
     applyData(r);
-    if (S.scenarioId === r.scenario.id) useScenario(S.scenarioId);
-    toast((mode === 'edit' ? '已保存场景：' : mode === 'duplicate' ? '已复制为：' : '已新建场景：') + r.scenario.name + '（' + r.scenario.id + '）');
+    const kept = keepCurrentOverrides(r.scenario, true);
+    toast((mode === 'edit' ? '已保存场景：' : mode === 'duplicate' ? '已复制为：' : '已新建场景：') + r.scenario.name + '（' + r.scenario.id + '）' +
+      (kept ? '；本次 ' + kept + ' 项覆盖已保留（未覆盖的项按新默认）' : ''), kept ? 6000 : undefined);
     closeEdit();
   } catch (e) {
     msg.textContent = e.status === 409 ? '场景 ID 已存在，请换一个' : ('保存失败：' + (e.message || e));
@@ -273,10 +284,17 @@ async function resetFromEdit() {
   if (!sc) return;
   if (!window.confirm('恢复默认：用内置场景原文覆盖「' + sc.name + '」？\n当前文件会先备份到 backups/deckscript/。')) return;
   const r = await postScenario({ action: 'reset', id: sc.id }, '已恢复默认：' + sc.name);
-  if (r) { closeEdit(); openEditor(r.scenario, 'edit'); }
+  const kept = keepCurrentOverrides(r && r.scenario, true);
+  if (r) { closeEdit(); openEditor(r.scenario, 'edit'); if (kept) toast('已恢复默认：' + sc.name + '；本次 ' + kept + ' 项覆盖已保留', 6000); }
 }
 
 export function initLibrary() {
+  // 2026-12-28 第 11 批（3A）：“场景配置 → 编辑场景”按钮（editor.js renderDetail 里 dispatch）
+  window.addEventListener('ds:edit-scenario', e => {
+    const id = e.detail && e.detail.id;
+    const sc = S.scenarios.find(s => s.id === id);
+    if (sc) openEditor(sc, 'edit');
+  });
   ['dsSearch', 'dsFilterGroup', 'dsFilterSource', 'dsFilterTag', 'dsShowDisabled'].forEach(id => $(id).addEventListener('input', render));
   $('dsSearch').addEventListener('input', render);
   $('dsClearFilter').addEventListener('click', () => { $('dsSearch').value = ''; $('dsFilterGroup').value = ''; $('dsFilterSource').value = ''; $('dsFilterTag').value = ''; render(); });

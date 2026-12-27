@@ -495,7 +495,7 @@ function loadLlmConfig() {
     renderLlmRemoteNow(d.remote);
   }).catch(function() { llmConfigMsg('读取大模型调用设置失败（不影响其他设置）', true); });
 }
-var LLM_DEFAULT_NOTE = '账户与 Key 在工具栏 → 设置 → “大模型API” → 文本处理 配置；调用记录写入 <数据目录>/vcsop/historylog/llm/（最近 50 条，不含 Key；每条记录含 VCSOP 版本与“目标模型”）。';
+var LLM_DEFAULT_NOTE = '账户与 Key 在工具栏 → 设置 → “大模型API” → 文本处理 配置；调用记录写入 <数据目录>/vcsop/historylog/llm/（最近 50 条，不含 Key；每条记录含 VCSOP 版本、请求模型与实际模型）。';
 function initLlmConfig() {
   var sel = document.getElementById('settingsLlmRemote'); if (!sel) return;
   llmConfigMsg(LLM_DEFAULT_NOTE, false);

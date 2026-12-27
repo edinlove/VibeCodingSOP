@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Optimization</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122801">
+<link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122802">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122322">
 </head>
 <body>
@@ -233,11 +233,7 @@
             <!-- L2-1：Deck 生成按钮属于本子页签；预览块（含其状态行与三个按钮）保持原位置，暂不移动。 -->
             <div class="opt-ops-bar" id="deckOpsBar">
               <span class="opt-ops-note">主指令 1 个 + 规则 0..N 个 + Module 附录；md + json 成对保存</span>
-              <!-- 2026-12-27 批次 3（③ M2）：目标模型 → 写进提示词“附录 D：生成信息”的“指定模型”（localStorage vcsop.deck.modelHint，与 DeckScript 页共用） -->
-              <label class="opt-model-hint" title="写进提示词“附录 D：生成信息”的“指定模型”；大模型需如实填写它实际使用的模型与版本，便于对比选型">目标模型
-                <select id="deckModelHint"></select>
-                <input type="text" id="deckModelHintCustom" maxlength="80" autocomplete="off" placeholder="如 DeepSeek V3.2-Exp / GPT-5.1" hidden />
-              </label>
+              <!-- 2026-12-28 第 11 批（4C）：删除“目标模型”；调用哪个模型看下方预览区“文本模型” -->
               <button class="opt-btn opt-btn-primary" id="deckBtn" title="生成 md+json 内容框架包（需选中节点和 1 个 LLM 指令模板）">生成 Deck（全量内容提示词）</button>
               <button class="opt-btn opt-btn-secondary opt-cancel-btn" title="关闭 Optimization 面板">取消</button>
             </div>

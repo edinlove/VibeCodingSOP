@@ -338,7 +338,7 @@ test('布局B：五块区域顺序（元数据 → 工作目录在上、Library 
   const refreshAt = wsHeader.indexOf('id="refreshWorkspaceBtn"'), toggleAt = wsHeader.indexOf('id="workspaceSectionToggle"');
   assert.ok(refreshAt > -1 && refreshAt < toggleAt, '刷新按钮在折叠按钮左边');
   assert.match(wsHeader.slice(refreshAt, toggleAt), /icon-refresh\.png/);
-  assert.match(html, /prompt-optimization\.css\?v=2026122801/);
+  assert.match(html, /prompt-optimization\.css\?v=2026122802/);
   const cssMain = fs.readFileSync(path.join(__dirname, '../styles/main.css'), 'utf8');
   assert.match(cssMain, /\.settings-panel #libCfgList\s*\{\s*max-height\s*:\s*none/, 'Library 分组配置完整展示');
   const wsSrc = fs.readFileSync(path.join(__dirname, '../src/pages/prompt-optimization/workspace.js'), 'utf8');

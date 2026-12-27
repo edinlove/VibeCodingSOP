@@ -17,23 +17,58 @@ export const S = {
   // 脚本编辑
   scenarioId: '',           // '' = 自定义
   srcSel: new Map(),        // rel -> {on:boolean, mode:'auto'|'embed'|'reference'}
-  policyOv: {},             // key -> string（仅勾选“覆盖”时存在）
+  // 2026-12-28 第 11 批（2A）：16 项统一覆盖；key -> string（仅勾选“覆盖”时存在；空字符串 = 本次“无”，不回退场景值）
+  policyOv: {},
+  policyCollapsed: new Set(), // 内容策略三组标题的折叠状态（只记在页面上，不落盘）
   // 预览
   preview: null,            // 最近一次 dryRun 结果
   previewIdx: 0,
   lastOutDir: '',
   lastFiles: []
 };
-export const POLICY_FIELDS = [
-  { key: 'questions', label: '关键问题', hint: 'c 必须能回答的问题（每行一项）' },
-  { key: 'narrative', label: '主线骨架', hint: '按顺序的组织步骤（每行一步）' },
-  { key: 'focus', label: '焦点议题', hint: '要展开、强化为亮点的内容' },
-  { key: 'condense', label: '压缩为一句', hint: '仍要保留、但只需一句带过的内容' },
-  { key: 'omit', label: '默认忽略', hint: '本次不需要出现的内容' },
-  { key: 'keep', label: '必须保留的信息', hint: '即使被压缩/忽略也不能丢掉的事实、数字、来源' },
-  { key: 'evidence', label: '证据偏好', hint: '引用 a 中哪些证据：数据、案例、文献……' },
-  { key: 'highlight', label: '亮点手法', hint: '如何让亮点更突出：对比、案例、现场演示……' }
+// 2026-12-28 第 11 批（2A）：内容策略 16 项，三组（受众与目的 4 / 裁剪策略 6 / 要求与自检 6）。
+// 场景库字段与页面覆盖一一对应：不勾“覆盖”= 场景默认；勾上 = 本次覆盖（留空 = 本次“无”）。type: text = 单行，list = 每行一项。
+// 键与短标签须与 js/deckscript-generate.js 的 POLICY_KEYS / OV_LABELS 一致（test/deckscript-config.test.js 检查）。
+export const OV_LABELS = { audience: '受众', concerns: '关注点', purpose: '目的', outcome: '期望结果', narrative: '主线骨架', focus: '焦点议题',
+  condense: '压缩为一句', omit: '默认忽略', keep: '必须保留', addendum: '补充说明', mustInclude: '必须包含', mustExclude: '必须排除',
+  questions: '关键问题', evidence: '证据', highlight: '亮点手法', checks: '自检清单' };
+export const POLICY_GROUPS = [
+  { id: 'aud', label: '受众与目的', hint: '写给谁 / 讲给谁、要达成什么', fields: [
+    { key: 'audience', label: '受众', type: 'text', hint: '描述面向谁做这次内容' },
+    { key: 'concerns', label: '关注点', type: 'list', hint: '受众最关心什么（每行一项）' },
+    { key: 'purpose', label: '目的', type: 'text', hint: '这次内容要达到的目的' },
+    { key: 'outcome', label: '期望结果', type: 'text', hint: '听完 / 看完后对方会怎样' }
+  ] },
+  { id: 'trim', label: '裁剪策略', hint: '保留什么、压缩什么、删掉什么', fields: [
+    { key: 'narrative', label: '主线骨架', type: 'list', hint: '按顺序的组织步骤（每行一步）' },
+    { key: 'focus', label: '焦点议题', type: 'list', hint: '要展开、强化为亮点的内容' },
+    { key: 'condense', label: '压缩为一句', type: 'list', hint: '仍要保留、但只需一句带过的内容' },
+    { key: 'omit', label: '默认忽略', type: 'list', hint: '本次不需要出现的内容' },
+    { key: 'keep', label: '必须保留的信息', type: 'list', hint: '即使被压缩 / 忽略也不能丢的事实、数字、来源' },
+    { key: 'addendum', label: '补充说明', type: 'text', hint: '这场要强调什么、补哪些案例或数据（场景库不含此项）' }
+  ] },
+  { id: 'req', label: '要求与自检', hint: '必须做到与不允许的内容', fields: [
+    { key: 'mustInclude', label: '必须包含', type: 'list', hint: '章节名 / 议题 / 关键词（每行一项，不按逗号拆）' },
+    { key: 'mustExclude', label: '必须排除', type: 'list', hint: '章节名 / 议题 / 关键词（每行一项）' },
+    { key: 'questions', label: '关键问题', type: 'list', hint: 'c 必须能回答的问题' },
+    { key: 'evidence', label: '证据', type: 'list', hint: '引用 a 中哪些证据：数据、案例、文献……' },
+    { key: 'highlight', label: '亮点手法', type: 'list', hint: '如何让亮点更突出：对比、案例、现场演示……' },
+    { key: 'checks', label: '自检清单', type: 'list', hint: '写进 b 第 7 节的自检条目' }
+  ] }
 ];
+export const POLICY_FIELDS = POLICY_GROUPS.flatMap(g => g.fields.map(f => Object.assign({ group: g.id, groupLabel: g.label }, f)));
+// 场景库里的默认值：受众 / 关注点 / 目的 / 期望结果在嵌套对象里；补充说明不在场景库中（null = 无场景默认）
+export function scenarioDefault(sc, key) {
+  if (!sc) return null;
+  if (key === 'audience') return sc.audience && sc.audience.roles || '';
+  if (key === 'concerns') return (sc.audience && sc.audience.concerns) || [];
+  if (key === 'purpose') return (sc.purpose && sc.purpose.goal) || '';
+  if (key === 'outcome') return (sc.purpose && sc.purpose.outcome) || '';
+  if (key === 'addendum') return null;
+  const v = sc[key];
+  return v == null ? '' : v;
+}
+export const POLICY_TEXT_KEYS = POLICY_FIELDS.filter(f => f.type === 'text').map(f => f.key);
 export const SOURCE_IDS = ['builtin', 'builtin-modified', 'custom', 'missing'];
 export const DEFAULT_SOURCE_LABEL = { builtin: '内置', 'builtin-modified': '内置·已修改', custom: '自定义', missing: '文件缺失' };
 export const EMBED_EXTS = ['.md', '.markdown', '.txt', '.html', '.htm'];

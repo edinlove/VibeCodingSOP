@@ -39,7 +39,8 @@ async function refreshAll() {
 async function reloadDir() {
   await loadDirInfo();
   await loadTree();
-  if (S.scenarioId) useScenario(S.scenarioId);
+  // 2026-12-28 第 11 批（2A）：换工作目录 / 刷新不改场景，保留本次覆盖
+  if (S.scenarioId) useScenario(S.scenarioId, { keepOv: true });
 }
 
 function closePage() {
@@ -71,8 +72,11 @@ window.addEventListener('ds:use-scenario', e => {
   const sc = S.scenarios.find(s => s.id === id);
   if (sc && sc.enabled === false) { toast('场景已停用：请先在场景库中启用'); return; }
   showTab('editor');
-  useScenario(id);
-  toast('已套用场景：' + ((sc && sc.name) || id) + '（页面上的修改只作用于本次生成）');
+  // 2026-12-28 第 11 批（2A）：已有覆盖时先确认（useScenario 内 window.confirm），取消则不切换、不提示
+  const before = S.scenarioId;
+  if (!useScenario(id)) return;
+  if (before === id) { toast('已在使用该场景：' + ((sc && sc.name) || id)); return; }
+  toast('已套用场景：' + ((sc && sc.name) || id) + '（内容覆盖只作用于本次生成，不写回场景库）');
 });
 
 function init() {

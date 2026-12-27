@@ -152,10 +152,10 @@ export function renderDiagnostics() {
   if (p.stats) {
     parts.push('<div class="ds-diag-head">结构</div><div class="ds-diag">章节 ' + p.stats.chapters + ' · 页 ' + p.stats.pages + '（内容页 ' + p.stats.contentPages + '）· 布局 ' + esc(Object.keys(p.stats.layouts).map(k => k + '×' + p.stats.layouts[k]).join('，') || '-') + '</div>');
   }
-  // 2026-12-27（M3）：来源模型徽标（c 文末附录 D：生成信息）；悬停看指定模型 / 生成日期 / 工具版本
+  // 2026-12-27（M3）：来源模型徽标（c 文末附录 D：生成信息）；悬停看实际模型 / 生成日期 / 工具版本（第 11 批：不再有“目标模型”，旧 c 的指定模型只在悬停里附注）
   {
     const g = p.generation || null;
-    const sub = g ? [g.specified ? '指定 ' + g.specified : '未指定', g.date ? '生成日期 ' + g.date : '', g.toolVersion ? 'VCSOP ' + g.toolVersion : ''].filter(Boolean).join(' · ') : '生成时写入交付物 manifest，卡片上显示“来源模型”徽标';
+    const sub = g ? [g.specified && !g.actual ? '旧记录“指定模型” ' + g.specified : '', g.date ? '生成日期 ' + g.date : '', g.toolVersion ? 'VCSOP ' + g.toolVersion : ''].filter(Boolean).join(' · ') : '生成时写入交付物 manifest，卡片上显示“来源模型”徽标';
     parts.push('<div class="ds-diag-head">来源模型</div><div class="ds-diag sl-src-model" data-sl-tip="' + esc(genTip(g)) + '"><img class="sl-chip-ico" src="' + 'assets/icon-prompt.png' + '" alt="" draggable="false"><span>' + esc(genLabel(g)) + '</span><span class="ds-muted">' + esc(sub) + '</span></div>');
   }
   box.innerHTML = parts.join('');

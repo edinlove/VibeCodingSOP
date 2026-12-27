@@ -1,5 +1,5 @@
 // 2026-12-27 第 9 批（D-2 各页面“直接生成”）：Prompt / DeckScript 页面“调用大模型生成”的公共运行器。
-// - 账户来自 /api/llm/status（第 8 批），选择记 localStorage `vcsop.llm.account`（两页共用，与“目标模型”vcsop.deck.modelHint 无关）。
+// - 账户来自 /api/llm/status（第 8 批），选择记 localStorage `vcsop.llm.account`（两页共用）。第 11 批起只有“文本模型”，没有“目标模型”。
 // - 调用走 /api/llm/chat（SSE，流式、可取消、超时、调用记录由服务端负责，记录不含 Key）。
 // - 分段：DeckScript 的 b 提示词已按“分段上限”拆成多份（part 1..N）+ 一份合并指令（assemble）；
 //   每份 part 单独调用一次；多份时再用合并指令调用一次（只合并不改写，文末只留一份附录 D，见 10.6 / Q10 A）。
@@ -111,8 +111,8 @@ export function cancelJob(jobId) {
 }
 
 // ---------- 运行 ----------
-// opts: { accountId, kind, stages, signal, startAt, prevTexts, toolVersion, modelHint, onStage({index,total,stage}), onChunk({index,stage,text}), onStageDone({index,stage,text,done}) }
-// 2026-12-27（M3）：toolVersion / modelHint 随请求发给服务端，写进 historylog/llm/*.md 调用记录（toolVersion 留空时服务端用 readAppVersion）
+// opts: { accountId, kind, stages, signal, startAt, prevTexts, toolVersion, onStage({index,total,stage}), onChunk({index,stage,text}), onStageDone({index,stage,text,done}) }
+// 2026-12-27（M3）：toolVersion 随请求发给服务端，写进 historylog/llm/*.md 调用记录（留空时服务端用 readAppVersion）；modelHint 第 11 批（4C）删除
 // 返回 { results:[{text,model,usage,record,stage}], model, cancelled, error, failedAt }；cancelled 时保留已完成段。
 export async function runStages(opts) {
   const stages = opts.stages || [];
@@ -133,7 +133,7 @@ export async function runStages(opts) {
     try {
       r = await streamChat({
         body: { accountId: opts.accountId || undefined, kind: opts.kind || 'generate', messages, maxTokens: st.maxTokens,
-          toolVersion: opts.toolVersion || undefined, modelHint: opts.modelHint || undefined },
+          toolVersion: opts.toolVersion || undefined },
         signal: opts.signal,
         onEvent: (ev, d) => {
           if ((ev === 'queued' || ev === 'start') && d && d.job && d.job.id) jobId = d.job.id;

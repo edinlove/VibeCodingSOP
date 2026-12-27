@@ -20,6 +20,12 @@
     standard: '每页 3–5 条要点，每条“标题：正文”，标题 4–12 字，正文 30–60 字。',
     detailed: '每页 4–7 条要点，每条正文 40–80 字，可保留更多论据、数据与案例细节。'
   };
+  // 2026-12-28 第 11 批（2A）：内容策略 16 项统一覆盖的键与短标签（编辑器卡片、b 头部“本次覆盖”行共用）
+  const POLICY_KEYS = ['audience', 'concerns', 'purpose', 'outcome', 'narrative', 'focus', 'condense', 'omit', 'keep', 'addendum',
+    'mustInclude', 'mustExclude', 'questions', 'evidence', 'highlight', 'checks'];
+  const OV_LABELS = { audience: '受众', concerns: '关注点', purpose: '目的', outcome: '期望结果', narrative: '主线骨架', focus: '焦点议题',
+    condense: '压缩为一句', omit: '默认忽略', keep: '必须保留', addendum: '补充说明', mustInclude: '必须包含', mustExclude: '必须排除',
+    questions: '关键问题', evidence: '证据', highlight: '亮点手法', checks: '自检清单' };
 
   function pad2(n) { return n < 10 ? '0' + n : String(n); }
   function stampNow(d) {
@@ -258,28 +264,33 @@
     const generatedAt = options.now ? new Date(options.now).toISOString() : new Date().toISOString();
     // 2026-12-27 批次 3（③ M2）：VCSOP 生成信息（L1）+ 文末“附录 D：生成信息”要求（L2）。
     const toolVersion = String(opts.toolVersion == null ? '' : opts.toolVersion).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 40) || '未知';
-    const modelHint = String(opts.modelHint == null ? '' : opts.modelHint).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
-    const gen = { toolVersion, modelHint, generatedAt };
+    // 2026-12-28 第 11 批（4C）：删除“目标模型”（modelHint），附录 D 只留“实际模型”（调用时由 API 返回自动填）
+    const gen = { toolVersion, generatedAt };
     const sources = Array.isArray(opts.sources) ? opts.sources.filter(s => s && s.name) : [];
     const extras = Array.isArray(opts.extras) ? opts.extras.filter(x => x && x.name) : [];
     const diagnostics = [];
-    // 页面“内容策略”覆盖：传字符串（逗号/换行分隔）或数组；未传 = 用场景默认
-    const listOv = (k, max) => (ov[k] == null ? sc[k].slice() : strList(Array.isArray(ov[k]) ? ov[k] : splitText(ov[k]), max || 30));
+    // 页面“内容策略”覆盖（第 11 批 2A：16 项统一覆盖）：传字符串（逗号/换行分隔）或数组；
+    // **键存在即覆盖**（空字符串 = 本次“无”），键不存在 = 用场景默认
+    const hasOv = k => Object.prototype.hasOwnProperty.call(ov, k) && ov[k] != null;
+    const textOv = (k, def) => (hasOv(k) ? (Array.isArray(ov[k]) ? ov[k].join('、') : str(ov[k])).trim() : def);
+    const listOv = (k, max, def) => (hasOv(k) ? strList(Array.isArray(ov[k]) ? ov[k] : splitText(ov[k]), max || 30) : (def || []).slice());
     const scenario = {
       id: sc.id, name: sc.name,
-      audience: { roles: str(ov.audience != null && ov.audience !== '' ? ov.audience : sc.audience.roles).trim(), concerns: sc.audience.concerns.slice() },
-      purpose: { goal: str(ov.purpose != null && ov.purpose !== '' ? ov.purpose : sc.purpose.goal).trim(), outcome: sc.purpose.outcome },
-      questions: listOv('questions', 12),
-      narrative: listOv('narrative', 24), focus: listOv('focus', 20), condense: listOv('condense', 20), omit: listOv('omit', 20), keep: listOv('keep', 20),
-      mustInclude: strList(ov.mustInclude != null ? splitText(ov.mustInclude) : sc.mustInclude, 30),
-      mustExclude: strList(ov.mustExclude != null ? splitText(ov.mustExclude) : sc.mustExclude, 30),
-      evidence: listOv('evidence', 20), highlight: listOv('highlight', 20),
+      audience: { roles: textOv('audience', sc.audience.roles).slice(0, 200), concerns: listOv('concerns', 20, sc.audience.concerns) },
+      purpose: { goal: textOv('purpose', sc.purpose.goal).slice(0, 300), outcome: textOv('outcome', sc.purpose.outcome).slice(0, 300) },
+      questions: listOv('questions', 12, sc.questions),
+      narrative: listOv('narrative', 24, sc.narrative), focus: listOv('focus', 20, sc.focus), condense: listOv('condense', 20, sc.condense),
+      omit: listOv('omit', 20, sc.omit), keep: listOv('keep', 20, sc.keep),
+      mustInclude: listOv('mustInclude', 30, sc.mustInclude),
+      mustExclude: listOv('mustExclude', 30, sc.mustExclude),
+      evidence: listOv('evidence', 20, sc.evidence), highlight: listOv('highlight', 20, sc.highlight),
       notes: ['speaker', 'qa', 'none'].indexOf(ov.notes) >= 0 ? ov.notes : sc.notes,
       depth: ['concise', 'standard', 'detailed'].indexOf(ov.depth) >= 0 ? ov.depth : sc.depth,
-      checks: sc.checks.slice(),
+      checks: listOv('checks', 20, sc.checks),
       durationMin: Math.max(0, Math.min(600, parseInt(ov.durationMin, 10) || 0)) || 0
     };
-    const addendum = str(ov.addendum || '').trim();
+    const addendum = hasOv('addendum') ? textOv('addendum', '').slice(0, 2000) : '';
+    const ovKeys = POLICY_KEYS.filter(hasOv);
     if (!sources.length) diagnostics.push({ severity: 'error', code: 'NO_SOURCE', message: '未选择源脚本（a）：请在第 3 节选入全量内容脚本' });
     if (!scenario.audience.roles) diagnostics.push({ severity: 'warn', code: 'NO_AUDIENCE', message: '受众为空：建议填写受众或从场景库选一个场景' });
     if (!scenario.narrative.length) diagnostics.push({ severity: 'warn', code: 'NO_NARRATIVE', message: '场景没有主线骨架：大模型将自行组织章节顺序' });
@@ -306,20 +317,20 @@
     const files = [];
     if (!embed.length) {
       const name = base + '.md';
-      files.push({ name, part: 0, parts: 0, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: '', total: 0, partTitle: '', partIdx: 0, partCount: 0, generatedAt, sc, gen, name }) });
+      files.push({ name, part: 0, parts: 0, content: renderOne({ scenario, addendum, ovKeys, extras, options, sources, embed, refs, body: '', total: 0, partTitle: '', partIdx: 0, partCount: 0, generatedAt, sc, gen, name }) });
     } else if (parts.length === 1) {
       const name = base + '.md';
-      files.push({ name, part: 0, parts: 1, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: parts[0], total: parts[0].length, partTitle: '', partIdx: 1, partCount: 1, generatedAt, sc, gen, name }) });
+      files.push({ name, part: 0, parts: 1, content: renderOne({ scenario, extras, embed, refs, options, sources, addendum, ovKeys, body: parts[0], total: parts[0].length, partTitle: '', partIdx: 1, partCount: 1, generatedAt, sc, gen, name }) });
     } else {
       parts.forEach((p, i) => {
         const firstLine = (/^(#{1,6})\s+(.+)$/m.exec(p) || []);
         const partTitle = (firstLine[2] || ('第 ' + (i + 1) + ' 部分')).trim().slice(0, 80);
         const name = base + '-part' + (i + 1) + 'of' + parts.length + '.md';
-        files.push({ name, part: i + 1, parts: parts.length, content: renderOne({ scenario, addendum, extras, options, sources, embed, refs, body: p, total: p.length, partTitle, partIdx: i + 1, partCount: parts.length, generatedAt, sc, gen, name }) });
+        files.push({ name, part: i + 1, parts: parts.length, content: renderOne({ scenario, addendum, ovKeys, extras, options, sources, embed, refs, body: p, total: p.length, partTitle, partIdx: i + 1, partCount: parts.length, generatedAt, sc, gen, name }) });
       });
-      files.push({ name: base + '-assemble.md', part: 0, parts: parts.length, assemble: true, content: renderAssemble({ scenario, sc, files, refs, options }) });
+      files.push({ name: base + '-assemble.md', part: 0, parts: parts.length, assemble: true, content: renderAssemble({ scenario, sc, files, refs, options, ovKeys }) });
     }
-    return { files, diagnostics, scenario: sc, base, toolVersion, modelHint, totalChars: sources.reduce((n, s) => n + (Number(s.size) || 0), 0) };
+    return { files, diagnostics, scenario: sc, base, toolVersion, overrides: ovKeys.slice(), totalChars: sources.reduce((n, s) => n + (Number(s.size) || 0), 0) };
   }
 
   function normalizeText(text, ext) {
@@ -332,13 +343,15 @@
   function ordered(list, empty) { return list && list.length ? list.map((x, i) => (i + 1) + '. ' + x).join('\n') : '- ' + (empty || '无（由大模型判断）'); }
 
   function renderOne(c) {
-    const { scenario, addendum, extras, options, sources, embed, refs, body, partIdx, partCount, partTitle, generatedAt, gen, name } = c;
-    const g = gen || { toolVersion: '未知', modelHint: '' };
+    const { scenario, addendum, ovKeys, extras, options, sources, embed, refs, body, partIdx, partCount, partTitle, generatedAt, gen, name } = c;
+    const g = gen || { toolVersion: '未知' };
     const L = [];
     L.push('# 面向对象内容提示词：' + scenario.name);
     L.push('');
     L.push('> 由 VCSOP DeckScript 生成于 ' + generatedAt + '；VCSOP 版本：' + g.toolVersion + '；场景：' + scenario.name + '（' + scenario.id + '）');
     L.push('> 源脚本：' + sources.map(s => s.name).join('、'));
+    // 2026-12-28 第 11 批（2A）：哪些字段是“本次覆盖”，一目了然（其余全部用场景默认）
+    L.push('> 本次覆盖：' + (ovKeys && ovKeys.length ? ovKeys.map(k => OV_LABELS[k] || k).join('、') : '无（全部用场景默认）'));
     L.push('');
     L.push('## 0. 使用说明');
     L.push('');
@@ -455,20 +468,19 @@
     L.push('');
     L.push('```markdown');
     L.push('## 附录 D：生成信息（VCSOP 追溯用）');
-    L.push('- 指定模型：' + (g.modelHint || '未指定'));
     L.push('- 实际模型：<你所使用的模型名称与版本，按你所知如实填写；不确定写“未知”，不得编造>');
     L.push('- 生成日期：<YYYY-MM-DD>');
     L.push('- 提示词：' + (name || '') + '，由 VCSOP ' + g.toolVersion + ' 生成于 ' + generatedAt);
-    L.push('- 上游：<第 3 节 a 末尾“附录 D：生成信息”的“指定模型 / 实际模型 / 生成日期”三行；a 没有附录 D 写“无”>');
+    L.push('- 上游：<第 3 节 a 末尾“附录 D：生成信息”的“实际模型 / 生成日期”等行（a 里旧版的“指定模型”行不要抄）；a 没有附录 D 写“无”>');
     L.push('```');
     L.push('');
-    L.push('第 3 节 a 末尾若有“附录 D：生成信息”，它不是正文：不要改写、不要把其中内容写进页面或章节，只在上面的“上游”里引用。附录 D 只写生成信息，不复述正文；不得因为它删改正文内容。');
+    L.push('第 3 节 a 末尾若有“附录 D：生成信息”，它不是正文：不要改写、不要把其中内容写进页面或章节，只在上面的“上游”里引用。附录 D 只写生成信息，不复述正文；不得因为它删改正文内容。用 VCSOP“调用大模型生成 c”时，“实际模型”会自动填入 API 返回的模型名。');
     L.push('');
     return L.join('\n');
   }
 
   function renderAssemble(c) {
-    const { scenario, sc, files, refs } = c;
+    const { scenario, sc, files, refs, ovKeys } = c;
     const parts = files.filter(f => f.part > 0);
     const L = [];
     L.push('# 合并指令：面向对象内容提示词 ' + scenario.name);
@@ -484,17 +496,19 @@
     L.push('- 按顺序拼接，页编号与章节编号统一连续');
     L.push('- 目录、封面、总结页只保留一份（取第一部分的开头与最后一部分的结尾）');
     L.push('- 补一份完整的附录 A 裁剪说明、附录 B 关键问题与回答要点、附录 C JSON 附录');
-    L.push('- 文末只保留一份附录 D：合并时列出各片段实际使用的模型；各片段模型不同则逐条列出（指定模型取提示词原值）');
+    L.push('- 文末只保留一份附录 D：合并时列出各片段实际使用的模型；各片段模型不同则逐条列出');
     L.push('- 合并后按原提示词第 7 节自检清单逐条检查');
     L.push('');
     if (refs.length) { L.push('需要以附件提供的源脚本：' + refs.map(r => r.name).join('、')); L.push(''); }
     L.push('场景：' + scenario.name + '（' + sc.id + '）；篇幅倾向：' + DEPTH_LABEL[scenario.depth] + '。');
+    L.push('本次覆盖：' + (ovKeys && ovKeys.length ? ovKeys.map(k => OV_LABELS[k] || k).join('、') : '无（全部用场景默认）') + '（各分片相同，合并时只保留这一行说明即可）。');
     L.push('');
     return L.join('\n');
   }
 
   return {
     SCENARIO_SCHEMA, CONFIG_SCHEMA, SCRIPT_SCHEMA, DEFAULT_MAX_CHARS, EMBED_EXTS, DEPTH_LABEL, NOTES_LABEL, DEPTH_RULE,
+    POLICY_KEYS, OV_LABELS,
     stampNow, sanitizeSegment, extOf, detectSourceMode, decodeEnt, htmlToMarkdown, splitByHeadings, hardSplit,
     normalizeScenario, outputBaseName, cSpec, buildPrompt, normalizeText
   };

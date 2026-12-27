@@ -342,7 +342,7 @@ test('D-2 HTTP /api/slide/parse：{text} 直接解析（不落盘、source 带�
 test('D-2 前端：Prompt 页“导出提示词（a.md）/ 调用大模型生成 a.md / 文本模型”；DeckScript 页“调用大模型生成 c”+ Slide 解析；共用 llmRun；CSS ?v= 已升级', () => {
   const html = R('prompt-optimization.html');
   for (const k of ['id="deckLlmAccount"', 'id="deckExportPrompt"', 'id="deckLlmGenerate"', 'id="deckLlmBox"', 'id="deckLlmStop"', 'id="deckLlmRetry"', 'id="deckLlmSave"', 'id="deckLlmClose"', 'id="deckLlmText"', '导出提示词（a.md）', '调用大模型生成 a.md']) assert.ok(html.includes(k), k);
-  assert.ok(/styles\/prompt-optimization\.css\?v=2026122801/.test(html));
+  assert.ok(/styles\/prompt-optimization\.css\?v=2026122802/.test(html));
   const out = R('src/pages/prompt-optimization/deckOutput.js');
   assert.ok(/from '\.\.\/\.\.\/core\/llmRun\.js'/.test(out) && /buildAStages\(/.test(out) && /fillActualModel\(/.test(out) && /checkGenerationInfo\(/.test(out));
   assert.ok(/'\/api\/deckscript\/output'/.test(out) && /kind: 'a'/.test(out) && /'UPDATE_JOURNAL'/.test(out));
@@ -350,7 +350,7 @@ test('D-2 前端：Prompt 页“导出提示词（a.md）/ 调用大模型生成
   assert.ok(/resetPreviewState\(\)[\s\S]{0,200}closeLlmBox\(\)/.test(out), '重新生成时收起上一轮的大模型区');
   const ds = R('deckscript.html');
   for (const k of ['id="dsLlmAccount"', 'id="dsLlmGenC"', 'id="dsLlmBox"', 'id="dsLlmRetry"', 'id="dsLlmRetryFail"', 'id="dsLlmSaveC"', 'id="dsLlmClose"', '调用大模型生成 c']) assert.ok(ds.includes(k), k);
-  assert.ok(/styles\/deckscript\.css\?v=2026122802/.test(ds) && /styles\/prompt-optimization\.css\?v=2026122801/.test(ds));
+  assert.ok(/styles\/deckscript\.css\?v=2026122804/.test(ds) && /styles\/prompt-optimization\.css\?v=2026122802/.test(ds));
   const ed = R('src/pages/deckscript/editor.js');
   assert.ok(/core\/llmRun\.js/.test(ed) && /buildCStages\(/.test(ed) && /'\/api\/slide\/parse'/.test(ed) && /kind: 'c'/.test(ed) && /loadTree\(\)/.test(ed));
   assert.ok(/initLlmC\(\);/.test(ed) && /updateLlmControls\(\)/.test(ed) && /closeLlmBox\(\)/.test(ed));
@@ -360,7 +360,7 @@ test('D-2 前端：Prompt 页“导出提示词（a.md）/ 调用大模型生成
   assert.ok(R('styles/prompt-optimization.css').includes('.deck-llm-box'));
   for (const f of ['slide.html', 'voice2md.html']) {
     const h = R(f);
-    assert.ok(/styles\/prompt-optimization\.css\?v=2026122801/.test(h) && /styles\/deckscript\.css\?v=2026122802/.test(h), f);
+    assert.ok(/styles\/prompt-optimization\.css\?v=2026122802/.test(h) && /styles\/deckscript\.css\?v=2026122804/.test(h), f);
   }
   const srv = R('hosts/server.js');
   assert.ok(srv.includes("'/api/deckscript/output'") && /SlideStore\.parseText\(data\.text/.test(srv));

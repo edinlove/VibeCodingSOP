@@ -98,14 +98,15 @@ export function fmtShortTime(iso) {
 export function genLabel(g) {
   if (!g) return '未标注';
   if (g.actual) return g.actual;
-  if (g.specified) return g.specified + '（指定）';
+  // 2026-12-28 第 11 批（4C）：VCSOP 不再有“目标模型”；旧 c 附录 D 里的“指定模型”只在没有实际模型时作旧记录附注
+  if (g.specified) return g.specified + '（旧记录“指定模型”）';
   return '未填写';
 }
 export function genTip(g) {
   if (!g) return '来源模型：c 文末没有“附录 D：生成信息”（生成时未追溯模型；旧交付物也如此）';
   const L = ['来源模型（c 文末“附录 D：生成信息”）'];
   L.push('实际模型：' + (g.actual || '未填写'));
-  L.push('指定模型：' + (g.specified || '未指定'));
+  if (g.specified) L.push('指定模型（旧版提示词残留，1.0.34 起不再写入）：' + g.specified);
   if (g.date) L.push('生成日期：' + g.date);
   if (g.toolVersion) L.push('提示词由 VCSOP ' + g.toolVersion + ' 生成于 ' + (g.generatedAt || '未知时间'));
   if (g.promptFile) L.push('提示词：' + g.promptFile);

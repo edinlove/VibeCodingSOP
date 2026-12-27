@@ -1,7 +1,8 @@
-# VCSOP DeckScript 生成记录与模型选择方案（已决策，未实施）
+# VCSOP DeckScript 生成记录与模型选择方案（已决策；第 11 批已实施，第 12/13 批未实施）
 
 > 2026-12-27 23:46 第 11 轮修订版。第 1 版（22:30）是问题核对与备选方案；本版按用户 23:44 的决策重写，作为后续实施的依据。
-> 状态：**未改任何代码、未改任何数据**。用户原话：“其余需要我决策的问题，全部按照推荐”，“重新更新解决方案与开发顺序”。
+> 状态：2026-12-28 第 11 批（第 1、2、4 节 = 4C / 2A / 3A）已实施，实施记录见第 7 节；第 3 节（分区 + 生成记录）与第 13 批仍待实施。用户原话：“Q19选B，Q21选A。请更新方案文档并开始实施第11批。”
+> 用户原话（更早）：“其余需要我决策的问题，全部按照推荐”，“重新更新解决方案与开发顺序”。
 
 ## 0. 用户决策（2026-12-27 23:44）
 
@@ -11,7 +12,7 @@
 | Q10 | **否**：不回填已有 b 文件；不处理历史数据（1.0 无用户数据，只有测试数据，开发完后清理） |
 | Q15（问题 5 归属） | Prompt 页 Optimization 的“Prompt 包”“Deck 规则栈”触发生成的文件 → **全部进 Prompt 页 HistoryLog 选项卡**；DeckScript 页“面向对象脚本配置”触发生成的文件（b 提示词、AI 生成的 c 内容）→ **全部进新增“生成记录”选项卡**，并在其中区分类型；**磁盘路径独立分开** |
 | Q16 | **不加前缀**（理由见 4.5） |
-| 其余 | 按推荐：2A 统一覆盖、3A 场景包、H-B 生成清单、Q2 是（16 张覆盖卡片）、Q3 是（覆盖留空 = 本次“无”）、Q4 切换/编辑场景时提示确认、Q11 页签名“生成记录”、Q13 记录“移到 backups/deckscript/”（两次确认）、Q14 c 保持手动保存；Q18 是（Slide 默认目录跟随 `<DeckScript 工作目录>/history/c`）、Q20 保留 exports 副本选项（默认不勾）、Q22 测试数据先列清单、确认后移到 `backups/`；Q19、Q21 待解释后再决定 |
+| 其余 | 按推荐：2A 统一覆盖、3A 场景包、H-B 生成清单、Q2 是（16 张覆盖卡片）、Q3 是（覆盖留空 = 本次“无”）、Q4 切换/编辑场景时提示确认、Q11 页签名“生成记录”、Q13 记录“移到 backups/deckscript/”（两次确认）、Q14 c 保持手动保存；Q18 是（Slide 默认目录跟随 `<DeckScript 工作目录>/history/c`）、Q20 保留 exports 副本选项（默认不勾）、Q22 测试数据先列清单、确认后移到 `backups/`；Q19 选 B（不加“在 Slide 页编译”按钮，只显示 c 路径 + 打开文件夹）；Q21 选 A（删除 `src/core/modelHint.js`） |
 
 ## 1. 问题 4（决策 4C）：删除“目标模型”，只保留“文本模型”
 
@@ -124,7 +125,7 @@
   - **调用记录**：一行 = 一条 `deckscript/history/llm/*.md`（账户、请求 → 实际模型、状态、时长、字数），右侧预览整份记录。
 - 筛选：类型（b 提示词 / c 内容 / 调用记录）、场景、源文件搜索、c 状态（未生成 / 未保存 / 已保存）、时间（全部 / 最近 5 / 1 天 / 1 周）、搜索框（文件名 / 场景 / 源文件 / 模型名）。
 - 右侧预览：元信息行（场景、覆盖字段、运行选项、工具版本、sha256 前 8 位）+ 文件页签（part 1..N、合并）+ Markdown 渲染 + 目录（复用 editor.js `renderMarkdown`/目录逻辑）；c 未保存时从 `deckscript/history/llm` 对应记录的“## 响应全文”提取（服务端截取，**不复制文本**）；c 已保存时读文件。
-- 操作：复制全文；“作为源 a 再生成”（切①，加入源选择）；“复用本次配置”（回填场景 + 覆盖 + 选项）；“在 Slide 页编译”（有 c 时 → `openPanel('slide')` 并预选 c 文件，需新增 `slide:open-file` 事件，见 Q18）；“打开所在文件夹”（`/api/dialog/reveal`）；“移到 backups/deckscript/”（Q13：记录 + 其 b/c 文件夹一起移到 `backups/deckscript/history/<stamp>/`，两次确认，**不直接删除**）；“保存 c.md”（c 未保存时）。
+- 操作：复制全文；“作为源 a 再生成”（切①，加入源选择）；“复用本次配置”（回填场景 + 覆盖 + 选项）；c 显示路径 + “打开所在文件夹”（Q19 B：不加“在 Slide 页编译”按钮）；“移到 backups/deckscript/”（Q13：记录 + 其 b/c 文件夹一起移到 `backups/deckscript/history/<stamp>/`，两次确认，**不直接删除**）；“保存 c.md”（c 未保存时）。
 - 服务端：`GET /api/deckscript/history?view=&type=&scenario=&q=&cStatus=&range=&page=&limit=`；`GET /api/deckscript/history/run?id=`；`GET /api/deckscript/history/c?id=`（未保存 c 的文本）；`POST /api/deckscript/history/archive`（移到 backups，先备份 runs json）。generate 与 output 内部写/更新 run 记录。
 
 ### 3.5 run 记录字段（`history/runs/<runId>.json`）
@@ -159,16 +160,51 @@
 
 | 批次 | 内容 | 关键文件 | 验收 |
 |---|---|---|---|
-| **第 11 批：配置区** | 4C 删除“目标模型”（含附录 D / 生成信息 / 记录行 / Slide 显示 / 测试）+ 2A 统一覆盖（16 张卡片、留空=无、覆盖确认、b 头部覆盖行）+ 3A 场景包 | deckscript.html、editor.js、state.js、deckscript.css、prompt-optimization.html、deckOutput.js、deck-framework.js、js/deckscript-generate.js、server.js、llm-jobs.js、slide-c.js、slide config.js、测试 | 全量测试、四项构建、CDP（14797 + tmp 伪数据 + mock） |
+| **第 11 批：配置区（已完成 2026-12-28，见第 7 节）** | 4C 删除“目标模型”（含附录 D / 生成信息 / 记录行 / Slide 显示 / 测试）+ 2A 统一覆盖（16 张卡片、留空=无、覆盖确认、b 头部覆盖行）+ 3A 场景包 | deckscript.html、editor.js、state.js、deckscript.css、prompt-optimization.html、deckOutput.js、deck-framework.js、js/deckscript-generate.js、server.js、llm-jobs.js、slide-c.js、slide config.js、测试 | 全量测试、四项构建、CDP（14797 + tmp 伪数据 + mock） |
 | **第 12 批：分区 + 生成记录** | 3.2/3.3 路径划分（b/c→`deckscript/history/`，a→`historylog/a/`，调用记录按 kind 分目录，voice2md 报告→`historylog/voice2md/`，Slide 默认目录跟随 `history/c`）+ run 记录 + “③ 生成记录”（按生成 / 按文件 / 调用记录三视图、筛选、预览、复用、移到 backups） | server.js、voice2md/index.js、llm-jobs.js、deckscript.html、新 `src/pages/deckscript/history.js`、deckscript.css、slide-dir 配置、测试 | 同上；CDP 生成 b → 记录出现 → 调 mock 生成 c → 保存 → 按文件/调用记录视图、筛选、复用、移到 backups（备份存在） |
 | **第 13 批：Prompt HistoryLog + Slide 适配** | HistoryLog 纳入 `a/`、`llm/`（类型 / 来源筛选）；Slide 页选 c（默认目录）、来源模型显示（无“指定”）；生成记录“在 Slide 页编译”；清理旧的测试数据（按你的指令执行） | prompt-historylog.html、src/pages/prompt-historylog/*、server.js listHistoryFiles、slide config.js、slidePanel.js、测试 | 同上；CDP：Prompt 导出 a → HistoryLog 出现（类型 a）；试调用 → 不出现在 HistoryLog；DeckScript c → 只在生成记录 |
 
-顺序理由：11 批改的是同一块配置区（场景 + 内容策略 + 模型），一次改完；12 批是数据落点重构，必须先于“生成记录”与 HistoryLog 扩展；13 批依赖 12 批的新路径。
+顺序理由：11 批改的是同一块配置区（场景 + 内容策略 + 模型），一次改完；12 批是数据落点重构，必须先于“生成记录”与 HistoryLog 扩展；13 批依赖 12 批的新路径。第 12、13 批等用户指示后再开始。
 
 ## 6. 仍待你确认的小问题
 
 - **Q18（已决策：是）**：Slide “输入脚本 c”默认目录：改为跟随 `<DeckScript 工作目录>/history/c`。
-- **Q19**：生成记录“在 Slide 页编译”按钮（打开 Slide 并预选该 c）：做（推荐）/ 不做，只显示 c 路径。
-- **Q20**：“同时复制到 exports/deckscript/”选项：保留（默认不勾，推荐）/ 删除。
-- **Q21**：`src/core/modelHint.js` 直接删除（推荐）/ 保留但不引用。
+- **Q19（已决策：B 不做）**：不加“在 Slide 页编译”按钮；生成记录显示 c 路径 + “打开文件夹”。
+- **Q20（决策：保留，默认不勾）**：“同时复制到 exports/deckscript/”选项：保留（默认不勾，推荐）/ 删除。
+- **Q21（已决策：A 删除）**：删除 `src/core/modelHint.js`。
 - **Q22**：开发完成后的测试数据清理：由你确认后，我再把 `vcsop/deckscript/`（14 个 b 等）、`vcsop/historylog/`（Builder/Deck 归档、llm、voice2md-report）、`vcsop/exports/` 下的旧测试数据列出清单，确认后移到 `backups/` 或删除（推荐移到 backups）。
+
+## 7. 实施记录（第 11 批：4C + 2A + 3A，2026-12-28 00:18–00:40）
+
+用户原话：“Q19选B，Q21选A。请更新方案文档并开始实施第11批。” 范围只含第 1（4C）、2（2A）、4（3A）节；第 3 节（路径分区 + “③ 生成记录”）与第 13 批未动。
+
+### 7.1 4C 删除“目标模型”（Q21 A）
+
+- 删除 `src/core/modelHint.js`，并去掉全部 `modelHint` 引用：`prompt-optimization.html`（`#deckModelHint / #deckModelHintCustom`）、`deckOutput.js`、`src/core/llmRun.js`（runStages 不再带 modelHint）、`deckscript/editor.js`（`buildRequest` 不再传 modelHint）、`hosts/server.js`（/api/deckscript/generate 透传）、`voice2md/index.js`、`voice2md/llm-jobs.js`（LLM 记录不再写“- 目标模型：…”行）、`src/pages/main/settings.js`（说明文字）。
+- `js/deck-framework.js`（Prompt 页 Deck 全量提示词）与 `js/deckscript-generate.js` 的附录 D 草案删除“指定模型”行；上游改为引用 a 末尾附录 D 的“实际模型 / 生成日期”。
+- Slide：`src/pages/slide/state.js` `genLabel` 在没有实际模型时显示“旧记录‘指定模型’”，`genTip` 注明“旧版提示词残留”；`config.js` 副行同步。
+- CSS：删除 `.ds-model-custom`、`.opt-model-hint`。
+- 语义：b 只用场景 + 本次覆盖组装（不调用模型）；c 用预览区的“文本模型”调用；实际模型由 API 返回值 / 附录 D 追溯。
+
+### 7.2 2A 16 项统一覆盖（Q2 是、Q3 留空 = 本次“无”、Q4 切换/编辑提示）
+
+- `state.js`：`OV_LABELS`、`POLICY_GROUPS`（aud 受众与目的 4 项 / trim 裁剪策略 6 项 / req 要求与自检 6 项）、`POLICY_FIELDS`、`POLICY_TEXT_KEYS`、`scenarioDefault`；`S.policyOv = {key: string}`（键存在即覆盖，空字符串 = 本次“无”）、`S.policyCollapsed`。
+- `deckscript.html`：删除旧的 5 个预填输入框（受众/目的/必须包含/必须排除/补充说明）；子页签改名为“内容策略（场景默认 + 本次覆盖）”。
+- `editor.js`：每项一张卡（勾“覆盖”才可编辑；上方灰字“场景默认：…”）；组头可折叠（icon-template-expand-up/down）；勾选时组头“覆盖 N”就地更新（`updateGroupBadge`，CDP 发现后修）；切换场景且有覆盖 → `window.confirm('切换为「…」将清除本次 N 项内容覆盖（…）。\n继续切换？（取消 = 保持当前场景与覆盖）')`，取消则回退单选；摘要行“本次覆盖 N 项：…”+“清除全部覆盖”；`useScenario(id, {keepOv})`；`clearOverrides()` 同时刷新选择列表（CDP 发现后修）。
+- `buildRequest`：单行项传字符串，列表项传每行一项数组（必须包含 / 排除不再按逗号拆）；覆盖键存在才发送（空数组也发送 = 本次无）。
+- `library.js`：编辑 / 重置当前场景 → `keepCurrentOverrides(sc, quiet)` 保留覆盖；提示合并为“已保存场景：…；本次 N 项覆盖已保留（未覆盖的项按新默认）”（CDP 发现提示被覆盖后修）。`index.js` reloadDir 同样保留。
+- 服务端 `js/deckscript-generate.js`：导出 `POLICY_KEYS / OV_LABELS`；`hasOv(k)` 键存在即用；16 项统一；b 头部 `> 本次覆盖：A、B、C`（无覆盖 = “无（全部用场景默认）”）；合并指令加同一行；返回值 `overrides: ovKeys`（不再返回 modelHint）。
+- 状态栏：“学术讲座（覆盖 3）”，悬停说明覆盖项。
+
+### 7.3 3A 场景包选择（仿 Prompt 包）
+
+- `#dsScenarioPicker`：分组 / 标签 / 搜索 / 常用 / 已停用筛选 + `#dsSpCount` + 单选列表 `#dsSpList`（首行“自定义（不套用场景）”，常用置顶，行显示分组、标签、主线/关键问题数、篇幅；当前行“覆盖 N”）；悬停 350 ms → Toast（5200 ms，多行摘要 292 字）。
+- 当前场景摘要 `#dsScenarioDetail`：名称 / 来源 / id / 分组·篇幅·备注 / 覆盖摘要 / “清除全部覆盖” / “编辑场景”（dispatch `ds:edit-scenario` → library.js 打开编辑弹窗）。
+- `deckscript.css`：`.ds-sp-*`、`.ds-pg-*` 样式；`#toastMsg{white-space:pre-line;max-width:min(720px,90vw);text-align:left}`（`.toast-msg` 默认 nowrap，多行 Toast 会变成超长一行被裁切——CDP 发现后修）；`deckscript.css ?v=2026122804`、`prompt-optimization.css ?v=2026122802`。
+
+### 7.4 验证
+
+- 全量测试 **397/397**（新增 `test/deckscript-config.test.js` 7 项：4C 无 modelHint、buildRequest 组装、切换确认 / 保留覆盖、服务端 16 项覆盖与“本次覆盖”行、场景包 HTML / 前端装配、?v=）；`deck-framework / deckscript / m3-source / deck-llm / deckscript-layout / p13` 断言同步。
+- 构建：build（dist/index.html 540851 B）、build:vscode（VSIX 1.0.34，396 文件）、build:obsidian（394 文件）、check:package-assets（224）均 0。
+- CDP `tmp/d11-cdp.js`（14797 --skip-build + tmp/d9-work 伪数据 + mock 14790，不调用大模型）：0 JS 异常；场景包筛选（3/9、1/9、3/9、空态、常用 0/9）；悬停 Toast；16 卡 3 组折叠；3 项覆盖 → 状态栏 / 摘要 / 列表徽标；切换确认取消保持、确认清除；编辑场景覆盖保留；生成 b 请求无 modelHint，b 头部“本次覆盖：受众、默认忽略、必须包含”，受众 = 覆盖值，默认忽略 = 2 行，“必须包含：无”；Prompt 页无“目标模型”。截图 tmp/d11-*.png，笔记 tmp/d11-notes.md。
+- 未提交、未发布；14729 未动。

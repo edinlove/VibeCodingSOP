@@ -88,9 +88,54 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-detail-grid b { color: #9ed8ae; font-weight: 600; margin-right: 4px; }
 .ds-detail .ds-muted { color: #9ab; }
 
-/* 内容策略覆盖 */
+/* 内容策略覆盖（2026-12-28 第 11 批 2A：16 项三组；组头可折叠，组内卡片多列） */
 .ds-policy-note { margin: 0 0 6px; }
-.ds-policy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 6px; }
+.ds-policy-grid { display: flex; flex-direction: column; gap: 6px; }
+.ds-pg { border: 1px solid #3a3a3a; border-radius: 4px; background: #1f1f1f; }
+.ds-pg-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px; cursor: pointer; user-select: none; font-size: 12px; color: #ddd; background: #262626; border-radius: 4px 4px 0 0; }
+.ds-pg-head:hover { background: #2d2d2d; }
+.ds-pg-head:focus { outline: 1px solid #4a90d9; outline-offset: -1px; }
+.ds-pg.is-collapsed > .ds-pg-head { border-radius: 4px; }
+.ds-pg-ico { width: 12px; height: 12px; }
+.ds-pg-title { font-weight: 600; color: #e6e6e6; }
+.ds-pg-n { font-size: 10px; color: #888; }
+.ds-pg-hint { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-pg-ov { flex-shrink: 0; font-size: 10px; color: #0c0; border: 1px solid #3a6; border-radius: 8px; padding: 0 6px; }
+.ds-pg-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px; padding: 6px; }
+.ds-policy-card input[type="text"] { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; outline: none; min-width: 0; }
+.ds-policy-card input[type="text"]:focus { border-color: #4a90d9; }
+.ds-policy-card input[type="text"]:disabled { opacity: .4; }
+.ds-policy-default.is-empty { color: #666; font-style: italic; }
+
+/* 2026-12-28 第 11 批（3A）：场景包选择（仿 Prompt 包：筛选栏 + 单选列表 + 当前场景摘要） */
+.ds-sp { display: flex; flex-direction: column; gap: 4px; }
+.ds-sp-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; }
+.ds-sp-select, .ds-sp-search { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 3px 6px; font-family: inherit; outline: none; }
+.ds-sp-select:focus, .ds-sp-search:focus { border-color: #4a90d9; }
+.ds-sp-search { flex: 1 1 220px; min-width: 160px; }
+.ds-sp-count { flex-shrink: 0; }
+.ds-sp-list { border: 1px solid #444; border-radius: 3px; background: #222; max-height: 196px; overflow-y: auto; display: flex; flex-direction: column; }
+.ds-sp-row { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-bottom: 1px solid #2c2c2c; font-size: 12px; color: #ddd; cursor: pointer; min-width: 0; }
+.ds-sp-row:last-child { border-bottom: 0; }
+.ds-sp-row:hover { background: #2d2d2d; }
+.ds-sp-row.is-on { background: #26415e; color: #fff; }
+.ds-sp-row.is-off { opacity: .6; }
+.ds-sp-row input[type="radio"] { flex-shrink: 0; margin: 0; accent-color: #4a90d9; }
+.ds-sp-name { flex: 0 1 auto; min-width: 0; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ds-sp-custom .ds-sp-name { font-weight: normal; }
+.ds-sp-fav { flex-shrink: 0; font-size: 10px; color: #e8c060; border: 1px solid #7a6420; border-radius: 8px; padding: 0 6px; }
+.ds-sp-off { flex-shrink: 0; font-size: 10px; color: #f0a0a0; border: 1px solid #7a3a3a; border-radius: 8px; padding: 0 6px; }
+.ds-sp-group { flex-shrink: 0; font-size: 10px; color: #9ab; border: 1px solid #456; border-radius: 8px; padding: 0 6px; }
+.ds-sp-tags { flex: 0 1 auto; min-width: 0; font-size: 10px; color: #8aa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-sp-stats { flex: 1 1 auto; min-width: 0; font-size: 10px; color: #999; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-sp-row.is-on .ds-sp-stats { color: #bcd; }
+.ds-sp-ov { flex-shrink: 0; font-size: 10px; color: #0c0; border: 1px solid #3a6; border-radius: 8px; padding: 0 6px; }
+.ds-sp-empty { padding: 6px 8px; }
+.ds-sp-cur { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 3px; }
+.ds-sp-cur b { color: #e8f4ea; font-size: 12px; }
+.ds-sp-src { font-size: 10px; color: #9ed8ae; border: 1px solid #3a6; border-radius: 8px; padding: 0 6px; }
+.ds-sp-id { font-size: 10px; color: #888; }
+.ds-sp-ovl { font-size: 11px; color: #cfd; }
 .ds-policy-card { border: 1px solid #444; border-radius: 4px; padding: 5px 7px; background: #262626; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ds-policy-card.is-over { border-color: #6c9; background: #1f2a26; }
 .ds-policy-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
@@ -231,10 +276,7 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 /* ===== 2026-12-27 第 7 轮：页签① 模块折叠/展开（createFold → body.hidden；作者样式 display:flex 会覆盖 UA [hidden]，这里强制） ===== */
 [hidden] { display: none !important; }
 .ds-section.is-collapsed > .opt-section-header .opt-section-toggle img { opacity: .9; }
-/* 2026-12-27 批次 3（③ M2）：场景配置“目标模型”下拉 + 自定义输入框（复用 .ds-select-row） */
-.ds-select-row .ds-model-custom { flex: 1 1 auto; background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; outline: none; min-width: 0; }
-.ds-select-row .ds-model-custom:focus { border-color: #4a90d9; }
-.ds-model-hint-row { display: flex; gap: 6px; }
+/* 2026-12-28 第 11 批（4C）：删除“目标模型”下拉样式（.ds-model-custom / .ds-model-hint-row） */
 
 /* 2026-12-27 第 9 批（D-2）：DeckScript“调用大模型生成 c”（流式预览区 + 页脚文本模型选择） */
 .ds-llm-box { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 50%; min-height: 120px; margin: 6px 6px 0; border: 1px solid #5a6a7a; border-radius: 4px; background: #1b1f24; }
@@ -262,3 +304,5 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-ops-msg { flex: 0 1 auto; min-width: 0; font-size: 11px; color: #9a9a9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds-ops-msg.is-err { color: #f0a0a0; }
 .ds-ops-msg:empty { display: none; }
+/* 2026-12-28 第 11 批 CDP：场景包悬停 Toast 是多行文本（.toast-msg 默认 nowrap 会变成超长一行被裁切），同 slide.css */
+#toastMsg{white-space:pre-line;max-width:min(720px,90vw);text-align:left}

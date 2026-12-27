@@ -1007,12 +1007,7 @@ body { min-height:100vh; overflow-y:auto; }
 #templateBody > .opt-ops-bar { flex:0 0 auto; margin-top:auto; position:sticky; }
 /* 子页签内容框去掉底部内边距，操作条下边线与内容框下边线（状态行上边线）重合。 */
 #libraryBody.opt-template-body { padding-bottom:0; }
-/* 2026-12-27 批次 3（③ M2）：Deck 子页签操作条“目标模型”下拉（localStorage vcsop.deck.modelHint，与 DeckScript 页共用） */
-.opt-ops-bar .opt-model-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #b8b8b8; white-space: nowrap; }
-.opt-model-hint select, .opt-model-hint input { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 4px 6px; font-family: inherit; outline: none; min-width: 0; }
-.opt-model-hint input { width: 200px; }
-.opt-model-hint select:focus, .opt-model-hint input:focus { border-color: #4a90d9; }
-.opt-model-hint [hidden] { display: none !important; }
+/* 2026-12-28 第 11 批（4C）：删除“目标模型”下拉样式（.opt-model-hint） */
 
 /* 2026-12-27 第 9 批（D-2）：Prompt → Deck“调用大模型生成 a.md”（流式预览区 + 页脚文本模型选择） */
 .deck-llm-box { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 46%; min-height: 120px; margin: 0 0 8px 0; border: 1px solid #5a6a7a; border-radius: 4px; background: #1b1f24; }

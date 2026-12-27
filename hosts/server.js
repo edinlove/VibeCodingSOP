@@ -3261,9 +3261,9 @@ const server = http.createServer((req, res) => {
       };
       // 文件名时间戳：默认取服务端当前时间；仅测试/脚本可传 stamp 覆盖（页面不传）
       if (opts.stamp && /^[0-9A-Za-z-]{1,40}$/.test(String(opts.stamp))) options.stamp = String(opts.stamp);
-      // 2026-12-27 批次 3（③ M2）：b 头部与文末“附录 D：生成信息”写 VCSOP 版本；目标模型来自页面下拉（localStorage）
-      const built = DeckScriptGen.buildPrompt({ scenario, overrides: data.overrides, sources, extras, options,
-        toolVersion: readAppVersion(), modelHint: String(data.modelHint == null ? '' : data.modelHint).slice(0, 80) });
+        // 2026-12-27 批次 3（③ M2）：b 头部与文末“附录 D：生成信息”写 VCSOP 版本；2026-12-28 第 11 批（4C）删除“目标模型”
+        const built = DeckScriptGen.buildPrompt({ scenario, overrides: data.overrides, sources, extras, options,
+          toolVersion: readAppVersion() });
       const result = { ok: true, dryRun: !!data.dryRun, base: built.base, totalChars: built.totalChars, diagnostics: built.diagnostics,
         files: built.files.map(f => ({ name: f.name, part: f.part, parts: f.parts, assemble: !!f.assemble, chars: f.content.length, content: f.content })) };
       if (built.diagnostics.some(d => d.severity === 'error')) { result.blocked = true; result.files = []; sendJson(res, result); return; }

@@ -2,9 +2,9 @@
 // 输入：工作目录中勾选的全量内容脚本 a + 场景库中的一份场景 + 本页修改；
 // 输出（b）：POST /api/deckscript/generate，写 <面向对象脚本工作目录>/<a基名>-面向对象-<场景id>-<YYYYMMDD-HHmmss>.md。
 // VCSOP 不调用大模型：b 交给大模型生成面向对象内容脚本 c（c 是阶段 C 的输入）。
-import { S, POLICY_FIELDS, $, esc, toast, postJson, splitLines, extOf, baseName, formatStampDate, copyText, EMBED_EXTS, currentScenario } from './state.js';
+import { S, POLICY_FIELDS, POLICY_GROUPS, OV_LABELS, POLICY_TEXT_KEYS, scenarioDefault, $, esc, toast, postJson, splitLines, extOf, baseName, formatStampDate, copyText, EMBED_EXTS, currentScenario, sourceLabel } from './state.js';
 import { updateStats, loadTree } from './tree.js';
-import { getModelHint, bindModelHint } from '../../core/modelHint.js';
+// 2026-12-28 第 11 批（4C）：删除“目标模型”（src/core/modelHint.js 已删除），只有“文本模型”
 // 2026-12-27 第 9 批（D-2）：调用大模型生成 c（多份 b 逐段生成 + 合并调用，只合并不改写；Slide 解析只提示）
 import { fetchLlmStatus, fillAccountSelect, bindAccountSelect, llmStateText, accountLabel, buildCStages, runStages, fillActualModel, checkGenerationInfo, fmtChars as llmChars } from '../../core/llmRun.js';
 
@@ -76,98 +76,269 @@ export function selectedSources() {
   return Array.from(S.srcSel.entries()).filter(([k, st]) => st.on && S.selected.has(k));
 }
 
-// ---------- 场景 ----------
-export function renderScenarioOptions() {
-  const sel = $('dsScenarioSelect');
-  const cur = S.scenarioId;
-  const enabled = S.scenarios.filter(s => s.enabled !== false);
-  const fav = enabled.filter(s => s.favorite);
-  const rest = enabled.filter(s => !s.favorite);
-  const opt = (s) => '<option value="' + esc(s.id) + '">' + esc(s.name) + '（' + esc(s.id) + '）</option>';
-  sel.innerHTML = '<option value="">自定义（不套用场景）</option>' +
-    (fav.length ? '<optgroup label="常用">' + fav.map(opt).join('') + '</optgroup>' : '') +
-    '<optgroup label="场景库">' + rest.map(opt).join('') + '</optgroup>';
-  if (cur && !enabled.some(s => s.id === cur)) {
-    sel.insertAdjacentHTML('beforeend', '<option value="' + esc(cur) + '">' + esc((currentScenario() || {}).name || cur) + '（已停用）</option>');
+// ---------- 场景（第 11 批 3A：场景包选择，仿 Prompt 页“Prompt 包”：筛选 + 单选列表 + 当前场景摘要） ----------
+// 2A：场景库字段与页面覆盖一一对应（16 项，见 state.js POLICY_GROUPS）。规则：
+//   不勾“覆盖” = 用场景默认；勾上 = 本次覆盖（文本框留空 = 本次“无”，不回退到场景值）；只作用于本次生成，不写回场景库。
+//   切换场景时若已有覆盖 → 确认后清除（编辑当前场景 / 重置当前场景 → 保留覆盖）。
+const TAIL_GROUP = { id: '__other', name: '未分组' };
+export function scenarioFilterGroups() {
+  return [{ id: 'fav', name: '常用' }].concat((S.config.groups || []).map(g => ({ id: g.id, name: g.name, ids: g.ids || [], tags: g.tags || [] })), [TAIL_GROUP]);
+}
+export function scenarioGroupOf(sc) {
+  if (!sc) return TAIL_GROUP.id;
+  if (sc.favorite) return 'fav';
+  for (const g of scenarioFilterGroups()) {
+    if (g.id === 'fav' || g.id === TAIL_GROUP.id) continue;
+    if ((g.ids || []).includes(sc.id) || (sc.group && (sc.group === g.name || sc.group === g.id)) || (g.tags || []).some(k => (sc.tags || []).includes(k))) return g.id;
   }
-  sel.value = cur || '';
+  return TAIL_GROUP.id;
+}
+function scenarioGroupName(sc) { const g = scenarioFilterGroups().find(x => x.id === scenarioGroupOf(sc)); return (g && g.name) || ''; }
+// 纯函数：按筛选条件过滤（名称 / ID / 标签 / 描述 / 受众 / 目的），常用置顶
+export function filterScenarioList(list, f) {
+  f = f || {};
+  const q = String(f.q || '').trim().toLowerCase();
+  return (list || []).filter(sc => {
+    if (!sc || sc.enabled === false && !f.showDisabled) return false;
+    if (f.fav && !sc.favorite) return false;
+    if (f.group && scenarioGroupOf(sc) !== f.group) return false;
+    if (f.tag && !(sc.tags || []).includes(f.tag)) return false;
+    if (q) {
+      const hay = [sc.id, sc.name, sc.group, sc.description, (sc.tags || []).join(' '), sc.audience && sc.audience.roles, sc.purpose && sc.purpose.goal].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => (b.favorite - a.favorite) || String(a.name).localeCompare(String(b.name), 'zh-CN'));
+}
+export function overrideCount() { return Object.keys(S.policyOv || {}).length; }
+function overrideLabels() { return Object.keys(S.policyOv || {}).filter(k => OV_LABELS[k]).map(k => OV_LABELS[k]); }
+function scenarioTip(sc) {
+  const L = [sc.name + '（' + sc.id + '）'];
+  L.push('来源：' + sourceLabel(sc.source) + ' · 分组：' + (scenarioGroupName(sc) || '—') + (sc.tags && sc.tags.length ? ' · 标签：' + sc.tags.join('、') : ''));
+  if (sc.description) L.push(sc.description);
+  L.push('受众：' + (sc.audience.roles || '—'));
+  L.push('目的：' + (sc.purpose.goal || '—'));
+  if (sc.narrative && sc.narrative.length) L.push('主线（' + sc.narrative.length + '）：' + sc.narrative.join(' → '));
+  L.push('关键问题 ' + ((sc.questions || []).length) + ' · 必须包含 ' + ((sc.mustInclude || []).length) + ' · 必须排除 ' + ((sc.mustExclude || []).length));
+  L.push('篇幅：' + (DEPTH_LABEL[sc.depth] || sc.depth) + ' · 备注：' + (NOTES_LABEL[sc.notes] || sc.notes));
+  L.push(sc.enabled === false ? '（已停用：启用后才能使用）' : '单击选中；切换时会提示是否清除“本次覆盖”');
+  return L.join('\n');
+}
+function pickerFilter() {
+  return { q: v('dsSpSearch'), group: v('dsSpGroup'), tag: v('dsSpTag'), fav: !!($('dsSpFav') && $('dsSpFav').checked), showDisabled: !!($('dsSpDisabled') && $('dsSpDisabled').checked) };
+}
+function populatePickerFilters() {
+  const g = $('dsSpGroup'); if (!g) return;
+  const cur = g.value;
+  g.innerHTML = '<option value="">全部分组</option>' + scenarioFilterGroups().map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join('');
+  g.value = cur;
+  const tags = new Set(S.config.tags || []);
+  S.scenarios.forEach(sc => (sc.tags || []).forEach(t => tags.add(t)));
+  const sorted = Array.from(tags).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const t = $('dsSpTag'), curT = t.value;
+  t.innerHTML = '<option value="">全部标签</option>' + sorted.map(x => '<option value="' + esc(x) + '">' + esc(x) + '</option>').join('');
+  t.value = curT;
+}
+function scenarioRowHtml(sc) {
+  const cur = S.scenarioId === sc.id;
+  const off = sc.enabled === false;
+  const stats = [(sc.narrative || []).length ? '主线 ' + sc.narrative.length : '', '关键问题 ' + (sc.questions || []).length, '篇幅 ' + (DEPTH_LABEL[sc.depth] || sc.depth)].filter(Boolean).join(' · ');
+  return '<label class="ds-sp-row' + (cur ? ' is-on' : '') + (off ? ' is-off' : '') + '" data-id="' + esc(sc.id) + '" data-tip="' + esc(scenarioTip(sc)) + '">' +
+    '<input type="radio" name="dsSp" value="' + esc(sc.id) + '"' + (cur ? ' checked' : '') + '>' +
+    '<span class="ds-sp-name" title="' + esc(sc.name + '（' + sc.id + '）') + '">' + esc(sc.name) + '</span>' +
+    (sc.favorite ? '<span class="ds-sp-fav" title="常用（收藏，置顶显示）">常用</span>' : '') +
+    (off ? '<span class="ds-sp-off">已停用</span>' : '') +
+    '<span class="ds-sp-group">' + esc(scenarioGroupName(sc)) + '</span>' +
+    '<span class="ds-sp-tags">' + (sc.tags || []).slice(0, 3).map(x => '#' + esc(x)).join(' ') + '</span>' +
+    '<span class="ds-sp-stats">' + esc(stats) + '</span>' +
+    (cur && overrideCount() ? '<span class="ds-sp-ov" title="本次覆盖（只作用于本次生成）">覆盖 ' + overrideCount() + '</span>' : '') +
+    '</label>';
+}
+export function renderScenarioOptions() {
+  if (!$('dsSpList')) return;
+  populatePickerFilters();
+  const all = S.scenarios || [];
+  const list = filterScenarioList(all, pickerFilter());
+  const cur = S.scenarioId;
+  const customOn = !cur;
+  const custom = '<label class="ds-sp-row ds-sp-custom' + (customOn ? ' is-on' : '') + '" data-id="" data-tip="' + esc('自定义（不套用场景）\n16 项内容策略全部手填：在“内容策略（场景默认 + 本次覆盖）”里勾“覆盖”填写；留空 = 无') + '">' +
+    '<input type="radio" name="dsSp" value=""' + (customOn ? ' checked' : '') + '><span class="ds-sp-name">自定义（不套用场景）</span>' +
+    '<span class="ds-sp-stats">在“内容策略”里逐项填写</span></label>';
+  let extra = '';
+  const curSc = cur ? all.find(s => s.id === cur) : null;
+  if (cur && !curSc) extra = '<label class="ds-sp-row is-on is-off" data-id="' + esc(cur) + '" data-tip="' + esc('场景 ' + cur + ' 已不在场景库中（已删除或文件缺失）：b 会按场景 id 生成；建议另选场景') + '"><input type="radio" name="dsSp" value="' + esc(cur) + '" checked><span class="ds-sp-name">' + esc(cur) + '</span><span class="ds-sp-off">不在场景库中</span></label>';
+  else if (curSc && !list.includes(curSc) && curSc.enabled === false && !pickerFilter().showDisabled) extra = scenarioRowHtml(curSc);
+  $('dsSpCount').textContent = list.length !== all.length ? '匹配 ' + list.length + ' / ' + all.length : all.length + ' 个场景';
+  $('dsSpList').innerHTML = custom + extra + list.map(scenarioRowHtml).join('') + (!list.length && !extra ? '<div class="ds-muted ds-sp-empty">没有匹配的场景，请调整筛选或到“场景库”新建</div>' : '');
   renderDetail();
 }
-function clearFields() {
-  ['dsAudience', 'dsPurpose', 'dsMustInclude', 'dsMustExclude', 'dsAddendum'].forEach(id => { $(id).value = ''; });
-  ['dsDepth', 'dsNotes'].forEach(id => { $(id).value = ''; });
-  S.policyOv = {};
-  renderPolicyGrid();
-}
-export function useScenario(id) {
-  S.scenarioId = id || '';
+// 兼容旧调用名（library.js 等）
+export function renderDetail() {
+  const box = $('dsScenarioDetail');
+  if (!box) return;
   const sc = currentScenario();
-  if (!sc) { clearFields(); $('dsScenarioSelect').value = ''; renderDetail(); updateGenStats(); return; }
-  $('dsAudience').value = sc.audience.roles || '';
-  $('dsPurpose').value = sc.purpose.goal || '';
-  $('dsMustInclude').value = (sc.mustInclude || []).join('，');
-  $('dsMustExclude').value = (sc.mustExclude || []).join('，');
-  $('dsAddendum').value = '';
-  $('dsDepth').value = '';
-  $('dsNotes').value = '';
-  S.policyOv = {};
-  $('dsScenarioSelect').value = sc.id;
-  renderPolicyGrid();
-  renderDetail();
-  updateGenStats();
+  const n = overrideCount();
+  const ovPart = n
+    ? '<span class="ds-sp-ovl" title="本次覆盖（只作用于本次生成，不写回场景库；文本框留空 = 本次“无”）">本次覆盖 ' + n + ' 项：' + esc(overrideLabels().join('、')) + '</span><button type="button" class="ds-btn" id="dsClearOv" title="清除本次全部覆盖，回到场景默认">清除全部覆盖</button>'
+    : '<span class="ds-muted ds-sp-ovl">本次覆盖：无（全部按场景默认）</span>';
+  if (!sc) {
+    box.innerHTML = '<div class="ds-sp-cur"><b>自定义（不套用场景）</b><span class="ds-muted">在下方“内容策略（场景默认 + 本次覆盖）”里勾“覆盖”逐项填写；b 中没有场景自带的主线骨架</span><span class="fw-spacer"></span>' +
+      (n ? ovPart : '<span class="ds-muted ds-sp-ovl">本次填写：无</span>') + '</div>';
+  } else {
+    box.innerHTML =
+      '<div class="ds-sp-cur"><b>' + esc(sc.name) + '</b><span class="ds-sp-src">' + esc(sourceLabel(sc.source)) + '</span><span class="ds-sp-id">' + esc(sc.id) + '</span>' +
+      '<span class="ds-muted">' + esc(scenarioGroupName(sc)) + ' · ' + esc(DEPTH_LABEL[sc.depth] || sc.depth) + ' · ' + esc(NOTES_LABEL[sc.notes] || sc.notes) + '</span><span class="fw-spacer"></span>' + ovPart +
+      '<button type="button" class="ds-btn" id="dsEditCur" title="打开场景编辑弹窗（保存后写回场景库，先自动备份）；本次覆盖保留">编辑场景</button></div>' +
+      (sc.description ? '<div class="ds-detail-desc">' + esc(sc.description) + '</div>' : '') +
+      '<div class="ds-detail-grid">' +
+      '<div><b>受众与关注</b>' + esc(sc.audience.roles || '—') + (sc.audience.concerns && sc.audience.concerns.length ? '：' + esc(sc.audience.concerns.join('；')) : '') + '</div>' +
+      '<div><b>目的与期望</b>' + esc(sc.purpose.goal || '—') + (sc.purpose.outcome ? ' → ' + esc(sc.purpose.outcome) : '') + '</div>' +
+      '<div><b>主线</b>' + esc(listText(sc.narrative)) + '</div>' +
+      '<div><b>关键问题</b>' + esc(listText(sc.questions)) + '</div>' +
+      '<div><b>必须包含 / 排除</b>' + esc(listText(sc.mustInclude)) + ' / ' + esc(listText(sc.mustExclude)) + '</div>' +
+      '<div><b>忽略 / 保留</b>' + esc(listText(sc.omit)) + ' / ' + esc(listText(sc.keep)) + '</div>' +
+      '</div>';
+    const ed = $('dsEditCur');
+    if (ed) ed.addEventListener('click', () => window.dispatchEvent(new CustomEvent('ds:edit-scenario', { detail: { id: sc.id } })));
+  }
+  const clr = $('dsClearOv');
+  if (clr) clr.addEventListener('click', () => clearOverrides());
 }
 function listText(arr) { return (arr && arr.length) ? arr.join('；') : '—'; }
-function renderDetail() {
-  const box = $('dsScenarioDetail');
-  const sc = currentScenario();
-  if (!sc) {
-    box.innerHTML = '<div class="ds-muted">未套用场景：只按下方“受众 / 目的 / 必须包含 / 必须排除 / 加强与补充”生成，b 中没有主线骨架与裁剪策略。建议从“面向对象场景库”选一个场景。</div>';
-    return;
+export function clearOverrides(quiet) {
+  S.policyOv = {};
+  renderPolicyGrid();
+  renderDetail();
+  // 2026-12-28 第 11 批 CDP 发现：选择列表里当前场景的“覆盖 N”徽标要同时刷新
+  renderScenarioOptions();
+  updateGenStats();
+  if (!quiet) toast('已清除本次全部内容覆盖（回到场景默认）');
+}
+// opts.keepOv：编辑 / 重置当前场景后保留本次覆盖（2A：改场景不丢用户的手工修改）
+// 切换场景且有覆盖：window.confirm 确认后清除；取消 = 保持原场景与覆盖（重新渲染选择列表恢复选中）
+export function useScenario(id, opts) {
+  opts = opts || {};
+  const next = id || '';
+  const n = overrideCount();
+  if (next !== S.scenarioId && n && !opts.keepOv) {
+    const nx = next ? (S.scenarios.find(s => s.id === next) || { name: next }) : { name: '自定义（不套用场景）' };
+    const ok = window.confirm('切换为「' + nx.name + '」将清除本次 ' + n + ' 项内容覆盖（' + overrideLabels().join('、') + '）。\n继续切换？（取消 = 保持当前场景与覆盖）');
+    if (!ok) { renderScenarioOptions(); return false; }
+    S.policyOv = {};
   }
-  box.innerHTML =
-    (sc.description ? '<div class="ds-detail-desc">' + esc(sc.description) + '</div>' : '') +
-    '<div class="ds-detail-grid">' +
-    '<div><b>受众与关注</b>' + esc(sc.audience.roles || '—') + (sc.audience.concerns && sc.audience.concerns.length ? '：' + esc(sc.audience.concerns.join('；')) : '') + '</div>' +
-    '<div><b>目的与期望</b>' + esc(sc.purpose.goal || '—') + (sc.purpose.outcome ? ' → ' + esc(sc.purpose.outcome) : '') + '</div>' +
-    '<div><b>主线</b>' + esc(listText(sc.narrative)) + '</div>' +
-    '<div><b>焦点 / 压缩</b>' + esc(listText(sc.focus)) + ' / ' + esc(listText(sc.condense)) + '</div>' +
-    '<div><b>忽略 / 保留</b>' + esc(listText(sc.omit)) + ' / ' + esc(listText(sc.keep)) + '</div>' +
-    '<div><b>篇幅 · 备注</b>' + esc(DEPTH_LABEL[sc.depth] || sc.depth) + ' · ' + esc(NOTES_LABEL[sc.notes] || sc.notes) + (sc.source === 'builtin-modified' ? ' · 已修改' : sc.source === 'custom' ? ' · 自定义场景' : '') + '</div>' +
-    '</div>';
+  S.scenarioId = next;
+  ['dsDepth', 'dsNotes'].forEach(k => { const el = $(k); if (el) el.value = ''; });
+  renderPolicyGrid();
+  renderScenarioOptions();
+  updateGenStats();
+  return true;
 }
 
-// ---------- 内容策略覆盖 ----------
+// ---------- 内容策略覆盖（第 11 批 2A：16 项统一覆盖，三组可折叠） ----------
+function policyCard(f, sc) {
+  const on = S.policyOv[f.key] !== undefined;
+  const def = scenarioDefault(sc, f.key);
+  const empty = def == null || (Array.isArray(def) ? !def.length : !String(def).trim());
+  const defText = def == null ? (sc ? '场景默认：场景库不含此项（留空 = 无）' : '未选场景（留空 = 无）')
+    : (Array.isArray(def) ? (def.length ? '场景默认：' + def.join('；') : '场景默认：（空）') : (String(def).trim() ? '场景默认：' + def : '场景默认：（空）'));
+  const card = document.createElement('div');
+  card.className = 'ds-policy-card ds-pc-' + f.type + (on ? ' is-over' : '');
+  card.dataset.key = f.key;
+  const input = f.type === 'text'
+    ? '<input type="text" data-key="' + f.key + '" autocomplete="off"' + (on ? ' value="' + esc(S.policyOv[f.key]) + '"' : ' disabled') + ' placeholder="' + (on ? '留空 = 本次无' : '勾选“覆盖”后填写') + '">'
+    : '<textarea rows="3" data-key="' + f.key + '"' + (on ? '' : ' disabled') + ' placeholder="' + (on ? '每行一项；留空 = 本次无' : '勾选“覆盖”后填写，每行一项') + '">' + esc(on ? S.policyOv[f.key] : '') + '</textarea>';
+  card.innerHTML = '<div class="ds-policy-head"><label class="ds-check" title="勾选 = 本次以文本框为准；不勾选 = 场景默认"><input type="checkbox" data-key="' + f.key + '"' + (on ? ' checked' : '') + '> 覆盖“' + esc(f.label) + '”</label><span class="ds-muted">' + esc(f.hint) + '</span></div>' +
+    '<div class="ds-policy-default' + (empty ? ' is-empty' : '') + '" title="' + esc(String(defText)) + '">' + esc(defText) + '</div>' + input;
+  return card;
+}
 function renderPolicyGrid() {
   const grid = $('dsPolicyGrid');
+  if (!grid) return;
   const sc = currentScenario();
   grid.innerHTML = '';
-  POLICY_FIELDS.forEach(f => {
-    const on = S.policyOv[f.key] !== undefined;
-    const card = document.createElement('div');
-    card.className = 'ds-policy-card' + (on ? ' is-over' : '');
-    const def = sc && Array.isArray(sc[f.key]) ? sc[f.key] : [];
-    card.innerHTML =
-      '<div class="ds-policy-head"><label class="ds-check"><input type="checkbox" data-key="' + f.key + '"' + (on ? ' checked' : '') + '> 覆盖“' + esc(f.label) + '”</label><span class="ds-muted">' + esc(f.hint) + '</span></div>' +
-      '<div class="ds-policy-default" title="' + esc(def.join('；')) + '">' + (def.length ? '场景默认：' + esc(def.join('；')) : (sc ? '场景默认：（无）' : '未选场景')) + '</div>' +
-      '<textarea rows="3" data-key="' + f.key + '"' + (on ? '' : ' disabled') + ' placeholder="每行一项">' + esc(on ? S.policyOv[f.key] : '') + '</textarea>';
-    grid.appendChild(card);
+  POLICY_GROUPS.forEach(g => {
+    const collapsed = S.policyCollapsed.has(g.id);
+    const nOv = g.fields.filter(f => S.policyOv[f.key] !== undefined).length;
+    const sec = document.createElement('div');
+    sec.className = 'ds-pg' + (collapsed ? ' is-collapsed' : '');
+    sec.dataset.group = g.id;
+    sec.innerHTML = '<div class="ds-pg-head" role="button" tabindex="0" aria-expanded="' + String(!collapsed) + '" title="折叠 / 展开“' + esc(g.label) + '”">' +
+      '<img class="ds-pg-ico" src="assets/icon-template-expand-' + (collapsed ? 'down' : 'up') + '.png" alt="">' +
+      '<span class="ds-pg-title">' + esc(g.label) + '</span><span class="ds-pg-n">' + g.fields.length + ' 项</span>' +
+      '<span class="ds-muted ds-pg-hint">' + esc(g.hint) + '</span>' + (nOv ? '<span class="ds-pg-ov">覆盖 ' + nOv + '</span>' : '') + '</div>' +
+      '<div class="ds-pg-cards"' + (collapsed ? ' hidden' : '') + '></div>';
+    const cards = sec.querySelector('.ds-pg-cards');
+    g.fields.forEach(f => cards.appendChild(policyCard(f, sc)));
+    grid.appendChild(sec);
   });
+}
+function togglePolicyGroup(head) {
+  const sec = head && head.closest('.ds-pg');
+  if (!sec) return;
+  const id = sec.dataset.group;
+  if (S.policyCollapsed.has(id)) S.policyCollapsed.delete(id); else S.policyCollapsed.add(id);
+  renderPolicyGrid();
+}
+// 2026-12-28 第 11 批 CDP 发现：勾选 / 取消“覆盖”时组头的“覆盖 N”原来要等整格重渲染才更新 → 就地更新
+function updateGroupBadge(card) {
+  const sec = card && card.closest && card.closest('.ds-pg');
+  const head = sec && sec.querySelector('.ds-pg-head');
+  if (!head) return;
+  const n = sec.querySelectorAll('.ds-policy-card.is-over').length;
+  let b = head.querySelector('.ds-pg-ov');
+  if (!n) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'ds-pg-ov'; head.appendChild(b); }
+  b.textContent = '覆盖 ' + n;
 }
 function bindPolicy() {
   const grid = $('dsPolicyGrid');
+  grid.addEventListener('click', e => { const h = e.target.closest && e.target.closest('.ds-pg-head'); if (h && grid.contains(h)) togglePolicyGroup(h); });
+  grid.addEventListener('keydown', e => {
+    const h = e.target;
+    if (!h || !h.classList || !h.classList.contains('ds-pg-head')) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePolicyGroup(h); }
+  });
   grid.addEventListener('change', e => {
     const cb = e.target;
     if (!cb || cb.type !== 'checkbox' || !cb.dataset.key) return;
     const key = cb.dataset.key;
-    const ta = grid.querySelector('textarea[data-key="' + key + '"]');
-    if (cb.checked) { S.policyOv[key] = ta.value; ta.disabled = false; }
-    else { delete S.policyOv[key]; ta.disabled = true; ta.value = ''; }
-    cb.closest('.ds-policy-card').classList.toggle('is-over', cb.checked);
-    if (cb.checked) ta.focus();
+    const f = POLICY_FIELDS.find(x => x.key === key);
+    const card = cb.closest('.ds-policy-card');
+    const inp = card.querySelector('[data-key="' + key + '"]:not([type="checkbox"])');
+    if (cb.checked) { S.policyOv[key] = inp.value; inp.disabled = false; inp.placeholder = f && f.type === 'text' ? '留空 = 本次无' : '每行一项；留空 = 本次无'; }
+    else { delete S.policyOv[key]; inp.disabled = true; inp.value = ''; inp.placeholder = '勾选“覆盖”后填写' + (f && f.type === 'list' ? '，每行一项' : ''); }
+    card.classList.toggle('is-over', cb.checked);
+    if (cb.checked) inp.focus();
+    updateGroupBadge(card);
+    renderScenarioOptions(); // 更新组头 / 选择列表 / 摘要里的“覆盖 N”
+    updateGenStats();
   });
   grid.addEventListener('input', e => {
-    const ta = e.target;
-    if (ta && ta.tagName === 'TEXTAREA' && ta.dataset.key && S.policyOv[ta.dataset.key] !== undefined) S.policyOv[ta.dataset.key] = ta.value;
+    const inp = e.target;
+    if (inp && inp.dataset && inp.dataset.key && S.policyOv[inp.dataset.key] !== undefined && inp.type !== 'checkbox') S.policyOv[inp.dataset.key] = inp.value;
+  });
+}
+function bindScenarioPicker() {
+  ['dsSpGroup', 'dsSpTag', 'dsSpFav', 'dsSpDisabled', 'dsSpSearch'].forEach(id => { const el = $(id); if (el) el.addEventListener('input', renderScenarioOptions); });
+  $('dsSpList').addEventListener('change', e => {
+    const r = e.target;
+    if (!r || r.type !== 'radio' || r.name !== 'dsSp') return;
+    useScenario(r.value);
+  });
+  // 悬停 350 ms 显示场景摘要（与 SlideLibrary 卡片标签一致）；行内操作不受影响
+  let hoverT = 0, hoverTip = '';
+  const list = $('dsSpList');
+  list.addEventListener('pointerover', e => {
+    const row = e.target.closest && e.target.closest('.ds-sp-row');
+    const tip = row && row.dataset.tip;
+    if (!tip || tip === hoverTip) return;
+    clearTimeout(hoverT);
+    hoverT = setTimeout(() => { hoverTip = tip; toast(tip, 5200); }, 350);
+  });
+  list.addEventListener('pointerout', e => {
+    const row = e.target.closest && e.target.closest('.ds-sp-row');
+    if (!row || (e.relatedTarget && row.contains(e.relatedTarget))) return;
+    clearTimeout(hoverT); hoverTip = '';
   });
 }
 
@@ -187,24 +358,26 @@ export function updateGenStats() {
   const el = $('dsStatSources');
   if (el) el.textContent = String(n);
   const sc = $('dsStatScenario');
-  if (sc) sc.textContent = S.scenarioId ? ((currentScenario() || {}).name || S.scenarioId) : '自定义';
+  // 2026-12-28 第 11 批（2A）：显示“学术讲座（覆盖 2）”
+  if (sc) { const n = overrideCount(); sc.textContent = (S.scenarioId ? ((currentScenario() || {}).name || S.scenarioId) : '自定义') + (n ? '（覆盖 ' + n + '）' : ''); sc.title = n ? '本次覆盖 ' + n + ' 项：' + overrideLabels().join('、') : ''; }
   const g = $('dsGenerate');
   if (g && !g.dataset.busy) g.title = n ? ('组装面向对象内容提示词 b（' + n + ' 份源脚本 a）并保存到工作目录；VCSOP 不调用大模型，b 交给大模型生成面向对象内容脚本 c') : '请先在上方工作目录中勾选全量内容脚本 a';
 }
 
 // ---------- 请求 ----------
 export function buildRequest(dryRun) {
+  // 2026-12-28 第 11 批（2A）：16 项内容策略统一覆盖；键存在即覆盖（空 = 本次“无”）。
+  // 单行项（受众 / 目的 / 期望结果 / 补充说明）传字符串；列表项传每行一项的数组（必须包含 / 排除不再按逗号拆）
   const ov = {};
-  if (v('dsAudience')) ov.audience = v('dsAudience');
-  if (v('dsPurpose')) ov.purpose = v('dsPurpose');
-  if (v('dsMustInclude')) ov.mustInclude = v('dsMustInclude');
-  if (v('dsMustExclude')) ov.mustExclude = v('dsMustExclude');
-  if (v('dsAddendum')) ov.addendum = v('dsAddendum');
+  POLICY_FIELDS.forEach(f => {
+    if (S.policyOv[f.key] === undefined) return;
+    const s = String(S.policyOv[f.key] == null ? '' : S.policyOv[f.key]);
+    ov[f.key] = POLICY_TEXT_KEYS.includes(f.key) ? s.trim() : splitLines(s);
+  });
   if (v('dsDepth')) ov.depth = v('dsDepth');
   if (v('dsNotes')) ov.notes = v('dsNotes');
   const dur = parseInt(v('dsDuration'), 10);
   if (dur > 0) ov.durationMin = dur;
-  POLICY_FIELDS.forEach(f => { if (S.policyOv[f.key] !== undefined) ov[f.key] = splitLines(S.policyOv[f.key]); });
   const sources = selectedSources().map(([rel, st]) => ({ dir: S.treeRoot, rel, mode: st.mode === 'auto' ? undefined : st.mode }));
   const srcPaths = new Set(sources.map(s => s.rel));
   const extras = [];
@@ -225,8 +398,7 @@ export function buildRequest(dryRun) {
     }
   };
   if (S.scenarioId) body.scenarioId = S.scenarioId;
-  // 2026-12-27 批次 3（③ M2）：目标模型 → 服务端写进 b 头部与“附录 D：生成信息”
-  body.modelHint = getModelHint();
+  // 2026-12-28 第 11 批（4C）：不再传“目标模型”（modelHint）
   return body;
 }
 async function runGenerate(dryRun) {
@@ -467,9 +639,8 @@ export async function openOutFolder() {
 }
 
 export function initEditor() {
-  $('dsScenarioSelect').addEventListener('change', function() { useScenario(this.value); });
-  // 2026-12-27 批次 3（③ M2）：目标模型下拉（localStorage vcsop.deck.modelHint，与 Prompt 页共用）
-  bindModelHint($('dsModelHint'), $('dsModelHintCustom'));
+  // 2026-12-28 第 11 批（3A / 4C）：场景包选择（单选列表 + 筛选）取代“场景”下拉；目标模型下拉已删除
+  bindScenarioPicker();
   $('dsScenarioUseLib').addEventListener('click', () => window.dispatchEvent(new CustomEvent('ds:goto-library')));
   $('dsSubScenarioBtn').addEventListener('click', () => showSub('scenario'));
   $('dsSubPolicyBtn').addEventListener('click', () => showSub('policy'));
@@ -491,10 +662,10 @@ export function initEditor() {
     const b = e.target.closest('.ds-file-tab');
     if (b) renderFile(parseInt(b.dataset.idx, 10) || 0);
   });
-  ['dsAudience', 'dsPurpose', 'dsMustInclude', 'dsMustExclude', 'dsAddendum', 'dsDepth', 'dsNotes', 'dsDuration', 'dsMaxChars', 'dsToolFormat', 'dsJsonAppendix', 'dsCopyExports']
+  ['dsDepth', 'dsNotes', 'dsDuration', 'dsMaxChars', 'dsToolFormat', 'dsJsonAppendix', 'dsCopyExports']
     .forEach(id => { const el = $(id); if (el) el.addEventListener('change', updateGenStats); });
   renderPolicyGrid();
-  renderDetail();
+  renderScenarioOptions();
   renderSourceList();
   updateGenStats();
   initLlmC();
@@ -603,8 +774,7 @@ async function startLlmC(opts) {
     accountId: $('dsLlmAccount').value || undefined,
     kind: 'deck-c',
     stages,
-    // 2026-12-27（M3）：HistoryLog 调用记录写目标模型（工具版本由服务端 readAppVersion 补）
-    modelHint: getModelHint(),
+    // 2026-12-28 第 11 批（4C）：不再传“目标模型”；工具版本由服务端 readAppVersion 补
     signal: ctrl.signal,
     startAt,
     prevTexts: prev,
