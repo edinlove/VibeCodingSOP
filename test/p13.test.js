@@ -300,7 +300,7 @@ test('2026-12-27 第 8 轮：Slide 页签① 手风琴——编辑 JSON 后三�
   assert.match(css, /\.sl-config-page > \.ds-section\.is-expanded > \.sl-structure-body \{ flex: 1 1 0; min-height: 0; overflow-y: auto; \}/);
   assert.match(css, /#slStructureSection\.is-expanded \.sl-json-edit:not\(\[hidden\]\) textarea \{ flex: 1 1 0; min-height: 100px;/);
   assert.match(css, /:has\(\.sl-json-edit:not\(\[hidden\]\)\) > \.sl-structure-body > \.ds-diagnostics \{ max-height: min\(200px, 22vh\);/);
-  assert.match(read('slide.html'), /styles\/slide\.css\?v=2026122702/);
+  assert.match(read('slide.html'), /styles\/slide\.css\?v=2026122704/, '第 7 批（C-4 C）改 slide.css → ?v=2026122704');
 });
 test('Bug 5：Slide 演示配置有“题目/标题”，写入 options.title（服务端 title: options.title || slide.title）', () => {
   const html = read('slide.html');

@@ -10,6 +10,8 @@ export function initConfig(opts) { onGenerated = opts && opts.onGenerated; bindF
 function bindForm() {
   $('slTemplate').addEventListener('change', () => { S.templateId = $('slTemplate').value; savePrefs(); renderTemplateInfo(); updateStats(); });
   ['slTitle', 'slAuthor', 'slOrg', 'slDate', 'slPkuSubtitle', 'slPkuMotto'].forEach(id => $(id).addEventListener('input', savePrefs));
+  // 2026-12-27 第 6 批（C-5 B，Q6）：分组 / 标签也记住上次选择（localStorage 只记偏好，数据写入交付物 manifest.json）
+  ['slGroup', 'slTags'].forEach(id => $(id).addEventListener('input', savePrefs));
   ['slShowFooter', 'slShowPageNo', 'slShowNotes'].forEach(id => $(id).addEventListener('change', savePrefs));
   $('slEditJson').addEventListener('click', toggleJsonEdit);
   $('slResetJson').addEventListener('click', () => resetJson());
@@ -25,15 +27,25 @@ function restorePrefs() {
   $('slOrg').value = p.org || '';
   $('slDate').value = p.date || '';
   $('slPkuMotto').value = p.motto || '';
+  $('slGroup').value = p.group || '';
+  $('slTags').value = p.tags || '';
   if (p.showFooter === false) $('slShowFooter').checked = false;
   if (p.showPageNo === false) $('slShowPageNo').checked = false;
   if (p.showNotes === false) $('slShowNotes').checked = false;
 }
 function savePrefs() {
   const p = { template: S.templateId, title: $('slTitle').value.trim(), author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
-    motto: $('slPkuMotto').value.trim(), showFooter: $('slShowFooter').checked, showPageNo: $('slShowPageNo').checked, showNotes: $('slShowNotes').checked };
+    motto: $('slPkuMotto').value.trim(), showFooter: $('slShowFooter').checked, showPageNo: $('slShowPageNo').checked, showNotes: $('slShowNotes').checked,
+    group: $('slGroup').value.trim(), tags: $('slTags').value.trim() };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (_) {}
 }
+// 分组候选（datalist）随 /api/slides 返回的 groups 刷新；已在输入框里的值不受影响
+export function refreshGroupOptions(groups) {
+  const dl = $('slGroupList');
+  if (!dl) return;
+  dl.innerHTML = (Array.isArray(groups) ? groups : []).map(g => '<option value="' + esc(g.name || g) + '"></option>').join('');
+}
+export function currentMeta() { return { group: $('slGroup').value.trim(), tags: $('slTags').value.trim() }; }
 export async function loadTemplates() {
   const sel = $('slTemplate'), libSel = $('slFilterTpl');
   try {
@@ -216,7 +228,7 @@ export async function generate() {
   btn.disabled = true;
   setStatus('正在编译交付物…');
   try {
-    const body = { template: S.templateId, options: demoOptions() };
+    const body = { template: S.templateId, options: demoOptions(), group: $('slGroup').value.trim(), tags: $('slTags').value.trim() };
     if (S.edited) { body.slideJson = S.edited; body.source = S.parse ? S.parse.source : null; }
     else { body.dir = S.selected.abs.replace(/[\\/][^\\/]+$/, ''); body.rel = S.selected.name; }
     const r = await postJson('/api/slide/compile', body);

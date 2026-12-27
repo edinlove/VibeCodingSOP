@@ -7,10 +7,14 @@
  * - VS Code / Obsidian 打包脚本都先调用本脚本，再把 dist/ 内容平铺到包根（宿主包布局不变）。
  * 用法：node scripts/build-frontend.js [--skip-check]
  * 报告：tmp/frontend-build.json
+ * 2026-12-27 第 7 批后修：整个构建（vite build + 产物检查）在跨进程锁 node_modules/.vite/vcsop-build.lock 内执行
+ * （scripts/build-lock.js），serve:dist:watch、测试与打包脚本同时构建时排队，不再互相清空 dist。
  */
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const { withBuildLock } = require('./build-lock.js');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(PROJECT_ROOT, 'dist');
 // 2026-12-25 阶段 B：deckscript.html（DeckScript：面向对象内容提示词 b）
@@ -45,7 +49,10 @@ function runVite() {
   const viteCli = path.join(PROJECT_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
   if (!fs.existsSync(viteCli)) throw new Error('未找到 vite：请先执行 npm ci');
   console.log('[VITE] vite build');
-  const r = spawnSync(process.execPath, [viteCli, 'build'], { cwd: PROJECT_ROOT, stdio: 'inherit' });
+  // 2026-12-27 第 6 批：独立 cacheDir（命令锁在 <cacheDir>/lock），避免与 14729 的 serve:dist:watch 抢锁；构建后清理
+  const cacheDir = path.join(os.tmpdir(), 'vcsop-vite-cache-' + process.pid + '-' + Date.now());
+  const r = spawnSync(process.execPath, [viteCli, 'build'], { cwd: PROJECT_ROOT, stdio: 'inherit', env: Object.assign({}, process.env, { VCSOP_VITE_CACHE_DIR: cacheDir }) });
+  try { fs.rmSync(cacheDir, { recursive: true, force: true }); } catch (_) {}
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Error('vite build 失败，退出码 ' + (r.status === null ? r.signal : r.status));
 }
@@ -71,8 +78,14 @@ function checkDist() {
   }
   return { ok: !errors.length, errors, pages };
 }
-function build() {
-  runVite();
+async function build() {
+  await withBuildLock(() => {
+    runVite();
+    // 产物检查也在锁内：保证检查时 dist 是本进程刚写好的，不会被其他构建清空
+    checkLocked();
+  }, { onWait: (holder) => console.log('[LOCK] 另一个前端构建正在进行（pid ' + (holder && holder.pid) + '，开始于 ' + (holder && new Date(holder.startedAt).toLocaleTimeString()) + '），等待其结束后再构建…') });
+}
+function checkLocked() {
   if (process.argv.includes('--skip-check')) return;
   const result = checkDist();
   fs.mkdirSync(path.join(PROJECT_ROOT, 'tmp'), { recursive: true });
@@ -86,6 +99,6 @@ function build() {
 }
 // 被测试 require 时只导出清单，不触发构建（避免并行测试争用 Vite 锁）
 if (require.main === module) {
-  try { build(); } catch (err) { console.error('[ERROR] 前端构建失败：' + err.message); process.exitCode = 1; }
+  build().catch((err) => { console.error('[ERROR] 前端构建失败：' + err.message); process.exitCode = 1; });
 }
-module.exports = { checkDist, PAGES, REQUIRED_STATIC, DIST };
+module.exports = { checkDist, PAGES, REQUIRED_STATIC, DIST, build };

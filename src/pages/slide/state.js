@@ -13,7 +13,10 @@ export const S = {
   jsonOpen: false,
   slideDir: '',
   cards: [],
-  lastGeneratedId: ''
+  lastGeneratedId: '',
+  // 2026-12-27 第 7 批（C-4 C）：字段抽屉保存 / 重置后刷新库列表（index.js 里赋值 loadLibrary）
+  reloadLibrary: () => Promise.resolve(),
+  fd: null                  // 字段编辑抽屉状态（fields.js）
 };
 export function $(id) { return document.getElementById(id); }
 export function esc(s) {

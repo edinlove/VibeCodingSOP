@@ -372,3 +372,109 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 | Q-4 过时文档 | 完成 | README 顶部“当前进度（2026-12-27）”；README 第 69/70 行历史条目加“验收并入 Q-1”；《VCSOP-当前状态与后续开发路线.md》顶部 4 行过时说明（原文保留） | — |
 
 **取消（用户 2026-12-27 12:31 决策）**：C-1 PPTX 导出、C-2 多模板对比、C-3 字段修改写回 c、C-6 封面选图、C-7 Marp/Slidev 等渲染器；D-3 余额/用量/费用估算/日志脱敏；E-1 拆分 index.html。仍保留：C-4 按字段编辑、C-5 SlideLibrary 分组/标签、D-1/D-2/D-4、Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令）。
+
+## 9. 阶段 C 剩余两项（C-4 按字段编辑、C-5 SlideLibrary 分组/标签，2026-12-27 13:22 用户决策）
+
+用户原话：“1、C-4 选 C；2、没理解你的问题，基于我给你提供的信息，补充具体细节，重新问。3、按照推荐。4、保留。5、C-5 选 B；6、按照推荐；7、可以。但是先把我决策的信息补充后，重新评估开发顺序与开发计划。”
+
+| 问题 | 决策 | 说明 |
+|---|---|---|
+| C-4 方案 | **C 扩展版** | 服务端统一重建：按字段编辑写入交付物 `data/edits.json`（结构化 field op），服务端合并后重新渲染 deck（pku-red 与 html-ppt 两引擎同一路径）；允许增删要点，版式规则见 9.3 |
+| C-4 Q2 | **A+B+C**（13:27 用户“选 A+B+C”） | 增删要点后版式的处理方式，见 9.3 |
+| C-4 保存方式 | 推荐：覆盖 deck + 旧 deck 备份 | 交付物 id 不变；旧 `deck/` 与 `deck.zip` 先备份到 `backups/slides/<id>.deck.<时间戳>/` |
+| C-4 查找替换 | 保留 | 面板页签切换“按字段 / 查找替换”；旧 `{find,replace}` 条目继续由 runtime 在浏览器端重放 |
+| C-5 方案 | **B 侧栏分组树** | 参考框架管理页面：左栏分组树（含“未分组”、数量），点击过滤；可新建 / 重命名 / 删除分组 |
+| C-5 Q6 | 一并做 | “① 配置”页签生成时可选分组 / 标签，默认沿用上次选择（localStorage `vcsop.slide.meta`，只记偏好，不是数据） |
+| 顺序 | C-5 先、C-4 后 | 互不依赖；C-5 改动小可先单独验收 |
+
+### 9.1 C-5 B：侧栏分组树（批次 6）
+
+**入口与页面**：Slide 浮层“② SlideLibrary”页签。左栏新增“分组”侧栏（宽约 200 px，可折叠），节点为“全部（N）/ 未分组（N）/ <分组名>（N）”，支持“＋ 新建分组”“重命名”“删除分组（组内交付物变为未分组，不删交付物）”。右侧保留现有搜索 + 模板筛选 + 卡片列表，分组与搜索/模板为 AND 组合。卡片标题行显示分组小标签。
+
+**数据（只落一处）**：
+- 交付物自身：`<数据目录>/vcsop/slides/<id>/manifest.json` 新增 `group: string`（单值，≤40 字）与 `tags: string[]`（≤8 个，每个 ≤20 字）。旧 manifest 无此字段视为“未分组 / 无标签”，无需迁移。
+- 分组定义（含空分组、重命名）：`<数据目录>/vcsop/slides/index.json`（`{schema:'vcsop-slide-index/1', groups:[{name, order, createdAt}], updatedAt}`）。不放进程序包，升级不覆盖；重命名时同步改该组交付物 manifest 的 `group`。
+- 删除交付物时 manifest 一起移到 `backups/slides/`，与现有逻辑一致。
+
+**API（hosts/server.js + js/slide-store.js）**：
+- `GET /api/slide/groups` → `{groups:[{name,count}], ungrouped}`（汇总 manifest + index.json）。
+- `POST /api/slide/groups` `{action:'create'|'rename'|'delete', name, newName}`；rename/delete 逐交付物改 manifest，改前备份 `backups/slides/<id>.manifest.<时间戳>.bak.json`。
+- `POST /api/slide/meta` `{id, group, tags}`（单交付物改分组/标签，同样先备份 manifest）。
+- `GET /api/slides` 返回值补充 `group`、`tags`。
+
+**UI 文件**：`src/pages/slide/library.js`（侧栏渲染、过滤、卡片分组标签与编辑入口）、`slide.html`（侧栏结构）、`styles/slide.css`（侧栏样式，参考框架管理页分组树）；`src/pages/slide/config.js`（生成请求带 `group/tags`，`js/slide-store.js compile()` 写入 manifest，不入 deck options）。
+
+**验收**：新建/重命名/删除分组；空分组显示；重命名后交付物跟随；删除分组不删交付物；与搜索/模板组合过滤；生成时预选分组；全量测试 + Slide CDP（tmp/ 脚本）+ 三构建。
+
+**风险**：manifest 缓存按 mtime，批量重命名需清缓存（slide-store 已有 `cache.delete`）；分组名重复校验；`?v=` 规则需 bump slide.css / slide.js 的版本号。
+
+**回滚**：仅 UI 与 manifest 附加字段，旧版本读取时忽略新字段，回滚不影响交付物。
+
+### 9.2 C-4 C：按字段编辑扩展版（批次 7）
+
+**入口**：SlideLibrary 卡片新增“字段编辑”按钮 → Slide 浮层内全屏抽屉（不新开标签页）：左侧页列表（第 N 页 · 版式 · 标题），右侧字段表单。字段来自交付物 `data/slide.json`（`vcsop-slide-json/1`）：`title / subtitle / keyMessage / bullets[] / data[]（label,value,delta）/ compare.left|right（title,points[]）/ timeline[]（when,title,body）/ steps[] / notes`。
+
+**保存与重建**：
+- 表单改动以 field op 写入 `data/edits.json`：`{type:'field', slideIndex, path:'bullets[2]' | 'timeline[1].body' | 'notes', value, ts}`；增删要点记为 `{type:'insert'|'remove', slideIndex, path, value?}`。旧 `{find,replace,slideIndex}` 条目保留兼容。
+- `js/slide-store.js` 新增 `applyFieldOps(slide, ops)`（纯函数，Node 测试直接执行）与 `rebuild(input)`：合并 → `SlideJson.validateSlideJson` → 按 9.3 规则重算版式 → `SlideRenderer.renderDeck`（同模板、同 options）→ 旧 deck 备份 → 覆盖 `deck/`、`deck.zip`、`data/slide.json`（保留生成时内容，field op 只存 edits.json）→ manifest 更新 `updatedAt / editCount / fieldEdits / slideJsonSha256`。
+- API：`GET /api/slide/fields?id`（返回 slide + ops）、`POST /api/slide/fields`（保存单页/全部 ops 并重建）、`POST /api/slide/fields/reset`（清空 field op 后重建）。
+- 查找替换页签保留（runtime 内），field 抽屉内可“清空全部修改（含查找替换）”，清空后重建。
+- 并发：manifest `updatedAt` 作为乐观锁，冲突提示“已在他处修改，请刷新”。
+
+**测试**：`test/slide-fields.test.js`（applyFieldOps 纯函数：set/insert/remove、越界、校验失败；rebuild 备份、id 不变、两引擎）；全量 + CDP（pku-red 与一套 html-ppt 模板各改一页，重开预览生效；zip 含修改；14729 只读）。
+
+**风险**：增删要点导致版式变化（9.3）；`decideLayout` 的“连续同版式最多 2 页”规则会改后续页；文字过长溢出需警告；vendor runtime 不动，减少与上游差异。
+
+**回滚**：edits.json 中 field op 为新增类型，旧版忽略；点“清空全部修改”即回到生成时内容；deck 覆盖前均有备份。
+
+**工作量**：约 2 天（服务端 0.75、抽屉 UI 0.75、测试与 CDP 0.5），按 9.3 决策另加最多 0.25 天。
+
+### 9.3 C-4 Q2 增删要点后的版式（已决策：A+B+C）
+
+现状：版式在编译时由 `js/slide-json.js decideLayout()` 根据条数决定（2 条 → two-column、3 条 → three-column、≥4 → cards、≥3 个带数字 KPI → kpi-grid、≥2 条时间线 → timeline……），并有“连续 3 页同版式时第 3 页自动换同族版式”。例：某页 3 条要点，字段编辑删掉 1 条 → 版式由 three-column 变为 two-column；在某页新增 2 条 → cards。
+
+- A 自动重算（C 的字面意思，默认）
+- B 每页“锁定版式”开关：锁定后只改文字、增删要点也保持版式，超出容量显示溢出警告
+- C 每页“版式”下拉：手动从同族版式（cards / two-column / three-column / bullets、kpi-grid / stat-highlight、comparison / pros-cons、timeline / process-steps、big-quote）中选
+
+建议：A 为默认，B/C 可选（推荐 A+B+C）。
+
+**用户决策（2026-12-27 13:27）**：A+B+C。默认自动重算；每页可“锁定版式”（B）；每页可从同族版式手动选择（C）。字段抽屉里版式行：`自动（重算）/ 锁定当前` + 版式下拉（空 = 自动）。
+
+### 9.4 重新评估后的开发顺序（批次 6 起）
+
+| 批次 | 内容 | 依赖 | 预计 | 验收 |
+|---|---|---|---|---|
+| **6（已完成 2026-12-27）** | C-5 B 侧栏分组树 + Q6 生成时预选分组/标签 + 卡片标签字段 | 无 | 约 1.5 天 | 见 9.5：340/340、frontend-build 3/3、三构建 + check 0、CDP 0 异常 |
+| **7（已完成 2026-12-27）** | C-4 C 按字段编辑（抽屉 + field op + 服务端重建 + 版式规则按 9.3 = A+B+C） | 9.3 决策；C-5 完成后卡片布局已定 | 约 2–2.25 天 | 见 9.6：348/348、frontend-build 3/3、三构建 + check 0、CDP 两引擎 0 异常 |
+| 之后 | 仍保留：D-1/D-2/D-4、Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令）；`D:\github-code\qflab` 已由用户删除（批次 6 确认不存在）；14729 用户已于 13:27 重启 | | | |
+
+每批结束仍按惯例：全量测试、`build / build:vscode / build:obsidian / check:package-assets`、CDP 验收、AGENTS.md 记录；不提交、不发布；不 kill 14729（只读访问；临时服务另起端口，收尾停止）。
+
+### 9.5 批次 6 实施记录（C-5 B + Q6，2026-12-27）
+**数据**：交付物 `manifest.json` 新增 `group`（单值，≤40 字）与 `tags`（≤8 个、每个 ≤20 字，可用逗号/，/;/；分隔，去重）；分组定义单独放 `<数据目录>/vcsop/slides/index.json`（`vcsop-slide-index/1`，只记分组名与顺序，含空分组；不是合法交付物 id，不会被 `/slides/` 静态映射暴露）。旧 manifest 读取时补 `group:''/tags:[]`，不回写。所有写 manifest / index.json 前都备份到 `<数据目录>/vcsop/backups/slides/`（`index.<时间戳>.bak.json`、`<id>.manifest.<时间戳>.bak.json`）。Q6 的“沿用上次选择”记在浏览器 localStorage `vcsop-slide-config` 的 `group/tags` 字段，属于偏好而非数据。
+
+**服务端**：`GET /api/slides` 附 `groups`；新增 `GET /api/slide/groups`、`POST /api/slide/groups`（create/rename/delete；保留名“全部/未分组”，重名 409、不存在 404；重命名同步改组内 manifest；删除分组不删交付物，组内变未分组）、`POST /api/slide/meta`（单交付物分组/标签，新分组名自动写入 index.json）；compile 透传 `group/tags` 写入 manifest。
+
+**前端**：SlideLibrary 改为左 `aside#slGroups`（全部/未分组/各分组 + 数量，约 180 px）右卡片列表；新建/重命名用内联输入框（不用 prompt()，浮层 iframe 内会被拦），删除两次点击确认；分组与搜索、模板为 AND。卡片显示分组小标签与 #标签，新增“分组/标签”按钮弹出内联表单，可当场“＋ 新建分组…”。配置页签“演示配置”增加“分组”（datalist，随清单刷新）与“标签”输入。`slide.css?v=2026122703`。
+
+**构建工具**：`vite.config.mjs` 支持 `VCSOP_VITE_CACHE_DIR`，`scripts/build-frontend.js` 给每次构建用独立临时 cacheDir，解决与 14729 `serve:dist:watch` 抢 `node_modules/.vite/lock` 报“Found another Vite build process”。
+
+**验收**：全量测试 340/340（新增 test/slide-groups.test.js 6 项）；frontend-build 单跑 3/3；`build`（index.html 532.79 kB）、`build:vscode`（VSIX 1.0.33）、`build:obsidian`、`check:package-assets` 均 0；CDP（tmp/b6-cdp.js，14797 + tmp/b6-work 伪数据）分组树计数、过滤、新建/重命名/删除、卡片改分组标签、datalist、配置页记忆、布局全部正常，0 异常、0 console 错误；截图 tmp/b6-lib-*.png、tmp/b6-config-meta.png。未提交、未发布，14729 未动。
+
+**观察（非本批引入）**：14729 的 serve:dist:watch 在源码无变化时仍约每 15 秒重建一次（疑似 fs.watch 幻影事件），与测试/构建里的 vite build 并发写 dist 时会互相清空，导致 build:obsidian 偶发缺文件。建议后续单独修复（事件后哈希比对或重建锁），不影响批次 7。
+
+### 9.6 批次 7 实施记录（C-4 C 按字段编辑，2026-12-27）
+**数据模型**：`data/slide.json` 是生成时的内容（base，不随编辑改变）；抽屉里的修改在保存时由 `diffSlide(base, draft)`（js/slide-fields.js）转成 field op，存入 `data/edits.json` 的 `fieldOps`，与预览页里的查找替换 `ops` 共存、互不覆盖。field op 类型：`set / insert / remove`（路径白名单，如 `bullets[2]`、`timeline[1].body`、`compare.left.points[0]`、`kpis[1].value`）与 `layout`（`auto / lock / manual`）。越界、未知路径、原型污染键、修改页面类型、增删页都会返回 400。
+
+**版式（A+B+C）**：预览和重建时 `finalize(base, fieldOps)` 重放 op 得到有效 slide。auto（默认）按内容用 `decideLayout` 重算，c 里“已指定”且同族的版式保留；lock 保持锁定时的版式；manual 只能选同族版式，跨族返回 400。超出该版式容量（如三栏 >3 条）、缺少对比 / 数据 / 时间线素材、锁定“要点列表”但多于 1 条（PKU 红等模板的该版式只显示第 1 条）都会给出警告，不阻止保存。连续同族版式超过 2 页时仍按原规则换版式，锁定和手动的页不参与。
+
+**重建（保存方式：覆盖 deck + 备份，id 不变）**：服务端 `rebuild` 合并有效 slide → 用交付物原来的模板和配置重新渲染 → 旧的 `deck/` 和 `deck.zip` 整体备份到 `backups/slides/<id>.deck.<时间戳>/` → 写入新 deck（不再出现的文件会删除）→ 重新打包 zip → 更新 manifest（updatedAt、fieldEditCount、layouts、slideJsonSha256）。用 manifest 的 updatedAt 做乐观锁，在别处改过就返回 409 并提示刷新。“清空字段修改”只清 fieldOps，“清空全部修改”连查找替换一起清，两者都会重建。
+
+**接口**：`GET /api/slide/fields?id`（base、有效 slide、每页版式模式 / 同族选项 / 容量、警告）、`POST /api/slide/fields`（`{id, expectUpdatedAt, slide}`）、`POST /api/slide/fields/reset`（`{id, all, expectUpdatedAt}`）。
+
+**界面**：SlideLibrary 卡片新增“字段编辑”按钮，打开页内全屏抽屉。左侧页列表显示页号、类型、版式和锁定标记；右侧表单可改标题、副标题、章节、核心结论、要点（增删）、数据、对比、时间线、流程、演讲备注，以及版式处理方式和同族版式。有未保存的修改时，关闭或 Esc 要再按一次才放弃；Esc 会先关抽屉，不退出 Slide 浮层。`slide.css?v=2026122704`。
+
+**验收**：全量测试 348/348（新增 test/slide-fields.test.js 8 项，覆盖 pku-red 与通用渲染器两套引擎）。frontend-build 单跑第一次 2 项失败，原因是 14729 的 watch 空重建与测试构建同时写 dist，重试 1 次通过（见待办）。build / build:obsidian / check:package-assets 均为 0。build:vscode 先连续失败 18 次：实测（tmp/b7-distwatch.js）14729 的 watch 在源码不动时约每 3.9 秒空重建一次 dist，每个周期清空约 0.5 秒；vite 构建本身成功，但随后的产物检查总是碰上 dist 被清空或写进另一组哈希。经用户同意停止 14729 后 1 次通过（VSIX 1.0.33，12954.7 KB）。CDP（tmp/b7-cdp.js，14797 + tmp/b7-work 伪数据）完成编辑、锁定、手动同族、保存重建、两次确认关闭、Esc、清空，0 异常。截图 tmp/b7-fd-*.png。未提交、未发布。
+
+**后续修复（已实施 2026-12-27 14:24–14:32，用户“开发顺序按照你的建议来”）**：serve:dist:watch 空重建及构建抢 dist 的问题已按计划修复。① `scripts/serve-dist.js` 收到文件事件后，先比较监听范围（递归）文件的“相对路径 + 大小 + 修改时间”摘要，与上次一致就不构建；② 新增 `scripts/build-lock.js` 跨进程构建锁 `node_modules/.vite/vcsop-build.lock`（记录 pid、主机、开始时间、token；持有进程已退出或锁超过 10 分钟视为过期；最多等 180 秒），`build-frontend.js` 的 vite 构建和产物检查都在锁内执行，watch、测试和三端打包自动排队；③ dist 临时目录切换未做（真实重建已经很少）。验证：新增 test/build-watch.test.js 4 项，全量 352/352；build / build:vscode / build:obsidian / check:package-assets 均为 0；两个 build-frontend 同时启动时一个等待另一个、都检查通过、无残留锁；watch 空闲 40 秒无重建，真实编辑后只重建一次，之后的幻影事件被跳过。14729 需要用户重新启动后生效。

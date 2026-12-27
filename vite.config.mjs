@@ -47,6 +47,10 @@ export default defineConfig({
   root: process.cwd(),
   base: '/',
   publicDir: false,
+  // 2026-12-27 第 6 批：Vite 8 命令锁在 <cacheDir>/lock。14729 若跑 serve:dist:watch（vite build --watch），会长期持有
+  // node_modules/.vite/lock → 测试/脚本里的 vite build 报 “Found another Vite build process”。
+  // scripts/build-frontend.js 传入独立缓存目录（默认仍是 node_modules/.vite），两者互不影响。
+  cacheDir: process.env.VCSOP_VITE_CACHE_DIR || undefined,
   // 2026-12-27：JS 字符串里的 assets/ 图标 → 构建产物带 hash（长缓存）
   plugins: [vcsopAssetRefs(process.cwd()), copyStaticDirs()],
   build: {

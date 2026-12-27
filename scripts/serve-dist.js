@@ -17,6 +17,7 @@
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
@@ -48,14 +49,50 @@ function runBuild() {
   return !!(r && r.status === 0);
 }
 
+// 2026-12-27 第 7 批后修：编辑器 / 同步工具 / fs.watch 自身会产生幻影事件（实测约每 3.9 秒一次），
+// 之前每收到一次事件就空重建一次 dist（清空约 0.5 秒），与测试 / 打包里的构建互相清空。
+// 现在收到事件后先比较监听范围文件（递归）的“相对路径 + 大小 + 修改时间”摘要，没变化就不构建。
+const IGNORE_RE = /(^|[\\/])\.|~$|\.swp$/i;
+function collectEntries(targets) {
+  const out = [];
+  const walk = (p) => {
+    const rel = path.relative(ROOT, p).split(path.sep).join('/');
+    if (rel && IGNORE_RE.test(rel)) return;
+    let st;
+    try { st = fs.lstatSync(p); } catch (_) { return; }
+    if (st.isDirectory()) {
+      let names = [];
+      try { names = fs.readdirSync(p).sort(); } catch (_) {}
+      for (const n of names) walk(path.join(p, n));
+    } else {
+      out.push(rel + '|' + st.size + '|' + Math.round(st.mtimeMs));
+    }
+  };
+  for (const t of targets) walk(t);
+  return out.sort();
+}
+function targetsDigest(targets) {
+  return crypto.createHash('sha1').update(collectEntries(targets).join('\n')).digest('hex');
+}
+
 function startWatch() {
   const targets = watchTargets();
   let timer = null;
   let building = false;
   let pending = false;
+  let lastDigest = targetsDigest(targets);
+  let skipped = 0;
   const run = () => {
     timer = null;
     if (building) { pending = true; return; }
+    const digest = targetsDigest(targets);
+    if (digest === lastDigest) {
+      skipped++;
+      if (skipped === 1 || skipped % 20 === 0) console.log('[serve:dist] 收到文件事件，但源码没有变化（大小 + 修改时间比对一致），跳过重建（累计跳过 ' + skipped + ' 次）');
+      return;
+    }
+    skipped = 0;
+    lastDigest = digest;
     building = true;
     const t0 = Date.now();
     console.log('[serve:dist] 检测到源码变化，重新构建…');
@@ -72,14 +109,14 @@ function startWatch() {
   const onChange = (file) => {
     const n = String(file || '');
     // 编辑器临时文件（.swp、~、.#xxx、.tmp）忽略
-    if (n && /(^|[\\/])\.|~$|\.swp$/i.test(n)) return;
+    if (n && IGNORE_RE.test(n)) return;
     schedule();
   };
   for (const t of targets) {
     try { fs.watch(t, { recursive: true }, (_ev, file) => onChange(file)); }
     catch (_) { try { fs.watch(t, (_ev, file) => onChange(file)); } catch (__) { /* 平台不支持时静默跳过 */ } }
   }
-  console.log('[serve:dist] 已开启自动重建：监听 ' + targets.map(p => path.relative(ROOT, p) || '.').join('、'));
+  console.log('[serve:dist] 已开启自动重建：监听 ' + targets.map(p => path.relative(ROOT, p) || '.').join('、') + '（事件后先比对源码，无变化不重建）');
 }
 
 function main(argv) {
@@ -121,4 +158,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { parseArgs, watchTargets, ROOT, DIST, DEFAULT_PORT };
+module.exports = { parseArgs, watchTargets, targetsDigest, collectEntries, startWatch, ROOT, DIST, DEFAULT_PORT };

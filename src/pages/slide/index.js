@@ -6,6 +6,7 @@ import { loadDirInfo, loadTree, updateStats, setAsDefault } from './tree.js';
 import { initBrowser, openFolderDialog, showBrowser, hideBrowser, isBrowserOpen } from './browser.js';
 import { initConfig, loadTemplates, renderDiagnostics, renderStructure } from './config.js';
 import { initLibrary, loadLibrary, renderLibrary } from './library.js';
+import { initFields, isFieldsOpen, closeFields } from './fields.js';
 import { initFolds as initSectionFolds, sectionFolds } from './folds.js';
 
 // 2026-12-27 第 7 轮 Bug 3：页签①三个模块加折叠/展开（同 Prompt 页样式）；
@@ -31,6 +32,8 @@ function closePage() {
 function onKeydown(e) {
   if (e.key !== 'Escape') return;
   if (isBrowserOpen()) { e.preventDefault(); e.stopPropagation(); hideBrowser(); return; }
+  // 2026-12-27 第 7 批（C-4 C）：字段编辑抽屉打开时，Esc 只关抽屉（有未保存修改需再按一次），不退出 Slide 浮层
+  if (isFieldsOpen()) { e.preventDefault(); e.stopPropagation(); closeFields(); return; }
   e.preventDefault();
   closePage();
 }
@@ -72,12 +75,14 @@ function init() {
     loadLibrary().then(() => showTab('library'));
   } });
   initLibrary();
+  initFields();
+  S.reloadLibrary = loadLibrary;
   initBrowser();
   refreshAll();
   renderDiagnostics();
   renderStructure();
   // 排查入口（只暴露页面内部动作，不改数据）
-  window.__vcsopSlide = { refreshAll, showBrowser, hideBrowser, loadTree, showTab, folds: () => sectionFolds() };
+  window.__vcsopSlide = { refreshAll, showBrowser, hideBrowser, loadTree, showTab, folds: () => sectionFolds(), fieldsOpen: () => isFieldsOpen() };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();

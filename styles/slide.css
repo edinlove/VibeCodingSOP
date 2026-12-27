@@ -104,3 +104,105 @@
 /* JSON 编辑展开时诊断与摘要让出高度（矮窗口 600px 下编辑器与按钮也不被底栏遮挡） */
 #slStructureSection.is-expanded:has(.sl-json-edit:not([hidden])) > .sl-structure-body > .ds-diagnostics { max-height: min(200px, 22vh); overflow-y: auto; }
 #slStructureSection.is-expanded:has(.sl-json-edit:not([hidden])) > .sl-structure-body > .sl-outline { max-height: 24%; }
+
+/* ---------- 2026-12-27 第 6 批（C-5 B）：SlideLibrary 分组侧栏 + 卡片分组/标签 ---------- */
+.sl-lib-layout { flex: 1 1 0; min-height: 0; display: flex; gap: 6px; }
+.sl-lib-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sl-groups { flex: 0 0 180px; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 4px 5px; background: #242424; border: 1px solid #3c3c3c; border-radius: 5px; min-height: 0; }
+.sl-groups-head { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: #c8c8c8; padding: 0 1px 2px; border-bottom: 1px solid #383838; }
+.sl-groups-head .ds-btn { height: 20px; padding: 0 6px; font-size: 11px; }
+.sl-group-tree { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.sl-group-row { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 4px; }
+.sl-group-row:hover { background: #2e2e2e; }
+.sl-group-row.is-active { background: #34302a; box-shadow: inset 2px 0 0 #e0c070; }
+.sl-group-btn { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; background: transparent; border: 0; color: #d8d8d8; font: 12px/1 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; cursor: pointer; text-align: left; }
+.sl-group-row.is-active .sl-group-btn { color: #f0e0b0; }
+.sl-group-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-group-count { flex: 0 0 auto; font-size: 10px; color: #999; min-width: 14px; text-align: right; }
+.sl-group-acts { display: none; align-items: center; gap: 1px; padding-right: 2px; }
+.sl-group-row:hover .sl-group-acts { display: inline-flex; }
+.sl-group-act { height: 20px; min-width: 20px; padding: 0 4px; background: transparent; border: 1px solid #4a4a4a; border-radius: 3px; color: #bbb; font-size: 11px; cursor: pointer; }
+.sl-group-act:hover { border-color: #777; color: #fff; }
+.sl-group-act.is-danger { color: #f0a0a0; border-color: #7a3a3a; }
+.sl-group-input { flex: 1 1 0; min-width: 0; height: 22px; margin: 1px 3px; padding: 0 6px; background: #1c1c1c; border: 1px solid #9a7a2a; border-radius: 3px; color: #eee; font-size: 12px; }
+.sl-card-group { flex-shrink: 0; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; padding: 0 6px; line-height: 16px; border-radius: 8px; border: 1px solid #4a6a7a; color: #9fd0e0; background: #1d2a30; }
+.sl-card-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.sl-tag { font-size: 10px; padding: 0 5px; line-height: 15px; border-radius: 8px; border: 1px solid #555; color: #c8c8c8; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-card.is-meta-edit { border-color: #9a7a2a; }
+.sl-meta-form { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; padding: 7px 9px; background: #26241c; border: 1px solid #6b5a2a; border-radius: 5px; font-size: 11px; color: #c8c8c8; }
+.sl-meta-form label { display: flex; flex-direction: column; gap: 2px; font-size: 10px; color: #a8a8a8; }
+.sl-meta-form select, .sl-meta-form input { height: 22px; padding: 0 6px; background: #1c1c1c; border: 1px solid #555; border-radius: 3px; color: #eee; font-size: 12px; }
+.sl-meta-form select { min-width: 140px; }
+.sl-meta-form input { width: 220px; }
+.sl-meta-form .ds-muted { font-size: 11px; color: #f0a0a0; }
+.sl-meta-form .fw-btn { height: 22px; padding: 0 8px; font-size: 11px; }
+.sl-meta-label { display: inline-flex; align-items: center; gap: 4px; }
+.sl-meta-help { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #666; font-size: 9px; color: #aaa; cursor: help; font-weight: 600; }
+@media (max-width: 900px) { .sl-lib-layout { flex-direction: column; } .sl-groups { flex: 0 0 auto; max-height: 160px; } }
+
+/* SlideLibrary 页改成“侧栏 + 列表”两列（覆盖 deckscript.css 的 .ds-library-page{display:block;overflow-y:auto}） */
+#slPageLibrary.ds-library-page { display: flex; flex-direction: column; overflow: hidden; gap: 3px; }
+.sl-lib-main .sl-library { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.sl-meta-form .sl-meta-row { display: inline-flex; align-items: center; gap: 4px; }
+.sl-meta-form .sl-meta-row input[hidden] { display: none; }
+.sl-meta-form .sl-meta-row input { width: 120px; }
+/* 2026-12-27 第 6 批：列表区可滚动后，grid 行默认拉伸 → 卡片按内容高度排、靠上 */
+.sl-lib-main .sl-library { align-content: start; grid-auto-rows: min-content; }
+
+/* 2026-12-27 第 7 批（C-4 C）：按字段编辑抽屉（SlideLibrary 卡片“字段编辑”） */
+.sl-fd-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: flex; }
+.sl-fd-overlay[hidden] { display: none; }
+body.sl-fd-open .ds-footer { visibility: hidden; }
+.sl-fd-drawer { flex: 1 1 0; min-width: 0; margin: 10px; display: flex; flex-direction: column; background: #1f1f1f; border: 1px solid #444; border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.5); overflow: hidden; }
+.sl-fd-head { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #262626; border-bottom: 1px solid #3a3a3a; min-width: 0; }
+.sl-fd-title { font-size: 13px; font-weight: 600; color: #e8e8e8; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-fd-meta { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30%; }
+.sl-fd-msg { font-size: 11px; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-fd-msg.is-warn { color: #e0c070; }
+.sl-fd-msg.is-err { color: #f0a0a0; }
+.sl-fd-head .fw-btn { height: 22px; padding: 0 8px; font-size: 11px; flex-shrink: 0; }
+.sl-fd-head .fw-btn:disabled { opacity: .45; cursor: default; }
+.sl-fd-head .fw-btn.fw-btn-primary { background: #2f5d3a; border-color: #3f7a4d; color: #e8ffe8; }
+.sl-fd-head .fw-btn.fw-btn-primary:hover { background: #38704a; }
+.sl-fd-head .fw-btn.fw-btn-danger { color: #f0a0a0; border-color: #7a3a3a; }
+.sl-fd-head .settings-close-btn { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #3a3a3a; border: 1px solid #4a4a4a; border-radius: 3px; color: #999; font-size: 10px; cursor: pointer; transition: all .15s ease; user-select: none; line-height: 1; padding: 0; }
+.sl-fd-head .settings-close-btn:hover, .sl-fd-head .settings-close-btn.is-confirm { background: #e04040; border-color: #e04040; color: #fff; }
+.sl-fd-body { flex: 1 1 0; min-height: 0; display: flex; }
+.sl-fd-pages { flex: 0 0 220px; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 4px; overflow-y: auto; background: #242424; border-right: 1px solid #3a3a3a; }
+.sl-fd-page { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px; background: transparent; border: 1px solid transparent; border-radius: 4px; color: #d8d8d8; font: 12px/1.25 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; text-align: left; cursor: pointer; }
+.sl-fd-page:hover { background: #2e2e2e; }
+.sl-fd-page.is-active { background: #34302a; border-color: #5a4a2a; box-shadow: inset 2px 0 0 #e0c070; }
+.sl-fd-page-n { flex: 0 0 22px; font-size: 10px; color: #999; text-align: right; }
+.sl-fd-page-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.sl-fd-page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-fd-page-sub { font-size: 10px; color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-fd-lock { flex: 0 0 auto; font-size: 10px; }
+.sl-fd-form { flex: 1 1 0; min-width: 0; overflow-y: auto; padding: 6px 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.sl-fd-sec { border: 1px solid #383838; border-radius: 5px; background: #222; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; }
+.sl-fd-sec-title { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #d8d8d8; padding-bottom: 3px; border-bottom: 1px solid #333; }
+.sl-fd-sec-title .fw-btn, .sl-fd-side .fw-btn { height: 20px; padding: 0 7px; font-size: 11px; }
+.sl-fd-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sl-fd-layout label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #a8a8a8; }
+.sl-fd-layout select, .sl-fd-field input, .sl-fd-field textarea, .sl-fd-item textarea { background: #1a1a1a; border: 1px solid #4a4a4a; border-radius: 3px; color: #eee; font-size: 12px; }
+.sl-fd-layout select { height: 22px; padding: 0 4px; }
+.sl-fd-layout select:disabled { opacity: .5; }
+.sl-fd-warn { font-size: 11px; color: #e0c070; background: #2a2618; border: 1px solid #5a4a2a; border-radius: 3px; padding: 3px 6px; }
+.sl-fd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+.sl-fd-field { display: flex; flex-direction: column; gap: 2px; font-size: 10px; color: #a8a8a8; min-width: 0; }
+.sl-fd-field.is-wide { grid-column: 1 / -1; }
+.sl-fd-field input { height: 24px; padding: 0 6px; }
+.sl-fd-field textarea, .sl-fd-item textarea { padding: 4px 6px; resize: vertical; min-height: 24px; font: 12px/1.45 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+.sl-fd-field textarea { resize: vertical; }
+.sl-fd-item { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.sl-fd-item textarea { flex: 1 1 0; min-width: 0; }
+.sl-fd-item-n { flex: 0 0 18px; text-align: right; font-size: 10px; color: #888; padding-top: 6px; }
+.sl-fd-del { height: 20px; padding: 0 6px; font-size: 11px; flex-shrink: 0; }
+.sl-fd-inline { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(90px, 1fr) minmax(140px, 2fr) minmax(120px, 2fr); gap: 4px; }
+.sl-fd-inline .sl-fd-field input { width: 100%; box-sizing: border-box; }
+.sl-fd-empty { font-size: 11px; padding: 2px 0; }
+.sl-fd-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sl-fd-side { display: flex; flex-direction: column; gap: 4px; border: 1px solid #333; border-radius: 4px; padding: 5px; min-width: 0; }
+.sl-fd-side-title { font-size: 11px; color: #c8c8c8; font-weight: 600; }
+.sl-fd-ro { border-style: dashed; }
+.sl-fd-ro .ds-muted { font-size: 11px; word-break: break-all; }
+@media (max-width: 900px) { .sl-fd-pages { flex-basis: 160px; } .sl-fd-cmp { grid-template-columns: 1fr; } }

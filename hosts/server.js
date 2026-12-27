@@ -3308,6 +3308,8 @@ const server = http.createServer((req, res) => {
     readBodyJson(req, res, 8 * 1024 * 1024, data => {
       const input = Object.assign({ workDir: WORK_DIR, backupRoot: BACKUP_ROOT, templateId: String(data.template || '') }, slideVendorOpts());
       input.options = data.options && typeof data.options === 'object' ? data.options : {};
+      // 2026-12-27 第 6 批（C-5 B，Q6）：生成时可选分组 / 标签，写入 manifest（不进 deck options）
+      input.group = data.group; input.tags = data.tags;
       if (data.slideJson && typeof data.slideJson === 'object') { input.slide = data.slideJson; input.source = data.source && typeof data.source === 'object' ? data.source : null; }
       else { input.dir = data.dir; input.rel = data.rel; }
       const m = SlideStore.compile(input);
@@ -3317,7 +3319,52 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (urlPath === '/api/slides' && req.method === 'GET') {
-    sendJson(res, { ok: true, root: 'vcsop/slides/', dir: SlideStore.slideRoot(WORK_DIR).replace(/\\/g, '/'), slides: SlideStore.list(WORK_DIR) });
+    sendJson(res, { ok: true, root: 'vcsop/slides/', dir: SlideStore.slideRoot(WORK_DIR).replace(/\\/g, '/'), slides: SlideStore.list(WORK_DIR), groups: SlideStore.listGroups(WORK_DIR) });
+    return;
+  }
+  // 2026-12-27 第 6 批（C-5 B）：分组树（index.json 定义 + 交付物 group 汇总）
+  if (urlPath === '/api/slide/groups' && req.method === 'GET') {
+    sendJson(res, Object.assign({ ok: true }, SlideStore.listGroups(WORK_DIR)));
+    return;
+  }
+  if (urlPath === '/api/slide/groups' && req.method === 'POST') {
+    readBodyJson(req, res, 16 * 1024, data => {
+      const r = SlideStore.groupAction({ workDir: WORK_DIR, backupRoot: BACKUP_ROOT, action: data.action, name: data.name, newName: data.newName });
+      try { writeLogLine('server', 'info', '[slide] group', { action: String(data.action || ''), changed: r.changed.length }); } catch (_) {}
+      sendJson(res, Object.assign({ ok: true }, r));
+    });
+    return;
+  }
+  if (urlPath === '/api/slide/meta' && req.method === 'POST') {
+    readBodyJson(req, res, 16 * 1024, data => {
+      const r = SlideStore.setMeta({ workDir: WORK_DIR, backupRoot: BACKUP_ROOT, id: String(data.id || ''), group: data.group, tags: data.tags });
+      sendJson(res, Object.assign({ ok: true }, r));
+    });
+    return;
+  }
+  // 2026-12-27 第 7 批（C-4 C）：按字段编辑 —— 读取 base + 有效 slide（field op 重放结果 + 版式），保存后服务端重建 deck
+  if (urlPath === '/api/slide/fields' && req.method === 'GET') {
+    const q = new URL(req.url, 'http://localhost');
+    const r = SlideStore.fieldState(WORK_DIR, String(q.searchParams.get('id') || ''));
+    sendJson(res, Object.assign({ ok: true }, r));
+    return;
+  }
+  if (urlPath === '/api/slide/fields' && req.method === 'POST') {
+    readBodyJson(req, res, 4 * 1024 * 1024, data => {
+      const input = Object.assign({ workDir: WORK_DIR, backupRoot: BACKUP_ROOT, id: String(data.id || ''), expectUpdatedAt: String(data.expectUpdatedAt || '') }, slideVendorOpts());
+      if (data.slide && typeof data.slide === 'object') input.slide = data.slide;
+      const r = SlideStore.rebuild(input);
+      try { writeLogLine('server', 'info', '[slide] fields rebuild', { id: r.manifest.id, fieldOps: r.fieldOps.length, warnings: r.warnings.length }); } catch (_) {}
+      sendJson(res, Object.assign({ ok: true }, r));
+    });
+    return;
+  }
+  if (urlPath === '/api/slide/fields/reset' && req.method === 'POST') {
+    readBodyJson(req, res, 16 * 1024, data => {
+      const r = SlideStore.resetFields(Object.assign({ workDir: WORK_DIR, backupRoot: BACKUP_ROOT, id: String(data.id || ''), all: !!data.all, expectUpdatedAt: String(data.expectUpdatedAt || '') }, slideVendorOpts()));
+      try { writeLogLine('server', 'info', '[slide] fields reset', { id: r.manifest.id, all: !!data.all }); } catch (_) {}
+      sendJson(res, Object.assign({ ok: true }, r));
+    });
     return;
   }
   // 字段修改（交付物内 vcsop-bridge.js 调用）：只接受带 x-vcsop-slide: <id> 头的请求，保存到该交付物的 data/edits.json
