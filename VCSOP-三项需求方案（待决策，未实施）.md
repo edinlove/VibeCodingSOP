@@ -478,3 +478,14 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 **验收**：全量测试 348/348（新增 test/slide-fields.test.js 8 项，覆盖 pku-red 与通用渲染器两套引擎）。frontend-build 单跑第一次 2 项失败，原因是 14729 的 watch 空重建与测试构建同时写 dist，重试 1 次通过（见待办）。build / build:obsidian / check:package-assets 均为 0。build:vscode 先连续失败 18 次：实测（tmp/b7-distwatch.js）14729 的 watch 在源码不动时约每 3.9 秒空重建一次 dist，每个周期清空约 0.5 秒；vite 构建本身成功，但随后的产物检查总是碰上 dist 被清空或写进另一组哈希。经用户同意停止 14729 后 1 次通过（VSIX 1.0.33，12954.7 KB）。CDP（tmp/b7-cdp.js，14797 + tmp/b7-work 伪数据）完成编辑、锁定、手动同族、保存重建、两次确认关闭、Esc、清空，0 异常。截图 tmp/b7-fd-*.png。未提交、未发布。
 
 **后续修复（已实施 2026-12-27 14:24–14:32，用户“开发顺序按照你的建议来”）**：serve:dist:watch 空重建及构建抢 dist 的问题已按计划修复。① `scripts/serve-dist.js` 收到文件事件后，先比较监听范围（递归）文件的“相对路径 + 大小 + 修改时间”摘要，与上次一致就不构建；② 新增 `scripts/build-lock.js` 跨进程构建锁 `node_modules/.vite/vcsop-build.lock`（记录 pid、主机、开始时间、token；持有进程已退出或锁超过 10 分钟视为过期；最多等 180 秒），`build-frontend.js` 的 vite 构建和产物检查都在锁内执行，watch、测试和三端打包自动排队；③ dist 临时目录切换未做（真实重建已经很少）。验证：新增 test/build-watch.test.js 4 项，全量 352/352；build / build:vscode / build:obsidian / check:package-assets 均为 0；两个 build-frontend 同时启动时一个等待另一个、都检查通过、无残留锁；watch 空闲 40 秒无重建，真实编辑后只重建一次，之后的幻影事件被跳过。14729 需要用户重新启动后生效。
+
+### 9.7 首帧网格与面板打开性能修复（2026-12-27）
+用户反馈：serve:dist:watch 下首次刷新时根节点先出来，画布的网格线大约晚 1 秒多；点击 Prompt / plab / Slide / DeckScript / voice2md 要等一两秒才能看到页面，plab 最慢（NetWork17：336 个请求、Finish 48 秒，每个请求约 500 毫秒）。
+
+**排查**：服务端正常（index.html 520 KB 约 7 毫秒，assets 脚本约 5 毫秒，文件树约 38 毫秒，并发 6 路中位 50–79 毫秒），慢在浏览器一侧。对照实验：强制让 Chrome 走系统代理 127.0.0.1:7890 时 DCL 从 0.8 秒涨到 7.7–23.7 秒，和截图现象一致；但系统的代理绕过列表包含 192.168.*，正常访问 192.168.0.37 不走代理。代码侧有两个确定的问题：网格是 body.style-grid-bg 上的 CSS 背景，要等主模块执行后才加类，所以比根节点晚；面板浮层虽然 10–60 毫秒就显示，但里面的 iframe 是点击后才设置 src 开始加载（plab 的 docsify 站点有 26 个请求，load 约 1.1 秒）。
+
+**修复**：① index.html 在 <body> 后立即按 localStorage 加网格、主线条等风格类、浅色主题和字号类，首帧就有网格（实测网格类 80–490 毫秒，早于占位根节点）；② 鼠标停在工具栏按钮上 100 毫秒后，除下载面板模块外，还预取对应面板的 iframe（prompt 按钮同样预取）；③ 首屏 load 后的空闲时间只预载 plab（DeckScript / Slide / voice2md 打开时会发配置类 API，留到悬停时再预取）。悬停 300 毫秒后点击，内容就绪时间：prompt 约 3、deck 约 100、slide 约 35–70、voice2md 约 30–46、plab 约 40 毫秒（真实 vault 下预载未完成时约 0.6 秒）。
+
+**验收**：新增 test/boot-firstpaint.test.js 4 项，全量 356/356；build / build:vscode / build:obsidian / check:package-assets 均为 0。未提交、未发布，14729 未动。
+
+**如果用户浏览器仍然慢**：先用无痕窗口或禁用扩展测试；在 Chrome 地址栏打开 chrome://net-export 录一段，看请求是否经过代理；VS Code、Manus 等占满 CPU 时，Chrome 处理 300 KB 脚本和 300 多个请求会明显变慢。

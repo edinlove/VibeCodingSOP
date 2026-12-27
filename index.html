@@ -13,7 +13,25 @@
     <script src="assets/marked.min.js?v=2026122701" defer></script>
   </head>
   <body>
-
+  <!-- 2026-12-27 性能：首帧就给 body 加上主题 / 风格类（网格线、浅色主题、字体档、主线条样式）。
+       原先要等 index 模块执行到 init.js 的 applyStyleToggles() / settings.js 的 applyTheme()，慢机器上网格线比根节点晚约 1 秒才出现。
+       键名与默认值与 state.js S.STYLE_TOGGLES / S.ALWAYS_ON_STYLES、modals.js applyStyleToggles()、settings.js applyTheme()/applyFontSize() 一致（switch 仍以各页 JS 为准，这里只是提前）。 -->
+  <script>
+    (function () {
+      var b = document.body;
+      var ls = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+      var toggles = { stylePriorityBand: 'style-priority-band', styleStatusBand: 'style-status-band', styleGridBg: 'style-grid-bg' };
+      for (var id in toggles) {
+        if (!Object.prototype.hasOwnProperty.call(toggles, id)) continue;
+        var raw = ls('md_style_' + id);
+        if (raw === null || raw === '1') b.classList.add(toggles[id]);
+      }
+      ['style-mainline-red', 'style-mainline-thick', 'style-conn-anim', 'style-node-glow'].forEach(function (c) { b.classList.add(c); });
+      if (ls('md_theme') === 'light') b.classList.add('vcsop-light');
+      var fs = ls('md_font_size');
+      if (fs === '12' || fs === '14') b.classList.add('vcsop-font-' + fs);
+    })();
+  </script>
   <div id="globalToast" class="global-toast"></div>
     <div class="page-container">
       <!-- 左侧工具栏 -->

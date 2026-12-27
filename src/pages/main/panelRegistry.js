@@ -13,8 +13,33 @@ const PANELS = {
   plab: { button: 'plabBtn', load: () => import('./plabPanel.js') },
   voice2md: { button: 'voice2mdBtn', load: () => import('./voice2mdPanel.js') }
 };
+// 2026-12-27 性能：面板内容都在懒加载 iframe 里（data-src，show() 时才设 src）。
+// 悬停按钮 / 首屏空闲时先把 iframe 的 src 设上（只加载不显示），点击时内容已经在了，避免“先等一两秒才看到页面”。
+const PANEL_FRAMES = {
+  frameworks: 'frameworksIframe',
+  deckscript: 'deckscriptIframe',
+  slide: 'slideIframe',
+  plab: 'plabIframe',
+  voice2md: 'voice2mdIframe',
+  // Prompt 不是懒加载模块（prompt.js 在主包），只是同款 iframe，用于悬停预取
+  prompt: 'promptOptimizationFrame'
+};
 const registered = new Map(); // name → { show, hide, isOpen }
 const loading = new Map(); // name → Promise（加载失败时删除，可重试）
+
+export function panelFrameId(name) { return PANEL_FRAMES[name] || ''; }
+// 把面板 iframe 的 data-src 设成 src（同 prompt.js ensureIframeLoaded）；已设过则不动
+export function prefetchPanelFrame(name) {
+  const id = PANEL_FRAMES[name];
+  if (!id) return null;
+  const f = document.getElementById(id);
+  if (!f) return null;
+  if (!f.getAttribute('src')) {
+    const src = f.getAttribute('data-src');
+    if (src) f.setAttribute('src', src);
+  }
+  return f;
+}
 
 export function panelNames() { return Object.keys(PANELS); }
 export function panelButtonId(name) { return PANELS[name] ? PANELS[name].button : ''; }
