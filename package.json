@@ -138,7 +138,7 @@
           "type": "string",
           "default": "",
           "scope": "window",
-          "description": "plab 知识库 vault 目录（绝对路径）。留空 = 使用 <数据目录>/vcsop/plab/plab.json 的当前值（默认 <数据目录>/vcsop/plab-vault）。填写后启动服务时写入 plab.json（唯一真实值），网页端“设置 → 配置 → plab 知识库”读写同一份；切换后需重建导航缓存。"
+          "description": "plab 知识库 vault 目录。留空 = 不覆盖 <数据目录>/vcsop/plab/plab.json 的当前值（默认 <数据目录>/vcsop/plab-vault）。支持 ~（用户主目录）、%环境变量%、绝对路径；相对路径按数据目录解析。填写后启动服务时写入 plab.json（唯一真实值，网页端 / Obsidian 设置读写同一份），升级插件不会覆盖 vault 内容；切换后需重建导航缓存或重启服务。正式使用请放在项目文件夹外（建议在 Mac 部署时用绝对路径指定）。"
         },
         "md2mind.home": {
           "type": "string",
@@ -160,7 +160,7 @@
     "preview": "vite preview",
     "serve:dist": "node scripts/serve-dist.js",
     "serve:dist:watch": "node scripts/serve-dist.js --watch",
-    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/attach.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js test/deck-delivery.test.js test/fragment-modules.test.js test/p3-contracts.test.js test/obsidian-lifecycle.test.js test/frontend-build.test.js test/data-dir.test.js test/frameworks-page.test.js test/deckscript.test.js test/slide.test.js test/plab.test.js test/voice2md.test.js test/serve-dist.test.js test/p13.test.js test/panel-lazy.test.js",
+    "test": "node --test test/parser.test.js test/server.test.js test/vcsop-data.test.js test/deck-framework.test.js test/framework-instantiate.test.js test/attach.test.js test/package-assets.test.js test/library-defaults.test.js test/framework-modal.test.js test/optimization-layout.test.js test/deck-delivery.test.js test/fragment-modules.test.js test/p3-contracts.test.js test/obsidian-lifecycle.test.js test/frontend-build.test.js test/data-dir.test.js test/frameworks-page.test.js test/deckscript.test.js test/slide.test.js test/plab.test.js test/voice2md.test.js test/serve-dist.test.js test/p13.test.js test/panel-lazy.test.js test/boot-pristine.test.js",
     "check:package-assets": "node scripts/check-package-assets.js",
     "check:obsidian-assets": "node scripts/check-package-assets.js --assets=release/vibecodingsop --report=tmp/package-assets-obsidian.json",
     "migrate": "node scripts/vcsop-data.js"

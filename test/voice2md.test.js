@@ -1,4 +1,4 @@
-﻿// 2026-12-26 voice2md 一期（B1：Voice2text → voice2md，Node 移植挂到 VCSOP 服务）测试。
+// 2026-12-26 voice2md 一期（B1：Voice2text → voice2md，Node 移植挂到 VCSOP 服务）测试。
 // 全部使用本地 Mock 火山引擎识别 API 与 Mock S3（TOS），不产生真实费用、不访问公网。
 // 覆盖：格式与 Python 原版 golden 逐字一致（test/fixtures/voice2md/golden.json）、md 逐字稿、存疑清单、parseContext、
 // 缓存键（服务+档位+音频+上下文）、标准版后台轮询写回、闲时版不自动轮询（Q17 A，手动 check）、非默认服务命名不覆盖（Q24 A）、
@@ -677,4 +677,88 @@ test('第 4 轮 需求 2 / 大模型API 重设计（Q1–Q10 A）UI 静态断言
   assert.ok(fs.existsSync(path.join(path.join(__dirname, '..'), 'src/core/ui/fold.js')) && !fs.existsSync(path.join(path.join(__dirname, '..'), 'src/pages/voice2md/fold.js')), 'fold.js 已挪到 core/ui');
   const mc = rd('styles/main.css');
   assert.ok(/.settings-api-page .v2m-acc-card/.test(mc) && /.settings-api-page .opt-icon-btn/.test(mc) && /.settings-api-page .v2m-api-new-menu/.test(mc), 'main.css 含卡片/折叠按钮/新增下拉样式（主页面不加载 voice2md.css）');
+});
+
+// ───────── 2026-12-27 第 5 批 V-1 / V-2 / V-3 ─────────
+test('V-1 导出到 DeckScript 工作目录：<DeckScript 目录>/voice2md-转写稿/<课程>/，保留课程层级、同名不覆盖', async () => {
+  assert.ok(stdTask && stdTask.outputs.length, '先完成标准版任务');
+  const paths0 = stdTask.outputs.map(o => o.abs);
+  let r = await post('/api/voice2md/export', { to: 'deckscript', paths: paths0 }, W());
+  assert.strictEqual(r.status, 200);
+  let j = json(r);
+  const target = path.join(WORK, 'deckscript', 'voice2md-转写稿');
+  assert.strictEqual(j.to, 'deckscript');
+  assert.strictEqual(j.targetDir, target.replace(/\\/g, '/'), '默认 DeckScript 工作目录 = <数据目录>/vcsop/deckscript');
+  assert.strictEqual(j.copied.length, 3);
+  for (const n of ['01.md', '01.srt', '01-存疑清单.md']) assert.ok(fs.existsSync(path.join(target, '01 课', n)), '保留课程文件夹：' + n);
+  assert.strictEqual(fs.readFileSync(path.join(target, '01 课', '01.srt'), 'utf8'), GOLDEN.srt, '内容与原文件一致');
+  assert.ok(paths0.every(p => fs.existsSync(p)), '复制，不移动原文件');
+  r = await post('/api/voice2md/export', { to: 'deckscript', paths: paths0, overwrite: true }, W());
+  j = json(r);
+  assert.strictEqual(j.copied.length, 0, 'DeckScript 导出固定不覆盖');
+  assert.strictEqual(j.skipped.length, 3);
+  r = await post('/api/voice2md/export', { to: 'deckscript', paths: [path.join(BASE, 'nope.md')] }, W());
+  assert.strictEqual(r.status, 403, '仍受允许范围校验');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'voice2md.html'), 'utf8');
+  assert.match(html, /id="v2mPrevToDeck"[^\n]*>导出到 DeckScript<\/button>/);
+  assert.ok(html.indexOf('id="v2mPrevToDeck"') < html.indexOf('id="v2mPrevExport"'), '位于“导出…”左侧');
+  const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'voice2md', 'records.js'), 'utf8');
+  assert.match(js, /postJson\('\/api\/voice2md\/export', \{ to: 'deckscript', paths: files, overwrite: false \}\)/);
+});
+
+test('V-2 运行报告同时进 HistoryLog（<数据目录>/vcsop/historylog/，与 reports 同名同内容）；文件名带批次 id', async () => {
+  const rep = path.join(V2M, 'reports');
+  const files = fs.readdirSync(rep).filter(f => /^voice2md-report-\d{8}-\d{6}-b-[0-9a-z]+\.md$/.test(f));
+  assert.ok(files.length >= 2, '标准版两次批次（主 / 备用）各一份：' + files.join(','));
+  const hl = path.join(WORK, 'historylog');
+  for (const f of files) {
+    const hf = path.join(hl, f);
+    assert.ok(fs.existsSync(hf), 'HistoryLog 中已有：' + f);
+    assert.strictEqual(fs.readFileSync(hf, 'utf8'), fs.readFileSync(path.join(rep, f), 'utf8'));
+  }
+  const tj = JSON.parse(fs.readFileSync(path.join(V2M, 'tasks.json'), 'utf8'));
+  const bs = Object.values(tj.batches || {});
+  assert.ok(bs.length >= 2, '批次元数据落盘到 tasks.json');
+  const bad = bs.filter(x => !(x.reportWritten && x.accountName)).map(x => x.id + ':' + x.keys.map(k => tj.tasks[k] && (tj.tasks[k].status + '/' + tj.tasks[k].mode)).join(',')); assert.ok(!bad.length, bad.join(' | '), '每个批次都有 accountName 且已写报告（含全部缓存命中的批次）');
+  assert.ok(Object.values(tj.tasks).filter(t => !t.trial).every(t => t.batch && tj.batches[t.batch]), '转写任务带 batch 且指向落盘批次');
+});
+
+test('V-3 服务重启：轮询超时按 submittedAt 绝对计算；重启前提交的批次在新实例里自动补写报告（只写一次）', () => {
+  const { Scheduler } = require('../voice2md/tasks.js');
+  const dir = fs.mkdtempSync(path.join(TMPROOT, 'v2m-restart-'));
+  try {
+    store.ensureDirs(dir);
+    const old = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const tj = { schema: 1, version: 3, tasks: {
+      k1: { key: 'k1', file: path.join(dir, 'voice2md', 'WorkStation', '01 课', 'a.mp3'), rel: '01 课/a.mp3', folderName: '01 课', audio: 'a.mp3', status: 'done', mode: 'standard', formats: ['md'], trial: false, batch: 'b-x1', providerType: 'volcengine-seedasr', accountId: 'acc1' },
+      k2: { key: 'k2', file: path.join(dir, 'voice2md', 'WorkStation', '01 课', 'b.mp3'), rel: '01 课/b.mp3', folderName: '01 课', audio: 'b.mp3', status: 'submitted', mode: 'standard', formats: ['md'], trial: false, batch: 'b-x1', requestId: 'rid-123', submittedAt: old, providerType: 'volcengine-seedasr', accountId: 'acc1' },
+    }, batches: { 'b-x1': { id: 'b-x1', startedAt: old, accountName: '火山引擎 SeedASR（主）', mode: 'standard', formats: ['md'], keys: ['k1', 'k2'], cached: [], total: 2 } } };
+    fs.writeFileSync(path.join(dir, 'voice2md', 'tasks.json'), JSON.stringify(tj), 'utf8');
+    const mk = () => new Scheduler({ getWorkDir: () => dir, getHistoryDir: () => path.join(dir, 'historylog'), log: { info() {}, warn() {}, error() {}, debug() {} } });
+    // 模拟提交阶段：超时起点取 submittedAt，而不是本次启动时间（轮询 3 s 后才第一次查询，测试里立即结束循环）
+    const sched1 = mk();
+    const s1 = sched1._state();
+    const loop = s1.loops.get('k2');
+    assert.ok(loop, '重启后自动恢复轮询');
+    assert.strictEqual(loop.startedAt, Date.parse(old), '重启后不重新计时');
+    sched1._endLoop(s1, 'k2');
+    assert.ok(!fs.readdirSync(path.join(dir, 'voice2md', 'reports')).some(f => f.includes('b-x1')), '仍有 submitted 任务 → 未写报告');
+    // 重启后在别处完成：任务改为 done，新 Scheduler 实例加载时补写
+    const s2 = mk()._state();
+    s2.data.tasks.k2.status = 'done'; s2.data.tasks.k2.finishedAt = new Date().toISOString();
+    store.saveTasks(dir, s2.data);
+    const sched3 = mk();
+    const s3 = sched3._state();
+    const rep = fs.readdirSync(path.join(dir, 'voice2md', 'reports')).filter(f => f.includes('b-x1'));
+    assert.strictEqual(rep.length, 1, '重启后补写一份报告');
+    assert.ok(fs.existsSync(path.join(dir, 'historylog', rep[0])), '同时进 HistoryLog');
+    const text = fs.readFileSync(path.join(dir, 'voice2md', 'reports', rep[0]), 'utf8');
+    assert.match(text, /\| 01 课 \| a\.mp3 \| 成功 \|/);
+    assert.match(text, /\| 01 课 \| b\.mp3 \| 成功 \|/);
+    assert.strictEqual(s3.data.batches['b-x1'].reportWritten, true);
+    sched3._maybeFinishBatch(s3, 'b-x1');
+    assert.strictEqual(fs.readdirSync(path.join(dir, 'voice2md', 'reports')).filter(f => f.includes('b-x1')).length, 1, '防重复');
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* 忽略 */ }
+  }
 });

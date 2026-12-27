@@ -53,6 +53,11 @@ S.isUploading = false;
 S.pendingOpenFile = null;
 S.pendingAction = null;
 S.lastSavedDataSnapshot = null;
+// 2026-12-27 第 5 批 P1：启动默认树（未打开任何文件时的 Paulo）不算“打开的文件”。
+// boot() 首次渲染后记下快照；快照未变前不写自动暂存、hasUnsavedChanges() 返回 false（刷新不弹离开确认）。
+// loadTodoFile()（打开/新建文件）后置 false，恢复原有“暂存即未保存”判断。
+S.bootDefaultTree = false;
+S.bootDefaultSnapshot = null;
 S.pendingArchiveFile = null;
 S.isBoxSelecting = false;
 S.boxSelectStart = null;

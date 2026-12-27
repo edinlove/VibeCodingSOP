@@ -345,6 +345,13 @@ class VibeCodingSOPSettingTab extends PluginSettingTab {
         await this.plugin.setPlabVaultDir(value);
         this.display();
         new Notice('plab vault 目录已保存' + (value ? '：' + value : '（恢复默认）') + '（重建导航缓存或重启服务后生效）', 5000);
+      }))
+      // 2026-12-27 第 5 批 L-5：恢复默认（写回 plab.json 的默认绝对路径；Mac 部署时点“浏览…”改到项目外）
+      .addButton(button => button.setButtonText('恢复默认').onClick(async () => {
+        this.pendingPlabVault = null;
+        await this.plugin.setPlabVaultDir('');
+        this.display();
+        new Notice('plab vault 目录已恢复默认：<数据目录>/vcsop/plab-vault（重建导航缓存或重启服务后生效）', 5000);
       }));
     this.plabInfoEl = containerEl.createDiv({ cls: 'setting-item-description' });
     new Setting(containerEl)

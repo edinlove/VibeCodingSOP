@@ -51,6 +51,9 @@ export function initRecords(d) {
   });
   $('v2mPrevReveal').addEventListener('click', () => { if (S.records.file) reveal(S.records.file); });
   $('v2mPrevExport').addEventListener('click', () => openExportForSelected());
+  // 2026-12-27 第 5 批 V-1：一键复制当前记录的全部输出到 DeckScript 工作目录的 voice2md-转写稿/<课程>/（不覆盖同名）
+  $('v2mPrevToDeck').addEventListener('click', exportToDeckScript);
+  $('v2mPrevToDeck').addEventListener('contextmenu', (e) => { e.preventDefault(); openExportForSelected(); });
   // 2026-12-26 三期（第 4/5 项）：试识别“预览结果”（md 逐字稿）、“原始 JSON”、每行“删除”
   $('v2mTrials').addEventListener('click', e => {
     const md = e.target.closest('[data-trial-md]');
@@ -139,7 +142,7 @@ function clearPreview() {
   $('v2mPrevName').textContent = '预览';
   $('v2mPrevMeta').textContent = '';
   $('v2mPreview').innerHTML = '<div class="v2m-empty">在左侧选择一条转写结果</div>';
-  $('v2mPrevCopy').disabled = true; $('v2mPrevReveal').disabled = true; $('v2mPrevExport').disabled = true;
+  $('v2mPrevCopy').disabled = true; $('v2mPrevReveal').disabled = true; $('v2mPrevExport').disabled = true; $('v2mPrevToDeck').disabled = true;
 }
 async function selectRecord(i, quiet) {
   const x = S.records.items[Number(i)];
@@ -151,7 +154,7 @@ async function selectRecord(i, quiet) {
   if (x.kind === 'failed' || !x.path) {
     $('v2mPreview').innerHTML = '<div class="v2m-empty" style="color:#c62828">转写失败（' + esc(STATUS_TEXT[x.status] || '') + '）：' + esc(x.error || '') + '<br><span class="v2m-muted">可在“① 语音转写”的任务表里点“重试”重新提交（会重新付费）</span></div>';
     S.records.files = [];
-    $('v2mPrevCopy').disabled = true; $('v2mPrevReveal').disabled = true; $('v2mPrevExport').disabled = true;
+    $('v2mPrevCopy').disabled = true; $('v2mPrevReveal').disabled = true; $('v2mPrevExport').disabled = true; $('v2mPrevToDeck').disabled = true;
     return;
   }
   // 同一任务的全部输出（md / txt / srt / lrc / json / 存疑清单）做成文件标签
@@ -159,7 +162,7 @@ async function selectRecord(i, quiet) {
   const t = S.tasks && (S.tasks.tasks || []).find(y => y.key === x.key);
   const files = t && t.outputs && t.outputs.length ? t.outputs.slice() : [{ abs: x.path, name: x.name }];
   S.records.files = files;
-  $('v2mPrevCopy').disabled = false; $('v2mPrevReveal').disabled = false; $('v2mPrevExport').disabled = false;
+  $('v2mPrevCopy').disabled = false; $('v2mPrevReveal').disabled = false; $('v2mPrevExport').disabled = false; $('v2mPrevToDeck').disabled = false;
   await openFile(x.path, files);
   if (!quiet) $('v2mPreview').focus();
 }
@@ -213,6 +216,19 @@ async function doExport() {
   } catch (e) {
     $('v2mExpMsg').textContent = '导出失败：' + (e.message || e);
   } finally { $('v2mExpGo').disabled = false; }
+}
+
+async function exportToDeckScript() {
+  const files = (S.records.files || []).map(o => o.abs).filter(Boolean);
+  if (!files.length) { toast('当前记录没有可导出的文件'); return; }
+  const btn = $('v2mPrevToDeck');
+  btn.disabled = true; const label = btn.textContent; btn.textContent = '导出中…';
+  try {
+    const r = await postJson('/api/voice2md/export', { to: 'deckscript', paths: files, overwrite: false });
+    toast('已导出到 DeckScript 工作目录：' + r.copied.length + ' 个文件' + (r.skipped.length ? '，跳过 ' + r.skipped.length + ' 个同名文件' : '') + ' → ' + r.targetDir, 6000);
+  } catch (e) {
+    toast('导出失败：' + (e.message || e), 5000);
+  } finally { btn.disabled = false; btn.textContent = label; }
 }
 
 // ───────── 试识别任务 ─────────

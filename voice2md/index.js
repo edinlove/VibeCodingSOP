@@ -15,13 +15,21 @@ const { Scheduler, isInside } = require('./tasks');
 const V2M_HEADER = 'x-vcsop-voice2md';
 const API_HEADER = 'x-vcsop-api';
 const MAX_PREVIEW = 5 * 1024 * 1024;
+// 2026-12-27 第 5 批 V-1：导出到 DeckScript 工作目录时的固定子文件夹
+const DECK_EXPORT_SUBDIR = 'voice2md-转写稿';
 
 class Voice2mdController {
-  // opts：{ getWorkDir(), getSeedDir?(), log? }
+  // opts：{ getWorkDir(), getSeedDir?(), getDeckScriptDir?(), getHistoryDir?(), log? }
   constructor(opts) {
     this.opts = opts || {};
     this.log = this.opts.log || console;
-    this.scheduler = new Scheduler({ getWorkDir: () => this.opts.getWorkDir(), getSeedTestDir: () => path.join(this.opts.getSeedDir ? this.opts.getSeedDir() : '', 'voice2md', 'testfiles'), log: this.log });
+    this.scheduler = new Scheduler({
+      getWorkDir: () => this.opts.getWorkDir(),
+      getSeedTestDir: () => path.join(this.opts.getSeedDir ? this.opts.getSeedDir() : '', 'voice2md', 'testfiles'),
+      // 2026-12-27 第 5 批 V-2：运行报告同时写一份到 HistoryLog
+      getHistoryDir: () => (this.opts.getHistoryDir ? this.opts.getHistoryDir() : ''),
+      log: this.log,
+    });
     this.scanRoots = new Set();
   }
   _log(level, msg) { const f = this.log && this.log[level]; if (f) f.call(this.log, '[voice2md] ' + msg); }
@@ -249,10 +257,22 @@ class Voice2mdController {
           const t = this.scheduler.trialStatus(wd, String(data.key || ''));
           this._json(res, 200, { ok: true, trial: t });
         } else if (urlPath === '/api/voice2md/export') {
-          const target = path.resolve(String(data.targetDir || ''));
-          let st; try { st = fs.statSync(target); } catch (_) { throw accounts.bad('导出目标文件夹不存在：' + target, 404); }
-          if (!st.isDirectory()) throw accounts.bad('导出目标不是文件夹：' + target);
-          const out = { ok: true, copied: [], skipped: [], targetDir: target };
+          // 2026-12-27 第 5 批 V-1：to='deckscript' → 复制到 <DeckScript 工作目录>/voice2md-转写稿/<课程>/<文件>
+          // （DeckScript 工作目录 = config.json deckScriptDir，留空 = 数据目录 vcsop/deckscript；保留课程层级，默认不覆盖）
+          let target;
+          const toDeck = data.to === 'deckscript';
+          if (toDeck) {
+            const base = this.opts.getDeckScriptDir ? String(this.opts.getDeckScriptDir() || '') : '';
+            if (!base) throw accounts.bad('未配置 DeckScript 工作目录', 400);
+            target = path.join(path.resolve(base), DECK_EXPORT_SUBDIR);
+            try { fs.mkdirSync(target, { recursive: true }); } catch (e) { throw accounts.bad('无法创建 DeckScript 导出文件夹：' + target + '（' + e.message + '）', 500); }
+          } else {
+            target = path.resolve(String(data.targetDir || ''));
+            let st; try { st = fs.statSync(target); } catch (_) { throw accounts.bad('导出目标文件夹不存在：' + target, 404); }
+            if (!st.isDirectory()) throw accounts.bad('导出目标不是文件夹：' + target);
+          }
+          const out = { ok: true, to: toDeck ? 'deckscript' : 'custom', copied: [], skipped: [], targetDir: target.replace(/\\/g, '/') };
+          const overwrite = toDeck ? false : !!data.overwrite;
           for (const p of (Array.isArray(data.paths) ? data.paths : []).slice(0, 200)) {
             const abs = this._checkPath(p, true);
             const folder = path.dirname(abs);
@@ -260,11 +280,12 @@ class Voice2mdController {
             const isCourse = this._allowedRoots().some(r => isInside(folder, r) && path.resolve(folder) !== path.resolve(r) && isInside(parent, r) && path.resolve(parent) !== path.resolve(folder));
             const rel = isCourse ? path.join(path.basename(folder), path.basename(abs)) : path.basename(abs);
             const dst = path.join(target, rel);
-            if (fs.existsSync(dst) && !data.overwrite) { out.skipped.push({ path: abs, reason: '目标已存在同名文件' }); continue; }
+            if (fs.existsSync(dst) && !overwrite) { out.skipped.push({ path: abs, reason: '目标已存在同名文件' }); continue; }
             fs.mkdirSync(path.dirname(dst), { recursive: true });
             fs.copyFileSync(abs, dst);
             out.copied.push(dst.replace(/\\/g, '/'));
           }
+          if (toDeck && out.copied.length) this._log('info', '已导出到 DeckScript 工作目录：' + out.copied.length + ' 个文件 → ' + out.targetDir);
           this._json(res, 200, out);
         } else if (urlPath === '/api/voice2md/tos-delete') {
           const keys = Array.isArray(data.keys) ? data.keys.map(String).slice(0, 2000) : [];

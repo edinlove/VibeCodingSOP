@@ -264,6 +264,8 @@ function loadTodoFile(fname) {
 	          return;
 	        }
 	        try {
+
+	          S.bootDefaultTree = false; // 2026-12-27 第 5 批 P1：已打开/新建文件，离开默认树模式
 	          S.currentFileName = fname;
 	          var rawName = fname.replace(/\.md$/i, '');
           saveStateNow();
@@ -332,6 +334,10 @@ function hasUnsavedChanges() {
 	    if (S.lastSavedDataSnapshot && S.lastSavedDataSnapshot !== getDataSnapshot()) {
 	      return true;
 	    }
+
+	    // 2026-12-27 第 5 批 P1：启动默认树、用户还没改过（与首屏快照一致）→ 不算未保存
+
+	    if (S.bootDefaultTree && S.bootDefaultSnapshot !== null && getDataSnapshot() === S.bootDefaultSnapshot) return false;
 	    // 2. 检查是否有未应用的暂存（localStorage中有但尚未合并到文件）
 	    var tempKeys = [];
 	    for (var i = 0; i < localStorage.length; i++) {

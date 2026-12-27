@@ -48,6 +48,8 @@ function scheduleAutoTempSave() {
   }
 
 function doAutoTempSave() {
+    // 2026-12-27 第 5 批 P1：启动默认树未编辑前不自动暂存（否则每次刷新都留下临时节点 → 离开确认）
+    if (S.bootDefaultTree && S.bootDefaultSnapshot !== null && S.data && JSON.stringify(S.data) === S.bootDefaultSnapshot) return;
     if (!S.currentFileName && S.data && S.data.title) {
       S.currentFileName = S.data.title + '.md';
     }

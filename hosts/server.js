@@ -1495,6 +1495,9 @@ function getVoice2md() {
     voice2mdController = Voice2md.create({
       getWorkDir: () => WORK_DIR,
       getSeedDir: () => seedsDir(),
+      // 2026-12-27 第 5 批 V-1：导出到 DeckScript 工作目录（config.json deckScriptDir，留空 = 数据目录 vcsop/deckscript）
+      getDeckScriptDir: () => deckscriptRoot().root,
+      getHistoryDir: () => HISTORY_DIR,
       log: {
         info: msg => logInfo(msg),
         warn: msg => logWarn(msg),

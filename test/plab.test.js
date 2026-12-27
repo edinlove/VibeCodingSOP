@@ -440,3 +440,40 @@ test('二期 audit：报告（代码块/引用/外部链接不算）；删除重
 function api_post(urlPath, obj, headers) {
   return post(urlPath, obj, headers || OK_WRITE());
 }
+
+// ───────── 2026-12-27 第 5 批 L-5：vault 默认目录三端一致（status.defaultDir / Obsidian 恢复默认 / VS Code 配置说明） ─────────
+test('L-5 status.vault.defaultDir = <数据目录>/vcsop/plab-vault（开发期默认）；非默认时仍给出默认值', async () => {
+  let j = json(await request('/api/plab/status'));
+  assert.strictEqual(j.vault.defaultDir, path.join(WORK, 'plab-vault'));
+  const sc = require('../hosts/plab/site-config.js');
+  const r1 = sc.resolveVault(WORK, { vaultDir: '' });
+  assert.strictEqual(r1.defaultDir, path.join(WORK, 'plab-vault'));
+  assert.ok(r1.isDefault);
+  const r2 = sc.resolveVault(WORK, { vaultDir: VAULT });
+  assert.strictEqual(r2.defaultDir, path.join(WORK, 'plab-vault'), '自定义目录时 defaultDir 仍是默认值（“恢复默认”写回它）');
+  assert.ok(!r2.isDefault);
+});
+
+test('L-5 配置说明：Obsidian 设置卡有“恢复默认”；VS Code md2mind.plabVaultDir 说明写清留空 / ~ / 项目外', () => {
+  const obs = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'obsidian', 'main.js'), 'utf8');
+  const i = obs.indexOf("setName('vault 目录')");
+  const j = obs.indexOf("setName('首页显示')");
+  assert.ok(i > 0 && j > i);
+  const card = obs.slice(i, j);
+  assert.match(card, /setButtonText\('浏览…'\)/);
+  assert.match(card, /setButtonText\('保存'\)/);
+  assert.match(card, /setButtonText\('恢复默认'\)/);
+  assert.match(card, /setPlabVaultDir\(''\)/, '恢复默认 = 写回 plab.json 默认绝对路径');
+  assert.ok(card.indexOf('恢复默认') > card.indexOf("setButtonText('保存')"), '顺序：浏览… / 保存 / 恢复默认');
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  const d = pkg.contributes.configuration.properties['md2mind.plabVaultDir'].description;
+  assert.match(d, /留空/);
+  assert.match(d, /~/);
+  assert.match(d, /%环境变量%/);
+  assert.match(d, /plab\.json 的当前值/);
+  assert.match(d, /项目文件夹外/);
+  const ext = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'extension.js'), 'utf8');
+  assert.match(ext, /留空 = 不改 plab\.json；支持 ~ 与 %环境变量%/);
+  const st = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'main', 'settings.js'), 'utf8');
+  assert.match(st, /“恢复默认”写回 ' \+ \(v\.defaultDir \|\| v\.dir \|\| ''\)/);
+});

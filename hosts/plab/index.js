@@ -81,7 +81,7 @@ class PlabController {
       cacheDir: s.paths.cacheDir,
       siteName: s.config.siteName,
       cacheTtlSeconds: s.config.cacheTtlSeconds,
-      vault: { dir: s.vault.dir, configured: s.vault.configured, isDefault: s.vault.isDefault, exists: s.vault.exists, inRepo: s.vault.inRepo, safe: s.vault.safe, warnings: s.vault.warnings },
+      vault: { dir: s.vault.dir, defaultDir: s.vault.defaultDir, configured: s.vault.configured, isDefault: s.vault.isDefault, exists: s.vault.exists, inRepo: s.vault.inRepo, safe: s.vault.safe, warnings: s.vault.warnings },
       cache: { files: cacheFiles, meta: s.meta, rebuiltAt: s.rebuiltAt },
       home: this.opts.getHome ? this.opts.getHome() : null,
       lastError: s.lastError,

@@ -54,6 +54,8 @@ class Scheduler {
     for (const [k, t] of Object.entries(s.data.tasks)) {
       if (RESUME.has(t.status) && t.requestId) this._startPolling(s, k, t);
     }
+    // 2026-12-27 第 5 批 V-3：重启前提交的批次，重启后由 _queryOnce/_fail/_settled 继续收尾并补写报告
+    for (const id of Object.keys(s.data.batches || {})) this._maybeFinishBatch(s, id);
   }
   _config() { return store.readConfig(this.opts.getWorkDir()); }
   _account(id) { const r = accounts.read(this.opts.getWorkDir()); return { data: r.data, account: r.data.accounts.find(a => a.id === id) || null }; }
@@ -201,6 +203,7 @@ class Scheduler {
         audio: name, audioSha, contextSha, providerType: account.type, resourceId: account.settings.resourceId, accountId: account.id,
         mode, formats, asrOptions, status: 'queued', error: null, trial: false, updatedAt: now, finishedAt: null, outputs: b.force ? (t.outputs || []) : (t.outputs || []),
       });
+      if (!t.trial) t.batch = batch.id; // 2026-12-27 第 5 批 V-3：所属批次（重启后据此补写报告）
       if (b.force) t.forceCount = (t.forceCount || 0) + 1;
       s.data.tasks[key] = t;
       s.running.set(key, { key, batch: batch.id, phase: 'queued', progress: null, cancelled: false, ffmpegPath });
@@ -209,6 +212,10 @@ class Scheduler {
     this._persist(s);
     batch.total = batch.keys.length;
     s.batches.set(batch.id, batch);
+    // 2026-12-27 第 5 批 V-3：批次元数据落盘（tasks.json 的 batches，只留最近 50 个），
+    // 服务重启后仍能按批汇总状态、写运行报告（reportWritten 防重复）
+    this._persistBatch(s, batch);
+    if (!batch.keys.length) this._maybeFinishBatch(s, batch.id);
     let i = 0;
     const next = () => {
       if (i >= batch.keys.length) return;
@@ -284,11 +291,14 @@ class Scheduler {
     t.advice = p ? p.retryAdvice('failed', error) : '';
     this._persist(s);
     this._log('warn', `失败 ${t.rel}：${error}`);
+    this._maybeFinishBatch(s, t.batch);
   }
   _startPolling(s, key, t) {
     if (t.mode === 'idle') return; // Q17 A：闲时版只手动查询（打开页面自动查一次）
     if (s.loops.has(key)) return;
-    const loop = { key, stopped: false, timer: null, startedAt: Date.now(), count: t.pollCount || 0 };
+    // 2026-12-27 第 5 批 V-3：超时按 submittedAt 绝对计算（重启不重新计时）；旧任务无 submittedAt 时从本次启动算
+    const base = Date.parse(t.submittedAt || '');
+    const loop = { key, stopped: false, timer: null, startedAt: Number.isFinite(base) ? base : Date.now(), count: t.pollCount || 0 };
     s.loops.set(key, loop);
     const interval = t.mode === 'idle' ? 30000 : 3000;
     const maxMs = (t.mode === 'idle' ? 24 * 3600 + 600 : (this._config().timeoutSeconds || 1800)) * 1000;
@@ -297,7 +307,7 @@ class Scheduler {
       if (Date.now() - loop.startedAt > maxMs) {
         this._fail(s, t, '轮询超时 (' + Math.round(maxMs / 1000) + 's)');
         t.status = 'timeout'; this._persist(s);
-        this._endLoop(s, key); return;
+        this._endLoop(s, key); this._maybeFinishBatch(s, t.batch); return;
       }
       loop.count++;
       t.pollCount = loop.count;
@@ -318,7 +328,7 @@ class Scheduler {
   _endLoop(s, key) { const l = s.loops.get(key); if (l) { l.stopped = true; if (l.timer) clearTimeout(l.timer); } s.loops.delete(key); }
   async _queryOnce(s, t) {
     const { account } = this._account(t.accountId);
-    if (!account) { t.status = 'orphaned'; t.error = '账户已删除，无法查询（保留 request_id 供手工查询）'; this._persist(s); this._endLoop(s, t.key); return { state: 'failed' }; }
+    if (!account) { t.status = 'orphaned'; t.error = '账户已删除，无法查询（保留 request_id 供手工查询）'; this._persist(s); this._endLoop(s, t.key); this._maybeFinishBatch(s, t.batch); return { state: 'failed' }; }
     const provider = this._provider(t.providerType);
     const r = await provider.queryTask(account, t.requestId, t.mode);
     const state = provider.stateOf(r.code);
@@ -336,10 +346,11 @@ class Scheduler {
       if (t.trial) this._updateTrialStatus(t);
       this._endLoop(s, t.key);
       this._log('info', `完成 ${t.rel}（request_id ${String(t.requestId).slice(0, 8)}，存疑 ${t.suspicious}）`);
+      this._maybeFinishBatch(s, t.batch);
       return { state: 'done', result: r.body };
     }
     if (state === 'running') return { state: 'running' };
-    if (state === 'silent') { this._fail(s, t, '静音/无人声 (20000003)'); this._endLoop(s, t.key); return { state: 'failed' }; }
+    if (state === 'silent') { this._fail(s, t, '静音/无人声 (20000003)'); this._endLoop(s, t.key); return { state: 'failed' }; } // _fail 内已 _maybeFinishBatch
     this._fail(s, t, '[' + r.code + '] ' + (r.message || '') + (r.logid ? ' (logid: ' + r.logid + ')' : ''));
     this._endLoop(s, t.key);
     return { state: 'failed' };
@@ -451,13 +462,47 @@ class Scheduler {
     batch.results = batch.results || {};
     batch.results[key] = t.status;
     if (t.status === 'done' || t.status === 'submitted') this._cleanTmp(t);
-    const done = batch.keys.every(k => { const x = s.data.tasks[k]; return x && !(s.running.has(k) && RESUME.has(x.status)); });
-    if (!done) return;
+    this._maybeFinishBatch(s, batch.id);
+  }
+  // ───────── 2026-12-27 第 5 批 V-3：批次收尾（内存批次 + 落盘批次统一走这里） ─────────
+  _persistBatch(s, batch) {
+    if (!s.data.batches) s.data.batches = {};
+    const rec = s.data.batches[batch.id] || {};
+    Object.assign(rec, {
+      id: batch.id, startedAt: batch.startedAt, accountId: batch.accountId, accountName: batch.accountName,
+      mode: batch.mode, formats: batch.formats || [], keys: batch.keys.slice(), cached: (batch.cached || []).slice(),
+      total: batch.keys.length,
+    });
+    s.data.batches[batch.id] = rec;
+    const ids = Object.keys(s.data.batches).sort((a, b) => String(s.data.batches[a].startedAt).localeCompare(String(s.data.batches[b].startedAt)));
+    while (ids.length > 50) delete s.data.batches[ids.shift()];
+  }
+  _batchOf(s, id) {
+    if (!id) return null;
+    const mem = s.batches.get(id);
+    const rec = s.data.batches && s.data.batches[id];
+    if (mem) { if (rec) Object.assign(mem, { keys: rec.keys, cached: rec.cached, reportWritten: rec.reportWritten, report: rec.report || mem.report, finishedAt: rec.finishedAt }); return mem; }
+    if (!rec) return null;
+    const b = Object.assign({ skipped: [], errors: [], accepted: rec.keys, results: {} }, rec);
+    s.batches.set(id, b);
+    return b;
+  }
+  _maybeFinishBatch(s, batchId) {
+    const batch = this._batchOf(s, batchId);
+    if (!batch || !batch.keys) return; // 全部缓存命中（keys 为空）的批次也要写报告
+    if (batch.reportWritten && batch.report && fs.existsSync(batch.report)) return;
     const fin = ['done', 'failed', 'cancelled', 'timeout', 'interrupted', 'submitted', 'orphaned'];
-    const doneKeys = batch.keys.filter(k => fin.includes(s.data.tasks[k].status));
-    if (doneKeys.length === batch.keys.length) this._writeReport(s, batch);
+    // 闲时版的 submitted 是批次终点（要手动查询）；标准版 submitted/polling 仍会被轮询，算未结束（重启后由 _queryOnce 收尾）
+    const allFin = batch.keys.every(k => { const x = s.data.tasks[k]; if (!x) return true; if (RESUME.has(x.status) && x.mode !== 'idle') return false; return fin.includes(x.status); });
+    if (!allFin) return;
+    const file = this._writeReport(s, batch);
+    const rec = s.data.batches && s.data.batches[batch.id];
+    if (rec) { rec.reportWritten = true; rec.finishedAt = rec.finishedAt || new Date().toISOString(); if (file) rec.report = file; }
+    batch.reportWritten = true;
+    this._persist(s);
   }
   _writeReport(s, batch) {
+    if (batch.reportWritten && batch.report && fs.existsSync(batch.report)) return batch.report;
     const p = store.paths(this.opts.getWorkDir());
     const results = batch.keys.map(k => s.data.tasks[k]).filter(Boolean);
     const provider = results[0] ? this._provider(results[0].providerType) : null;
@@ -477,9 +522,20 @@ class Scheduler {
     const failed = results.filter(t => t.status === 'failed').length;
     const to = results.filter(t => t.status === 'timeout').length;
     lines.push('', `**总计**: ${total} | 成功: ${ok} (其中缓存: ${batch.cached.length}) | 失败: ${failed} | 超时: ${to}`);
-    const file = path.join(p.reports, 'voice2md-report-' + store.stamp() + '.md');
-    try { store.writeAtomic(file, lines.join('\n') + '\n'); batch.report = file; } catch (e) { this._log('warn', '写报告失败：' + errText(e)); }
+    // 文件名带批次 id：同一秒结束的两个批次、或重启后补写的批次都不会互相覆盖
+    const file = path.join(p.reports, 'voice2md-report-' + store.stamp() + '-' + String(batch.id).replace(/[^A-Za-z0-9-]/g, '') + '.md');
+    const text = lines.join('\n') + '\n';
+    try { store.writeAtomic(file, text); batch.report = file; } catch (e) { this._log('warn', '写报告失败：' + errText(e)); }
+    // 2026-12-27 第 5 批 V-2：报告同时进 HistoryLog（数据目录 vcsop/historylog/，Prompt → HistoryLog 页可预览）
+    if (batch.report) {
+      const hd = this.opts.getHistoryDir ? String(this.opts.getHistoryDir() || '') : '';
+      if (hd) {
+        const hf = path.join(hd, path.basename(file));
+        try { fs.mkdirSync(hd, { recursive: true }); store.writeAtomic(hf, text); batch.historyReport = hf; } catch (e) { this._log('warn', '报告写入 HistoryLog 失败：' + errText(e)); }
+      }
+    }
     this._log('info', `本次批次结束：成功 ${ok}、缓存 ${batch.cached.length}、失败 ${failed}、超时 ${to}；报告 ${path.basename(file)}`);
+    return batch.report || null;
   }
 
   // ───────── 查询 / 取消 / 重试 ─────────
@@ -497,20 +553,23 @@ class Scheduler {
       catch (e) { t.lastPollError = errText(e); t.updatedAt = new Date().toISOString(); out.failed++; this._persist(s); }
       if (t.trial && (t.status === 'done' || t.status === 'failed')) this._updateTrialStatus(t);
       if (t.status === 'submitted') { /* 仍等待中 */ }
+      if (!t.trial && t.batch) this._maybeFinishBatch(s, t.batch);
     }
     return out;
   }
   cancel(workDir, keys) {
     const s = this._state();
     const out = [];
+    const touched = new Set();
     for (const k of keys || []) {
       const t = s.data.tasks[k]; if (!t) continue;
       const rt = s.running.get(k);
       if (rt) { rt.cancelled = true; s.running.delete(k); }
       this._endLoop(s, k);
-      if (ACTIVE.has(t.status)) { t.status = 'cancelled'; t.error = t.requestId ? '已停止跟踪（已提交的任务不会被撤回，也不会退款）' : '已取消（未提交）'; t.updatedAt = new Date().toISOString(); out.push(k); }
+      if (ACTIVE.has(t.status)) { t.status = 'cancelled'; t.error = t.requestId ? '已停止跟踪（已提交的任务不会被撤回，也不会退款）' : '已取消（未提交）'; t.updatedAt = new Date().toISOString(); out.push(k); if (!t.trial && t.batch) touched.add(t.batch); }
     }
     this._persist(s);
+    touched.forEach(id => this._maybeFinishBatch(s, id));
     return out;
   }
   retry(workDir, keys) {

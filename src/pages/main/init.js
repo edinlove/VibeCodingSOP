@@ -40,6 +40,10 @@ function boot() {
   setupPanelEvents();
 
   fullRender();
+  // 2026-12-27 第 5 批 P1：默认树首屏渲染会触发自动暂存（写入 'Paulo.md' 的临时节点），
+  // 让 hasUnsavedChanges() 恒为 true、刷新时弹离开确认。记下首屏快照，未编辑前不写暂存、不算未保存。
+  S.bootDefaultTree = true;
+  S.bootDefaultSnapshot = JSON.stringify(S.data);
   initLineNumbers();
 
   initCanvas();

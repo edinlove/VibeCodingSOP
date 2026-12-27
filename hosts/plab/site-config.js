@@ -115,7 +115,8 @@ function resolveVault(workDir, config) {
   else if (!isDirFlag) warnings.push('vault 路径不是文件夹：' + dir);
   if (inRepo && !safe) warnings.push('vault 位于 VCSOP 仓库内且不在 vcsop/ 数据区：升级或 git 操作可能覆盖内容，建议移到项目外');
   if (isDefault) warnings.push('开发期默认位置（' + def + '）；正式使用前请在 Obsidian / VS Code 设置中改为项目外的绝对路径');
-  return { dir, real, configured: cfg.vaultDir || '', isDefault, exists: exists && isDirFlag, inRepo, safe, warnings, siteName: cfg.siteName, cacheTtlSeconds: cfg.cacheTtlSeconds };
+  // 2026-12-27 第 5 批 L-5：defaultDir 供三端设置页显示“默认 = …”（清空 / 恢复默认时写回此路径）
+  return { dir, real, defaultDir: def, configured: cfg.vaultDir || '', isDefault, exists: exists && isDirFlag, inRepo, safe, warnings, siteName: cfg.siteName, cacheTtlSeconds: cfg.cacheTtlSeconds };
 }
 
 module.exports = { DEFAULTS, VAULT_URL, SITE_URL, paths, defaultVaultDir, expandPath, normalizeConfig, readConfig, saveConfig, resolveVault, hasGitAncestor, writeJsonAtomic };

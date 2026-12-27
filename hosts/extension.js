@@ -120,7 +120,8 @@ function getPlabSettings() {
   return { home, plabVaultDir };
 }
 function applyPlabVaultDir(serverModule, workDir, plabVaultDir) {
-  if (!plabVaultDir) return; // 留空：保留 plab.json 当前值（默认 <数据目录>/vcsop/plab-vault）
+  // 留空：保留 plab.json 当前值（默认 <数据目录>/vcsop/plab-vault）；非空原样写入，读取时按 site-config.expandPath 展开 ~ / %VAR% / 相对数据目录
+  if (!plabVaultDir) return;
   try {
     const api = serverModule && serverModule._internal && serverModule._internal.plabConfig;
     if (!api || typeof api.save !== 'function') throw new Error('server.js 未导出 plabConfig');
@@ -400,7 +401,7 @@ class VibeCodingSOPSidebarProvider {
       <span id="plabUrl">-</span>
       <button id="btnOpenPlab">打开</button>
     </div>
-    <div class="hint">vault 目录与站点名称在网页端“设置 → 配置 → plab 知识库”配置（存数据目录 vcsop/plab/plab.json）；VS Code 设置 md2mind.plabVaultDir、md2mind.home 可覆盖入口。</div>
+    <div class="hint">vault 目录与站点名称在网页端“设置 → 配置 → plab 知识库”配置（存数据目录 vcsop/plab/plab.json）；VS Code 设置 md2mind.plabVaultDir（留空 = 不改 plab.json；支持 ~ 与 %环境变量%）与 md2mind.home 是入口。正式使用请把 vault 放在项目文件夹外。</div>
   </div>
 
   <div class="section">
