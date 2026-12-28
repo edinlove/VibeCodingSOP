@@ -280,9 +280,11 @@ export function updateStats() {
   if (sel) sel.textContent = String(S.selected.size);
   const out = $('dsStatOut');
   if (out) {
-    const r = (S.dirInfo && S.dirInfo.root) || '';
-    out.textContent = S.dirInfo ? (r || '-') : '读取失败';
-    out.title = S.dirInfo ? ('生成结果写入：' + r + (S.dirInfo.isDefault ? '（默认：<数据目录>/vcsop/deckscript/）' : '（设置 → 配置 → 面向对象脚本工作目录）')) : '';
+    // 2026-12-28 第 12 批（3.2/3.3）：b / c 写入固定的 vcsop/deckscript/history/（不随工作目录移动），页签③“生成记录”读取
+    const rel = (S.dirInfo && S.dirInfo.historyRoot) || 'vcsop/deckscript/history';
+    const abs = (S.dirInfo && S.dirInfo.historyDir) || '';
+    out.textContent = S.dirInfo ? rel : '读取失败';
+    out.title = S.dirInfo ? ('面向对象内容提示词 b / c 写入：' + (abs || rel) + '（固定位置，不随工作目录移动；页签 ② 生成记录）') : '';
   }
 }
 export async function setAsDefault() {

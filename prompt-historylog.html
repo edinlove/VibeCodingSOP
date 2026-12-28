@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>History Log</title>
   <link rel="icon" href="/assets/icon-logo.png" type="image/png" />
-  <link rel="stylesheet" href="styles/prompt-historylog.css?v=2026121801">
+  <link rel="stylesheet" href="styles/prompt-historylog.css?v=2026122801">
   <link rel="stylesheet" href="styles/scrollbars.css?v=2026122322">
   <script src="assets/marked.min.js?v=2026122701" defer></script>
 </head>
@@ -20,6 +20,15 @@
           <option value="recent5">最近5个</option>
           <option value="day1">最近1天</option>
           <option value="week7">最近1周</option>
+        </select>
+        <!-- 2026-12-28 第 13 批（3.6）：来源筛选 -->
+        <select class="hl-search-select hl-source-select" id="sourceMode" title="来源">
+          <option value="">全部来源</option>
+          <option value="builder">Builder</option>
+          <option value="prompt">Prompt 包</option>
+          <option value="deck">Deck 规则栈</option>
+          <option value="a">生成 a</option>
+          <option value="llm">调用记录</option>
         </select>
         <div class="hl-search-input-wrap" id="searchInputWrap">
           <input type="text" class="hl-search-input" id="searchInput" placeholder="输入文件名">

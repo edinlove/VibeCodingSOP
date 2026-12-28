@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
 <link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
 <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122802">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122804">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122807">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
@@ -19,7 +19,9 @@
     <span class="fw-summary" id="dsSummary">阶段 B · 全量内容脚本 a + 场景 → 面向对象内容提示词 b</span>
     <div class="ds-tabs" id="dsTabs" role="tablist">
       <button type="button" class="ds-tab is-active" id="dsTabEditor" data-tab="editor" role="tab" aria-selected="true">① 面向对象脚本编辑</button>
-      <button type="button" class="ds-tab" id="dsTabLibrary" data-tab="library" role="tab" aria-selected="false">② 面向对象场景库</button>
+      <!-- 2026-12-28 第 12 批（3.4）：② 生成记录（DeckScript 产物区 vcsop/deckscript/history/，与 Prompt HistoryLog 分开）；第 13 批前调整：放在 ③ 场景库之前 -->
+      <button type="button" class="ds-tab" id="dsTabHistory" data-tab="history" role="tab" aria-selected="false" title="查看每次生成的 b 提示词、调用大模型生成的 c、调用记录（vcsop/deckscript/history/）">② 生成记录</button>
+      <button type="button" class="ds-tab" id="dsTabLibrary" data-tab="library" role="tab" aria-selected="false">③ 面向对象场景库</button>
     </div>
     <span class="fw-spacer"></span>
     <button class="opt-icon-btn" id="dsRefresh" type="button" title="刷新（重新读取工作目录与场景库）"><img src="assets/icon-refresh.png" alt="刷新"></button>
@@ -138,7 +140,7 @@
               <button type="button" class="ds-btn" id="dsLlmStop" hidden>停止</button>
               <button type="button" class="ds-btn" id="dsLlmRetry" hidden>重新生成</button>
               <button type="button" class="ds-btn" id="dsLlmRetryFail" hidden>重试</button>
-              <button type="button" class="ds-btn primary" id="dsLlmSaveC" disabled>保存 c.md 到工作目录</button>
+              <button type="button" class="ds-btn primary" id="dsLlmSaveC" disabled>保存 c.md 到生成记录</button>
               <button type="button" class="ds-btn" id="dsLlmClose" title="收起（不保存）">收起</button>
             </div>
             <div class="ds-llm-info" id="dsLlmInfo"></div>
@@ -164,13 +166,58 @@
         <span class="ds-muted ds-llm-state" id="dsLlmState"></span>
         <button type="button" class="ds-btn primary" id="dsLlmGenC" title="按“分段上限”把 b 逐份交给文本模型生成，再合并（只合并不改写）；确认后才写入工作目录">调用大模型生成 c</button>
         <button type="button" class="ds-btn" id="dsCopyAll">复制全文</button>
-        <button type="button" class="ds-btn" id="dsOpenFolder" title="在运行服务的电脑上打开输出文件夹">打开文件夹</button>
-        <button type="button" class="ds-btn primary" id="dsSaveFiles">保存到工作目录</button>
+        <button type="button" class="ds-btn" id="dsOpenFolder" title="在运行服务的电脑上打开本次 b 所在文件夹（vcsop/deckscript/history/b/&lt;本次生成&gt;）">打开文件夹</button>
+        <button type="button" class="ds-btn primary" id="dsSaveFiles" title="写入 vcsop/deckscript/history/b/&lt;本次生成&gt;/，并记一份生成记录（③ 生成记录可查看）">保存到生成记录</button>
       </div>
     </div>
   </div>
 
-  <!-- ========== 页签 ②：面向对象场景库 ========== -->
+  <!-- ========== 页签 ②：生成记录（布局同 Prompt → HistoryLog：筛选栏 + 左列表 + 右侧 Markdown 预览 + 目录；分页按可用高度） ========== -->
+  <div class="ds-page ds-history-page" id="dsPageHistory" hidden>
+    <div class="dsh-filters" id="dshFilters">
+      <div class="dsh-views" role="tablist" aria-label="视图">
+        <button type="button" class="dsh-view is-active" data-view="runs" role="tab" aria-selected="true" title="一行 = 一次“生成 b”（含 c 状态）">按生成</button>
+        <button type="button" class="dsh-view" data-view="files" role="tab" aria-selected="false" title="一行 = 一个文件：b 提示词 / c 内容（AI 生成）">按文件</button>
+        <button type="button" class="dsh-view" data-view="llm" role="tab" aria-selected="false" title="一行 = 一次 DeckScript 调用大模型（deckscript/history/llm/）">调用记录</button>
+      </div>
+      <label class="dsh-f" title="按文件类型筛选（仅“按文件”视图）">类型<select id="dshType"><option value="">全部类型</option><option value="b">b 提示词</option><option value="c">c 内容（AI 生成）</option><option value="llm">调用记录</option></select></label>
+      <label class="dsh-f">场景<select id="dshScenario"><option value="">全部场景</option></select></label>
+      <label class="dsh-f" title="c 状态（仅“按生成 / 按文件”视图）">c 状态<select id="dshCStatus"><option value="">全部状态</option><option value="none">未生成</option><option value="unsaved">已生成未保存</option><option value="saved">已保存</option></select></label>
+      <label class="dsh-f">时间<select id="dshRange"><option value="all">全部</option><option value="recent5">最近 5 条</option><option value="day1">最近 1 天</option><option value="week7">最近 1 周</option></select></label>
+      <input type="text" class="dsh-search" id="dshSearch" placeholder="搜索文件名 / 场景 / 源文件 / 模型名" autocomplete="off" />
+      <button type="button" class="ds-btn" id="dshClear" title="清空筛选与搜索">清空</button>
+      <span class="fw-spacer"></span>
+      <span class="ds-muted dsh-count" id="dshCount"></span>
+    </div>
+    <div class="dsh-body">
+      <div class="dsh-panel dsh-list-panel">
+        <div class="dsh-head"><span id="dshListTitle">按生成</span><span class="dsh-head-count" id="dshListCount"></span></div>
+        <div class="dsh-list" id="dshList"><div class="opt-placeholder">加载中…</div></div>
+        <div class="dsh-pager" id="dshPager"></div>
+      </div>
+      <div class="dsh-panel dsh-preview-panel">
+        <div class="dsh-head">
+          <span>预览</span><span class="dsh-head-name" id="dshPreviewName"></span>
+          <span class="fw-spacer"></span>
+          <button type="button" class="ds-btn" id="dshCopy" disabled title="复制当前文件全文">复制全文</button>
+          <button type="button" class="ds-btn" id="dshAsSource" disabled title="把该 b / c 文件加入页签① 的“源文件（a）”，并切到页签①">作为源 a 再生成</button>
+          <button type="button" class="ds-btn" id="dshReuse" disabled title="回填页签① 的场景 + 本次覆盖 + 运行选项（源文件请重新勾选）">复用本次配置</button>
+          <button type="button" class="ds-btn" id="dshSaveC" hidden title="c 已生成但还没保存：写入 vcsop/deckscript/history/c/&lt;本次生成&gt;/，并回写生成记录">保存 c.md</button>
+          <button type="button" class="ds-btn" id="dshOpenFolder" disabled title="在运行服务的电脑上打开所在文件夹">打开所在文件夹</button>
+          <button type="button" class="ds-btn dsh-danger" id="dshArchive" disabled title="记录 + 其 b / c 文件夹 + 调用记录一起移到 backups/deckscript/history/（两次确认，不直接删除）">移到 backups</button>
+        </div>
+        <div class="dsh-meta" id="dshMeta" hidden></div>
+        <div class="dsh-file-tabs" id="dshFileTabs" hidden></div>
+        <div class="dsh-preview-body">
+          <div class="md-preview-content dsh-md" id="dshContent"><div class="opt-placeholder">点击左侧记录查看内容</div></div>
+          <div class="ds-preview-side"><div class="ds-toc-head">目录</div><div class="ds-toc" id="dshToc"></div></div>
+        </div>
+        <div class="dsh-path-row" id="dshPathRow" hidden><span class="dsh-path" id="dshPath"></span></div>
+      </div>
+    </div>
+  </div>
+
+    <!-- ========== 页签 ③：面向对象场景库 ========== -->
   <div class="ds-page ds-library-page" id="dsPageLibrary" hidden>
     <div class="library-filters" id="dsFilters">
       <button type="button" class="ds-btn primary" id="dsNewScenario">新建场景</button>
@@ -185,7 +232,7 @@
     <div class="ds-library" id="dsLibrary"><div class="empty-state">正在加载场景…</div></div>
   </div>
 
-  <!-- 2026-12-27 第 9 批后追加（Q11-3）：生成按钮行，位于固定信息栏的上一行（同 Optimization 的 .opt-ops-bar）；左侧是生成 / 保存提示（预览折叠时也可见） -->
+<!-- 2026-12-27 第 9 批后追加（Q11-3）：生成按钮行，位于固定信息栏的上一行（同 Optimization 的 .opt-ops-bar）；左侧是生成 / 保存提示（预览折叠时也可见） -->
   <div class="ds-ops-bar" id="dsOpsBar">
     <span class="ds-ops-msg" id="dsOpsMsg"></span>
     <span class="fw-spacer"></span>

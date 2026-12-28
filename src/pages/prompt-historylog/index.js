@@ -22,6 +22,7 @@ var state = {
   currentPage: 1,
   pageSize: 0,
   mode: 'name',
+  source: '',          // 2026-12-28 第 13 批（3.6）：来源筛选 builder/prompt/deck/a/llm；'' = 全部
   q: '',
   types: { md: true, json: true },
   selectedFile: null,
@@ -45,8 +46,11 @@ function typesParam() {
 }
 
 function query(page, size) {
-  return listHistoryLog(page, size, { mode: state.mode, q: state.q, types: typesParam() });
+  return listHistoryLog(page, size, { mode: state.mode, q: state.q, types: typesParam(), source: state.source });
 }
+
+function itemKey(f) { return f.path || f.name; }
+function baseName(p) { return String(p || '').split('/').pop(); }
 
 function needsText() { return state.mode === 'name' || state.mode === 'title'; }
 
@@ -83,7 +87,7 @@ function loadHistoryLog(page) {
       var totalPages = Math.max(1, data.totalPages || 1);
       if (state.currentPage > totalPages) { loadHistoryLog(totalPages); return; }
       if (state.knownNames === null) state.knownNames = new Set();
-      (data.files || []).forEach(function(f) { state.knownNames.add(f.name); });
+      (data.files || []).forEach(function(f) { state.knownNames.add(itemKey(f)); });
       renderFileList(data.files || [], state, loadFileContent, exportFile, deliverFile);
       renderPagination(state.currentPage, totalPages, onPageClick);
       document.getElementById('listCount').textContent = '共 ' + (data.total || 0) + ' 条';
@@ -109,8 +113,8 @@ function refreshFromMessage() {
       if (!initialized) state.knownNames = new Set();
       var fresh = [];
       (first.files || []).forEach(function(f) {
-        if (initialized && !state.knownNames.has(f.name)) fresh.push(f.name);
-        state.knownNames.add(f.name);
+        if (initialized && !state.knownNames.has(itemKey(f))) fresh.push(itemKey(f));
+        state.knownNames.add(itemKey(f));
       });
       if (fresh.length) {
         fresh.forEach(function(n) { state.newFiles.add(n); });
@@ -145,8 +149,9 @@ function onTocClick(e) {
   handleTocClick(e, state.hlTocHeadings);
 }
 
-function exportFile(fileName) {
-  fetchHistoryLogFile(fileName)
+function exportFile(key) {
+  var fileName = baseName(key);
+  fetchHistoryLogFile(key)
     .then(function(data) {
       var blob = new Blob([data.content || ''], {type: 'text/plain;charset=utf-8'});
       var url = URL.createObjectURL(blob);
@@ -209,6 +214,8 @@ function deliverFile(fileName) {
 // ========== 搜索 ==========
 function doSearch() {
   state.mode = document.getElementById('searchMode').value;
+  var srcSel = document.getElementById('sourceMode');
+  state.source = srcSel ? srcSel.value : '';
   state.q = needsText() ? (document.getElementById('searchInput').value || '').trim() : '';
   state.types.md = document.getElementById('typeMd').checked;
   state.types.json = document.getElementById('typeJson').checked;
@@ -218,9 +225,11 @@ function doSearch() {
 
 function clearSearch() {
   state.mode = 'name';
+  state.source = '';
   state.q = '';
   state.types = { md: true, json: true };
   document.getElementById('searchMode').value = 'name';
+  if (document.getElementById('sourceMode')) document.getElementById('sourceMode').value = '';
   document.getElementById('searchInput').value = '';
   document.getElementById('typeMd').checked = true;
   document.getElementById('typeJson').checked = true;
@@ -240,6 +249,7 @@ document.getElementById('searchInput').addEventListener('keydown', function(e) {
 });
 document.getElementById('typeMd').addEventListener('change', doSearch);
 document.getElementById('typeJson').addEventListener('change', doSearch);
+if (document.getElementById('sourceMode')) document.getElementById('sourceMode').addEventListener('change', doSearch);
 document.getElementById('searchBtn').addEventListener('click', doSearch);
 document.getElementById('clearSearchBtn').addEventListener('click', clearSearch);
 document.getElementById('hlTocContent').addEventListener('click', onTocClick);

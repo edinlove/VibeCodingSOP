@@ -3,7 +3,7 @@
 // 输出（b）：POST /api/deckscript/generate，写 <面向对象脚本工作目录>/<a基名>-面向对象-<场景id>-<YYYYMMDD-HHmmss>.md。
 // VCSOP 不调用大模型：b 交给大模型生成面向对象内容脚本 c（c 是阶段 C 的输入）。
 import { S, POLICY_FIELDS, POLICY_GROUPS, OV_LABELS, POLICY_TEXT_KEYS, scenarioDefault, $, esc, toast, postJson, splitLines, extOf, baseName, formatStampDate, copyText, EMBED_EXTS, currentScenario, sourceLabel } from './state.js';
-import { updateStats, loadTree } from './tree.js';
+import { updateStats, loadTree, loadTempTree, renderTree, renderSelectedList } from './tree.js';
 // 2026-12-28 第 11 批（4C）：删除“目标模型”（src/core/modelHint.js 已删除），只有“文本模型”
 // 2026-12-27 第 9 批（D-2）：调用大模型生成 c（多份 b 逐段生成 + 合并调用，只合并不改写；Slide 解析只提示）
 import { fetchLlmStatus, fillAccountSelect, bindAccountSelect, llmStateText, accountLabel, buildCStages, runStages, fillActualModel, checkGenerationInfo, fmtChars as llmChars } from '../../core/llmRun.js';
@@ -361,7 +361,8 @@ export function updateGenStats() {
   // 2026-12-28 第 11 批（2A）：显示“学术讲座（覆盖 2）”
   if (sc) { const n = overrideCount(); sc.textContent = (S.scenarioId ? ((currentScenario() || {}).name || S.scenarioId) : '自定义') + (n ? '（覆盖 ' + n + '）' : ''); sc.title = n ? '本次覆盖 ' + n + ' 项：' + overrideLabels().join('、') : ''; }
   const g = $('dsGenerate');
-  if (g && !g.dataset.busy) g.title = n ? ('组装面向对象内容提示词 b（' + n + ' 份源脚本 a）并保存到工作目录；VCSOP 不调用大模型，b 交给大模型生成面向对象内容脚本 c') : '请先在上方工作目录中勾选全量内容脚本 a';
+  // 2026-12-28 第 12 批（3.3）：b 写到 deckscript/history/b/<runId>/（生成记录 ③），不再写工作目录
+  if (g && !g.dataset.busy) g.title = n ? ('组装面向对象内容提示词 b（' + n + ' 份源脚本 a）并保存到“生成记录”（vcsop/deckscript/history/b/）；VCSOP 不调用大模型，b 交给大模型生成面向对象内容脚本 c') : '请先在上方工作目录中勾选全量内容脚本 a';
 }
 
 // ---------- 请求 ----------
@@ -428,6 +429,8 @@ export async function saveGenerate() {
     if (res.blocked) { renderPreview(res); toast('有阻断问题，未写入：' + res.diagnostics.filter(d => d.severity === 'error').map(d => d.message).join('；'), 5000); return; }
     S.lastOutDir = res.outDir || '';
     S.lastFiles = res.files || [];
+    // 2026-12-28 第 12 批（3.5）：“保存 c.md”带上本次 runId，服务端回写 history/runs/<runId>.json 的 c
+    S.lastRunId = res.runId || '';
     const names = S.lastFiles.map(f => f.name + (f.exportPath ? '（含 exports 副本）' : ''));
     toast('已保存 ' + S.lastFiles.length + ' 个文件到 ' + (res.outDir || '') + '：' + names.join('、'), 6000);
     setPreviewMsg('已保存：' + S.lastFiles.map(f => f.name).join('、') + ' → ' + res.outDir);
@@ -508,7 +511,7 @@ export function renderPreview(res, keepMsg) {
   copyBtn.disabled = saveBtn.disabled;
   // 2026-12-27 第 9 批后追加（Q11-5）：生成后预览保持展开（不自动折叠），生成按钮行左侧显示本次结果概要
   if (!keepMsg) setPreviewMsg((res.files || []).length
-    ? '已生成 ' + res.files.length + ' 个 b 文件 · 共 ' + fmtCount(res.totalChars || 0) + '（未保存；点“保存到工作目录”才写入）'
+    ? '已生成 ' + res.files.length + ' 个 b 文件 · 共 ' + fmtCount(res.totalChars || 0) + '（未保存；点“保存到生成记录”才写入）'
     : '未生成 b：有阻断问题，请先按上方诊断修改', !!res.blocked);
   renderFile(0);
   updateLlmControls();
@@ -532,6 +535,12 @@ function renderFile(idx) {
   }
   S.previewIdx = idx;
   renderMarkdown(content, f.content);
+  renderToc(content, toc);
+  content.scrollTop = 0;
+}
+// 2026-12-28 第 12 批（3.4）：目录渲染抽出，生成记录页签预览复用（renderMarkdown 渲染后的 h1–h4）
+export function renderToc(content, toc) {
+  if (!content || !toc) return;
   const heads = Array.from(content.querySelectorAll('h1, h2, h3, h4'));
   toc.innerHTML = heads.length ? '<ul>' + heads.map(h => '<li style="padding-left:' + ((Math.max(1, Number(h.tagName.slice(1))) - 1) * 10) + 'px"><a href="#" data-toc-id="' + h.id + '">' + esc(h.textContent.trim()) + '</a></li>').join('') + '</ul>' : '<div class="opt-placeholder">暂无标题</div>';
   toc.querySelectorAll('a[data-toc-id]').forEach(a => a.addEventListener('click', e => {
@@ -539,7 +548,6 @@ function renderFile(idx) {
     const t = document.getElementById(a.dataset.tocId);
     if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }));
-  content.scrollTop = 0;
 }
 function sanitize(root) {
   root.querySelectorAll('script, style, iframe, object, embed, form, link, meta').forEach(n => n.remove());
@@ -554,7 +562,7 @@ function sanitize(root) {
   return root;
 }
 // 与“Markdown预览”一致：marked 渲染 + 点击标题折叠/展开
-function renderMarkdown(box, text) {
+export function renderMarkdown(box, text) {
   if (typeof globalThis.marked !== 'undefined' && globalThis.marked.parse) {
     box.innerHTML = String(globalThis.marked.parse(text, { gfm: true, breaks: false }));
     sanitize(box);
@@ -628,7 +636,8 @@ export function copyCurrent() {
   copyText(f.content, '已复制全文：' + f.name + '（' + f.content.length + ' 字符）');
 }
 export async function openOutFolder() {
-  const p = S.lastOutDir || (S.dirInfo && S.dirInfo.root) || S.treeRoot;
+  // 2026-12-28 第 12 批：默认打开生成记录 b 目录（不是工作目录）
+  const p = S.lastOutDir || (S.dirInfo && S.dirInfo.historyDir) || '';
   if (!p) return;
   try {
     const r = await postJson('/api/dialog/reveal', { path: p });
@@ -730,7 +739,7 @@ export function closeLlmBox() {
   const pre = $('dsLlmText'); if (pre) pre.textContent = '';
   ['dsLlmProg', 'dsLlmInfo', 'dsLlmDiag'].forEach(id => { const el = $(id); if (el) { el.textContent = ''; el.innerHTML = ''; } });
   ['dsLlmStop', 'dsLlmRetry', 'dsLlmRetryFail'].forEach(id => { const el = $(id); if (el) el.hidden = true; });
-  const save = $('dsLlmSaveC'); if (save) { save.disabled = true; save.textContent = '保存 c.md 到工作目录'; }
+  const save = $('dsLlmSaveC'); if (save) { save.disabled = true; save.textContent = '保存 c.md 到生成记录'; }
   updateLlmControls();
 }
 async function parseForSlide(text) {
@@ -762,11 +771,15 @@ async function startLlmC(opts) {
   let startAt = 0, prev = [];
   if (retry && llm && llm.failedAt >= 0 && llm.results && llm.results.length) { startAt = llm.failedAt; prev = llm.results.slice(0, startAt); }
   const ctrl = new AbortController();
-  llm = { ctrl, running: true, stages, results: prev, text: startAt ? (prev[startAt - 1] || {}).text || '' : '', model: '', status: 'running', startedAt: Date.now(), failedAt: -1, saved: null, error: '', slide: null };
+  // 2026-12-28 第 12 批（3.5）：记下账户与请求模型，保存 c.md 时写进 history/runs/<runId>.json（c.account / requestedModel）
+  const selAcc = llmStatus && llmStatus.accounts ? llmStatus.accounts.find(a => a.id === $('dsLlmAccount').value) : null;
+  llm = { ctrl, running: true, stages, results: prev, text: startAt ? (prev[startAt - 1] || {}).text || '' : '', model: '', status: 'running', startedAt: Date.now(), failedAt: -1, saved: null, error: '', slide: null,
+    account: selAcc ? { id: String(selAcc.id || ''), name: String(selAcc.name || '') } : null,
+    requestedModel: selAcc && selAcc.settings ? String(selAcc.settings.model || '') : '' };
   $('dsLlmBox').hidden = false;
   $('dsLlmText').textContent = llm.text; llmDiagHtml('');
   $('dsLlmStop').hidden = false; $('dsLlmRetry').hidden = true; $('dsLlmRetryFail').hidden = true;
-  $('dsLlmSaveC').disabled = true; $('dsLlmSaveC').textContent = '保存 c.md 到工作目录';
+  $('dsLlmSaveC').disabled = true; $('dsLlmSaveC').textContent = '保存 c.md 到生成记录';
   llmInfo(startAt ? '从第 ' + (startAt + 1) + ' 段重试（前 ' + startAt + ' 段已保留）' : '');
   tickLlm();
   updateLlmControls();
@@ -826,15 +839,17 @@ async function saveLlmC() {
     // 文件名用源脚本 a 的基名（如“讲座底稿-面向对象内容-<时间>.md”），没有源时退回 b 的基名
     const src0 = selectedSources()[0];
     const base = (src0 && src0[0] ? baseName(src0[0]).replace(/\.[^.]+$/, '') : '') || (S.preview && S.preview.base) || '未命名';
-    const r = await postJson('/api/deckscript/output', { kind: 'c', base, content: llm.text, meta: { model: llm.model, records: llm.records || [], source: 'deckscript' } });
+    // 2026-12-28 第 12 批（3.3/3.5）：写 deckscript/history/c/<runId>/，并回写 run.c（账户 / 请求→实际模型 / 状态 / 调用记录 / 保存文件）
+    const r = await postJson('/api/deckscript/output', { kind: 'c', runId: S.lastRunId || '', base, content: llm.text,
+      meta: { model: llm.model, records: llm.records || [], source: 'deckscript', account: llm.account, requestedModel: llm.requestedModel, status: llm.status, stages: (llm.stages || []).length } });
     llm.saved = r.file;
-    setPreviewMsg('c.md 已保存：' + r.file.name + ' → ' + r.file.dir + '（可在 Slide 页面选择该文件编译）');
+    setPreviewMsg('c.md 已保存：' + r.file.name + ' → ' + r.file.dir + '（生成记录 ③ 可查看；Slide 页“输入脚本 c”默认目录即此文件夹）');
     toast('c.md 已保存：' + r.file.name + '（' + r.file.dir + '）', 7000);
     btn.textContent = '已保存';
     try { await loadTree(); } catch (_) { /* 刷新文件树失败不影响保存 */ }
   } catch (e) {
     toast('保存 c.md 失败：' + (e.message || e), 7000);
-    btn.textContent = '保存 c.md 到工作目录';
+    btn.textContent = '保存 c.md 到生成记录';
     btn.disabled = false;
   }
 }
@@ -850,4 +865,62 @@ function initLlmC() {
   refreshLlmAccounts();
 }
 export function isLlmRunning() { return !!(llm && llm.running); }
+
+// ---------- 2026-12-28 第 12 批（3.4）：“② 生成记录”的操作钩子 ----------
+// “复用本次配置”：回填场景 + 16 项本次覆盖（原值 rawOverrides）+ 运行选项（篇幅 / 备注 / 时长 / 分段上限 / 输出格式 / JSON 附录）。
+// 源文件不回填（记录里只有路径，可能已移动）；“同时复制到 exports”一律不勾，避免重复副本。返回回填的覆盖项数。
+export function applyRunConfig(run) {
+  if (!run || !run.id) return 0;
+  const scId = String((run.scenario && run.scenario.id) || '');
+  S.policyOv = {};
+  S.scenarioId = scId;
+  const raw = run.rawOverrides && typeof run.rawOverrides === 'object' && !Array.isArray(run.rawOverrides) ? run.rawOverrides : {};
+  POLICY_FIELDS.forEach(f => {
+    if (!Object.prototype.hasOwnProperty.call(raw, f.key) || raw[f.key] == null) return;
+    const v = raw[f.key];
+    S.policyOv[f.key] = Array.isArray(v) ? v.join('\n') : String(v);
+  });
+  const setVal = (id, val) => { const el = $(id); if (!el) return; el.value = val || ''; if (el.value !== (val || '')) el.value = ''; };
+  setVal('dsDepth', raw.depth); setVal('dsNotes', raw.notes);
+  const dur = parseInt(raw.durationMin, 10);
+  setVal('dsDuration', dur > 0 ? String(dur) : '');
+  const o = run.options || {};
+  const mc = $('dsMaxChars');
+  if (mc && o.maxChars) {
+    const m = String(o.maxChars);
+    if (!Array.from(mc.options).some(x => x.value === m)) { const op = document.createElement('option'); op.value = m; op.textContent = m + ' 字符（本次记录）'; mc.appendChild(op); }
+    mc.value = m;
+  }
+  if ($('dsToolFormat')) $('dsToolFormat').value = o.toolFormat === 'pku' ? 'pku' : 'generic';
+  if ($('dsJsonAppendix')) $('dsJsonAppendix').checked = o.jsonAppendix !== false;
+  if ($('dsCopyExports')) $('dsCopyExports').checked = false;
+  renderPolicyGrid(); renderScenarioOptions(); updateGenStats();
+  return Object.keys(S.policyOv).length;
+}
+function findTreeNode(items, path) {
+  for (const it of (items || [])) {
+    if (it.path === path) return it;
+    if (it.children) { const f = findTreeNode(it.children, path); if (f) return f; }
+  }
+  return null;
+}
+// “作为源 a 再生成”：把生成记录里的 b / c 文件加入源选择（切回页签① 由 index.js 处理）。
+// 文件所在目录不是当前工作目录时，以“临时目录”方式打开（同“打开”按钮，不写设置）。
+export async function useAsSource(item) {
+  const dir = String((item && item.dir) || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  const name = String((item && item.name) || '');
+  if (!dir || !name) { toast('该文件没有可用的所在目录（已归档或手工移走）', 5000); return false; }
+  const nrm = p => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  if (nrm(S.treeRoot) !== nrm(dir)) await loadTempTree(dir);
+  let node = findTreeNode(S.treeData, name);
+  if (!node) {
+    node = { name, type: 'file', path: name, abs: dir + '/' + name, size: Number(item.size) || 0 };
+    S.treeData.push(node);
+  }
+  S.selected.set(node.path, { type: 'file', name: node.name, path: node.path, abs: node.abs || (dir + '/' + node.name), size: node.size || 0 });
+  S.srcSel.set(node.path, { on: true, mode: 'auto' });
+  renderTree(); renderSelectedList(); onSelectionChanged();
+  toast('已加入源文件 a：' + name + '\n所在目录按“临时目录”打开（只对本次有效，不修改设置）：' + dir, 6000);
+  return true;
+}
 export { formatStampDate };

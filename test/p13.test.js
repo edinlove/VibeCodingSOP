@@ -192,13 +192,17 @@ test('优化②：vite-plugin-asset-refs 改写四种上下文、注释与不存
 });
 
 // ---------- Bug 1：Slide 输入脚本目录 ----------
-test('Bug 1：/api/config/slide-dir 默认跟随面向对象脚本工作目录，可单独设置、恢复、拒绝不存在目录', async () => {
+test('Bug 1：/api/config/slide-dir 默认跟随 DeckScript 生成的 c 目录（第 12 批 Q18：vcsop/deckscript/history/c/，不随自定义工作目录移动），可单独设置、恢复、拒绝不存在目录', async () => {
   let r = await getJson('/api/config/slide-dir');
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.json.isDefault, true);
   assert.strictEqual(r.json.followsDeckScript, true);
   assert.strictEqual(r.json.exists, true);
-  assert.strictEqual(r.json.root.replace(/\//g, path.sep), path.join(WORK, 'deckscript'));
+  const cHist = path.join(WORK, 'deckscript', 'history', 'c');
+  assert.strictEqual(r.json.root.replace(/\//g, path.sep), cHist);
+  const dd = await getJson('/api/config/deckscript-dir');
+  assert.strictEqual(dd.json.historyRoot, 'deckscript/history', 'deckscript-dir 返回生成记录根（相对数据目录）');
+  assert.strictEqual(dd.json.historyDir.replace(/\//g, path.sep), path.join(WORK, 'deckscript', 'history'), 'deckscript-dir 返回生成记录绝对路径');
   r = await post('/api/config/slide-dir', { path: path.join(TMPROOT, 'no-such-dir-p13') });
   assert.strictEqual(r.status, 400);
   assert.strictEqual(r.json.error, 'TREE_DIR_NOT_FOUND');
@@ -206,17 +210,18 @@ test('Bug 1：/api/config/slide-dir 默认跟随面向对象脚本工作目录�
   const altSlide = path.join(FIX, 'slide-alt');
   fs.mkdirSync(altDs, { recursive: true });
   fs.mkdirSync(altSlide, { recursive: true });
-  // 先改面向对象脚本目录：Slide 仍跟随
+  // 改面向对象脚本目录（源 a）：Slide 默认目录仍在固定的 deckscript/history/c
   assert.strictEqual((await post('/api/config/deckscript-dir', { path: altDs })).status, 200);
   r = await getJson('/api/config/slide-dir');
   assert.strictEqual(r.json.isDefault, true);
-  assert.strictEqual(r.json.root.replace(/\//g, path.sep), altDs);
+  assert.strictEqual(r.json.root.replace(/\//g, path.sep), cHist, '生成记录固定在数据目录，不随 deckScriptDir 移动');
+  assert.strictEqual(r.json.defaultRoot.replace(/\//g, path.sep), cHist);
   // 单独设置 Slide 目录
   r = await post('/api/config/slide-dir', { path: altSlide });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.json.isDefault, false);
   assert.strictEqual(r.json.followsDeckScript, false);
-  assert.strictEqual(r.json.defaultRoot.replace(/\//g, path.sep), altDs, 'defaultRoot = 面向对象脚本工作目录');
+  assert.strictEqual(r.json.defaultRoot.replace(/\//g, path.sep), cHist, 'defaultRoot = DeckScript 生成的 c 目录');
   assert.strictEqual(JSON.parse(fs.readFileSync(process.env.MD2MIND_CONFIG_FILE, 'utf8')).slideScriptDir, altSlide);
   assert.strictEqual(JSON.parse(fs.readFileSync(process.env.MD2MIND_CONFIG_FILE, 'utf8')).deckScriptDir, altDs, '不改面向对象脚本目录');
   const t = await getJson('/api/files/tree?root=slide');
@@ -225,11 +230,11 @@ test('Bug 1：/api/config/slide-dir 默认跟随面向对象脚本工作目录�
   assert.strictEqual(t.json.root.replace(/\//g, path.sep), altSlide);
   // 直接函数读取（Slide 页“设为默认”同样走这个根）
   assert.strictEqual(slideScriptRoot().root, altSlide);
-  // 恢复默认 = 跟随面向对象脚本工作目录
+  // 恢复默认 = 跟随 DeckScript 生成的 c 目录
   r = await post('/api/config/slide-dir', { path: '' });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.json.isDefault, true);
-  assert.strictEqual(r.json.root.replace(/\//g, path.sep), altDs);
+  assert.strictEqual(r.json.root.replace(/\//g, path.sep), cHist);
   assert.strictEqual(JSON.parse(fs.readFileSync(process.env.MD2MIND_CONFIG_FILE, 'utf8')).slideScriptDir, undefined);
   assert.strictEqual(slideScriptInfo().followsDeckScript, true);
   r = await post('/api/config/slide-dir', { path: 'x\u0000y' });
@@ -354,7 +359,7 @@ test('批次1 ②：DeckScript 页签① 分为 #dsTop（工作目录+配置）�
   assert.match(css, /#dsPageEditor:has\(> \.ds-preview\.is-expanded:not\(\[hidden\]\)\) > #dsTop \{ flex: 1 1 0; \}/, '预览展开时上半区与预览 1:1（2026-12-27 第 9 批后 Q11-4）');
   assert.match(css, /\.opt-footer\.ds-footer \{[^}]*position: fixed/, '状态行与生成按钮固定在底部');
   assert.match(css, /\.ds-preview-head \.settings-close-btn \{/, 'settings-close-btn 样式');
-  assert.match(html, /styles\/deckscript\.css\?v=2026122804/, 'deckscript.css 改后 ?v= 已更新');
+  assert.match(html, /styles\/deckscript\.css\?v=2026122807/, 'deckscript.css 改后 ?v= 已更新');
 });
 test('批次1 ②：renderPreview 不再 scrollIntoView；展开/折叠/关闭/标题行点击/Esc 行为同 Optimization', () => {
   const js = read('src/pages/deckscript/editor.js');

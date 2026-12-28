@@ -23,7 +23,8 @@ function renderPathRow() {
   let f = '', fc = '';
   if (S.dirMode === 'temp') { f = '临时目录（仅本次使用）'; fc = 'is-temp'; }
   else if (info && !info.isDefault) { f = '设置中配置'; fc = 'is-config'; }
-  else { f = info && info.followsDeckScript ? '默认（跟随面向对象脚本工作目录）' : '默认目录'; fc = 'is-default'; }
+  // 2026-12-28 第 13 批（Q18 核对）：默认 = 跟随 DeckScript“生成记录”里手动保存的 c（deckscript/history/c/）
+  else { f = info && info.followsDeckScript ? '默认（跟随 DeckScript 生成记录 c）' : '默认目录'; fc = 'is-default'; }
   flag.textContent = f; flag.className = 'ds-path-flag ' + fc;
 }
 function norm(p) { return String(p || '').replace(/\\/g, '/'); }

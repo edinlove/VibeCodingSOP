@@ -261,10 +261,12 @@ test('deckScript 读取源脚本：md/html/pdf、穿越拒绝、缺失 404、5 M
     assert.strictEqual(r.status, 413);
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
 });
-test('deckScript 生成：dryRun 预览、落盘不覆盖、exports 副本、无源不写', async () => {
+test('deckScript 生成：dryRun 预览、落盘到 history/b/<runId>、run 记录、exports 副本、无源不写', async () => {
   const dir = path.join(TMPROOT, 'ds-gen-' + Date.now());
   srcFile(dir, '讲座底稿.md', '# 背景\n这是全量内容脚本。\n## 方法\n方法正文');
-  const outDir = path.join(WORK, 'deckscript');
+  // 2026-12-28 第 12 批（3.2/3.3）：b 不再写工作目录，固定写 <数据目录>/vcsop/deckscript/history/b/<runId>/
+  const outDir = path.join(WORK, 'deckscript', 'history', 'b');
+  const runsDir = path.join(WORK, 'deckscript', 'history', 'runs');
   try {
     let r = await post('/api/deckscript/generate', { dryRun: true, scenarioId: 'academic-lecture', sources: [{ dir, rel: '讲座底稿.md' }], options: { stamp: '20260102-030405' } });
     assert.strictEqual(r.status, 200);
@@ -279,15 +281,32 @@ test('deckScript 生成：dryRun 预览、落盘不覆盖、exports 副本、无
     assert.strictEqual(r.json.dryRun, false);
     const p1 = r.json.files[0].path.replace(/\//g, path.sep);
     assert.ok(fs.existsSync(p1));
-    assert.ok(p1.startsWith(outDir + path.sep));
+    const runId1 = r.json.runId;
+    assert.ok(runId1 && /^20260102-030405-[0-9a-f]{6}$/.test(runId1), 'runId = stamp + 6 位随机');
+    assert.strictEqual(p1, path.join(outDir, runId1, r.json.files[0].name));
+    assert.ok(!fs.existsSync(path.join(WORK, 'deckscript', r.json.files[0].name)), '工作目录根不再出现 b');
+    const run1 = JSON.parse(fs.readFileSync(path.join(runsDir, runId1 + '.json'), 'utf8'));
+    assert.strictEqual(run1.id, runId1);
+    assert.strictEqual(run1.scenario.id, 'academic-lecture');
+    assert.strictEqual(run1.sources[0].name, '讲座底稿.md');
+    assert.match(run1.sources[0].dir, /ds-gen-/);
+    assert.strictEqual(run1.outputs.length, 1);
+    assert.strictEqual(run1.outputs[0].sha256.length, 64);
+    assert.strictEqual(run1.c, null);
     r = await post('/api/deckscript/generate', { scenarioId: 'academic-lecture', sources: [{ dir, rel: '讲座底稿.md' }], options: { stamp: '20260102-030405' } });
-    assert.match(r.json.files[0].name, /-2\.md$/, '同名不覆盖');
+    assert.strictEqual(r.json.files[0].name, '讲座底稿-面向对象-academic-lecture-20260102-030405.md', '每次生成独立文件夹，同名不冲突');
+    assert.notStrictEqual(r.json.runId, runId1, '每次生成一个 runId');
     assert.ok(fs.existsSync(p1));
     r = await post('/api/deckscript/generate', { scenario: SRC_SCEN, sources: [{ dir, rel: '讲座底稿.md', mode: 'reference' }], extras: [{ rel: '讲座底稿.md', kind: 'file' }], overrides: { addendum: '补充要求' }, options: { stamp: '20260102-030406', copyToExports: true } });
     assert.strictEqual(r.status, 200);
     assert.ok(r.json.files[0].exportPath.replace(/\//g, path.sep).startsWith(path.join(WORK, 'exports', 'deckscript') + path.sep));
     assert.ok(fs.existsSync(r.json.files[0].exportPath.replace(/\//g, path.sep)));
     assert.match(fs.readFileSync(r.json.files[0].path.replace(/\//g, path.sep), 'utf8'), /补充要求/);
+    const run3 = JSON.parse(fs.readFileSync(path.join(runsDir, r.json.runId + '.json'), 'utf8'));
+    assert.deepStrictEqual(run3.overrides, ['addendum'], '本次覆盖摘要');
+    assert.deepStrictEqual(run3.rawOverrides, { addendum: '补充要求' }, '覆盖原值（复用本次配置）');
+    assert.strictEqual(run3.options.copyToExports, true);
+    assert.ok(run3.outputs[0].exportPath.startsWith('exports/deckscript/'));
     r = await post('/api/deckscript/generate', { scenarioId: 'academic-lecture', sources: [] });
     assert.ok(r.json.diagnostics.some(d => d.code === 'NO_SOURCE'));
     assert.strictEqual(r.json.blocked, true);

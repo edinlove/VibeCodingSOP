@@ -106,9 +106,14 @@ class LlmJobs {
     return job;
   }
   _writeRecord(job) {
-    const hd = this.opts.getHistoryDir ? this.opts.getHistoryDir() : '';
-    if (!hd) return '';
-    const dir = path.join(hd, 'llm');
+    // 2026-12-28 第 12 批（3.3）：按任务类型分目录——deck-a → historylog/llm、deck-c → deckscript/history/llm、
+    // 测试/试调用 → historylog/trial；由控制器注入 getRecordDir(kind)（返回绝对目录）。
+    let dir = this.opts.getRecordDir ? String(this.opts.getRecordDir(job.kind) || '') : '';
+    if (!dir) {
+      const hd = this.opts.getHistoryDir ? this.opts.getHistoryDir() : '';
+      if (!hd) return '';
+      dir = path.join(hd, 'llm');
+    }
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, stamp(new Date(job.finishedAt || Date.now())) + '-' + accounts.shortName(job.accountName) + '-' + job.id + '.md');
     const u = job.usage || {};

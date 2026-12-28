@@ -774,7 +774,7 @@
             <label>实际路径</label>
             <div class="settings-value" id="settingsDeckScriptDirResolved">加载中...</div>
           </div>
-          <div class="settings-note" id="settingsDeckScriptDirNote">默认 = 数据目录下的 vcsop/deckscript/，生成的“面向对象内容提示词 b”存放在这里。DeckScript 页“面向对象脚本工作目录”首次打开时显示此目录，可在页面上临时“打开”其他文件夹（不改本设置）。场景库固定在数据目录 vcsop/deckscript/scenarios/，三端一致。</div>
+          <div class="settings-note" id="settingsDeckScriptDirNote">默认 = 数据目录下的 vcsop/deckscript/，只放你要交给大模型的全量内容脚本 a（输入）。DeckScript 页“面向对象脚本工作目录”首次打开时显示此目录，可在页面上临时“打开”其他文件夹（不改本设置）。生成的 b / c 不写这里，固定写到数据目录 vcsop/deckscript/history/（runs 记录 / b / c / llm 调用记录，DeckScript 页签“③ 生成记录”查看），不随本设置移动。场景库固定在数据目录 vcsop/deckscript/scenarios/，三端一致。</div>
         </div>
         <!-- 2026-12-27 第 7 轮 Bug 1：Slide 输入脚本（c）默认目录（config.json 的 slideScriptDir；留空 = 跟随上面的“面向对象脚本工作目录”） -->
         <div class="settings-group" id="settingsSlideDir">
@@ -792,7 +792,7 @@
             <label>实际路径</label>
             <div class="settings-value" id="settingsSlideDirResolved">加载中...</div>
           </div>
-          <div class="settings-note" id="settingsSlideDirNote">Slide 页“输入脚本（c）”默认从这里选择 AI 生成的面向对象内容脚本 c.md。留空 = 跟随“面向对象脚本工作目录”（阶段 B 输出目录 vcsop/deckscript/），也可把 c.md 放在 b 旁边一起选。保存在 config.json，网页 / Obsidian / VS Code 共用；Slide 页的“打开”只临时浏览其他文件夹（不改本设置），“设为默认”会把当前目录写到这里。</div>
+          <div class="settings-note" id="settingsSlideDirNote">Slide 页“输入脚本（c）”默认从这里选择 AI 生成的面向对象内容脚本 c.md。留空 = 跟随 DeckScript 生成记录里的 c 目录（数据目录 vcsop/deckscript/history/c/，每个场景一个 c，例如“讲座底稿-面向对象内容-&lt;时间&gt;.md”），在 DeckScript 页签“③ 生成记录”点“保存 c.md”后出现在这里。保存在 config.json，网页 / Obsidian / VS Code 共用；Slide 页的“打开”只临时浏览其他文件夹（不改本设置），“设为默认”会把当前目录写到这里。</div>
         </div>
         <!-- 2026-12-27 第 8 批 D-1/D-4：大模型调用（远程档位 / 分段阈值 / 超时 / 并发），存 accounts.json 顶层 llm（三端唯一真实值） -->
         <div class="settings-group" id="settingsLlm">
@@ -821,7 +821,7 @@
           </div>
           <div class="settings-field">
             <button class="settings-btn settings-btn-primary" id="settingsLlmSaveBtn">保存调用设置</button>
-            <span class="settings-note" style="margin:0" id="settingsLlmNote">账户与 Key 在工具栏 → 设置 → “大模型API” → 文本处理 配置；调用记录写入 &lt;数据目录&gt;/vcsop/historylog/llm/（最近 50 条，不含 Key）。</span>
+        <span class="settings-note" style="margin:0" id="settingsLlmNote">账户与 Key 在工具栏 → 设置 → “大模型API” → 文本处理 配置；调用记录按用途分目录（最近 50 条，不含 Key）：Prompt 页 → &lt;数据目录&gt;/vcsop/historylog/llm/，DeckScript 生成 c → &lt;数据目录&gt;/vcsop/deckscript/history/llm/，测试连接 / 试调用 → &lt;数据目录&gt;/vcsop/historylog/trial/。</span>
           </div>
         </div>
         <!-- 2026-12-26 plab 一期：Paulolab 知识库（vault 目录 / 站点名称存数据目录 vcsop/plab/plab.json，三端唯一真实值 R8 A） -->
@@ -1106,7 +1106,7 @@
             <span class="settings-note" style="margin:0" data-el="chatInfo"></span>
           </div>
           <pre class="v2m-llm-out" data-el="chatOut" hidden></pre>
-          <div class="v2m-api-sub">最近调用（记录：&lt;数据目录&gt;/vcsop/historylog/llm/）</div>
+        <div class="v2m-api-sub">最近调用（记录：Prompt → &lt;数据目录&gt;/vcsop/historylog/llm/；DeckScript → vcsop/deckscript/history/llm/；测试 / 试调用 → vcsop/historylog/trial/）</div>
           <div class="v2m-llm-jobs" data-el="jobs">-</div>
         </div>
         <div data-el="asrBody">

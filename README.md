@@ -72,7 +72,7 @@ npm run build:release
 > **2026-12-24 文件系统/系统服务分离（已实施，测试 193/193）**：代码在项目根（宿主入口 `hosts/`：server.js、extension.js、obsidian/）；**内置种子只读放在 `seeds/`**（`seeds/library/`、`seeds/frameworks/`，随 Git 与插件包发布）；**用户数据全部放在 `<数据目录>/vcsop/`**（`todos/ library/ frameworks/ historylog/ exports/ backups/ logs/ seed.json`，三端统一，不进 Git）。数据根布局、每个配置值存在哪个文件（seed.json / meta.json / framework.json / framework-config.json / promptTemplateConfig.json / promptTemplateLibrary.json）以及来源徽标判定，见 [框架与模板配置来源维护说明](./docs/VCSOP-框架与模板配置来源维护说明.md)。下文凡出现 `prompt/`、`todo/`、`templates/frameworks/`、根目录 `library/` 等旧路径，均为历史记录，现行为准以本文「文件系统与系统服务分离」节为准。
 
 > 本文是构建、打包、部署与数据存储的**唯一维护入口**。以后凡改动构建命令、端口、数据目录、备份策略，都请同步更新本文（最常用的命令集中在顶部「常用命令」）。英文版 [README-EN.md](./README-EN.md) 可能滞后，以本文为准。
-**当前进度（2026-12-28 第 11 批后）：** 版本 1.0.34（`package.json`）；服务端口 14729；全量自动测试 **397 项 / 34 个文件通过**（`npm test` 含 `frontend-build`，397/397、退出 0，日志 `tmp/d11-full3.txt`）；`build` / `build:vscode` / `build:obsidian` / `check:package-assets`（224 个必需文件）均通过。已完成 plab（含二期维护工具“生成合集目录 / 重复检查”）、voice2md 整合、框架独立页、DeckScript / Slide 阶段 B/C 主体（含 Slide 分组树、按字段编辑、来源模型徽标）、文本模型接入与“调用大模型生成”（第 8/9 批）、DeckScript 配置区（第 11 批：删除“目标模型”、16 项“场景默认 + 本次覆盖”、场景包选择）、性能优化（经典脚本 defer + `?v=` 缓存、小图标内联、根节点首屏直出、网格首帧、面板/设置页懒加载与 iframe 预取、watch 空重建修复与构建锁）。剩余任务与取消项见 [VCSOP-剩余开发计划整理（2026-12-27）](./VCSOP-剩余开发计划整理（2026-12-27）.md)；DeckScript 生成记录与模型选择见 [VCSOP-DeckScript生成记录与模型选择方案](./VCSOP-DeckScript生成记录与模型选择方案（待决策，未实施）.md)（第 11 批已实施，第 12/13 批待实施）；批次记录见 [VCSOP-三项需求方案](./VCSOP-三项需求方案（待决策，未实施）.md) 与 `AGENTS.md`。三宿主（网页 / Obsidian / VS Code）与 Mac 的正式验收、Git 提交与发布仍未做（未提交、未发布）。[VCSOP 当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md) 写于 2026-12-22，其中“Mac B1 门槛 / B1 → D4 → D5”路线已过时，仅作历史记录保留。
+**当前进度（2026-12-28 第 13 批后）：** 版本 1.0.35（`package.json`）；服务端口 14729；全量自动测试 **409 项 / 36 个文件通过**（`npm test` 含 `frontend-build`，409/409、退出 0，日志 `tmp/d13-test2.log`；VSIX 1.0.35 396 文件 13053.1 KB）；`build` / `build:vscode` / `build:obsidian` / `check:package-assets`（224 个必需文件）均通过。已完成 plab（含二期维护工具“生成合集目录 / 重复检查”）、voice2md 整合、框架独立页、DeckScript / Slide 阶段 B/C 主体（含 Slide 分组树、按字段编辑、来源模型徽标）、文本模型接入与“调用大模型生成”（第 8/9 批）、DeckScript 配置区（第 11 批：删除“目标模型”、16 项“场景默认 + 本次覆盖”、场景包选择）、DeckScript 生成记录（第 12 批：`deckscript/history/` 路径分区、run 记录、“③ 生成记录”页签）、性能优化（经典脚本 defer + `?v=` 缓存、小图标内联、根节点首屏直出、网格首帧、面板/设置页懒加载与 iframe 预取、watch 空重建修复与构建锁）。剩余任务与取消项见 [VCSOP-剩余开发计划整理（2026-12-27）](./VCSOP-剩余开发计划整理（2026-12-27）.md)；DeckScript 生成记录与模型选择见 [VCSOP-DeckScript生成记录与模型选择方案](./VCSOP-DeckScript生成记录与模型选择方案（待决策，未实施）.md)（第 11、12 批已实施，第 13 批待实施）；批次记录见 [VCSOP-三项需求方案](./VCSOP-三项需求方案（待决策，未实施）.md) 与 `AGENTS.md`。三宿主（网页 / Obsidian / VS Code）与 Mac 的正式验收、Git 提交与发布仍未做（未提交、未发布）。[VCSOP 当前状态与后续开发路线](./VCSOP-当前状态与后续开发路线.md) 写于 2026-12-22，其中“Mac B1 门槛 / B1 → D4 → D5”路线已过时，仅作历史记录保留。
 
 
 ## 文件系统与系统服务分离（2026-12-24 起）
@@ -233,7 +233,7 @@ npm run serve:dist:watch   # 推荐：构建 dist 后启动（端口 14729），
 | `npm run build:vscode` | **插件打包**：先自动构建前端，再把 `dist/` 平铺进 `.vsix` | `release/vibecodingsop-{version}.vsix` |
 | `npm run build:obsidian` | 插件打包：先自动构建前端，再生成 Obsidian 插件目录 | `release/vibecodingsop/` |
 | `npm run build:release` | 两个插件依次打包（各自自动构建前端） | 同上 |
-| `npm test` | Node test，**34 个文件**（parser、server、vcsop-data、deck-framework、framework-instantiate、attach、package-assets、library-defaults、framework-modal、optimization-layout、obsidian-lifecycle，以及之后各阶段新增的 slide*、deckscript*、plab、voice2md、llm、deck-llm、deckscript-layout、deckscript-config、panel-lazy、boot-*、slide-fields、slide-groups、m3-source 等，完整清单以 `package.json` 的 `scripts.test` 为准），最新 **397 项**。历史：2026-12-22 为 133 项 / 10 个文件（当时本机 133/133、退出 0）；Node26/CRLF 兼容测试已修。不要只写目录名 `node --test test` | 无 |
+| `npm test` | Node test，**36 个文件**（parser、server、vcsop-data、deck-framework、framework-instantiate、attach、package-assets、library-defaults、framework-modal、optimization-layout、obsidian-lifecycle，以及之后各阶段新增的 slide*、deckscript*、plab、voice2md、llm、deck-llm、deckscript-layout、deckscript-config、deckscript-history、panel-lazy、boot-*、slide-fields、slide-groups、m3-source 等，完整清单以 `package.json` 的 `scripts.test` 为准），最新 **409 项**（2026-12-28 第 12 批后）。历史：2026-12-22 为 133 项 / 10 个文件（当时本机 133/133、退出 0）；Node26/CRLF 兼容测试已修。不要只写目录名 `node --test test` | 无 |
 | `npm run check:package-assets` | 逐项检查 Library 配置/库/引用模板、框架资产、宿主补齐模块 | 无；可指定 `--report=tmp/...json` |
 | `npm run check:obsidian-assets` | 检查已构建 `release/vibecodingsop/` 的必需文件，不只看目录是否存在 | 报告 `tmp/package-assets-obsidian.json` |
 
@@ -503,7 +503,7 @@ node scripts/vcsop-data.js rollback --backup <目标目录>/.migrate-backup-<时
 
 ## 自动测试
 
-当前：`npm test`（`package.json` 的 `scripts.test` 显式列出 34 个测试文件，**397 项**，2026-12-28 第 11 批后全过）。PowerShell（本机）：
+当前：`npm test`（`package.json` 的 `scripts.test` 显式列出 36 个测试文件，**409 项**，2026-12-28 第 13 批后全过）。PowerShell（本机）：
 
 ```powershell
 npm test > tmp/full-test.log 2>&1; "exit=$LASTEXITCODE"   # exit=0 即通过
@@ -529,7 +529,7 @@ test "$rc" -eq 0
 - 2026-12-17 17:09 新增 1 项 parser 用例“旧版 v1 文件（首行无 # 标题）拒绝解析”；2026-12-17 22:20（6C）新增 1 项 server 用例“readProjectConfig：读取 debugLog，容忍注释与坏 JSON”；2026-12-17 23:45（日志方案 A）新增 3 项 server 用例（`/api/log` 写入与 tail 读取、非法/超长 body 与访问日志、5MB 轮转保留 5 份）。**预期基线 75 项**（parser 30、server 26、vcsop-data 19），待 Mac 复测确认。
 - **打开文件修复（2026-12-17，仅改 `index.html`）**：打开旧版 v1 文件（首行无 `# 标题`，如 `todo/A.md`）会被解析器按设计拒绝（Q6B 不兼容旧格式），树带 `parseError` 时 `exportMD()` 必然抛错。原逻辑在该状态下再点“打开/新建”会弹“保存并备份”，点保存必然出现“保存失败: 首行必须是根节点标题…”。现新增 `hasFormatErrors()`：格式错误的树不再弹保存确认，直接打开/新建并提示“已放弃未保存的修改”；`saveFile()`、`saveFileWithBackup()` 入口也先拦截并提示“已禁止保存，请在外部编辑器修复文件格式后重新打开”（2026-12-18 MD 面板编辑已移除，原提示“请在 MD 面板修复格式”已改）。打开坏文件时的提示改为“文件格式有误（常见原因：旧版 v1 文件，或首行不是 # 标题）…”。旧版文件不会自动转换，需要人工用外部编辑器补全首行 `# 标题` 与 vcsop 元数据块。
 - **UI 整改（2026-12-17，改 `index.html`、`styles/main.css`、`table-viewer.html`、`js/parser.js`、`prompt-optimization.html`、`test/parser.test.js`）**：(1) 右侧“正文（Markdown）”模块默认折叠，标题栏有展开/折叠按钮（复用节点配置信息的图标），展开后文本框填满模块，底部不再留空；(2) 节点 meta 去掉 `tags`（旧文件读取时忽略、保存不再写出；模板库 `promptTemplateTags` 不受影响）；(3) 右侧模块外边距 8→4px、内边距 3→2px，间距更紧凑；(4) Table 视图白底输入框/下拉框改黑字，单元格与表头对比度提高，表头文字被截断时鼠标悬停显示完整标题；(5) 去掉 Ctrl+ 快捷键（Ctrl+O/S/Z/Y/Shift+Z/=/−）及快捷键面板对应行，撤销/重做改为画布右下角 ↶/↷ 按钮，Ctrl+点击多选保留；(6) 设置面板扩展 6C 已实施，见下文「设置面板（6C）」。
-- 节点挂载（2026-12-24）新增 `test/attach.test.js`（links 解析/往返/严格校验/上限、`/api/links/check`、对话框接口来源校验、Deck 快照与 md 输出、前端接线），当时 `scripts.test` 为 17 个文件、Windows 全量 205 项；**最新（2026-12-28 第 11 批后，新增 `test/deckscript-config.test.js`）为 34 个文件、全量 397 项 / 397 通过 / fail 0 / 退出码 0**（`npm test`，日志 `tmp/d11-full3.txt`）。三宿主实机 UI 验收（含 Mac 系统对话框权限）待做。
+- 节点挂载（2026-12-24）新增 `test/attach.test.js`（links 解析/往返/严格校验/上限、`/api/links/check`、对话框接口来源校验、Deck 快照与 md 输出、前端接线），当时 `scripts.test` 为 17 个文件、Windows 全量 205 项；**最新（2026-12-28 第 11 批后，新增 `test/deckscript-config.test.js`）为 34 个文件、全量 397 项 / 397 通过 / fail 0 / 退出码 0**（`npm test`，日志 `tmp/d11-full3.txt`）。**第 12 批（2026-12-28）新增 `test/deckscript-history.test.js`（6 项：路径分区 / run 记录 / 未保存 c / 移到 backups / 前端静态 / 前端行为回归）→ 36 个文件、全量 409 项 / 403 通过 / fail 0**（日志 `tmp/d12-test2.log`）。三宿主实机 UI 验收（含 Mac 系统对话框权限）待做。
 - 临时目录全部在 `./tmp/` 下，测试结束自动清理；不会写系统 `/tmp`。运行时的应用日志写到工作目录 `logs/`（见下文「日志」），不属于测试临时产物。
 - B6/B6.1 只改 `index.html` 与 `styles/main.css`；2026-12-17 自动测试修复另改 `scripts/vcsop-data.js` 与 `test/server.test.js` 的 Vary 断言，见 [B 阶段自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。修复后需重新运行测试，前端 R-SYNC-01..14 仍需手工验证。
 

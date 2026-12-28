@@ -1,11 +1,13 @@
 // 2026-12-25 DeckScript 页面入口（deckscript.html → ./src/pages/deckscript/index.js）。
-// 页签 ① 面向对象脚本编辑（工作目录 + 场景配置 + 预览）；页签 ② 面向对象场景库（参考 Library / 框架管理）。
+// 页签 ① 面向对象脚本编辑（工作目录 + 场景配置 + 预览）；页签 ③ 面向对象场景库（参考 Library / 框架管理）。
 // 主页面通过 #deckscriptOverlay 内嵌本页；本页只发消息（DECKSCRIPT_CLOSE），数据全部经 /api/deckscript/* 读写。
 import { S, $, toast, postToParent } from './state.js';
 import { loadDirInfo, loadTree, loadTempTree, setAsDefault } from './tree.js';
 import { initBrowser, openFolderDialog, showBrowser, hideBrowser, isBrowserOpen } from './browser.js';
 import { initEditor, useScenario, closePreview, isPreviewOpen, updateGenStats } from './editor.js';
 import { initLibrary, loadScenarios, isEditOpen, closeEdit } from './library.js';
+// 2026-12-28 第 12 批（3.4）：页签 ② 生成记录（第 13 批前按用户要求放在 ③ 场景库之前）
+import { openHistory, initHistory, reuseConfig, useAsSourceItem } from './history.js';
 import { createFold } from '../../core/ui/fold.js';
 
 // 2026-12-27 第 7 轮 Bug 2：页签①“面向对象脚本工作目录”“面向对象脚本配置”加折叠/展开（同 Prompt 页样式，createFold）
@@ -25,13 +27,19 @@ function initFolds() {
   syncTopSlim();
 }
 function showTab(tab) {
-  S.tab = tab === 'library' ? 'library' : 'editor';
+  S.tab = tab === 'library' ? 'library' : (tab === 'history' ? 'history' : 'editor');
   $('dsPageEditor').hidden = S.tab !== 'editor';
   $('dsPageLibrary').hidden = S.tab !== 'library';
+  $('dsPageHistory').hidden = S.tab !== 'history';
   $('dsTabEditor').classList.toggle('is-active', S.tab === 'editor');
   $('dsTabLibrary').classList.toggle('is-active', S.tab === 'library');
+  $('dsTabHistory').classList.toggle('is-active', S.tab === 'history');
   $('dsTabEditor').setAttribute('aria-selected', String(S.tab === 'editor'));
   $('dsTabLibrary').setAttribute('aria-selected', String(S.tab === 'library'));
+  $('dsTabHistory').setAttribute('aria-selected', String(S.tab === 'history'));
+  // 生成 / 取消按钮行只属于页签①；页签③ 用整块高度显示记录（底部信息栏仍固定）
+  const ops = $('dsOpsBar'); if (ops) ops.hidden = S.tab !== 'editor';
+  if (S.tab === 'history') openHistory();
 }
 async function refreshAll() {
   await Promise.all([loadDirInfo().then(() => loadTree()), loadScenarios()]);
@@ -66,6 +74,18 @@ window.addEventListener('message', e => {
 });
 
 window.addEventListener('ds:goto-library', () => showTab('library'));
+// 2026-12-28 第 12 批（3.4）：生成记录 →“作为源 a 再生成”/“复用本次配置”，切回页签① 后执行
+window.addEventListener('ds:use-as-source', e => {
+  const d = (e && e.detail) || {};
+  showTab('editor');
+  useAsSourceItem(d).catch(err => toast('加入源文件失败：' + ((err && err.message) || err), 6000));
+});
+window.addEventListener('ds:reuse-config', e => {
+  const run = e && e.detail && e.detail.run;
+  if (!run) return;
+  showTab('editor');
+  reuseConfig(run);
+});
 window.addEventListener('ds:use-scenario', e => {
   const id = e.detail && e.detail.id;
   if (!id) return;
@@ -83,6 +103,7 @@ function init() {
   showTab('editor');
   $('dsTabEditor').addEventListener('click', () => showTab('editor'));
   $('dsTabLibrary').addEventListener('click', () => showTab('library'));
+  $('dsTabHistory').addEventListener('click', () => showTab('history'));
   $('dsClose').addEventListener('click', closePage);
   $('dsCancel').addEventListener('click', closePage);
   $('dsRefresh').addEventListener('click', refreshAll);
@@ -93,6 +114,7 @@ function init() {
   initFolds();
   initEditor();
   initLibrary();
+  initHistory();
   initBrowser();
   refreshAll();
   updateGenStats();

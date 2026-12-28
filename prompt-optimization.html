@@ -255,7 +255,7 @@
         </div>
         <div id="deckPreviewPanel" class="deck-preview-panel">
           <div class="framework-modal-body deck-preview-body">
-            <!-- 2026-12-27 第 9 批（D-2）：调用大模型生成 a.md（流式；确认后才写入 DeckScript 工作目录） -->
+            <!-- 2026-12-27 第 9 批（D-2）：调用大模型生成 a.md（流式；确认后才写入 historylog/a/，第 13 批） -->
             <div class="deck-llm-box" id="deckLlmBox" hidden>
               <div class="deck-llm-head">
                 <b id="deckLlmTitle">调用大模型生成 a.md</b>
@@ -263,7 +263,7 @@
                 <span class="fw-spacer"></span>
                 <button type="button" id="deckLlmStop" hidden>停止</button>
                 <button type="button" id="deckLlmRetry" hidden>重新生成</button>
-                <button type="button" class="primary" id="deckLlmSave" disabled>保存 a.md 到工作目录</button>
+                <button type="button" class="primary" id="deckLlmSave" disabled title="写入 historylog/a/（Prompt HistoryLog 类型：生成 a）">保存 a.md 到 HistoryLog</button>
                 <button type="button" id="deckLlmClose" title="收起（已生成内容保留在记录里；不保存）">收起</button>
               </div>
               <div class="deck-llm-info" id="deckLlmInfo"></div>
@@ -280,8 +280,8 @@
               <select id="deckLlmAccount" disabled><option value="">正在读取…</option></select>
             </label>
             <span class="fm-muted deck-llm-state" id="deckLlmState"></span>
-            <button type="button" id="deckExportPrompt" title="把这份“Deck 全量内容提示词”另存为 .md 到面向对象脚本工作目录（给本项目没配置的模型用；不调用大模型）">导出提示词（a.md）</button>
-            <button type="button" id="deckLlmGenerate" title="调用文本模型生成全量内容脚本 a.md（流式、可取消；确认后才写入工作目录）">调用大模型生成 a.md</button>
+            <button type="button" id="deckExportPrompt" title="把这份“Deck 全量内容提示词”另存为 .md 到 historylog/a/（Prompt HistoryLog 类型：生成 a；给本项目没配置的模型用；不调用大模型）">导出提示词（a.md）</button>
+            <button type="button" id="deckLlmGenerate" title="调用文本模型生成全量内容脚本 a.md（流式、可取消；确认后才写入 historylog/a/，Prompt HistoryLog 类型“生成 a”）">调用大模型生成 a.md</button>
             <button type="button" id="deckPreviewExport" disabled title="归档保存成功后，由归档 JSON 重新生成 exports/ 交付包">生成交付包</button>
             <button type="button" id="deckPreviewCancel">取消</button>
             <button type="button" class="primary" id="deckPreviewConfirm">确认成对保存</button>

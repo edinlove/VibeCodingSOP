@@ -707,15 +707,16 @@ test('V-1 导出到 DeckScript 工作目录：<DeckScript 目录>/voice2md-转�
   assert.match(js, /postJson\('\/api\/voice2md\/export', \{ to: 'deckscript', paths: files, overwrite: false \}\)/);
 });
 
-test('V-2 运行报告同时进 HistoryLog（<数据目录>/vcsop/historylog/，与 reports 同名同内容）；文件名带批次 id', async () => {
+test('V-2 运行报告同时进 historylog/voice2md/（第 12 批起，不进 Prompt HistoryLog 列表；与 reports 同名同内容）；文件名带批次 id', async () => {
   const rep = path.join(V2M, 'reports');
   const files = fs.readdirSync(rep).filter(f => /^voice2md-report-\d{8}-\d{6}-b-[0-9a-z]+\.md$/.test(f));
   assert.ok(files.length >= 2, '标准版两次批次（主 / 备用）各一份：' + files.join(','));
-  const hl = path.join(WORK, 'historylog');
+  const hl = path.join(WORK, 'historylog', 'voice2md');
   for (const f of files) {
     const hf = path.join(hl, f);
-    assert.ok(fs.existsSync(hf), 'HistoryLog 中已有：' + f);
+    assert.ok(fs.existsSync(hf), 'historylog/voice2md 中已有：' + f);
     assert.strictEqual(fs.readFileSync(hf, 'utf8'), fs.readFileSync(path.join(rep, f), 'utf8'));
+    assert.ok(!fs.existsSync(path.join(WORK, 'historylog', f)), '不再写 historylog 根目录：' + f);
   }
   const tj = JSON.parse(fs.readFileSync(path.join(V2M, 'tasks.json'), 'utf8'));
   const bs = Object.values(tj.batches || {});
@@ -752,7 +753,7 @@ test('V-3 服务重启：轮询超时按 submittedAt 绝对计算；重启前提
     const s3 = sched3._state();
     const rep = fs.readdirSync(path.join(dir, 'voice2md', 'reports')).filter(f => f.includes('b-x1'));
     assert.strictEqual(rep.length, 1, '重启后补写一份报告');
-    assert.ok(fs.existsSync(path.join(dir, 'historylog', rep[0])), '同时进 HistoryLog');
+    assert.ok(fs.existsSync(path.join(dir, 'historylog', 'voice2md', rep[0])), '同时进 historylog/voice2md/');
     const text = fs.readFileSync(path.join(dir, 'voice2md', 'reports', rep[0]), 'utf8');
     assert.match(text, /\| 01 课 \| a\.mp3 \| 成功 \|/);
     assert.match(text, /\| 01 课 \| b\.mp3 \| 成功 \|/);

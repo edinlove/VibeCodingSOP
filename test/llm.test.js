@@ -246,7 +246,7 @@ test('D-1 HTTP：获取模型列表（带 context_length）、测试连接（非
   assert.strictEqual(h.auth, 'Bearer ' + KEY); assert.ok(h.body.max_tokens === undefined || h.body.max_tokens <= 16, '测试连接用极短 max_tokens');
 });
 
-test('D-1 HTTP：流式试调用（SSE remote→queued→start→chunk→usage→done），记录写 historylog/llm 且不含 Key', async () => {
+test('D-1 HTTP：流式试调用（SSE remote→queued→start→chunk→usage→done），记录写 historylog/trial（第 12 批起不进 HistoryLog）且不含 Key', async () => {
   const r = await post('/api/llm/chat', { accountId: A.id, kind: 'trial', messages: [{ role: 'user', content: 'ping' }] });
   assert.strictEqual(r.status, 200);
   const ev = sseEvents(r.text);
@@ -256,7 +256,7 @@ test('D-1 HTTP：流式试调用（SSE remote→queued→start→chunk→usage�
   assert.strictEqual(done.text, '你好，世界'); assert.strictEqual(done.usage.total, 11); assert.strictEqual(done.model, 'mock-flash');
   const rec = done.record;
   assert.ok(rec && fs.existsSync(rec), '记录文件存在：' + rec);
-  assert.ok(rec.split(path.sep).join('/').includes('/historylog/llm/'), '记录在 <数据目录>/vcsop/historylog/llm/');
+  assert.ok(rec.split(path.sep).join('/').includes('/historylog/trial/'), '试调用记录在 <数据目录>/vcsop/historylog/trial/');
   const txt = fs.readFileSync(rec, 'utf8');
   assert.ok(txt.includes('你好，世界') && txt.includes('mock-flash') && txt.includes('## 响应全文'));
   assert.ok(!txt.includes(KEY), '记录不含 Key');

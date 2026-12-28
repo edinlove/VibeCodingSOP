@@ -113,6 +113,7 @@ const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address(
 const origin = () => 'http://127.0.0.1:' + port;
 const post = (p, obj) => fetch(origin() + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin(), 'x-vcsop-api': '1' }, body: JSON.stringify(obj || {}) }).then(async r => ({ status: r.status, text: await r.text() }));
 const recs = () => { try { return fs.readdirSync(path.join(HIST, 'llm')).filter(n => n.endsWith('.md')).sort().map(n => fs.readFileSync(path.join(HIST, 'llm', n), 'utf8')); } catch (_) { return []; } };
+const recsC = () => { try { const d = path.join(WORK, 'deckscript', 'history', 'llm'); return fs.readdirSync(d).filter(n => n.endsWith('.md')).sort().map(n => fs.readFileSync(path.join(d, n), 'utf8')); } catch (_) { return []; } };
 
 before(async () => {
   mp = await listen(mockSrv);
@@ -131,7 +132,9 @@ test('M3 HistoryLog（第 11 批 4C）：/api/llm/chat 记录写“工具：VCSO
   const r = await post('/api/llm/chat', { accountId: acc.id, kind: 'deck-c', messages: [{ role: 'user', content: '写一段' }], toolVersion: '9.9.9-test', modelHint: 'Claude Opus 4.5（目标）' });
   assert.strictEqual(r.status, 200);
   assert.match(r.text, /event: done/);
-  const files = recs();
+  // 2026-12-28 第 12 批（3.2）：deck-c 记录写 deckscript/history/llm（与 DeckScript 生成记录一起）；historylog/llm 只放 deck-a
+  assert.strictEqual(recs().length, 0, 'deck-c 不进 historylog/llm');
+  const files = recsC();
   assert.strictEqual(files.length, 1);
   const t = files[0];
   assert.match(t, /- 工具：VCSOP 9\.9\.9-test/, '页面传入的版本');
@@ -142,7 +145,8 @@ test('M3 HistoryLog（第 11 批 4C）：/api/llm/chat 记录写“工具：VCSO
   await post('/api/llm/chat', { accountId: acc.id, kind: 'deck-a', messages: [{ role: 'user', content: '再写一段' }] });
   const pkg = JSON.parse(read('package.json'));
   const all = recs();
-  assert.strictEqual(all.length, 2);
+  assert.strictEqual(all.length, 1, 'historylog/llm 只有 deck-a（deck-c 在 deckscript/history/llm）');
+  assert.strictEqual(recsC().length, 1);
   const t2 = all.find(x => x.includes('deck-a'));
   assert.ok(t2.indexOf('- 工具：VCSOP ' + pkg.version) >= 0, '未传时用 readAppVersion：' + pkg.version);
   assert.ok(!t2.includes('目标模型'));

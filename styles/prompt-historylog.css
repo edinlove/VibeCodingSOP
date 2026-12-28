@@ -219,6 +219,27 @@ html, body { height:100%; font-family: 'Source Han Serif CN', 'Songti SC', 'STSo
 }
 .hl-type-check input { accent-color: #888; cursor: pointer; margin: 0; }
 
+/* 2026-12-28 第 13 批（3.6）：来源下拉 + 列表来源徽标 */
+.hl-source-select { min-width: 96px; }
+.hl-src {
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  border-radius: 8px;
+  border: 1px solid #555;
+  color: #bbb;
+  background: #333;
+  white-space: nowrap;
+  font-family: 'Source Han Serif CN', 'Songti SC', 'STSong', serif;
+}
+.hl-src-builder { color: #9fd39f; border-color: #4d7a4d; }
+.hl-src-prompt { color: #d6c08a; border-color: #7a6a3d; }
+.hl-src-deck { color: #8fbde0; border-color: #3d5f7a; }
+.hl-src-a { color: #c9a6e0; border-color: #6a4d7a; }
+.hl-src-llm { color: #e0b28f; border-color: #7a5a3d; }
+
 /* 导出按钮 */
 .hl-export-btn {
   width: 24px;

@@ -222,13 +222,14 @@ function initDeckScriptDirConfig() {
     if (browse) browse.addEventListener('click', function() { browseInto('settingsDeckScriptDirInput', 'settingsDeckScriptDirNote', null); });
   }
 
-// 2026-12-27 第 7 轮 Bug 1：Slide 输入脚本目录（config.json 的 slideScriptDir；留空 = 跟随面向对象脚本工作目录）。
+// 2026-12-27 第 7 轮 Bug 1：Slide 输入脚本目录（config.json 的 slideScriptDir）。
+// 2026-12-28 第 12 批（Q18）：留空 = 跟随 DeckScript 生成记录里的 c 目录（vcsop/deckscript/history/c/，固定位置）。
 function renderSlideDirInfo(info) {
     var input = document.getElementById('settingsSlideDirInput');
     var resolved = document.getElementById('settingsSlideDirResolved');
     if (!info) return;
-    if (input) { input.value = info.configured || ''; input.placeholder = '留空 = 跟随“面向对象脚本工作目录”（' + (info.defaultRoot || '') + '）'; }
-    if (resolved) resolved.textContent = (info.root || '') + (info.exists === false ? '（目录不存在，打开 Slide 时显示空列表）' : '') + (info.isDefault ? '（默认' + (info.followsDeckScript ? '，跟随面向对象脚本工作目录' : '') + '）' : '');
+    if (input) { input.value = info.configured || ''; input.placeholder = '留空 = 跟随 DeckScript 生成的 c 目录（' + (info.defaultRoot || '') + '）'; }
+    if (resolved) resolved.textContent = (info.root || '') + (info.exists === false ? '（目录不存在，打开 Slide 时显示空列表）' : '') + (info.isDefault ? '（默认' + (info.followsDeckScript ? '，跟随 DeckScript 生成记录 c 目录' : '') + '）' : '');
   }
 function loadSlideDirInfo() {
     if (!document.getElementById('settingsSlideDirInput')) return;
@@ -495,7 +496,7 @@ function loadLlmConfig() {
     renderLlmRemoteNow(d.remote);
   }).catch(function() { llmConfigMsg('读取大模型调用设置失败（不影响其他设置）', true); });
 }
-var LLM_DEFAULT_NOTE = '账户与 Key 在工具栏 → 设置 → “大模型API” → 文本处理 配置；调用记录写入 <数据目录>/vcsop/historylog/llm/（最近 50 条，不含 Key；每条记录含 VCSOP 版本、请求模型与实际模型）。';
+var LLM_DEFAULT_NOTE = '账户与 Key 在工具栏 → 设置 → “大模型API” → 文本处理 配置；调用记录按用途分目录（最近 50 条，不含 Key；每条记录含 VCSOP 版本、请求模型与实际模型）：Prompt 页 → <数据目录>/vcsop/historylog/llm/，DeckScript 生成 c → <数据目录>/vcsop/deckscript/history/llm/，测试连接 / 试调用 → <数据目录>/vcsop/historylog/trial/。';
 function initLlmConfig() {
   var sel = document.getElementById('settingsLlmRemote'); if (!sel) return;
   llmConfigMsg(LLM_DEFAULT_NOTE, false);

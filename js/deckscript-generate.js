@@ -331,7 +331,8 @@
       });
       files.push({ name: base + '-assemble.md', part: 0, parts: parts.length, assemble: true, content: renderAssemble({ scenario, sc, files, refs, options, ovKeys }) });
     }
-    return { files, diagnostics, scenario: sc, base, toolVersion, overrides: ovKeys.slice(), totalChars: sources.reduce((n, s) => n + (Number(s.size) || 0), 0) };
+    // 2026-12-28 第 12 批（3.5）：effectiveScenario = 场景默认 + 本次覆盖合并后的快照（生成记录“复用本次配置”用）；addendum 单独返回
+    return { files, diagnostics, scenario: sc, effectiveScenario: scenario, addendum, base, toolVersion, overrides: ovKeys.slice(), totalChars: sources.reduce((n, s) => n + (Number(s.size) || 0), 0) };
   }
 
   function normalizeText(text, ext) {

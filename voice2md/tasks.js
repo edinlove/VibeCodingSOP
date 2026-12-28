@@ -528,10 +528,12 @@ class Scheduler {
     try { store.writeAtomic(file, text); batch.report = file; } catch (e) { this._log('warn', '写报告失败：' + errText(e)); }
     // 2026-12-27 第 5 批 V-2：报告同时进 HistoryLog（数据目录 vcsop/historylog/，Prompt → HistoryLog 页可预览）
     if (batch.report) {
+      // 2026-12-28 第 12 批（3.2）：运行报告移到 historylog/voice2md/（不进 Prompt HistoryLog 列表）
       const hd = this.opts.getHistoryDir ? String(this.opts.getHistoryDir() || '') : '';
       if (hd) {
-        const hf = path.join(hd, path.basename(file));
-        try { fs.mkdirSync(hd, { recursive: true }); store.writeAtomic(hf, text); batch.historyReport = hf; } catch (e) { this._log('warn', '报告写入 HistoryLog 失败：' + errText(e)); }
+        const vd = path.join(hd, 'voice2md');
+        const hf = path.join(vd, path.basename(file));
+        try { fs.mkdirSync(vd, { recursive: true }); store.writeAtomic(hf, text); batch.historyReport = hf; } catch (e) { this._log('warn', '报告写入 historylog/voice2md/ 失败：' + errText(e)); }
       }
     }
     this._log('info', `本次批次结束：成功 ${ok}、缓存 ${batch.cached.length}、失败 ${failed}、超时 ${to}；报告 ${path.basename(file)}`);

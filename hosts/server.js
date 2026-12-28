@@ -867,13 +867,17 @@ function deckscriptRoot() {
   return { configured: v, root: path.resolve(WORK_DIR, v), defaultRoot: def };
 }
 // 2026-12-27 第 7 轮 Bug 1：Slide 输入脚本（c）默认目录（设置 → 配置 →“Slide 输入脚本目录”）。
-// config.json 的 slideScriptDir；留空 = 跟随“面向对象脚本工作目录”（deckscriptRoot，未配置时 = 数据目录 vcsop/deckscript/）。
+// config.json 的 slideScriptDir；2026-12-28 第 12 批（Q18）：留空 = 跟随 DeckScript 生成的 c 目录（vcsop/deckscript/history/c/）。
 function slideScriptRoot() {
   const cfg = readProjectConfig();
   const v = typeof cfg.slideScriptDir === 'string' ? cfg.slideScriptDir.trim() : '';
   const d = deckscriptRoot();
-  if (!v) return { configured: '', root: d.root, defaultRoot: d.root, followsDeckScript: true };
-  return { configured: v, root: path.resolve(WORK_DIR, v), defaultRoot: d.root, followsDeckScript: false };
+  const cdir = deckHistoryDir('c');
+  if (!v) {
+    try { fs.mkdirSync(cdir, { recursive: true }); } catch (_) { /* Slide 打开时会提示目录不存在 */ }
+    return { configured: '', root: cdir, defaultRoot: cdir, followsDeckScript: true };
+  }
+  return { configured: v, root: path.resolve(WORK_DIR, v), defaultRoot: cdir, followsDeckScript: false };
 }
 function slideScriptInfo() {
   const r = slideScriptRoot();
@@ -884,6 +888,102 @@ function slideScriptInfo() {
 }
 function scenarioRoot() { return path.join(deckscriptDefaultRoot(), 'scenarios'); }
 function scenarioConfigPath() { return path.join(deckscriptDefaultRoot(), 'scenario-config.json'); }
+// ---------- 2026-12-28 第 12 批（3.2/3.3）：DeckScript 生成记录分区（与 scenarios/ 一样固定在数据目录，不随 deckScriptDir 自定义移动） ----------
+//   vcsop/deckscript/history/runs/<runId>.json     一次“生成 b”的记录（3.5：场景 / 源文件 / 选项 / 覆盖 / 输出 / c）
+//   vcsop/deckscript/history/b/<runId>/*.md        面向对象内容提示词 b（单份 / part 1..N / -assemble）
+//   vcsop/deckscript/history/c/<runId>/*.md        大模型生成的面向对象内容脚本 c（Q14 手动保存）
+//   vcsop/deckscript/history/llm/*.md              kind = deck-c 的调用记录（含“## 响应全文”）
+// Prompt 侧：vcsop/historylog/ 根（Builder / Deck 规则栈）、a/（全量内容脚本 a）、llm/（deck-a 调用）、trial/（测试连接 / 试调用）、voice2md/（转写报告）
+function deckHistoryRoot() { return path.join(deckscriptDefaultRoot(), 'history'); }
+function deckHistoryDir(kind) { return path.join(deckHistoryRoot(), kind); }
+// 调用记录目录按任务类型分（voice2md/llm-jobs.js 注入）：deck-a → historylog/llm；deck-c → deckscript/history/llm；其它（trial / 试调用）→ historylog/trial
+function llmRecordDirFor(kind) {
+  const k = String(kind || '');
+  if (k === 'deck-a') return path.join(HISTORY_DIR, 'llm');
+  if (k === 'deck-c') return deckHistoryDir('llm');
+  return path.join(HISTORY_DIR, 'trial');
+}
+const RUN_ID_RE = /^[0-9A-Za-z][0-9A-Za-z._-]{0,120}$/;
+function validRunId(id) { return typeof id === 'string' && RUN_ID_RE.test(id) && id.indexOf('..') === -1; }
+function newRunId(stamp) { return (stamp || DeckScriptGen.stampNow(new Date())) + '-' + crypto.randomBytes(3).toString('hex'); }
+// 相对数据目录的路径（数据目录外保留绝对路径，仅用于记录与显示）
+function dataRel(abs) {
+  const r = path.relative(DATA_ROOT, path.resolve(String(abs || '')));
+  if (!r || path.isAbsolute(r) || r === '..' || r.startsWith('..' + path.sep)) return String(abs || '').replace(/\\/g, '/');
+  return r.replace(/\\/g, '/');
+}
+function sha256File(p) { return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'); }
+function runJsonPath(id) { return path.join(deckHistoryDir('runs'), id + '.json'); }
+function readRunRecord(id) {
+  if (!validRunId(id)) return null;
+  try { const j = JSON.parse(fs.readFileSync(runJsonPath(id), 'utf-8')); return j && typeof j === 'object' ? j : null; } catch (_) { return null; }
+}
+function writeRunRecord(run) { writeAtomic(runJsonPath(run.id), JSON.stringify(run, null, 2) + '\n'); return run; }
+function listRunRecords() {
+  let names = [];
+  try { names = fs.readdirSync(deckHistoryDir('runs')).filter(n => n.endsWith('.json')); } catch (_) { return []; }
+  const out = [];
+  for (const n of names) { const r = readRunRecord(n.replace(/\.json$/, '')); if (r) out.push(r); }
+  out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return out;
+}
+// 调用记录头部字段（“- 账户：…”“- 模型：请求 A → 实际 B”“- 状态：…”“- 字符：输入 N · 输出 M”“- 时间：a → b（N 秒）”）
+function parseLlmRecordHead(text) {
+  const grab = re => { const m = re.exec(text); return m ? m[1].trim() : ''; };
+  const model = grab(/^- 模型：请求 (.*?)(?: → 实际 (.*))?$/m);
+  const mm = /^- 模型：请求 (.*?)(?: → 实际 (.*))?$/m.exec(text);
+  const chars = /^- 字符：输入 (\d+) · 输出 (\d+)/m.exec(text);
+  const dur = /^- 时间：.*?（(\d+) 秒）/m.exec(text);
+  const task = /^- 任务：(.*?)（(.*?)）/m.exec(text);
+  const time = grab(/^- 时间：(\S+?) →/m);
+  const created = time ? Date.parse(time) : NaN;
+  return {
+    task: task ? task[1].trim() : '', taskKind: task ? task[2].trim() : '',
+    account: grab(/^- 账户：(.*)$/m), requestedModel: mm ? mm[1].trim() : model, actualModel: mm && mm[2] ? mm[2].trim() : '',
+    status: grab(/^- 状态：(.*)$/m), toolVersion: grab(/^- 工具：(.*)$/m),
+    inputChars: chars ? Number(chars[1]) : 0, outputChars: chars ? Number(chars[2]) : 0, durationSec: dur ? Number(dur[1]) : 0,
+    createdAt: Number.isFinite(created) ? created : 0
+  };
+}
+// 未保存 c 的文本：从调用记录“## 响应全文”截取（服务端截取，不在数据里复制正文）
+function extractRecordResponse(text) {
+  const s = String(text || '').replace(/\r\n/g, '\n');
+  const i = s.indexOf('\n## 响应全文\n');
+  if (i < 0) return '';
+  let body = s.slice(i + '\n## 响应全文\n'.length);
+  body = body.replace(/^\n+/, '').replace(/\n+$/, '');
+  return body === '（无响应）' ? '' : body;
+}
+// 按绝对路径把文件/文件夹移到目标（跨盘时复制后删除）
+function movePath(src, dst) {
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  let n = 2; let target = dst;
+  while (fs.existsSync(target)) { const ext = path.extname(dst); target = dst.slice(0, dst.length - ext.length) + '-' + n + ext; n++; }
+  try { fs.renameSync(src, target); } catch (_) { fs.cpSync(src, target, { recursive: true }); fs.rmSync(src, { recursive: true, force: true }); }
+  return target;
+}
+// 记录视图（runs / 文件 / 调用记录共用）：类型、场景、c 状态、时间、搜索
+function runOverrides(run) {
+  const ov = Array.isArray(run.overrides) ? run.overrides : [];
+  const L = DeckScriptGen.OV_LABELS || {};
+  return { keys: ov.slice(), labels: ov.map(k => L[k] || k) };
+}
+// 本次覆盖原值（生成记录“复用本次配置”回填用）：只收 16 项内容策略 + depth / notes / durationMin，值截断
+function pickOverrides(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const out = {};
+  const keys = [].concat(DeckScriptGen.POLICY_KEYS || [], ['depth', 'notes', 'durationMin']);
+  keys.forEach(k => {
+    if (!Object.prototype.hasOwnProperty.call(src, k) || src[k] == null) return;
+    const v = src[k];
+    if (Array.isArray(v)) out[k] = v.slice(0, 60).map(x => String(x == null ? '' : x).slice(0, 2000));
+    else out[k] = String(v).slice(0, 4000);
+  });
+  return out;
+}
+function runCSaved(run) { return !!(run && run.c && run.c.savedFile); }
+function runCStatus(run) { return !run || !run.c ? 'none' : (runCSaved(run) ? 'saved' : 'unsaved'); }
+function inRange(time, range) { if (range === 'day1' || range === 'week7') { const span = (range === 'day1' ? 24 : 24 * 7) * 3600 * 1000; return Number(time) >= Date.now() - span; } return true; }
 function deckscriptBakDir() { return path.join(BACKUP_ROOT, 'deckscript'); }
 function scenarioRel(id) { return 'deckscript/scenarios/' + id + '.json'; }
 function validScenarioId(id) { return typeof id === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(id); }
@@ -1276,26 +1376,69 @@ function listTodoFiles() {
 }
 
 // historylog：只对 mtime 变化的文件重新读取并转小写；超大文件不入缓存（搜索时按需读取）
+// 2026-12-28 第 12 批（3.2/3.3）：根目录（Builder / Deck 规则栈 md/json）+ a/（全量内容脚本 a）+ llm/（deck-a 调用记录）；
+//   voice2md/（转写报告）与 trial/（测试连接 / 试调用）不进 HistoryLog；旧版根目录 voice2md-report-*.md 不再列出。
+const HISTORY_SUBDIRS = ['a', 'llm'];
+// 2026-12-28 第 13 批（3.6）：来源识别。builder（Builder-md/json）→ builder；Deck 归档 md/json → deck；
+//   a/ → a（全量内容脚本 a）；llm/ → llm（调用记录）；根目录其它 md（模板整合导出等）→ prompt（Prompt 包）。
+//   文件名后缀优先（builder.js / deckOutput.js 的命名），再看内容标记（旧记录文件名不规范时）。
+const HISTORY_SOURCES = ['builder', 'prompt', 'deck', 'a', 'llm'];
+const historySourceCache = new Map();
+function historySourceOf(sub, name, lowerHead) {
+  if (sub === 'llm/') return 'llm';
+  if (sub === 'a/') return 'a';
+  if (/-multibuilder\.(md|json)$/i.test(name) || /-builder\.(md|json)$/i.test(name)) return 'builder';
+  if (/-(deck|multideck)\.(md|json)$/i.test(name)) return 'deck';
+  const t = lowerHead || '';
+  if (t.indexOf('"kind": "vcsop-builder"') >= 0 || t.indexOf('"kind":"vcsop-builder"') >= 0 || /^# builder\b/.test(t)) return 'builder';
+  if (t.indexOf('vcsop-content-framework/1') >= 0 || t.indexOf('# deck 内容框架包') === 0) return 'deck';
+  return 'prompt';
+}
+function historySourceCached(g, name, abs, mtimeMs) {
+  const key = g.sub + name;
+  const rec = historySourceCache.get(key);
+  if (rec && rec.mtimeMs === mtimeMs) return rec.source;
+  let head = '';
+  try {
+    const fd = fs.openSync(abs, 'r');
+    const buf = Buffer.alloc(8192);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    head = buf.slice(0, n).toString('utf-8').toLowerCase();
+  } catch (_) { head = ''; }
+  const source = historySourceOf(g.sub, name, head);
+  historySourceCache.set(key, { mtimeMs, source });
+  return source;
+}
 function listHistoryFiles(dir) {
-  const names = fs.readdirSync(dir).filter(f => f.endsWith('.md') || f.endsWith('.json'));
+  const groups = [{ sub: '', dir }].concat(HISTORY_SUBDIRS.map(s => ({ sub: s + '/', dir: path.join(dir, s) })));
   const list = [];
   const seen = new Set();
-  for (const name of names) {
-    let st;
-    try { st = fs.statSync(path.join(dir, name)); } catch (_) { continue; }
-    const mtimeMs = st.mtimeMs;
-    let rec = historyTextCache.get(name);
-    if (!rec || rec.mtimeMs !== mtimeMs) {
-      rec = { mtimeMs, lowerText: null, big: st.size > HISTORY_INLINE_MAX_BYTES };
-      if (!rec.big) {
-        try { rec.lowerText = fs.readFileSync(path.join(dir, name), 'utf-8').toLowerCase(); } catch (_) { rec = null; }
+  for (const g of groups) {
+    let names = [];
+    try { names = fs.readdirSync(g.dir).filter(f => f.endsWith('.md') || f.endsWith('.json')); } catch (_) { continue; }
+    for (const name of names) {
+      if (!g.sub && /^voice2md-report-/.test(name)) continue;
+      const abs = path.join(g.dir, name);
+      let st;
+      try { st = fs.statSync(abs); } catch (_) { continue; }
+      if (!st.isFile()) continue;
+      const key = g.sub + name;
+      const mtimeMs = st.mtimeMs;
+      let rec = historyTextCache.get(key);
+      if (!rec || rec.mtimeMs !== mtimeMs) {
+        rec = { mtimeMs, lowerText: null, big: st.size > HISTORY_INLINE_MAX_BYTES };
+        if (!rec.big) {
+          try { rec.lowerText = fs.readFileSync(abs, 'utf-8').toLowerCase(); } catch (_) { rec = null; }
+        }
+        if (rec) historyTextCache.set(key, rec); else historyTextCache.delete(key);
       }
-      if (rec) historyTextCache.set(name, rec); else historyTextCache.delete(name);
+      seen.add(key);
+      list.push({ name, path: key, sub: g.sub, type: /\.json$/i.test(name) ? 'json' : 'md', source: historySourceCached(g, name, abs, mtimeMs), time: st.mtime.getTime(), lowerText: rec ? rec.lowerText : null, big: !!(rec && rec.big), dir: g.dir });
     }
-    seen.add(name);
-    list.push({ name, time: st.mtime.getTime(), lowerText: rec ? rec.lowerText : null, big: !!(rec && rec.big), dir });
   }
   for (const k of Array.from(historyTextCache.keys())) if (!seen.has(k)) historyTextCache.delete(k);
+  for (const k of Array.from(historySourceCache.keys())) if (!seen.has(k)) historySourceCache.delete(k);
   if (seen.size > HISTORY_CACHE_MAX) {
     console.warn('[historylog] 文件数 ' + seen.size + ' 超过 ' + HISTORY_CACHE_MAX + '，搜索可能变慢');
   }
@@ -1498,6 +1641,8 @@ function getVoice2md() {
       // 2026-12-27 第 5 批 V-1：导出到 DeckScript 工作目录（config.json deckScriptDir，留空 = 数据目录 vcsop/deckscript）
       getDeckScriptDir: () => deckscriptRoot().root,
       getHistoryDir: () => HISTORY_DIR,
+      // 2026-12-28 第 12 批（3.3）：调用记录按任务类型分目录（deck-a → historylog/llm；deck-c → deckscript/history/llm；trial → historylog/trial）
+      getRecordDir: kind => llmRecordDirFor(kind),
       // 2026-12-27（M3）：HistoryLog 大模型调用记录写 VCSOP 版本
       getAppVersion: () => readAppVersion(),
       // 2026-12-27 第 8 批 D-1：大模型调用按来源 IP 判定远程档位（环境变量 VCSOP_LLM_CLIENT_IP 仅供测试/CDP 模拟）
@@ -2476,7 +2621,9 @@ const server = http.createServer((req, res) => {
     try { exists = fs.statSync(info.root).isDirectory(); } catch (_) {}
     if (req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ configured: info.configured, root: info.root.replace(/\\/g, '/'), defaultRoot: info.defaultRoot.replace(/\\/g, '/'), exists, isDefault: !info.configured }));
+      // 2026-12-28 第 12 批（3.2）：b/c/调用记录固定在 <数据目录>/vcsop/deckscript/history/（不随工作目录移动），供信息栏显示“输出目录”
+      res.end(JSON.stringify({ configured: info.configured, root: info.root.replace(/\\/g, '/'), defaultRoot: info.defaultRoot.replace(/\\/g, '/'), exists, isDefault: !info.configured,
+        historyRoot: dataRel(deckHistoryRoot()), historyDir: deckHistoryRoot().replace(/\\/g, '/') }));
       return;
     }
     if (req.method === 'POST') {
@@ -2511,7 +2658,7 @@ const server = http.createServer((req, res) => {
     }
   }
   // 2026-12-27 第 7 轮 Bug 1：Slide“输入脚本（c）默认目录”（设置 → 配置 →“Slide 输入脚本目录”）。
-  // GET 读取；POST { path } 保存（空 = 恢复默认 = 跟随“面向对象脚本工作目录”）。规则同 /api/config/deckscript-dir。
+  // GET 读取；POST { path } 保存（空 = 恢复默认 = 跟随 DeckScript 生成的 c 目录 vcsop/deckscript/history/c/，2026-12-28 第 12 批 Q18）。规则同 /api/config/deckscript-dir。
   if (urlPath === '/api/config/slide-dir') {
     if (req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -2527,9 +2674,10 @@ const server = http.createServer((req, res) => {
           const parsed = JSON.parse(body || '{}');
           const raw = parsed.path === undefined || parsed.path === null ? '' : String(parsed.path).trim();
           if (raw.length > 1024 || raw.indexOf('\u0000') !== -1) throw new Error('路径过长或包含非法字符');
-          const resolved = raw ? path.resolve(WORK_DIR, raw) : deckscriptRoot().root;
+          const resolved = raw ? path.resolve(WORK_DIR, raw) : deckHistoryDir('c');
           let st = null;
           try { st = fs.statSync(resolved); } catch (_) {}
+          if (!raw && !st) { try { fs.mkdirSync(resolved, { recursive: true }); st = fs.statSync(resolved); } catch (_) { st = null; } }
           if (!st || !st.isDirectory()) {
             res.writeHead(400, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'TREE_DIR_NOT_FOUND', message: '目录不存在或不是文件夹：' + resolved }));
@@ -2538,7 +2686,7 @@ const server = http.createServer((req, res) => {
           const cfg = readProjectConfig();
           if (raw) cfg.slideScriptDir = raw; else delete cfg.slideScriptDir;
           writeAtomic(configJsonPath(), JSON.stringify(cfg, null, 2) + '\n');
-          logInfo('slideScriptDir updated to', raw || '(跟随面向对象脚本工作目录)', '->', resolved);
+          logInfo('slideScriptDir updated to', raw || '(跟随 DeckScript 生成记录 c 目录)', '->', resolved);
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(Object.assign({ success: true }, slideScriptInfo())));
         } catch (err) {
@@ -2978,10 +3126,15 @@ const server = http.createServer((req, res) => {
         const typesParam = (urlObj.searchParams.get('types') || 'md,json').toLowerCase();
         const wantMd = typesParam.indexOf('md') >= 0;
         const wantJson = typesParam.indexOf('json') >= 0;
+        // 2026-12-28 第 13 批（3.6）：source=builder,prompt,deck,a,llm（逗号分隔；缺省 = 全部）
+        const sourceParam = (urlObj.searchParams.get('source') || '').toLowerCase().split(',').map(s => s.trim()).filter(s => HISTORY_SOURCES.indexOf(s) >= 0);
         let files = [];
         if (fs.existsSync(HISTORY_DIR)) files = listHistoryFiles(HISTORY_DIR);
         if (!wantMd || !wantJson) {
           files = files.filter(f => (/\.json$/i.test(f.name) ? wantJson : wantMd));
+        }
+        if (sourceParam.length && sourceParam.length < HISTORY_SOURCES.length) {
+          files = files.filter(f => sourceParam.indexOf(f.source) >= 0);
         }
         if (mode === 'name' && q) {
           files = files.filter(f => f.name.toLowerCase().indexOf(q) >= 0);
@@ -3003,7 +3156,9 @@ const server = http.createServer((req, res) => {
             files = files.filter(f => historyMatches(f, s));
           }
         }
-        files = files.map(f => ({ name: f.name, time: f.time }));
+        // 2026-12-28 第 12 批（3.3）：返回 {name, path, type, time}；path 相对 vcsop/historylog/（根目录 = name，a/、llm/ 子目录带前缀）
+        // 2026-12-28 第 13 批（3.6）：加 source（builder / prompt / deck / a / llm）
+        files = files.map(f => ({ name: f.name, path: f.path, type: f.type, source: f.source, time: f.time }));
         const total = files.length;
         const start = (page - 1) * limit;
         const paginated = files.slice(start, start + limit);
@@ -3068,8 +3223,12 @@ const server = http.createServer((req, res) => {
   if (historyLogFileMatch && req.method === 'GET') {
     try {
       const fileName = decodeURIComponent(historyLogFileMatch[1]);
-      const safeName = sanitizeFileName(fileName) || (/\.json$/i.test(fileName) && /^[^\/\\:*?"<>|]+$/.test(fileName) ? fileName : null);
-      const filePath = resolveInside(HISTORY_DIR, safeName || '');
+      // 2026-12-28 第 12 批：支持子目录（a/<名>.md、llm/<名>.md）；不存在的子目录或越界路径 → 403
+      const segs = fileName.split('/');
+      const subOk = segs.length === 1 || (segs.length === 2 && HISTORY_SUBDIRS.indexOf(segs[0]) >= 0);
+      const base = segs[segs.length - 1];
+      const safeName = subOk ? (sanitizeFileName(base) || (/\.json$/i.test(base) && /^[^\/\\:*?"<>|]+$/.test(base) ? base : null)) : null;
+      const filePath = safeName ? resolveInside(segs.length === 2 ? path.join(HISTORY_DIR, segs[0]) : HISTORY_DIR, safeName) : null;
       if (!filePath) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Access denied' }));
@@ -3248,7 +3407,7 @@ const server = http.createServer((req, res) => {
         const r = readDeckSource(s && s.dir, s && s.rel);
         const mode = s.mode === 'embed' || s.mode === 'reference' ? s.mode : r.mode;
         if (mode === 'embed' && r.mode !== 'embed') { const e = new Error('该格式只能按附件引用：' + r.name); e.status = 400; throw e; }
-        sources.push({ name: r.name, displayPath: r.rel, mode, text: mode === 'embed' ? r.text : '', ext: r.ext, size: mode === 'embed' ? r.chars : r.size });
+        sources.push({ name: r.name, displayPath: r.rel, absDir: r.dir, effMode: mode, mode, text: mode === 'embed' ? r.text : '', ext: r.ext, size: mode === 'embed' ? r.chars : r.size });
       }
       const extras = (Array.isArray(data.extras) ? data.extras.slice(0, 50) : []).map(x => {
         const name = String((x && (x.name || x.rel)) || '').split('/').filter(Boolean).pop() || '';
@@ -3268,7 +3427,10 @@ const server = http.createServer((req, res) => {
         files: built.files.map(f => ({ name: f.name, part: f.part, parts: f.parts, assemble: !!f.assemble, chars: f.content.length, content: f.content })) };
       if (built.diagnostics.some(d => d.severity === 'error')) { result.blocked = true; result.files = []; sendJson(res, result); return; }
       if (data.dryRun) { sendJson(res, result); return; }
-      const outDir = deckscriptRoot().root;
+      // 2026-12-28 第 12 批（3.2/3.3，Q15/Q16）：b 写到 deckscript/history/b/<runId>/（不再写“面向对象脚本工作目录”根目录，不加前缀）；
+      // 同一次生成写一份 history/runs/<runId>.json（3.5 字段），生成记录页签“③ 生成记录”按它列出。
+      const runId = newRunId(options.stamp);
+      const outDir = path.join(deckHistoryDir('b'), runId);
       fs.mkdirSync(outDir, { recursive: true });
       const uniquePath = (dir, name) => {
         let p = path.join(dir, name); let n = 2;
@@ -3284,21 +3446,36 @@ const server = http.createServer((req, res) => {
         fs.writeFileSync(tmp, f.content);
         fs.renameSync(tmp, target);
         const item = { name: path.basename(target), path: target.replace(/\\/g, '/'), chars: f.content.length, part: f.part, assemble: !!f.assemble };
+        item.rel = dataRel(target); item.sha256 = crypto.createHash('sha256').update(f.content, 'utf8').digest('hex'); item.parts = f.parts || 0;
         if (exportDir) { const ex = path.join(exportDir, path.basename(target)); fs.writeFileSync(ex, f.content); item.exportPath = ex.replace(/\\/g, '/'); }
         written.push(item);
       }
+      const eff = built.effectiveScenario || built.scenario || {};
+      const scId = String(scenario.id || '');
+      const run = {
+        schema: 1, id: runId, createdAt: new Date().toISOString(), toolVersion: readAppVersion(),
+        scenario: { id: scId, name: String(scenario.name || ''), file: scId && scId !== 'custom' ? scenarioRel(scId) : '', updatedAt: String((built.scenario && built.scenario.updatedAt) || '') },
+        sources: sources.map(s => ({ dir: dataRel(s.absDir || ''), rel: s.displayPath, name: s.name, size: s.size, mode: s.effMode })),
+        extras, options: Object.assign({}, options, { stamp: options.stamp || runId.slice(0, 15), copyToExports: !!exportDir }),
+        overrides: (built.overrides || []).slice(), rawOverrides: pickOverrides(data.overrides), effectiveScenario: eff, addendum: String(built.addendum || ''),
+        outputs: written.map(w => ({ name: w.name, rel: w.rel, chars: w.chars, part: w.part, parts: w.parts, assemble: w.assemble, exportPath: w.exportPath ? dataRel(w.exportPath) : '', sha256: w.sha256 })),
+        totalChars: built.totalChars || 0, c: null, archived: false
+      };
+      try { writeRunRecord(run); } catch (e) { try { writeLogLine('server', 'warn', '[deckscript] 写 run 记录失败：' + e.message); } catch (_) { /* 忽略 */ } }
       result.dryRun = false;
       result.outDir = outDir.replace(/\\/g, '/');
+      result.runId = runId;
       result.files = written;
-      try { writeLogLine('server', 'info', '[deckscript] generate', { scenario: scenario.id, sources: sources.length, files: written.length, outDir }); } catch (_) {}
+      try { writeLogLine('server', 'info', '[deckscript] generate', { runId, scenario: scenario.id, sources: sources.length, files: written.length, outDir }); } catch (_) {}
       sendJson(res, result);
     });
     return;
   }
-  // 2026-12-27 第 9 批（D-2）：“调用大模型生成”的 a.md / c.md 保存到面向对象脚本工作目录。
-  // Q5 A：a 落 DeckScript 工作目录；c 同目录（Slide 输入目录留空时跟随它，可直接在 Slide 页选择）。
+  // 2026-12-27 第 9 批（D-2）：“调用大模型生成”的 a.md / c.md 保存。2026-12-28 第 12 批（3.3，Q15）改路径：
+  //   kind=a（Prompt 页导出 / 生成的 a.md）→ historylog/a/；kind=c → deckscript/history/c/<runId>/（客户端带 runId，无则新建 c/<stamp>-<rand>/）。
   // 不覆盖：同名自动加 -2、-3（与 b 的保存规则一致）；文件名只取 basename 并去掉 Windows 非法字符；时间戳用服务端本机时间。
-  // meta.records：本次调用在 historylog/llm/*.md 的记录（绝对路径）→ 在记录末尾追加“已保存为”引用（10.4“HistoryLog 留引用”），不含 Key。
+  // meta.records：本次调用的记录（绝对路径，只认 historylog/llm 与 deckscript/history/llm 下真实存在的文件）→ 末尾追加“已保存为”引用，不含 Key。
+  // c 保存后回写 run 记录 run.c（3.5：account / requestedModel / actualModel / status / llmRecords / savedFile）。
   if (urlPath === '/api/deckscript/output' && req.method === 'POST') {
     readBodyJson(req, res, 8 * 1024 * 1024, data => {
       const kind = data.kind === 'c' ? 'c' : 'a';
@@ -3313,27 +3490,234 @@ const server = http.createServer((req, res) => {
       if (!name || name === '.md') name = defName;
       if (!/\.md$/i.test(name)) name += '.md';
       if (name.length > 160) name = name.slice(0, 157).replace(/\.md$/i, '') + '.md';
-      const dir = deckscriptRoot().root;
+      const meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
+      let run = null, runId = '';
+      let dir;
+      if (kind === 'c') {
+        runId = validRunId(String(data.runId || '')) ? String(data.runId) : '';
+        run = runId ? readRunRecord(runId) : null;
+        if (!run) runId = newRunId(stamp);
+        dir = path.join(deckHistoryDir('c'), runId);
+      } else {
+        dir = path.join(HISTORY_DIR, 'a');
+      }
       fs.mkdirSync(dir, { recursive: true });
       let target = path.join(dir, name); let n = 2;
       while (fs.existsSync(target)) { target = path.join(dir, name.replace(/\.md$/i, '') + '-' + n + '.md'); n++; }
       const tmp = target + '.tmp-' + process.pid + '-' + Date.now();
       fs.writeFileSync(tmp, content);
       fs.renameSync(tmp, target);
-      const rel = path.relative(DATA_ROOT, target).replace(/\\/g, '/');
-      const meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
+      const rel = dataRel(target);
+      const llmDirs = [path.resolve(path.join(HISTORY_DIR, 'llm')), path.resolve(deckHistoryDir('llm'))];
       const records = [];
       (Array.isArray(meta.records) ? meta.records.slice(0, 16) : []).forEach(rp => {
         try {
-          const abs = path.resolve(String(rp || ''));
-          const llmDir = path.resolve(path.join(HISTORY_DIR, 'llm'));
-          if (!abs.startsWith(llmDir + path.sep) || !fs.existsSync(abs)) return;
+          // 绝对路径，或相对数据目录（如 deckscript/history/llm/xxx.md，“③ 生成记录”里保存未保存 c 时传 rel）
+          const raw = String(rp || '').replace(/\\/g, '/');
+          const abs = path.resolve(DATA_ROOT, raw);
+          if (!llmDirs.some(d => abs.startsWith(d + path.sep)) || !fs.existsSync(abs)) return;
           fs.appendFileSync(abs, '\n> 本记录的输出已保存为：`' + rel + '`（' + (kind === 'c' ? '面向对象内容脚本 c' : '全量内容脚本 a') + '）\n');
           records.push(abs.replace(/\\/g, '/'));
         } catch (_) { /* 引用失败不影响保存 */ }
       });
-      try { writeLogLine('server', 'info', '[deckscript] output', { kind, name: path.basename(target), chars: content.length, model: String(meta.model || '').slice(0, 120) }); } catch (_) {}
-      sendJson(res, { ok: true, kind, file: { name: path.basename(target), path: target.replace(/\\/g, '/'), rel, chars: content.length, dir: dir.replace(/\\/g, '/') }, records });
+      if (kind === 'c') {
+        const acc = meta.account && typeof meta.account === 'object' ? meta.account : {};
+        const c = {
+          account: { id: String(acc.id || '').slice(0, 80), name: String(acc.name || '').slice(0, 120) },
+          requestedModel: String(meta.requestedModel || '').slice(0, 120), actualModel: String(meta.model || '').slice(0, 120),
+          status: String(meta.status || 'done').slice(0, 40), savedFile: rel, savedChars: content.length, savedAt: new Date().toISOString(),
+          llmRecords: records.map(r => dataRel(r)), stages: Math.max(1, Math.min(64, parseInt(meta.stages, 10) || 1))
+        };
+        if (run) {
+          const prev = run.c && typeof run.c === 'object' ? run.c : {};
+          // 再次保存（例如“生成记录 → 保存 c.md”）没带 meta 时，不把已有的账户 / 模型 / 段数冲成空
+          const keep = Object.assign({}, c);
+          if (!c.requestedModel && prev.requestedModel) keep.requestedModel = prev.requestedModel;
+          if (!c.actualModel && prev.actualModel) keep.actualModel = prev.actualModel;
+          if (!c.account.name && prev.account && prev.account.name) keep.account = prev.account;
+          if ((parseInt(meta.stages, 10) || 0) < 1 && prev.stages > 1) keep.stages = prev.stages;
+          run.c = Object.assign({}, prev, keep, { llmRecords: Array.from(new Set([].concat(prev.llmRecords || [], c.llmRecords))) });
+          try { writeRunRecord(run); } catch (e) { try { writeLogLine('server', 'warn', '[deckscript] 更新 run 记录失败：' + e.message); } catch (_) { /* 忽略 */ } }
+        }
+      }
+      try { writeLogLine('server', 'info', '[deckscript] output', { kind, runId: runId || undefined, name: path.basename(target), chars: content.length, model: String(meta.model || '').slice(0, 120) }); } catch (_) {}
+      sendJson(res, { ok: true, kind, runId: runId || undefined, file: { name: path.basename(target), path: target.replace(/\\/g, '/'), rel, chars: content.length, dir: dir.replace(/\\/g, '/') }, records });
+    });
+    return;
+  }
+
+  // ===== 2026-12-28 第 12 批（3.4）：DeckScript“③ 生成记录”（数据：deckscript/history/，与 Prompt HistoryLog 分开） =====
+  // GET /api/deckscript/history?view=runs|files|llm&type=&scenario=&q=&cStatus=&range=&page=&limit=
+  // GET /api/deckscript/history/run?id=     一次生成的记录 + 各 b 文件原文
+  // GET /api/deckscript/history/c?id=       c 文本（已保存读文件；未保存从调用记录“## 响应全文”截取）
+  // POST /api/deckscript/history/archive    记录 + 其 b/c 文件夹 + 调用记录移到 backups/deckscript/history/<stamp>/（Q13：不直接删除）
+  if (urlPath === '/api/deckscript/history' && req.method === 'GET') {
+    try {
+      const u = new URL(req.url, 'http://localhost');
+      const view = ['runs', 'files', 'llm'].indexOf(u.searchParams.get('view') || 'runs') >= 0 ? (u.searchParams.get('view') || 'runs') : 'runs';
+      const type = ['b', 'c', 'llm'].indexOf(u.searchParams.get('type') || '') >= 0 ? u.searchParams.get('type') : '';
+      const scenario = String(u.searchParams.get('scenario') || '');
+      const q = String(u.searchParams.get('q') || '').trim().toLowerCase();
+      const cStatus = ['none', 'unsaved', 'saved'].indexOf(u.searchParams.get('cStatus') || '') >= 0 ? u.searchParams.get('cStatus') : '';
+      const range = ['recent5', 'day1', 'week7'].indexOf(u.searchParams.get('range') || '') >= 0 ? u.searchParams.get('range') : 'all';
+      const page = Math.max(1, parseInt(u.searchParams.get('page'), 10) || 1);
+      const limit = Math.max(1, Math.min(200, parseInt(u.searchParams.get('limit'), 10) || 30));
+      const runs = listRunRecords();
+      const scenariosSeen = new Map();
+      runs.forEach(r => { const id = String((r.scenario && r.scenario.id) || ''); if (!scenariosSeen.has(id)) scenariosSeen.set(id, String((r.scenario && r.scenario.name) || id)); });
+      let items = [];
+      const hay = r => [r.name, r.title, r.scenarioName, r.account, r.requestedModel, r.actualModel, (r.sources || []).join(' '), (r.q || '')].join(' ').toLowerCase();
+      if (view === 'runs') {
+        items = runs.filter(r => inRange(Date.parse(r.createdAt) || 0, range)).map(r => {
+          const srcs = (r.sources || []).map(s => s.name).filter(Boolean);
+          const outs = (r.outputs || []);
+          const parts = outs.filter(o => o.part > 0).length;
+          const ov = runOverrides(r);
+          return {
+            id: r.id, time: Date.parse(r.createdAt) || 0, createdAt: r.createdAt, scenarioId: String((r.scenario && r.scenario.id) || ''), scenarioName: String((r.scenario && r.scenario.name) || ''),
+            sourceFirst: srcs[0] || '', sourceCount: srcs.length, sources: srcs, extras: (r.extras || []).length,
+            bCount: outs.length, parts, hasAssemble: outs.some(o => o.assemble), bNames: outs.map(o => o.name), bChars: outs.reduce((n, o) => n + (o.chars || 0), 0),
+            ovCount: ov.keys.length, ovLabels: ov.labels, cStatus: runCStatus(r), cFile: (r.c && r.c.savedFile) || '', archived: !!r.archived
+          };
+        }).filter(x => (!scenario || x.scenarioId === scenario) && (!q || hay(x).indexOf(q) >= 0) && (!cStatus || x.cStatus === cStatus));
+        if (type) items = [];
+      } else if (view === 'files') {
+        const knownC = new Set();
+        runs.forEach(r => {
+          const srcs = (r.sources || []).map(s => s.name).filter(Boolean);
+          const base = { runId: r.id, time: Date.parse(r.createdAt) || 0, scenarioId: String((r.scenario && r.scenario.id) || ''), scenarioName: String((r.scenario && r.scenario.name) || ''), sources: srcs };
+          const bDir = path.join(deckHistoryDir('b'), r.id).replace(/\\/g, '/');
+          (r.outputs || []).forEach(o => items.push(Object.assign({}, base, { kind: 'b', name: o.name, rel: o.rel, absDir: bDir, chars: o.chars || 0, part: o.part || 0, parts: o.parts || 0, assemble: !!o.assemble, exists: !!o.rel && fs.existsSync(path.join(DATA_ROOT, o.rel)), time: o.writtenAt || base.time })));
+          if (r.c) {
+            const saved = !!r.c.savedFile;
+            if (saved) knownC.add(String(r.c.savedFile));
+            items.push(Object.assign({}, base, { kind: 'c', name: saved ? path.basename(r.c.savedFile) : ((srcs[0] || '未命名').replace(/\.[^.]+$/, '') + '-面向对象内容-（未保存）.md'), rel: r.c.savedFile || '', absDir: path.join(deckHistoryDir('c'), r.id).replace(/\\/g, '/'), saved, chars: r.c.savedChars || 0,
+              account: (r.c.account && r.c.account.name) || '', accountId: (r.c.account && r.c.account.id) || '', requestedModel: r.c.requestedModel || '', actualModel: r.c.actualModel || '', status: r.c.status || '', time: Date.parse(r.c.savedAt) || base.time }));
+          }
+        });
+        // 没有 run 记录的 c 文件夹（早期保存 / 记录被手工移走）：按文件列出
+        try {
+          const croot = deckHistoryDir('c');
+          for (const id of fs.readdirSync(croot)) {
+            const d = path.join(croot, id);
+            let st; try { st = fs.statSync(d); } catch (_) { continue; }
+            if (!st.isDirectory()) continue;
+            for (const n of fs.readdirSync(d).filter(f => /\.md$/i.test(f))) {
+              const abs = path.join(d, n); const relC = dataRel(abs);
+              if (knownC.has(relC)) continue;
+              let fst; try { fst = fs.statSync(abs); } catch (_) { continue; }
+              items.push({ runId: id, kind: 'c', name: n, rel: relC, absDir: d.replace(/\\/g, '/'), saved: true, chars: fst.size, sources: [], scenarioId: '', scenarioName: '', account: '', requestedModel: '', actualModel: '', time: fst.mtimeMs });
+            }
+          }
+        } catch (_) { /* 无 c 目录 */ }
+        items = items.filter(x => (!type || x.kind === type) && (!scenario || x.scenarioId === scenario) && (!q || hay(x).indexOf(q) >= 0)
+          && (!cStatus || (x.kind === 'c' ? (x.saved ? 'saved' : 'unsaved') : 'none') === cStatus) && inRange(x.time, range));
+      } else {
+        try {
+          const ldir = deckHistoryDir('llm');
+          for (const n of fs.readdirSync(ldir).filter(f => /\.md$/i.test(f))) {
+            const abs = path.join(ldir, n); let st; try { st = fs.statSync(abs); } catch (_) { continue; }
+            if (!st.isFile()) continue;
+            let text = ''; try { text = fs.readFileSync(abs, 'utf-8'); } catch (_) { continue; }
+            const h = parseLlmRecordHead(text);
+            const run = h.task ? runs.find(r => r.c && (r.c.llmRecords || []).indexOf(dataRel(abs)) >= 0) : null;
+            items.push({ kind: 'llm', runId: run ? run.id : '', name: n, rel: dataRel(abs), absDir: ldir.replace(/\\/g, '/'), chars: text.length, time: st.mtimeMs, scenarioId: run ? String((run.scenario && run.scenario.id) || '') : '',
+              scenarioName: run ? String((run.scenario && run.scenario.name) || '') : '', sources: run ? (run.sources || []).map(s => s.name) : [],
+              account: h.account, requestedModel: h.requestedModel, actualModel: h.actualModel, status: h.status, durationSec: h.durationSec, inputChars: h.inputChars, outputChars: h.outputChars, task: h.task });
+          }
+        } catch (_) { /* 无调用记录 */ }
+        items = items.filter(x => (!type || type === 'llm') && (!scenario || x.scenarioId === scenario) && (!q || hay(x).indexOf(q) >= 0) && (!cStatus || cStatus === 'none') && inRange(x.time, range));
+      }
+      items.sort((a, b) => b.time - a.time);
+      if (range === 'recent5') items = items.slice(0, 5);
+      const total = items.length;
+      const start = (page - 1) * limit;
+      sendJson(res, { ok: true, view, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)), items: items.slice(start, start + limit),
+        scenarios: Array.from(scenariosSeen.entries()).map(([id, name]) => ({ id, name })), now: Date.now() });
+    } catch (err) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: err.message })); }
+    return;
+  }
+  // 第 12 批 CDP/测试发现：这三个 GET 里 throw 的 e.status 错误没有兜底 → 未捕获异常（服务进程崩溃/请求挂起）；统一在这里转成 JSON 错误
+  const dshGet = fn => {
+    try { fn(); } catch (err) {
+      if (!res.headersSent) { res.writeHead(err.status || 500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: err.message })); }
+    }
+  };
+  if (urlPath === '/api/deckscript/history/run' && req.method === 'GET') {
+    dshGet(() => {
+    const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
+    const run = readRunRecord(id);
+    if (!run) { const e = new Error('记录不存在：' + id); e.status = 404; throw e; }
+    const ov = runOverrides(run);
+    const files = (run.outputs || []).map(o => {
+      let content = '', exists = false;
+      try { if (o.rel) { content = fs.readFileSync(path.join(DATA_ROOT, o.rel), 'utf-8'); exists = true; } } catch (_) { /* 已归档或手工移走 */ }
+      return { name: o.name, rel: o.rel, abs: o.rel && path.isAbsolute(o.rel) ? o.rel : path.join(DATA_ROOT, String(o.rel || '')), absDir: path.join(deckHistoryDir('b'), id).replace(/\\/g, '/'),
+        chars: o.chars || content.length, part: o.part || 0, parts: o.parts || 0, assemble: !!o.assemble, sha256: o.sha256 || '', exportPath: o.exportPath || '', exists, content };
+    });
+    const cDir = path.join(deckHistoryDir('c'), id).replace(/\\/g, '/');
+    const cAbs = run.c && run.c.savedFile ? path.join(DATA_ROOT, run.c.savedFile) : '';
+    sendJson(res, { ok: true, run, ovLabels: ov.labels, files, dirs: { b: path.join(deckHistoryDir('b'), id).replace(/\\/g, '/'), c: cDir }, cAbs, cStatus: runCStatus(run), c: run.c || null });
+    });
+    return;
+  }
+  if (urlPath === '/api/deckscript/history/c' && req.method === 'GET') {
+    dshGet(() => {
+    const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
+    const run = readRunRecord(id);
+    if (!run || !run.c) { const e = new Error('该记录还没有生成 c：' + id); e.status = 404; throw e; }
+    if (run.c.savedFile) {
+      try {
+        const abs = path.join(DATA_ROOT, run.c.savedFile);
+        sendJson(res, { ok: true, id, source: 'file', file: run.c.savedFile, name: path.basename(run.c.savedFile), chars: fs.statSync(abs).size, text: fs.readFileSync(abs, 'utf-8'), c: run.c });
+        return;
+      } catch (e) { /* 文件被移走 → 退回调用记录 */ }
+    }
+    for (const rp of (run.c.llmRecords || []).slice().reverse()) {
+      try {
+        const abs = path.join(DATA_ROOT, rp);
+        const text = extractRecordResponse(fs.readFileSync(abs, 'utf-8'));
+        if (text) { sendJson(res, { ok: true, id, source: 'record', record: rp, name: (run.c.account && run.c.account.name) || '', chars: text.length, text, c: run.c }); return; }
+      } catch (_) { /* 下一条 */ }
+    }
+    const e = new Error('没有找到 c 文本（调用记录不存在或响应为空）'); e.status = 404; throw e;
+    });
+    return;
+  }
+  // 生成记录页签预览：只读 vcsop/deckscript/history/ 下的 .md（调用记录 / 没有 run 记录的 c 文件夹 / b 文件），≤6 MB
+  if (urlPath === '/api/deckscript/history/text' && req.method === 'GET') {
+    dshGet(() => {
+    const rel = String(new URL(req.url, 'http://localhost').searchParams.get('rel') || '').replace(/\\/g, '/');
+    const abs = path.resolve(DATA_ROOT, rel);
+    const root = path.resolve(deckHistoryRoot());
+    if (!rel || !/\.md$/i.test(abs) || !(abs.startsWith(root + path.sep))) { const e = new Error('只能读取 vcsop/deckscript/history/ 下的 .md 文件'); e.status = 403; throw e; }
+    let st = null; try { st = fs.statSync(abs); } catch (_) { /* 不存在 */ }
+    if (!st || !st.isFile()) { const e = new Error('文件不存在：' + rel); e.status = 404; throw e; }
+    if (st.size > 6 * 1024 * 1024) { const e = new Error('文件过大（超过 6 MB）'); e.status = 413; throw e; }
+    sendJson(res, { ok: true, rel, name: path.basename(abs), chars: st.size, time: st.mtimeMs, text: fs.readFileSync(abs, 'utf-8') });
+    });
+    return;
+  }
+  if (urlPath === '/api/deckscript/history/archive' && req.method === 'POST') {
+    readBodyJson(req, res, 16 * 1024, data => {
+      const id = String(data.id || '');
+      const run = readRunRecord(id);
+      if (!run) { const e = new Error('记录不存在：' + id); e.status = 404; throw e; }
+      const dest = path.join(deckscriptBakDir(), 'history', backupStamp(new Date()));
+      const moved = [];
+      const moveOne = (src, sub) => { if (!fs.existsSync(src)) return; const t = movePath(src, path.join(dest, sub, path.basename(src))); moved.push(dataRel(t)); };
+      // 记录 + b/c 文件夹 + 引用到的调用记录一起移走（先移动，即备份；不直接删除）
+      moveOne(runJsonPath(id), 'runs');
+      moveOne(path.join(deckHistoryDir('b'), id), 'b');
+      moveOne(path.join(deckHistoryDir('c'), id), 'c');
+      ((run.c && run.c.llmRecords) || []).forEach(rp => { if (String(rp).startsWith('deckscript/history/llm/')) moveOne(path.join(DATA_ROOT, String(rp)), 'llm'); });
+      // 同一个 c 文件夹里没有 run 记录的其它文件也一起移走
+      try {
+        for (const n of fs.readdirSync(path.join(deckHistoryDir('c'), id))) moveOne(path.join(deckHistoryDir('c'), id, n), 'c/' + id);
+        fs.rmSync(path.join(deckHistoryDir('c'), id), { recursive: true, force: true });
+      } catch (_) { /* 无该文件夹 */ }
+      try { writeLogLine('server', 'info', '[deckscript] history.archive', { id, dest: dataRel(dest), moved: moved.length }); } catch (_) { /* 忽略 */ }
+      sendJson(res, { ok: true, id, dest: dataRel(dest), moved });
     });
     return;
   }
@@ -3743,6 +4127,17 @@ module.exports = {
     defaultScenarioConfig,
     readDeckSource,
     seedScenarioText,
+    // 2026-12-28 第 12 批（3.2/3.3）：生成记录分区（测试与维护脚本用）
+    deckHistoryRoot,
+    deckHistoryDir,
+    llmRecordDirFor,
+    newRunId,
+    validRunId,
+    readRunRecord,
+    writeRunRecord,
+    listRunRecords,
+    extractRecordResponse,
+    parseLlmRecordHead,
     // 2026-12-25 阶段 C（Slide）
     SlideStore,
     slideVendorOpts,

@@ -1,0 +1,399 @@
+// 2026-12-28 第 12 批（3.4）：DeckScript 页签 ②“生成记录”（第 13 批前移到 ③ 场景库之前）。
+// 数据：<数据目录>/vcsop/deckscript/history/（runs / b / c / llm），与 Prompt → HistoryLog（vcsop/historylog/）分开（Q15）。
+// 三个视图：按生成（默认，一行 = 一次 b 生成，含 c 状态）/ 按文件（b 提示词、c 内容）/ 调用记录（deck-c 调用记录）。
+// 预览：元信息行 + 文件页签（part 1..N / 合并 / c）+ Markdown（复用 editor.js renderMarkdown）+ 目录；分页按可用高度（同 HistoryLog ROW_H）。
+// 操作：复制全文 / 作为源 a 再生成 / 复用本次配置 / 保存 c.md（未保存时）/ 打开所在文件夹（Q19 B：不加“在 Slide 页编译”）/ 移到 backups（Q13 两次确认）。
+import { S, $, esc, toast, readJson, postJson, copyText, baseName, fmtSize } from './state.js';
+import { renderMarkdown, renderToc, applyRunConfig, useAsSource } from './editor.js';
+
+const ROW_H = 26;          // 与 .dsh-row 固定行高一致
+const BODY_PAD = 8;        // .dsh-list 上下 padding
+const NEW_MS = 60000;      // 新记录 60 秒“新”标记
+const H = {
+  inited: false, view: 'runs', page: 1, pageSize: 30, total: 0, totalPages: 1, items: [], now: Date.now(), seq: 0,
+  sel: null, run: null, runReq: null, tabs: [], tabIdx: 0, cText: null, cTextReq: null, meta: { sha: '', tip: '' },
+  text: '', textName: '', newTimer: 0, searchT: 0, resizeT: 0
+};
+const v = id => { const el = $(id); return el ? String(el.value || '').trim() : ''; };
+function fmtTime(ts) {
+  if (!ts) return '-';
+  const d = new Date(Number(ts)); if (isNaN(d.getTime())) return '-';
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+function fmtCount(n) { n = Number(n) || 0; return n >= 10000 ? (n / 10000).toFixed(1) + ' 万字' : n + ' 字'; }
+function calcPageSize() {
+  const body = $('dshList');
+  const h = body ? body.clientHeight : 0;
+  return Math.max(1, Math.floor((h - BODY_PAD) / ROW_H));
+}
+function itemKey(it) {
+  if (!it) return '';
+  if (H.view === 'runs') return 'run:' + it.id;
+  return it.kind + ':' + (it.rel || (it.runId + '/' + it.name));
+}
+function itemDir(it) {
+  if (!it) return '';
+  if (it.absDir) return it.absDir;
+  if (H.view === 'runs' && H.dirs) return H.dirs.b;
+  return '';
+}
+function modelText(it) {
+  if (!it) return '';
+  const req = it.requestedModel || '-', act = it.actualModel || '';
+  return req + (act ? ' → ' + act : '');
+}
+function cStatusTag(st) {
+  if (st === 'saved') return '<span class="dsh-tag c" title="c 已保存（deckscript/history/c/）">已保存 c</span>';
+  if (st === 'unsaved') return '<span class="dsh-tag unsaved" title="c 已生成但还没保存：可在右侧“保存 c.md”写入 deckscript/history/c/">未保存 c</span>';
+  return '<span class="dsh-tag plain" title="这次生成还没有调用大模型生成 c">未生成 c</span>';
+}
+function newTag(it) { return (it && it.time && H.now - it.time < NEW_MS) ? '<span class="dsh-tag new" title="60 秒内的新记录">新</span>' : ''; }
+
+// ---------- 列表 ----------
+function viewTitle() { return H.view === 'runs' ? '按生成' : H.view === 'files' ? '按文件' : '调用记录'; }
+function rowHtml(it, key) {
+  const on = H.sel === key ? ' is-on' : '';
+  const isNew = it.time && H.now - it.time < NEW_MS;
+  const t = '<span class="dsh-time">' + esc(fmtTime(it.time)) + '</span>';
+  if (H.view === 'runs') {
+    const src = it.sourceFirst ? (it.sourceFirst + (it.sourceCount > 1 ? ' 等 ' + it.sourceCount + ' 份' : '')) : '（无源文件）';
+    const b = it.parts > 1 ? ('part ' + it.parts + (it.hasAssemble ? ' + 合并' : '')) : (it.bCount ? it.bCount + ' 份' : '0 份');
+    return '<div class="dsh-row' + on + (isNew ? ' is-new' : '') + '" data-key="' + esc(key) + '" title="' + esc((it.scenarioName || '自定义') + '\n源文件：' + src + '\nb 文件 ' + it.bCount + ' 个 · ' + fmtCount(it.bChars) + '\n本次覆盖 ' + it.ovCount + ' 项' + (it.ovCount ? '：' + it.ovLabels.join('、') : '') + '\n记录：' + it.id) + '">' + t +
+      '<span class="dsh-tag ' + (it.scenarioId ? 'b' : 'plain') + '">' + esc(it.scenarioName || '自定义') + '</span>' +
+      '<span class="dsh-name">' + esc(src) + '</span>' + newTag(it) +
+      '<span class="dsh-tag plain" title="b 文件">' + esc(b) + '</span>' +
+      '<span class="dsh-sub' + (it.ovCount ? ' is-on' : '') + '" title="本次覆盖（只作用于这次生成）">' + (it.ovCount ? '覆盖 ' + it.ovCount : '无覆盖') + '</span>' +
+      cStatusTag(it.cStatus) + '</div>';
+  }
+  if (H.view === 'files') {
+    const tag = it.kind === 'c' ? '<span class="dsh-tag c">c 内容（AI 生成）</span>' : '<span class="dsh-tag b">b 提示词</span>';
+    const sub = it.kind === 'c' ? ((it.account || '未保存') + (it.saved ? '' : '（未保存）')) : ((it.scenarioName || '自定义') + (it.part ? ' · part ' + it.part + '/' + it.parts : it.assemble ? ' · 合并指令' : ''));
+    return '<div class="dsh-row' + on + (isNew ? ' is-new' : '') + '" data-key="' + esc(key) + '" title="' + esc(it.name + '\n' + (it.rel || '') + '\n' + (it.kind === 'c' ? '模型：' + modelText(it) + '\n' : '') + fmtCount(it.chars) + ' · ' + fmtTime(it.time)) + '">' + t + tag +
+      '<span class="dsh-name">' + esc(it.name) + '</span>' + newTag(it) +
+      '<span class="dsh-sub">' + esc(sub) + '</span><span class="dsh-sub" title="字符数">' + esc(fmtCount(it.chars)) + '</span></div>';
+  }
+  const st = String(it.status || '');
+  const stCls = /^done/i.test(st) ? 'c' : (/error|fail|timeout/i.test(st) ? 'err' : 'plain');
+  return '<div class="dsh-row' + on + (isNew ? ' is-new' : '') + '" data-key="' + esc(key) + '" title="' + esc(it.name + '\n账户：' + (it.account || '-') + '\n模型：' + modelText(it) + '\n状态：' + (st || '-') + '\n' + (it.durationSec || 0) + ' 秒 · 输入 ' + it.inputChars + ' 字 · 输出 ' + it.outputChars + ' 字') + '">' + t +
+    '<span class="dsh-tag llm">调用</span><span class="dsh-name">' + esc(it.account || '-') + '</span>' + newTag(it) +
+    '<span class="dsh-sub is-on" title="请求 → 实际模型">' + esc(modelText(it)) + '</span>' +
+    '<span class="dsh-tag ' + stCls + '">' + esc(st || '-') + '</span><span class="dsh-sub">' + esc((it.durationSec || 0) + ' 秒') + '</span></div>';
+}
+function renderList() {
+  const box = $('dshList');
+  $('dshListTitle').textContent = viewTitle();
+  $('dshListCount').textContent = H.total + ' 条';
+  $('dshCount').textContent = '共 ' + H.total + ' 条' + (H.pageSize && H.total > H.pageSize ? ' · 每页 ' + H.pageSize : '');
+  if (!H.items.length) {
+    // CDP 发现：筛选条件把全部记录筛掉时也显示“还没有生成记录” → 有筛选时统一“没有匹配的记录”
+    const filtered = !!(v('dshType') || v('dshScenario') || v('dshSearch') || v('dshCStatus') || (v('dshRange') && v('dshRange') !== 'all'));
+    box.innerHTML = '<div class="opt-placeholder">' + ((H.total || filtered) ? '没有匹配的记录' : (H.view === 'runs' ? '还没有生成记录：在页签① 点“生成Deck（面向对象内容提示词）”后出现' : '没有匹配的记录')) + '</div>';
+    return;
+  }
+  box.innerHTML = H.items.map(it => rowHtml(it, itemKey(it))).join('');
+  // 新记录标记到期后重画一次（不重新请求）
+  clearTimeout(H.newTimer);
+  const pending = H.items.map(it => Number(it.time) || 0).filter(t => t && H.now - t < NEW_MS);
+  if (pending.length) H.newTimer = setTimeout(() => { if (!document.hidden) { H.now = Date.now(); renderList(); } }, Math.min.apply(null, pending) + NEW_MS - H.now + 500);
+}
+function renderPager() {
+  const el = $('dshPager');
+  const page = H.page, tp = Math.max(1, H.totalPages);
+  const cls = (on) => on ? '' : ' is-off';
+  const edge = (on) => on ? '' : ' is-off';
+  el.innerHTML = '<span>第 ' + page + ' 页</span><span class="dsh-sep">｜</span><span>共 ' + tp + ' 页</span><span class="dsh-sep">｜</span>' +
+    '<span class="dsh-page' + cls(page > 1) + '" data-page="' + (page - 1) + '">上一页</span><span class="dsh-sep">｜</span>' +
+    '<span class="dsh-page' + cls(page < tp) + '" data-page="' + (page + 1) + '">下一页</span><span class="dsh-sep">｜</span>' +
+    '<span class="dsh-page is-edge' + edge(page > 1) + '" data-page="1" title="回到首页">回到首页</span><span class="dsh-sep">｜</span>' +
+    '<span class="dsh-page is-edge' + edge(page < tp) + '" data-page="' + tp + '" title="回到尾页">回到尾页</span>';
+}
+function syncFilterState() {
+  const type = $('dshType'), cs = $('dshCStatus');
+  if (type) { type.disabled = H.view === 'runs'; type.title = H.view === 'runs' ? '“按生成”视图不区分类型' : '按文件类型筛选'; if (H.view === 'runs') type.value = ''; }
+  if (cs) { cs.disabled = H.view === 'llm'; cs.title = H.view === 'llm' ? '调用记录没有 c 状态' : '按 c 的生成 / 保存状态筛选'; if (H.view === 'llm') cs.value = ''; }
+  Array.prototype.forEach.call(document.querySelectorAll('#dsPageHistory .dsh-view'), b => {
+    const on = b.dataset.view === H.view;
+    b.classList.toggle('is-active', on); b.setAttribute('aria-selected', String(on));
+  });
+}
+function fillScenarioFilter(list) {
+  const sel = $('dshScenario'); if (!sel) return;
+  const cur = sel.value;
+  const opts = ['<option value="">全部场景</option>'].concat((list || []).map(s => '<option value="' + esc(s.id) + '">' + esc(s.name || s.id) + '</option>')).join('');
+  if (sel.innerHTML !== opts) sel.innerHTML = opts;
+  sel.value = cur && (list || []).some(s => s.id === cur) ? cur : '';
+}
+async function loadList(forceFirst) {
+  if (!H.inited) return;
+  syncFilterState();
+  const seq = ++H.seq;
+  const limit = calcPageSize();
+  if (forceFirst) H.page = 1;
+  H.pageSize = limit;
+  const qs = new URLSearchParams({ view: H.view, type: v('dshType'), scenario: v('dshScenario'), cStatus: v('dshCStatus'), range: v('dshRange') || 'all', q: v('dshSearch'), page: String(H.page), limit: String(limit) });
+  let d;
+  try { d = await readJson('/api/deckscript/history?' + qs.toString()); }
+  catch (e) { if (seq === H.seq) $('dshList').innerHTML = '<div class="opt-placeholder deck-error">' + esc('读取生成记录失败：' + (e.message || e)) + '</div>'; return; }
+  if (seq !== H.seq) return;
+  fillScenarioFilter(d.scenarios);
+  if (H.page > d.totalPages) { H.page = d.totalPages; return loadList(); }
+  H.items = d.items || []; H.total = d.total || 0; H.totalPages = d.totalPages || 1; H.now = d.now || Date.now();
+  renderList(); renderPager();
+  const keep = H.sel && H.items.find(it => itemKey(it) === H.sel);
+  if (keep) { openItem(keep); return; }
+  H.sel = H.items.length ? itemKey(H.items[0]) : null;
+  if (H.items.length) openItem(H.items[0], true); else clearPreview('点击左侧记录查看内容');
+}
+function findItem(key) { return H.items.find(it => itemKey(it) === key) || null; }
+
+// ---------- 预览 ----------
+function clearPreview(msg) {
+  // 2026-12-28 CDP 发现：原来这里 H.runReq = null，而 openItem 先 ++H.runReq 再 clearPreview → seq 永远 !== null，预览一直“加载中…”
+  // 改为递增（让进行中的 openItem 失效）；openItem 在 clearPreview 之后读取 H.runReq 作为自己的 seq。
+  H.run = null; H.runReq = (H.runReq || 0) + 1; H.tabs = []; H.tabIdx = 0; H.cText = null; H.cTextReq = null; H.text = ''; H.textName = ''; H.meta = { sha: '', tip: '' };
+  $('dshContent').innerHTML = '<div class="opt-placeholder">' + esc(msg || '点击左侧记录查看内容') + '</div>';
+  $('dshToc').innerHTML = '';
+  $('dshMeta').hidden = true; $('dshFileTabs').hidden = true; $('dshFileTabs').innerHTML = '';
+  $('dshPathRow').hidden = true; $('dshPath').textContent = '';
+  $('dshPreviewName').textContent = '';
+  updateButtons();
+}
+function runMetaHtml(run, file) {
+  const L = [];
+  const sc = run.scenario || {};
+  L.push('场景：<b>' + esc(sc.name || '自定义') + '</b>' + (sc.id && sc.id !== 'custom' ? '（' + esc(sc.id) + '）' : ''));
+  const ov = (run.overrides || []).map(k => (run.ovLabels || {})[k] || k);
+  L.push('本次覆盖：' + (ov.length ? '<b>' + ov.length + ' 项</b>（' + esc(ov.join('、')) + '）' : '无'));
+  const o = run.options || {};
+  L.push('选项：分段上限 ' + (o.maxChars || '-') + ' · JSON 附录 ' + (o.jsonAppendix === false ? '关' : '开') + ' · ' + (o.toolFormat === 'pku' ? 'pku_ppt_try 类' : '通用格式') + (o.copyToExports ? ' · 复制到 exports' : ''));
+  L.push('工具：VCSOP ' + esc(run.toolVersion || '未知'));
+  L.push('时间：' + esc(fmtTime(Date.parse(run.createdAt) || 0)));
+  if (file && file.sha256) L.push('sha256：<span class="dsh-hash" title="' + esc(file.sha256) + '">' + esc(String(file.sha256).slice(0, 8)) + '</span>（' + esc(file.rel || '') + '）');
+  const c = run.c;
+  if (c) L.push('c：' + esc(((c.account && c.account.name) || '-') + ' · ' + modelText({ requestedModel: c.requestedModel, actualModel: c.actualModel }) + ' · ' + (c.savedFile ? '已保存 ' + c.savedFile : '未保存') + (c.stages > 1 ? ' · ' + c.stages + ' 段' : '')));
+  return L.join('<br>');
+}
+function renderMeta() {
+  const el = $('dshMeta');
+  if (H.run) { el.innerHTML = runMetaHtml(H.run, currentTab()); el.hidden = false; return; }
+  if (H.meta.tip) { el.innerHTML = esc(H.meta.tip); el.hidden = false; return; }
+  el.hidden = true;
+}
+function currentTab() { return H.tabs[H.tabIdx] || null; }
+function renderTabs() {
+  const box = $('dshFileTabs');
+  if (!H.tabs.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = H.tabs.map((t, i) => '<button type="button" class="dsh-ftab' + (i === H.tabIdx ? ' is-active' : '') + '" data-idx="' + i + '" title="' + esc(t.label + '（' + (t.chars ? fmtCount(t.chars) : t.rel || '') + '）') + '">' + esc(t.label) + '</button>').join('');
+}
+async function showTab(i) {
+  const t = H.tabs[i];
+  if (!t) return;
+  H.tabIdx = i;
+  renderTabs(); renderMeta(); updateButtons();
+  const content = $('dshContent'), toc = $('dshToc');
+  if (t.text == null) {
+    content.innerHTML = '<div class="opt-placeholder">加载中…</div>';
+    try {
+      if (t.kind === 'c' && H.run) {
+        if (!H.cTextReq) H.cTextReq = readJson('/api/deckscript/history/c?id=' + encodeURIComponent(H.run.id));
+        const d = await H.cTextReq; H.cTextReq = null;
+        t.text = d.text || ''; t.chars = (d.text || '').length;
+        t.note = d.source === 'record' ? '（未保存：文本来自调用记录 ' + (d.record || '') + ' 的“响应全文”，没有复制到别处）' : '';
+      } else {
+        const d = await readJson('/api/deckscript/history/text?rel=' + encodeURIComponent(t.rel));
+        t.text = d.text || ''; t.chars = t.chars || d.chars;
+      }
+    } catch (e) {
+      t.text = null; t.err = e.message || String(e);
+      content.innerHTML = '<div class="opt-placeholder deck-error">' + esc('无法读取：' + t.err) + '</div>';
+      toc.innerHTML = ''; return;
+    }
+  }
+  if (currentTab() !== t) return;
+  renderMarkdown(content, t.text || '（空）');
+  renderToc(content, toc);
+  content.scrollTop = 0;
+  H.text = t.text || ''; H.textName = t.name || '';
+  $('dshPreviewName').textContent = (t.label || '') + (t.name && t.name !== t.label ? ' · ' + t.name : '');
+  if (t.note) { const m = $('dshMeta'); m.innerHTML = runMetaHtml(H.run, currentTab()) + '<br>' + esc(t.note); }
+  renderMeta();
+  updateButtons();
+}
+async function loadRun(id) {
+  return readJson('/api/deckscript/history/run?id=' + encodeURIComponent(id));
+}
+function ovLabelMap(d) {
+  const keys = (d.run && d.run.overrides) || [], labels = d.ovLabels || [];
+  return Object.fromEntries(keys.map((k, i) => [k, labels[i] || k]));
+}
+async function openItem(it, keepTab) {
+  const key = itemKey(it);
+  H.sel = key;
+  Array.prototype.forEach.call($('dshList').querySelectorAll('.dsh-row'), r => r.classList.toggle('is-on', r.dataset.key === key));
+  const wantKind = it.kind || (H.view === 'runs' ? 'run' : '');
+  const wantName = it.kind ? it.name : '';
+  clearPreview('加载中…');
+  const seq = H.runReq;
+  // CDP 发现：“按生成”的行只有 id 没有 runId（原来 loadRun(it.runId) → 记录不存在：undefined）
+  const runId = it.runId || (H.view === 'runs' ? it.id : '');
+  // CDP 发现：“按生成”的行没有 kind，原来 wantKind='run' 且 it.runId 不存在 → 误走这里，请求 rel=undefined（403）
+  if (H.view === 'llm' || (it.kind && !it.runId)) {
+    // 调用记录 / 没有生成记录的 c 文件夹：直接读文件
+    H.meta.tip = '文件：' + (it.rel || it.name) + ' · ' + fmtSize(it.chars || 0) + ' · ' + fmtTime(it.time);
+    H.tabs = [{ label: it.kind === 'llm' ? '调用记录' : 'c 内容', kind: it.kind, name: it.name, rel: it.rel, chars: it.chars, text: null }];
+    renderTabs(); renderMeta(); await showTab(0);
+    return;
+  }
+  let d;
+  try { d = await loadRun(runId); } catch (e) {
+    if (seq !== H.runReq) return;
+    if (it.rel) {
+      // 有 c 文件夹但生成记录已不在（早期保存 / 记录被手工移走）：直接读文件
+      H.meta.tip = '没有生成记录（文件：' + it.rel + '）';
+      H.tabs = [{ label: 'c 内容', kind: it.kind || 'c', name: it.name, rel: it.rel, absDir: it.absDir, chars: it.chars, text: null }];
+      renderTabs(); renderMeta(); await showTab(0); return;
+    }
+    clearPreview('读取生成记录失败：' + (e.message || e)); return;
+  }
+  if (seq !== H.runReq) return;
+  H.run = d.run; H.dirs = d.dirs || null; H.c = d.c || null;
+  H.run.ovLabels = ovLabelMap(d);
+  H.tabs = (d.files || []).map(f => ({ label: f.part ? 'part ' + f.part + '/' + f.parts : f.assemble ? '合并指令' : 'b 单份', kind: 'b', name: f.name, rel: f.rel, abs: f.abs, absDir: f.absDir, chars: f.chars, sha256: f.sha256, text: f.exists ? f.content : null, missing: !f.exists }));
+  if (d.cStatus && d.cStatus !== 'none') H.tabs.push({ label: 'c 内容（AI 生成）', kind: 'c', name: (d.c && d.c.savedFile) ? baseName(d.c.savedFile) : '（未保存）', rel: d.c && d.c.savedFile, abs: d.cAbs || '', absDir: H.dirs && H.dirs.c, chars: (d.c && d.c.savedChars) || 0, text: null });
+  if (!H.tabs.length) { clearPreview('这条生成记录没有 b 文件'); H.run = d.run; H.meta.tip = ''; renderMeta(); return; }
+  let idx = 0;
+  if (keepTab && it.kind) {
+    const k = H.tabs.findIndex(t => t.kind === wantKind && (!wantName || t.name === wantName || (wantKind === 'c' && t.kind === 'c')));
+    if (k >= 0) idx = k;
+  } else if (H.view === 'files' && wantKind === 'c') {
+    const k = H.tabs.findIndex(t => t.kind === 'c'); if (k >= 0) idx = k;
+  }
+  renderTabs(); renderMeta();
+  await showTab(idx);
+}
+function updateButtons() {
+  const t = currentTab();
+  const item = findItem(H.sel);
+  const cOn = !!(t && t.kind === 'c');
+  $('dshCopy').disabled = !H.text;
+  $('dshCopy').title = H.text ? ('复制当前文件全文（' + fmtCount(H.text.length) + '）') : '没有可复制的内容';
+  $('dshAsSource').disabled = !(item && item.kind && (item.kind === 'b' || item.kind === 'c') && item.name && (cOn ? (t.absDir || itemDir(item)) : itemDir(item)));
+  const dir = cOn ? ((H.dirs && H.dirs.c) || (item && item.absDir) || '') : (item && item.absDir) || (H.run && H.dirs ? H.dirs.b : '') || '';
+  $('dshOpenFolder').disabled = !dir;
+  $('dshOpenFolder').title = dir ? ('在运行服务的电脑上打开：' + dir) : '没有可用的文件夹';
+  $('dshReuse').disabled = !H.run;
+  $('dshSaveC').hidden = !(H.run && H.run.c && !H.run.c.savedFile && H.c && H.view !== 'llm');
+  $('dshSaveC').disabled = $('dshSaveC').hidden;
+  $('dshArchive').disabled = !(H.run && H.run.id);
+  $('dshArchive').title = H.run ? ('把记录 ' + H.run.id + ' 及其 b / c 文件夹、调用记录一起移到 backups/deckscript/history/（两次确认，不直接删除）') : '只能移动有生成记录的项目';
+}
+
+// ---------- 操作 ----------
+function sourceItem() {
+  const t = currentTab(), it = findItem(H.sel);
+  if (!it || !it.kind || !t) return null;
+  const dir = t.absDir || itemDir(it);
+  return dir && t.name ? { dir, name: t.name, size: t.chars } : null;
+}
+async function saveC() {
+  if (!H.run || !H.run.c || H.run.c.savedFile) return;
+  const btn = $('dshSaveC'); btn.disabled = true; btn.textContent = '保存中…';
+  try {
+    let text = H.cText;
+    if (text == null) { const d = await readJson('/api/deckscript/history/c?id=' + encodeURIComponent(H.run.id)); text = d.text || ''; }
+    const c = H.run.c;
+    const base = (((H.run.sources || [])[0] || {}).name || '').replace(/\.[^.]+$/, '') || '未命名';
+    const r = await postJson('/api/deckscript/output', { kind: 'c', runId: H.run.id, base, content: text,
+      meta: { model: c.actualModel, records: c.llmRecords || [], account: c.account, requestedModel: c.requestedModel, status: c.status, stages: c.stages } });
+    toast('c.md 已保存：' + r.file.name + ' → ' + r.file.dir + '（Slide 页“输入脚本 c”默认目录即此文件夹）', 7000);
+    H.cText = null; H.sel = 'run:' + H.run.id;
+    await loadList();
+  } catch (e) {
+    toast('保存 c.md 失败：' + (e.message || e), 7000);
+  } finally {
+    btn.textContent = '保存 c.md';
+    updateButtons();
+  }
+}
+async function archiveRun() {
+  const run = H.run; if (!run) return;
+  const name = (run.scenario && run.scenario.name) || '自定义';
+  const nRec = ((run.c && run.c.llmRecords) || []).length;
+  const what = '生成记录 ' + run.id + '（' + name + ' · ' + fmtTime(Date.parse(run.createdAt) || 0) + '）\nb 文件夹 ' + (run.outputs || []).length + ' 个文件' + (run.c && run.c.savedFile ? ' + c 文件 ' + baseName(run.c.savedFile) : '') + (nRec ? ' + 调用记录 ' + nRec + ' 条' : '');
+  if (!window.confirm('移到 backups？\n\n' + what + '\n\n会一起移到 backups/deckscript/history/<时间>/，不直接删除（需要时可从那里找回）。\n\n继续？')) return;
+  if (!window.confirm('再次确认：把这条生成记录移到 backups？\n\n' + run.id)) return;
+  try {
+    const r = await postJson('/api/deckscript/history/archive', { id: run.id });
+    toast('已移到 ' + r.dest + '（' + (r.moved || []).length + ' 项）\n需要时可从该文件夹找回。', 8000);
+    H.sel = null; H.run = null;
+    await loadList();
+  } catch (e) {
+    toast('移动失败：' + (e.message || e), 7000);
+  }
+}
+
+// ---------- 事件 ----------
+function bind() {
+  Array.prototype.forEach.call(document.querySelectorAll('#dsPageHistory .dsh-view'), b => b.addEventListener('click', () => {
+    if (H.view === b.dataset.view) return;
+    H.view = b.dataset.view; H.page = 1; H.sel = null;
+    ['dshType', 'dshCStatus'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+    clearPreview('加载中…');
+    loadList(true);
+  }));
+  ['dshType', 'dshScenario', 'dshCStatus', 'dshRange'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', () => loadList(true)); });
+  const s = $('dshSearch');
+  if (s) s.addEventListener('input', () => { clearTimeout(H.searchT); H.searchT = setTimeout(() => loadList(true), 250); });
+  if (s) s.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(H.searchT); loadList(true); } });
+  $('dshClear').addEventListener('click', () => {
+    ['dshType', 'dshScenario', 'dshCStatus', 'dshSearch'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+    const r = $('dshRange'); if (r) r.value = 'all';
+    loadList(true);
+  });
+  $('dshList').addEventListener('click', e => { const row = e.target.closest && e.target.closest('.dsh-row'); if (!row) return; const it = findItem(row.dataset.key); if (it) openItem(it); });
+  $('dshPager').addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.dsh-page'); if (!b || b.classList.contains('is-off')) return;
+    const p = parseInt(b.dataset.page, 10) || 1; if (p === H.page) return; H.page = p; loadList();
+  });
+  $('dshFileTabs').addEventListener('click', e => { const b = e.target.closest && e.target.closest('.dsh-ftab'); if (b) showTab(parseInt(b.dataset.idx, 10) || 0); });
+  $('dshCopy').addEventListener('click', () => { if (H.text) copyText(H.text, '已复制全文：' + (H.textName || '') + '（' + H.text.length + ' 字符）'); });
+  $('dshAsSource').addEventListener('click', () => {
+    const src = sourceItem();
+    if (!src) { toast('该文件没有可用的所在目录（已归档或手工移走）', 5000); return; }
+    window.dispatchEvent(new CustomEvent('ds:use-as-source', { detail: src }));
+  });
+  $('dshReuse').addEventListener('click', () => { if (H.run) window.dispatchEvent(new CustomEvent('ds:reuse-config', { detail: { run: H.run } })); });
+  $('dshSaveC').addEventListener('click', saveC);
+  $('dshArchive').addEventListener('click', archiveRun);
+  $('dshOpenFolder').addEventListener('click', async () => {
+    const t = currentTab(), item = findItem(H.sel);
+    const cOn = !!(t && t.kind === 'c');
+    const dir = cOn ? ((H.dirs && H.dirs.c) || (item && item.absDir) || '') : ((item && item.absDir) || (H.run && H.dirs ? H.dirs.b : '') || '');
+    if (!dir) return;
+    $('dshPathRow').hidden = false; $('dshPath').textContent = dir; $('dshPath').title = dir;
+    try { const r = await postJson('/api/dialog/reveal', { path: dir }); toast(r.message || ('已在文件管理器中打开：' + r.path)); }
+    catch (e) { toast('打开文件夹失败：' + (e.message || e), 6000); }
+  });
+  window.addEventListener('resize', () => { clearTimeout(H.resizeT); H.resizeT = setTimeout(() => { if ($('dsPageHistory') && !$('dsPageHistory').hidden && calcPageSize() !== H.pageSize) loadList(); }, 200); });
+}
+export function initHistory() {
+  if (H.inited) return;
+  H.inited = true;
+  bind();
+  clearPreview('点击左侧记录查看内容');
+}
+// 页签③ 打开时调用（每次重新读取，保证新生成的 b / c 立即出现）
+export function openHistory() {
+  initHistory();
+  return loadList();
+}
+// “复用本次配置”：由 index.js 切回页签① 后调用（回填场景 + 本次覆盖 + 运行选项）
+export function reuseConfig(run) {
+  const n = applyRunConfig(run);
+  const name = (run && run.scenario && run.scenario.name) || '自定义';
+  toast('已回填本次配置：场景“' + name + '”' + (n ? ' · 本次覆盖 ' + n + ' 项' : ' · 无覆盖') + ' · 运行选项\n源文件请按需重新勾选后点“生成Deck（面向对象内容提示词）”', 7000);
+}
+export async function useAsSourceItem(src) { return useAsSource(src); }
+export const _history = H;

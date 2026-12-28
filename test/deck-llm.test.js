@@ -286,23 +286,29 @@ test('D-2 停止即取消：中止后服务端任务变 cancelled（不跑完）
 });
 
 // ───────── HTTP /api/deckscript/output ─────────
-test('D-2 HTTP /api/deckscript/output：默认名 a/c、名字清洗、不覆盖 -2、记录末尾追加“已保存为”、非法记录忽略、400/413', async () => {
-  const root = path.join(WORK, 'deckscript');
+test('D-2 HTTP /api/deckscript/output：a→historylog/a、c→deckscript/history/c/<runId>（2026-12-28 第 12 批）；默认名、名字清洗、不覆盖 -2、记录末尾追加“已保存为”、非法记录忽略、400/413', async () => {
+  const root = path.join(WORK, 'historylog', 'a');
+  const croot = path.join(WORK, 'deckscript', 'history', 'c');
   const r1 = await post('/api/deckscript/output', { kind: 'a', base: '讲座 01', content: 'a 内容' });
   assert.strictEqual(r1.status, 200);
   const j1 = JSON.parse(r1.text);
   assert.ok(j1.ok && /^讲座-01-全量内容-\d{8}-\d{6}\.md$/.test(j1.file.name), j1.file && j1.file.name);
   assert.strictEqual(path.join(j1.file.path), path.join(root, j1.file.name).split(path.sep).join('/').replace(/\//g, path.sep));
   assert.ok(fs.existsSync(j1.file.path) && fs.readFileSync(j1.file.path, 'utf8') === 'a 内容');
-  assert.strictEqual(j1.file.rel, 'deckscript/' + j1.file.name);
+  assert.strictEqual(j1.file.rel, 'historylog/a/' + j1.file.name);
   assert.deepStrictEqual(fs.readdirSync(root).filter(n => /\.tmp-/.test(n)), [], '临时文件已改名，无残留');
 
   const r2 = await post('/api/deckscript/output', { kind: 'c', base: '../x:y?', name: '..\\..\\evil:na?me', content: 'c 内容' });
   const j2 = JSON.parse(r2.text);
   assert.strictEqual(j2.kind, 'c'); assert.strictEqual(j2.file.name, 'evilname.md', '只取 basename 并去掉非法字符');
-  assert.strictEqual(path.dirname(j2.file.path), root.split(path.sep).join('/'));
-  const j2b = JSON.parse((await post('/api/deckscript/output', { kind: 'c', name: 'evil:na?me', content: 'c 2' })).text);
-  assert.strictEqual(j2b.file.name, 'evilname-2.md', '同名不覆盖');
+  assert.ok(j2.runId && /^\d{8}-\d{6}-[0-9a-f]{6}$/.test(j2.runId), '没有 runId 时新建一个');
+  assert.strictEqual(path.dirname(j2.file.path), path.join(croot, j2.runId).split(path.sep).join('/'));
+  assert.strictEqual(j2.file.rel, 'deckscript/history/c/' + j2.runId + '/evilname.md');
+  // runId 只认已存在 run 记录（generate 写的）；没有记录 → 新建文件夹，旧文件夹里的同名文件不受影响
+  const j2b = JSON.parse((await post('/api/deckscript/output', { kind: 'c', runId: j2.runId, name: 'evil:na?me', content: 'c 2' })).text);
+  assert.notStrictEqual(j2b.runId, j2.runId, '没有 run 记录的 runId 不复用');
+  assert.strictEqual(j2b.file.name, 'evilname.md');
+  assert.strictEqual(fs.readFileSync(j2.file.path, 'utf8'), 'c 内容', '旧文件夹同名文件不覆盖');
   const j3 = JSON.parse((await post('/api/deckscript/output', { kind: 'c', content: 'c 默认名' })).text);
   assert.ok(/^未命名-面向对象内容-\d{8}-\d{6}\.md$/.test(j3.file.name));
 
@@ -312,9 +318,18 @@ test('D-2 HTTP /api/deckscript/output：默认名 a/c、名字清洗、不覆盖
   const rec = sseEvents(chat.text).find(e => e.event === 'done').data;
   const r4 = await post('/api/deckscript/output', { kind: 'a', base: 'ref', content: '带记录', meta: { model: 'mock-flash', records: [rec.record, path.join(WORK, 'config.json'), path.join(WORK, 'historylog', 'llm', 'nope.md'), path.join(BASE, 'x.md')] } });
   const j4 = JSON.parse(r4.text);
-  assert.strictEqual(j4.records.length, 1, '只接受 historylog/llm 下存在的记录');
+  assert.strictEqual(j4.records.length, 1, '只接受 historylog/llm 与 deckscript/history/llm 下存在的记录');
   const rt = fs.readFileSync(rec.record, 'utf8');
   assert.ok(rt.includes('本记录的输出已保存为：`' + j4.file.rel + '`（全量内容脚本 a）'), rt.slice(-200));
+  // deck-c 记录（deckscript/history/llm/）也可按相对路径引用；路径在数据目录外的忽略
+  const chatC = await post('/api/llm/chat', { accountId: A.id, kind: 'deck-c', messages: [{ role: 'user', content: 'ping c' }] });
+  const recC = sseEvents(chatC.text).find(e => e.event === 'done').data;
+  assert.ok(recC.record.split(path.sep).join('/').includes('/deckscript/history/llm/'), 'deck-c 记录写 deckscript/history/llm/');
+  const relC = recC.record.slice(WORK.length + 1).split(path.sep).join('/');
+  const r5 = await post('/api/deckscript/output', { kind: 'a', base: 'refc', content: '带 c 记录', meta: { records: [relC, 'historylog/../../x.md', 'deckscript/scenarios/nope.md'] } });
+  const j5 = JSON.parse(r5.text);
+  assert.strictEqual(j5.records.length, 1, '相对数据目录的 deckscript/history/llm 记录也接受');
+  assert.ok(fs.readFileSync(recC.record, 'utf8').includes('（全量内容脚本 a）'));
 
   const e1 = await post('/api/deckscript/output', { kind: 'a', content: '   ' });
   assert.strictEqual(e1.status, 400);
@@ -350,7 +365,7 @@ test('D-2 前端：Prompt 页“导出提示词（a.md）/ 调用大模型生成
   assert.ok(/resetPreviewState\(\)[\s\S]{0,200}closeLlmBox\(\)/.test(out), '重新生成时收起上一轮的大模型区');
   const ds = R('deckscript.html');
   for (const k of ['id="dsLlmAccount"', 'id="dsLlmGenC"', 'id="dsLlmBox"', 'id="dsLlmRetry"', 'id="dsLlmRetryFail"', 'id="dsLlmSaveC"', 'id="dsLlmClose"', '调用大模型生成 c']) assert.ok(ds.includes(k), k);
-  assert.ok(/styles\/deckscript\.css\?v=2026122804/.test(ds) && /styles\/prompt-optimization\.css\?v=2026122802/.test(ds));
+  assert.ok(/styles\/deckscript\.css\?v=2026122807/.test(ds) && /styles\/prompt-optimization\.css\?v=2026122802/.test(ds));
   const ed = R('src/pages/deckscript/editor.js');
   assert.ok(/core\/llmRun\.js/.test(ed) && /buildCStages\(/.test(ed) && /'\/api\/slide\/parse'/.test(ed) && /kind: 'c'/.test(ed) && /loadTree\(\)/.test(ed));
   assert.ok(/initLlmC\(\);/.test(ed) && /updateLlmControls\(\)/.test(ed) && /closeLlmBox\(\)/.test(ed));
@@ -360,7 +375,7 @@ test('D-2 前端：Prompt 页“导出提示词（a.md）/ 调用大模型生成
   assert.ok(R('styles/prompt-optimization.css').includes('.deck-llm-box'));
   for (const f of ['slide.html', 'voice2md.html']) {
     const h = R(f);
-    assert.ok(/styles\/prompt-optimization\.css\?v=2026122802/.test(h) && /styles\/deckscript\.css\?v=2026122804/.test(h), f);
+    assert.ok(/styles\/prompt-optimization\.css\?v=2026122802/.test(h) && /styles\/deckscript\.css\?v=2026122807/.test(h), f);
   }
   const srv = R('hosts/server.js');
   assert.ok(srv.includes("'/api/deckscript/output'") && /SlideStore\.parseText\(data\.text/.test(srv));

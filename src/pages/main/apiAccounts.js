@@ -358,7 +358,8 @@ async function del(card) {
     const active = mine.filter(x => ['queued', 'uploading', 'transcoding', 'submitted', 'polling'].includes(x.status)).length;
     info = `该账户有 ${active} 个排队/轮询中任务、${mine.length} 条任务记录；删除后这些任务显示“账户已删除”，缓存记录保留。`;
   } catch (_) { info = ''; }
-  const tail = card.kind === 'llm' ? ' 调用记录（historylog/llm/）保留，不自动删除。' : ' TOS 对象需在 voice2md 页签 ③ TOS 对象 手动清理（同样先校验本地结果）。';
+  // 2026-12-28 第 12 批（3.3）：调用记录按用途分目录（historylog/llm、historylog/trial、deckscript/history/llm）
+  const tail = card.kind === 'llm' ? ' 调用记录（historylog/llm/、historylog/trial/、deckscript/history/llm/）保留，不自动删除。' : ' TOS 对象需在 voice2md 页签 ③ TOS 对象 手动清理（同样先校验本地结果）。';
   const ok = await confirmBox(`确定删除账户“${a.name}”？${info}${tail}`);
   if (!ok) return;
   try {

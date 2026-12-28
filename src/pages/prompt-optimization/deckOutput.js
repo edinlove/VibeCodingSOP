@@ -9,7 +9,7 @@ import { loadDeckRuleSources, validateDeckSelection, getCheckedWorkspaceFiles, g
 import { requestDelivery, renderDeliveryResult } from '../../core/delivery.js';
 import { setDeckPreviewExpanded } from './layout.js';
 // 2026-12-28 第 11 批（4C）：删除“目标模型”（modelHint）；只保留“文本模型”（账户下拉），实际模型由 API 返回填写
-// 2026-12-27 第 9 批（D-2）：导出提示词（a.md，不调用）+ 调用大模型生成 a.md（流式，确认后才写入 DeckScript 工作目录）
+// 2026-12-27 第 9 批（D-2）：导出提示词（a.md，不调用）+ 调用大模型生成 a.md（流式，确认后才保存）。2026-12-28 第 13 批：a 写入 historylog/a/（Prompt HistoryLog“生成 a”）
 import { fetchLlmStatus, fillAccountSelect, bindAccountSelect, llmStateText, accountLabel, buildAStages, runStages, fillActualModel, checkGenerationInfo, fmtChars } from '../../core/llmRun.js';
 let generating = false;
 let pending = null;
@@ -208,7 +208,7 @@ function updateLlmControls() {
   const running = !!(llm && llm.running);
   const can = llmReady();
   gen.disabled = !can || !pending || running;
-  gen.title = can ? '调用文本模型生成全量内容脚本 a.md（流式、可取消；确认后才写入 DeckScript 工作目录）' : (llmStatus && !llmStatus.loadError ? llmStateText(llmStatus) : '正在读取文本模型…');
+  gen.title = can ? '调用文本模型生成全量内容脚本 a.md（流式、可取消；确认后才写入 historylog/a/，Prompt HistoryLog 类型“生成 a”）' : (llmStatus && !llmStatus.loadError ? llmStateText(llmStatus) : '正在读取文本模型…');
   exp.disabled = !pending || running;
   if (st && !(llmStatus && llmStatus.loadError)) st.textContent = llmStatus ? llmStateText(llmStatus) : '正在读取文本模型…';
 }
@@ -329,7 +329,7 @@ async function saveLlmA() {
     btn.textContent = '已保存';
   } catch (e) {
     showToast('保存 a.md 失败：' + e.message, 7000);
-    btn.textContent = '保存 a.md 到工作目录';
+    btn.textContent = '保存 a.md 到 HistoryLog';
     btn.disabled = false;
   }
 }

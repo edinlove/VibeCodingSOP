@@ -40,6 +40,8 @@ class Voice2mdController {
     // 2026-12-27 第 8 批：大模型调用任务（记录写 <HistoryLog>/llm/，不含 Key）
     this.llmJobs = new LlmJobs({
       getHistoryDir: () => (this.opts.getHistoryDir ? this.opts.getHistoryDir() : ''),
+      // 2026-12-28 第 12 批（3.3）：调用记录按任务类型分目录（deck-a/llm、deck-c、trial）
+      getRecordDir: (kind) => (this.opts.getRecordDir ? this.opts.getRecordDir(kind) : ''),
       getConfig: () => accounts.llmConfig(this._wd()),
       // 2026-12-27（M3）：HistoryLog 大模型调用记录写 VCSOP 版本
       getAppVersion: () => (this.opts.getAppVersion ? this.opts.getAppVersion() : ''),
