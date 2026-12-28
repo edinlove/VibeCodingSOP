@@ -29,6 +29,7 @@ export function isPlabPageOpen() {
   return !!overlay && overlay.style.display !== 'none';
 }
 
+let vscodeHostOrigin = '';
 let inited = false;
 export function init() {
   if (inited) return;
@@ -36,6 +37,11 @@ export function init() {
   document.addEventListener('click', e => {
     const t = e.target;
     if (!t || !t.closest) return;
+    if (t.closest('#plabNewTabLink') && vscodeHostOrigin) {
+      e.preventDefault();
+      window.parent.postMessage({ type: 'VCSOP_OPEN_PLAB_EXTERNAL' }, vscodeHostOrigin);
+      return;
+    }
     if (t.closest('#plabCloseBtn')) { hidePlabPage(); return; }
     // 点击左侧工具栏其他按钮时先收起（框架页 / DeckScript / Slide 同理）
     if (t.closest('.left-toolbar .toolbar-btn') && !t.closest('#plabBtn') && isPlabPageOpen()) hidePlabPage();
@@ -50,6 +56,10 @@ export function init() {
   // 设置页“plab”页签修改了 vault 目录 / 首页显示 / 重建缓存：已打开的 plab 页直接重载（首页跳转只在刷新 '/' 时生效）
   window.addEventListener('message', event => {
     const d = event.data;
+    if (window.parent !== window && event.source === window.parent && d && typeof d === 'object' && d.type === 'VCSOP_VSCODE_HOST_READY') {
+      if (event.origin && event.origin !== 'null') vscodeHostOrigin = event.origin;
+      return;
+    }
     if (!d || typeof d !== 'object' || d.type !== 'PLAB_RELOAD') return;
     const frame = $(FRAME);
     if (frame && frame.getAttribute('src')) { try { frame.contentWindow.location.reload(); } catch (_) { /* 跨窗口不可达时忽略 */ } }

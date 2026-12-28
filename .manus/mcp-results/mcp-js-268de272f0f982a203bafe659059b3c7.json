@@ -1,0 +1,475 @@
+[{"tabId":"tab_74e610c7-72d1-44ac-8897-6d05c2480ae7","documentRevision":"rev_77dcc899-f603-4969-b79a-7aa8f82372dc","active":true,"crashed":false,"openedBy":"agent","navigationWait":{"status":"ready","stage":"dom-ready","elapsedMs":1220},"page":{"contentTrust":"untrusted","url":"http://127.0.0.1:14797/","title":"思维导图"}}]
+Browser tab: tab_74e610c7-72d1-44ac-8897-6d05c2480ae7, Title: "思维导图", URL: "http://127.0.0.1:14797/".
+1 AXWebArea 思维导图
+	14 image plab
+	15 element 新建
+		16 image 新建
+	17 element 打开
+		18 image 打开
+	20 image 框架
+	21 element Markdown预览
+		22 image Markdown预览
+	23 element TodoList
+		24 image TodoList
+	25 element Prompt
+		26 image Prompt
+	27 element Table视图
+		28 image Table视图
+	30 image voice2md
+	32 image DeckScript
+	34 image Slide
+	35 element 保存
+		36 image 保存
+	37 element 设置
+		38 image 设置
+	40 element
+	43 text Markdown预览
+	44 button 预览
+		45 image 预览
+	46 button 下载
+		47 image 下载
+	51 element
+	52 button 折叠, Description: 折叠目录
+		53 image 折叠
+	55 element
+	58 element 主线任务
+		59 image 主线任务
+	60 element 正在进行
+		61 image 正在进行
+	62 element 超时过期
+		63 image 超时过期
+	64 element 节点搜索
+		65 image 节点搜索
+	66 option
+	67 option
+	68 option
+	69 option
+	70 option
+	71 option
+	72 option
+	73 option
+	74 option
+	75 option
+	76 option
+	77 option
+	78 option
+	79 option
+	80 option
+	81 option
+	82 option
+	83 option
+	84 option
+	85 option
+	86 option
+	87 option
+	88 option
+	89 option
+	90 option
+	91 option
+	92 option
+	93 option
+	94 option
+	95 option
+	96 option
+	97 option
+	98 option
+	99 option
+	100 option
+	103 Iframe
+	105 element Optimization
+	107 element HistoryLog
+	109 element Library
+	111 element ✕
+	115 Iframe
+	116 element 100%
+		117 image
+		119 element 1.
+			121 text Paulo
+			123 element N
+				124 image N
+				125 text ▾
+			127 element R
+				128 image R
+				129 text ▾
+			131 element 2️⃣
+				133 text ▾
+			135 element 🟢
+				137 text ▾
+		138 element
+		141 text 100%
+		142 element +
+		144 element −
+		146 element 1:1
+		148 element 展开节点
+			149 image 展开节点
+		150 element 全部折叠
+			151 image 全部折叠
+		152 element 对齐布局
+			153 image 对齐布局
+		154 element 重新布局
+			155 image 重新布局
+		156 element 变换位置
+			157 image 变换位置
+		158 element ↶
+		160 element ↷
+		162 element 快捷键
+			163 image 快捷键
+		164 element 关信息栏
+			165 image 关信息栏
+	167 option
+	168 option
+	169 option
+	170 option
+	171 option
+	172 option
+	173 option
+	175 text 节点基础信息
+	176 element 复制UUID
+		177 image 复制UUID
+	178 element 展开
+		179 image 展开
+	181 text 节点配置信息
+	182 element 挂载
+		183 image 挂载
+	184 element 折叠
+		185 image 折叠
+	188 LabelText
+		189 text Title:
+	190 text field
+	191 element 扩展编辑
+		192 image 扩展编辑
+	193 LabelText
+		194 text Type:
+	195 element R
+		197 image R
+		199 image F
+		201 image P
+	204 LabelText
+		205 text Mainline:
+	206 element 🟢
+		208 text 🔴
+	210 LabelText
+		211 text Priority:
+	212 element 1️⃣
+		214 text 1️⃣
+		216 text 2️⃣
+		218 text 3️⃣
+		220 text 4️⃣
+		222 text 5️⃣
+	224 LabelText
+		225 text Status:
+	226 element N
+		227 image N
+		228 image O
+		229 image D
+		230 image U
+		231 image C
+	234 LabelText
+		235 text Module:
+	236 text field
+	237 element 扩展编辑
+		238 image 扩展编辑
+	241 LabelText
+		242 text Created:
+	243 text field
+	245 LabelText
+		246 text EstDays:
+	247 combo box, Value: 0, Secondary actions: Expand
+		248 option 0, selected
+		249 option 1
+		250 option 2
+		251 option 3
+		252 option 7
+		253 option 14
+	255 text 正文
+	256 element 保存
+		257 image 保存
+	258 element 扩展编辑
+		259 image 扩展编辑
+	260 element 折叠
+		261 image 折叠
+	263 text 未选中节点：请先在画布中点击选中一个节点，正文不可编辑，也无法保存
+	264 text field 保存到 body；正文可用 Markdown（# 标题、列表、~~删除线~~ 等）；正文中的 ```vcsop 围栏名称保留，需放入代码围栏, read only
+	267 text 1
+	269 text 节点元数据
+	270 element 复制节点元数据
+		271 image 复制节点元数据
+	272 element 暂存
+		273 image 暂存
+	274 element 扩展编辑
+		275 image 扩展编辑
+	276 element 折叠
+		277 image 折叠
+	278 text field v2 JSON只读视图，请编辑Title和结构化字段, read only
+	280 table
+		281 rowgroup
+			282 row
+				283 columnheader 快捷键
+				285 columnheader 功能
+		287 row
+			288 cell Tab
+				290 text Tab
+			291 cell 添加子节点
+		293 row
+			294 cell Enter
+				296 text Enter
+			297 cell 添加兄弟节点（下方）
+		299 row
+			300 cell Shift + Enter
+				302 text Shift
+				303 text +
+				305 text Enter
+			306 cell 添加兄弟节点（上方）
+		308 row
+			309 cell Shift + Enter （右侧正文框内）
+				311 text Shift
+				312 text +
+				314 text Enter
+				315 text （右侧正文框内）
+			316 cell 保存当前文件（可在设置→快捷键修改或关闭）
+		318 row
+			319 cell Cmd / Ctrl + S （正文弹窗内）
+				321 text Cmd
+				322 text /
+				324 text Ctrl
+				325 text +
+				327 text S
+				328 text （正文弹窗内）
+			329 cell 保存正文； Esc 关闭（有修改时确认）
+				330 text 保存正文；
+				332 text Esc
+				333 text  关闭（有修改时确认）
+		334 row
+			335 cell F2
+				337 text F2
+			338 cell 编辑选中节点标题
+		340 row
+			341 cell Alt + ↑ / ↓
+				343 text Alt
+				344 text +
+				346 text ↑
+				347 text  / 
+				349 text ↓
+			350 cell 同级上移 / 下移
+		352 row
+			353 cell Alt + C
+				355 text Alt
+				356 text +
+				358 text C
+			359 cell 折叠 / 展开当前节点
+		361 row
+			362 cell Alt + ← / →
+				364 text Alt
+				365 text +
+				367 text ←
+				368 text  / 
+				370 text →
+			371 cell 跳到父节点 / 第一个子节点
+		373 row
+			374 cell Alt + Shift + E / C
+				376 text Alt
+				377 text +
+				379 text Shift
+				380 text +
+				382 text E
+				383 text  / 
+				385 text C
+			386 cell 全部展开 / 全部折叠
+		388 row
+			389 cell Cmd / Ctrl + S
+				391 text Cmd
+				392 text /
+				394 text Ctrl
+				395 text +
+				397 text S
+			398 cell 保存文件（默认关闭，需在设置→快捷键开启）
+		400 row
+			401 cell Alt + T / M / P
+				403 text Alt
+				404 text +
+				406 text T
+				407 text  / 
+				409 text M
+				410 text  / 
+				412 text P
+			413 cell 循环切换 Type（R→F→P）/ Mainline（🟢→🔴）/ Priority（5→4→3→2→1）
+		415 row
+			416 cell Alt + Shift + S
+				418 text Alt
+				419 text +
+				421 text Shift
+				422 text +
+				424 text S
+			425 cell 循环切换 Status（N→O→D→U→C）
+		427 row
+			428 cell Delete / Backspace
+				430 text Delete
+				431 text  / 
+				433 text Backspace
+			434 cell 删除选中节点
+		436 row
+			437 cell Esc
+				439 text Esc
+			440 cell 清除多选状态
+	444 button 备份
+	446 button 配置
+	448 button 大模型API
+	450 button 外观
+	452 button 快捷键
+	454 button 日志
+	456 element ✕
+	461 text 加载中...
+	463 text v1.0.46
+	465 text 运行信息
+	466 LabelText
+		467 text 工作目录
+	469 text 加载中...
+	470 LabelText
+		471 text Todo 目录
+	473 text 加载中...
+	474 LabelText
+		475 text Library 目录
+	477 text 加载中...
+	479 text 以上路径由插件工作目录决定，随运行环境自动确定，无需手工修改。
+	481 text 保存与备份
+	482 LabelText
+		483 text 自动保存间隔
+	484 combo box, Value: 15 分钟, Secondary actions: Expand
+		485 option 30 秒
+		486 option 2 分钟
+		487 option 5 分钟
+		488 option 15 分钟, selected
+		489 option 60 分钟
+	490 LabelText
+		491 text 每个文件保留备份数
+	492 combo box, Value: 50, Secondary actions: Expand
+		493 option 10
+		494 option 50, selected
+		495 option 200
+		496 option 500
+	497 LabelText
+		498 text 立即备份当前文件
+	499 button 立即备份
+	502 text 备份保存在数据目录 vcsop/backups/todos/，每个文件保留最近 N 份；内容未变化时不重复备份。
+	504 text 备份恢复（当前打开的文件）
+	506 combo box, Value: 请先打开文件, Secondary actions: Expand
+		507 option 请先打开文件, selected
+	509 button 刷新
+	511 button 恢复
+	514 text 恢复前会先自动备份当前内容，再覆盖文件。
+	515 option
+	516 option
+	517 option
+	518 option
+	519 option
+	520 option
+	521 option
+	522 option
+	523 option
+	524 option
+	525 option
+	526 option
+	527 option
+	528 option
+	529 option
+	530 option
+	531 option
+	532 option
+	533 option
+	534 option
+	535 option
+	536 option
+	537 option
+	538 option
+	539 option
+	540 option
+	541 option
+	542 option
+	543 option
+	544 option
+	545 option
+	546 option
+	547 option
+	548 option
+	549 option
+	550 option
+	551 option
+	552 option
+	553 option
+	554 option
+	555 option
+	556 option
+	557 option
+	558 option
+	559 option
+	560 option
+	561 option
+	562 option
+	563 option
+	564 option
+	565 option
+	566 option
+	567 option
+	568 option
+	569 option
+	570 option
+	571 option
+	572 option
+	573 option
+	574 option
+	575 option
+	576 option
+	577 option
+	578 option
+	579 option
+	580 option
+	581 option
+	582 option
+	583 option
+	584 option
+	585 option
+	586 option
+	587 option
+	588 option
+	589 option
+	590 option
+	591 option
+	592 option
+	593 option
+	594 option
+	595 option
+	596 option
+	597 option
+	598 option
+	599 option
+	600 option
+	601 option
+	602 option
+	603 option
+	604 option
+	605 option
+	606 option
+	607 option
+	608 option
+	609 option
+	610 option
+	611 option
+	612 option
+	613 option
+2 AXWebArea
+3 AXWebArea
+4 AXWebArea
+5 AXWebArea
+6 AXWebArea
+7 AXWebArea
+8 AXWebArea
+9 AXWebArea
+10 AXWebArea
+		616 MenuListPopup
+		617 MenuListPopup
+		621 MenuListPopup
+		622 MenuListPopup
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_74e610c7-72d1-44ac-8897-6d05c2480ae7, Title: "思维导图", URL: "http://127.0.0.1:14797/".
+Post-cell AX already delivered in cell.
+Screenshot reference: {"path":"C:\\Users\\huang\\AppData\\Local\\Temp\\manus-browser-artifacts-5uf0QN\\screenshot-f0EQlN\\思维导图.png","mimeType":"image/png"}

@@ -33,13 +33,22 @@ const GENERATED = { '_sidebar.md': '_sidebar.md', 'navigation.json': 'navigation
 const WRITE_HEADER = 'x-vcsop-plab';
 
 function contentType(ext) { return PLAB_MIME[ext] || 'application/octet-stream'; }
+function normalizeWebviewCspSource(source) {
+  if (typeof source !== 'string' || source.length > 512) return '';
+  const value = source.trim();
+  if (!value || /[\s;'"<>]/.test(value)) return '';
+  if (/^https:\/\/(?:\*\.)?(?:[a-z0-9+_-]+\.)*vscode-cdn\.net$/i.test(value)) return value;
+  if (/^vscode-webview:\/\/[a-z0-9._-]+$/i.test(value)) return value;
+  if (/^(?:vscode-webview|vscode-resource):$/i.test(value)) return value;
+  return '';
+}
 function isInside(child, parent) {
   const a = path.resolve(child), b = path.resolve(parent);
   return a === b || a.startsWith(b + path.sep);
 }
 
 class PlabController {
-  // opts：{ getWorkDir(), plabDir(), getHome?(), log?: {info,warn,error} }
+  // opts：{ getWorkDir(), plabDir(), getHome?(), getFrameAncestorSource?(), log?: {info,warn,error} }
   constructor(opts) {
     this.opts = opts;
     this.log = opts.log || console;
@@ -292,6 +301,13 @@ class PlabController {
     }
     const nonce = this._nonce();
     const html = this.htmlCache.html.replace(/<script(?![^>]*\bsrc=)/g, `<script nonce="${nonce}"`);
+    const frameAncestors = ["'self'"];
+    try {
+      const source = typeof this.opts.getFrameAncestorSource === 'function'
+        ? normalizeWebviewCspSource(this.opts.getFrameAncestorSource())
+        : '';
+      if (source) frameAncestors.push(source);
+    } catch (_) { /* 宿主来源不可用时 fail closed：仅允许 self */ }
     const csp = [
       "default-src 'self'",
       `script-src 'self' 'nonce-${nonce}'`,
@@ -302,7 +318,7 @@ class PlabController {
       "connect-src 'self'",
       "worker-src 'self' blob:",
       "frame-src 'self'",
-      "frame-ancestors 'self'",
+      `frame-ancestors ${frameAncestors.join(' ')}`,
       "base-uri 'self'",
       "form-action 'none'",
       "object-src 'none'",

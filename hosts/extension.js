@@ -203,7 +203,11 @@ async function ensureServer(context) {
 
   // 数据根准备（安全检测、可写探测、.gitignore 自我忽略、内置内容补齐）在 startServer 内完成，失败同步抛错。
   try {
-    serverInstance = serverModule.startServer(VCSOP_PORT, workDir, { home: plab.home, plabVaultDir: plab.plabVaultDir });
+    serverInstance = serverModule.startServer(VCSOP_PORT, workDir, {
+      home: plab.home,
+      plabVaultDir: plab.plabVaultDir,
+      getPlabFrameAncestorSource: () => currentPanel && currentPanel.webview && currentPanel.webview.cspSource || '',
+    });
   } catch (err) {
     serverInstance = null;
     const e = new Error(err && err.message ? err.message : String(err));
@@ -544,6 +548,7 @@ async function openEditorPanel(context) {
   }
 
   const serverUrl = await getServerUrl();
+  const appOrigin = new URL(serverUrl).origin;
 
   if (currentPanel) {
     currentPanel.reveal(vscode.ViewColumn.One);
@@ -558,11 +563,26 @@ async function openEditorPanel(context) {
     { enableScripts: true, retainContextWhenHidden: true }
   );
 
-  currentPanel.webview.html = getEditorHtml(serverUrl);
+  const panel = currentPanel;
+  const webview = panel.webview;
+  webview.onDidReceiveMessage(async message => {
+    if (!message || message.command !== 'openPlabExternal' || currentPanel !== panel) return;
+    try {
+      const port = serverPort;
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('服务当前未运行');
+      const opened = await vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${port}/plab/`));
+      if (!opened) throw new Error('系统未能打开默认浏览器');
+    } catch (err) {
+      const detail = err && err.message ? err.message : String(err);
+      vscode.window.showErrorMessage('[VibeCodingSOP] 打开 plab 失败：' + detail);
+    }
+  });
+  webview.html = getEditorHtml(serverUrl, appOrigin);
   currentPanel.onDidDispose(() => { currentPanel = null; });
 }
 
-function getEditorHtml(serverUrl) {
+function getEditorHtml(serverUrl, appOrigin) {
+  const appOriginLiteral = JSON.stringify(appOrigin);
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -587,12 +607,20 @@ function getEditorHtml(serverUrl) {
     <iframe id="appFrame" src="${serverUrl}"></iframe>
   </div>
   <script>
+    const vscodeApi = acquireVsCodeApi();
+    const appOrigin = ${appOriginLiteral};
+    const appFrame = document.getElementById('appFrame');
+    appFrame.addEventListener('load', () => {
+      if (appFrame.contentWindow) appFrame.contentWindow.postMessage({ type: 'VCSOP_VSCODE_HOST_READY' }, appOrigin);
+    });
     window.addEventListener('message', (event) => {
       const msg = event.data;
       if (msg && msg.command === 'updateUrl') {
-        const f = document.getElementById('appFrame');
-        if (f && f.src !== msg.url) f.src = msg.url;
+        if (appFrame && typeof msg.url === 'string' && appFrame.src !== msg.url) appFrame.src = msg.url;
+        return;
       }
+      if (!msg || event.source !== appFrame.contentWindow || event.origin !== appOrigin) return;
+      if (msg.type === 'VCSOP_OPEN_PLAB_EXTERNAL') vscodeApi.postMessage({ command: 'openPlabExternal' });
     });
   </script>
 </body>

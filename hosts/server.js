@@ -1709,12 +1709,17 @@ function computeHome(options) {
 }
 let homeMode = computeHome();
 let plabController = null;
+let plabFrameAncestorSourceProvider = null;
 function getPlab() {
   if (!plabController) {
     plabController = Plab.create({
       getWorkDir: () => WORK_DIR,
       plabDir: () => path.join(BASE_DIR, 'plab'),
       getHome: () => homeMode,
+      getFrameAncestorSource: () => {
+        if (typeof plabFrameAncestorSourceProvider !== 'function') return '';
+        try { return plabFrameAncestorSourceProvider(); } catch (_) { return ''; }
+      },
       // 设置页“plab”页签“首页显示”：写 config.json 的 home（保留其他键，原子写），立即生效（只影响 '/'）。
       // 宿主启动时传入的 options.home（Obsidian / VS Code 设置）优先于本值。
       setHome: h => {
@@ -4239,11 +4244,15 @@ server.on('connection', (socket) => { try { socket.setKeepAlive(true, 10000); } 
 // 2026-12-24：第三参 options：{ seed:false } 供测试跳过种子复制（避免污染 tmp 夹具与项目）。
 // 2026-12-26：options.home：'vcsop' | 'plab'（宿主设置：首页显示）。
 // 2026-12-29：options.plabVaultDir：宿主原生选择的绝对文件夹，原样使用；覆盖旧持久化值，不追加目录。
+// 2026-12-29：options.getPlabFrameAncestorSource：宿主可提供可信的 Webview CSP 来源，HTTP 请求不能覆盖。
 function startServer(customPort, workDir, options) {
   const listenPort = customPort !== undefined ? customPort : PORT;
   if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
     throw new Error('服务端口无效：' + listenPort);
   }
+  plabFrameAncestorSourceProvider = options && typeof options.getPlabFrameAncestorSource === 'function'
+    ? options.getPlabFrameAncestorSource
+    : null;
   // 新实例启动前显式切换路径，复用模块也能读取新 WORK_DIR，不要求重载代码。
   configureWorkDir(workDir);
   if (options && typeof options.plabVaultDir === 'string' && options.plabVaultDir.trim()) {

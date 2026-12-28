@@ -56,6 +56,7 @@ const serverMod = require('../hosts/server.js');
 const { _internal: I } = serverMod;
 let server = null;
 let port = 0;
+let frameAncestorSource = 'https://test.vscode-cdn.net';
 
 function start(home, extraOptions, workDir) {
   return new Promise((resolve, reject) => {
@@ -89,7 +90,7 @@ function post(urlPath, obj, headers) {
 }
 const OK_WRITE = () => ({ Origin: origin(), 'x-vcsop-plab': '1' });
 
-before(async () => { await start('plab'); });
+before(async () => { await start('plab', { getPlabFrameAncestorSource: () => frameAncestorSource }); });
 after(async () => { await stop(); try { fs.rmSync(BASE, { recursive: true, force: true }); } catch (_) { /* Windows 文件占用时忽略 */ } });
 
 test('首页为 plab：/ → 302 /plab/；/index.html 不受影响', async () => {
@@ -109,7 +110,7 @@ test('/plab/：请求时注入 namespace/paths、站点名称，CSP 使用逐请
   assert.match(r.headers['content-type'], /text\/html/);
   const csp = r.headers['content-security-policy'] || '';
   assert.match(csp, /default-src 'self'/);
-  assert.match(csp, /frame-ancestors 'self'/);
+  assert.match(csp, /frame-ancestors 'self' https:\/\/test\.vscode-cdn\.net/);
   assert.match(csp, /form-action 'none'/);
   const m = csp.match(/script-src 'self' 'nonce-([A-Za-z0-9+/=]+)'/);
   assert.ok(m, 'script-src nonce：' + csp);
@@ -133,6 +134,40 @@ test('/plab/：请求时注入 namespace/paths、站点名称，CSP 使用逐请
   const r2 = await request('/plab/');
   const m2 = (r2.headers['content-security-policy'] || '').match(/nonce-([A-Za-z0-9+/=]+)/);
   assert.notStrictEqual(m[1], m2[1]);
+});
+
+test('frame-ancestors 拒绝非 VS Code 来源与 CSP 头注入', async () => {
+  const previous = frameAncestorSource;
+  frameAncestorSource = "https://attacker.example; script-src 'unsafe-inline'";
+  try {
+    const r = await request('/plab/');
+    const csp = r.headers['content-security-policy'] || '';
+    assert.match(csp, /frame-ancestors 'self'/);
+    assert.doesNotMatch(csp, /attacker\.example/);
+    assert.doesNotMatch(csp, /script-src 'unsafe-inline'/);
+  } finally {
+    frameAncestorSource = previous;
+  }
+});
+
+test('frame-ancestors 兼容旧版 VS Code Webview scheme-source', async () => {
+  const previous = frameAncestorSource;
+  frameAncestorSource = 'vscode-resource:';
+  try {
+    const r = await request('/plab/');
+    assert.match(r.headers['content-security-policy'] || '', /frame-ancestors 'self' vscode-resource:/);
+  } finally {
+    frameAncestorSource = previous;
+  }
+});
+
+test('VS Code 新标签消息桥校验 frame 来源并固定打开 /plab/', () => {
+  const extension = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'extension.js'), 'utf8');
+  const panel = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'main', 'plabPanel.js'), 'utf8');
+  assert.ok(extension.includes('event.source !== appFrame.contentWindow || event.origin !== appOrigin'), '外壳必须校验来源 iframe 和 origin');
+  assert.ok(extension.includes('vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${port}/plab/`))'), '扩展只能打开固定 localhost plab 地址');
+  assert.ok(panel.includes("event.source === window.parent"), '应用必须验证握手消息来自父 Webview');
+  assert.ok(panel.includes("type: 'VCSOP_OPEN_PLAB_EXTERNAL'"), '点击仅发送固定动作，不传入任意 URL');
 });
 
 test('导航缓存：_sidebar.md 首页链接为 /plab/、navigation.json 等 4 个生成文件存在', async () => {
