@@ -1,8 +1,10 @@
 # 节点元数据业务逻辑分析文档
 
+> **历史分析入口（2026-12-29 文档维护）：** 下文保留修改前原文，不逐段删除。现行节点保存、正文/journal/挂载分界与数据契约见 [DATA-CONTRACTS.md](docs/DATA-CONTRACTS.md) 和 [ARCHITECTURE.md](docs/ARCHITECTURE.md)；修改前逐字副本见 [README-MetadataLogic-original.md](docs/history/README-MetadataLogic-original.md)。旧行号、旧 Mac file:// 链接和旧缺陷结论不作现行契约。
+
 原始问题：
 
-分析该项目的整个工程空间 #Workspace 的与以下问题相关的文件，尤其是仔细阅读 `/Users/ed/Documents/edwin/Paucode/VibeCodingSOP/README.md` 和 `/Users/ed/Documents/edwin/Paucode/VibeCodingSOP/AGENTS.md` 文件。 
+分析该项目的整个工程空间 #Workspace 的与以下问题相关的文件，尤其是仔细阅读 `/Users/ed/Documents/edwin/Paucode/VibeCodingSOP/README.md` 和 `/Users/ed/Documents/edwin/Paucode/VibeCodingSOP/AGENTS.md` 文件。
  我现在要解决todo文件夹和prompt文件夹内的MD文件，在新建、备份、暂存和保存的时候，文件内生成内容的”节点元数据块“格式不对，文件被错误覆盖，文件的节点元数据块的内容被冲掉的问题。目前看，该项目中，新建、暂存和保存的逻辑混乱、错误和漏洞很多。 
  最好在整体分析该工程文件的过程中，把”新建“、”打开“、”暂存“、”保存“、”Builder-md“、”Builder-json“等涉及md文件保存、备份、暂存、插入、备份节点元数据的操作时，具体的业务逻辑是怎样的，把这些结论以中文的方式写入到 `/Users/ed/Documents/edwin/Paucode/VibeCodingSOP/README-MetadataLogic.md` 文件中。 
  

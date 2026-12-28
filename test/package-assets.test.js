@@ -195,6 +195,10 @@ test('服务端本地 require 自动进入两个插件包：deckscript-c-tasks.j
   assert.ok(runtime.packagePaths.includes('deckscript-c-tasks.js'));
   const report = A.scanSource(ROOT);
   assert.ok(report.required.includes('hosts/deckscript-c-tasks.js'));
+  const packaged = H.packageRequired(report.required, runtime);
+  assert.ok(packaged.includes('deckscript-c-tasks.js'));
+  assert.ok(!packaged.includes('hosts/deckscript-c-tasks.js'));
+  assert.equal(A.checkListing(ROOT, packaged, A.readZipListing(makeZip(packaged.map(rel => ({ name: 'extension/' + rel, data: 'module' })), 0))).ok, true);
   assert.ok(H.packageRequired(report.required, runtime).includes('deckscript-c-tasks.js'));
   const bad = fixture();
   put(bad, 'hosts/server.js', "const a = require('./deckscript-c-tasks.js');\n");

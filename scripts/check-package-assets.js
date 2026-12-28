@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { collectHostRuntime } = require('./host-runtime.js');
+const { packageRequired } = require('./host-runtime.js');
 
 function posix(p) { return String(p).replace(/\\/g, '/'); }
 function inside(root, rel) {
@@ -337,14 +338,14 @@ function main(argv) {
   const listFile = arg('vsce-list');
   if (listFile) {
     const listingRoot = path.resolve(arg('assets') || root);
-    result = { ...result, ...checkListing(listingRoot, source.required, fs.readFileSync(listFile, 'utf8')) };
+    result = { ...result, ...checkListing(listingRoot, packageRequired(source.required, source.hostRuntime), fs.readFileSync(listFile, 'utf8')) };
     ok = ok && result.ok;
   }
   const vsixFile = arg('vsix');
   if (vsixFile) {
     try {
       const parsed = readZipListing(fs.readFileSync(path.resolve(vsixFile)));
-      result = { ...result, ...checkListing(path.resolve(arg('assets') || root), source.required, parsed), vsixFile: path.resolve(vsixFile) };
+      result = { ...result, ...checkListing(path.resolve(arg('assets') || root), packageRequired(source.required, source.hostRuntime), parsed), vsixFile: path.resolve(vsixFile) };
     } catch (e) { result = { ...result, ok: false, errors: [...source.errors, e.message] }; }
     ok = ok && result.ok;
   }

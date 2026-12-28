@@ -1,0 +1,78 @@
+{
+  "capturedAt": "2026-12-28T19:54:29.074Z",
+  "backup": "tmp/pdab-doc-backup/20261228T195426Z",
+  "entries": [
+    {
+      "original": "AGENTS.md",
+      "preserved": "agents-original.md",
+      "originalSha256": "50EB79D45533F8E12B21EFFC0B3ED0F48ADEAD837BE614AAFB10A1099E53B0EA",
+      "originalBytes": 254859,
+      "capturedAt": "2026-12-28T19:54:26.846Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    },
+    {
+      "original": "README.md",
+      "preserved": "README-original.md",
+      "originalSha256": "FB62B257CA6A0C807895BD120D01309CE52D21BC761CD738E2D21FBC238BB02D",
+      "originalBytes": 98861,
+      "capturedAt": "2026-12-28T19:54:27.028Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    },
+    {
+      "original": "README-EN.md",
+      "preserved": "README-EN-original.md",
+      "originalSha256": "F25568A6D2C7892042E0D71D57D617CF7C031C63BD0F572EA1A089D8C9E274B9",
+      "originalBytes": 12589,
+      "capturedAt": "2026-12-28T19:54:27.235Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    },
+    {
+      "original": "README-Config.md",
+      "preserved": "README-Config-original.md",
+      "originalSha256": "11C3DC33F2F2B6800FEC1860BD5725CFFDC4359CFE16E6070AD1FA18739EBC58",
+      "originalBytes": 5051,
+      "capturedAt": "2026-12-28T19:54:27.442Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    },
+    {
+      "original": "README-MetadataLogic.md",
+      "preserved": "README-MetadataLogic-original.md",
+      "originalSha256": "3DB85687159F56A1E42CF7C1A1E3B23C0CAEAFE739EC3AB4E05575F10CC62615",
+      "originalBytes": 35011,
+      "capturedAt": "2026-12-28T19:54:28.230Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    },
+    {
+      "original": "DESIGN.md",
+      "preserved": "DESIGN-original.md",
+      "originalSha256": "94ECEB241C045504B86F82BC992C9F85E436CDAF50A33C0266E3F20960C0E6A3",
+      "originalBytes": 1817,
+      "capturedAt": "2026-12-28T19:54:28.404Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    },
+    {
+      "original": "CHANGELOG.md",
+      "preserved": "CHANGELOG-original.md",
+      "originalSha256": "82C7EDD0552694DB6C81F15B846FFCF545BF35AB8431C025A6B15DCE37B3F304",
+      "originalBytes": 4274,
+      "capturedAt": "2026-12-28T19:54:28.574Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    },
+    {
+      "original": "docs/MAINTENANCE.md",
+      "preserved": null,
+      "originalSha256": "700CA256DFC182E0A431F2497476FDB9541EAF50BDC124A83F6768FB34BA2B14",
+      "originalBytes": 9855,
+      "capturedAt": "2026-12-28T19:54:28.751Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    },
+    {
+      "original": "docs/superpowers/plans/2026-12-29-archive-cleanup-plan.md",
+      "preserved": "docs__superpowers__plans__2026-12-29-archive-cleanup-plan-original.md",
+      "originalSha256": "5134965E5C95E1F955BAAF3CA21568E2C94227777EC1A28FC60D5869A56692C6",
+      "originalBytes": 32709,
+      "capturedAt": "2026-12-28T19:54:28.916Z",
+      "gitHead": "b7235291015e01f67eb25dbd59a680a97b6283a8"
+    }
+  ]
+}
