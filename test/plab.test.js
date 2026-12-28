@@ -57,9 +57,9 @@ const { _internal: I } = serverMod;
 let server = null;
 let port = 0;
 
-function start(home) {
+function start(home, extraOptions, workDir) {
   return new Promise((resolve, reject) => {
-    server = serverMod.startServer(0, WORK, { home: home || 'plab', seed: false });
+    server = serverMod.startServer(0, workDir || WORK, Object.assign({ home: home || 'plab', seed: false }, extraOptions || {}));
     server.once('error', reject);
     server.once('listening', () => { port = server.address().port; resolve(port); });
   });
@@ -455,26 +455,32 @@ test('L-5 status.vault.defaultDir = <数据目录>/vcsop/plab-vault（开发期�
   assert.ok(!r2.isDefault);
 });
 
-test('L-5 配置说明：Obsidian 设置卡有“恢复默认”；VS Code 旧覆盖值已停用且说明单一 plab.json 来源', () => {
+test('原生设置：标题显示安装版本；Obsidian原版vault设置完整保留', () => {
   const obs = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'obsidian', 'main.js'), 'utf8');
+  assert.match(obs, /settingsTitle\(this\.plugin\.manifest\)/);
   const i = obs.indexOf("setName('vault 目录')");
   const j = obs.indexOf("setName('首页显示')");
   assert.ok(i > 0 && j > i);
   const card = obs.slice(i, j);
+  assert.match(card, /addText/);
   assert.match(card, /setButtonText\('浏览…'\)/);
   assert.match(card, /setButtonText\('保存'\)/);
   assert.match(card, /setButtonText\('恢复默认'\)/);
-  assert.match(card, /setPlabVaultDir\(''\)/, '恢复默认 = 写回 plab.json 默认绝对路径');
-  assert.ok(card.indexOf('恢复默认') > card.indexOf("setButtonText('保存')"), '顺序：浏览… / 保存 / 恢复默认');
+  assert.match(card, /setPlabVaultDir\(''\)/);
+  assert.match(card, /setPlabVaultDir\(picked\)/);
+  assert.ok(card.indexOf("setButtonText('恢复默认')") > card.indexOf("setButtonText('保存')"));
+  assert.ok(!/plabVaultDir: String\(this\.settings\.plabVaultDir/.test(obs), 'Obsidian保留原启动方式，不引入宿主选择覆盖');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   const old = pkg.contributes.configuration.properties['md2mind.plabVaultDir'];
-  assert.match(old.deprecationMessage, /已停用/);
-  assert.match(old.deprecationMessage, /不.*追加.*vcsop\/plab-vault/);
+  assert.equal(old.deprecationMessage, undefined);
+  assert.match(old.description, /原样使用.*不追加任何目录/);
   const ext = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'extension.js'), 'utf8');
   assert.ok(!/applyPlabVaultDir/.test(ext), '启动不得恢复旧宿主覆盖');
-  assert.match(ext, /vault 以数据目录 vcsop\/plab\/plab\.json 为唯一来源/);
+  assert.match(ext, /btnSelectPlabVault/);
+  assert.match(ext, /case 'selectPlabVaultDir'/);
   const st = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'main', 'settings.js'), 'utf8');
-  assert.match(st, /“恢复默认”写回 ' \+ \(v\.defaultDir \|\| v\.dir \|\| ''\)/);
+  assert.match(st, /当前 vault：/);
+  assert.ok(!/配置文件（唯一真实值）/.test(st), '实际目录区域不展示JSON配置文件');
 });
 
 test('plab 绝对目录原样生效；Windows/macOS 跨系统路径不拼接，不误判默认目录', () => {
@@ -510,9 +516,9 @@ test('plab 无效路径保存 409，plab.json 字节保持不变；网页端不�
   const saved = json(await api_post('/api/plab/config', { vaultDir: VAULT }));
   assert.equal(saved.status.vault.dir, path.resolve(VAULT));
   const ext = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'extension.js'), 'utf8');
-  assert.match(ext, /api\.validate\(picked\)/, '原生选择目录在写入 plab.json 前校验');
+  assert.match(ext, /api\.validate\(picked\)/, '原生选择目录在保存前校验');
   const web = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'main', 'settings.js'), 'utf8');
-  assert.match(web, /实际目录（不追加任何目录名）/);
+  assert.match(web, /当前 vault：/);
   assert.match(web, /v\.pathError/);
 });
 
@@ -530,7 +536,7 @@ test('plab macOS 绝对目录原样使用，跨系统路径绝不追加 vcsop/pl
   assert.match(SC.resolveVaultPath(VAULT, macRoot, 'darwin', path.posix).pathError, /Windows 绝对路径/);
 });
 
-test('plab.json 是唯一来源：启动/刷新不改目录；原生文件夹选择原样保存并清除旧宿主值；双端安装版本同步', async () => {
+test('原生最后选择原样保存且优先；清除旧Workspace覆盖；显式启动目录覆盖旧配置且不追加', async () => {
   const vm = require('node:vm');
   const pkgPath = path.join(__dirname, '..', 'package.json');
   const extPath = path.join(__dirname, '..', 'hosts', 'extension.js');
@@ -539,18 +545,25 @@ test('plab.json 是唯一来源：启动/刷新不改目录；原生文件夹选
   const nativeRoot = path.join(BASE, 'native-extension-data');
   const nativeWork = path.join(nativeRoot, 'vcsop');
   const nativeVault = path.join(BASE, 'native-picked-vault');
+  const explicitVault = path.join(BASE, 'explicit-picked-vault');
   const nativeConfig = path.join(nativeWork, 'plab', 'plab.json');
   fs.mkdirSync(nativeVault, { recursive: true });
+  fs.mkdirSync(explicitVault, { recursive: true });
   fs.mkdirSync(path.dirname(nativeConfig), { recursive: true });
-  const previous = { vaultDir: nativeVault, siteName: 'Paulolab' };
+  const previous = { vaultDir: path.join(BASE, 'stale-vault'), siteName: 'Paulolab' };
   fs.writeFileSync(nativeConfig, JSON.stringify(previous, null, 2) + '\n');
   const before = fs.readFileSync(nativeConfig, 'utf8');
   const info = [];
   const cleared = [];
+  let savedAtFirstUpdate = null;
   const cfg = {
-    get: (key, fallback) => key === 'home' ? 'vcsop' : fallback,
-    inspect: () => ({ globalValue: '', workspaceValue: 'D:\\wrong-machine\\vcsop\\plab-vault', workspaceFolderValue: '' }),
-    update: async (key, value, target) => { cleared.push({ key, value, target }); },
+    get: (key, fallback) => key === 'plabVaultDir' ? path.join(BASE, 'stale-vault') : key === 'home' ? 'vcsop' : fallback,
+    inspect: () => ({ globalValue: '', workspaceValue: 'D:\\wrong-machine\\vcsop\\plab-vault', workspaceFolderValue: 'D:\\wrong-machine\\vcsop\\plab-vault' }),
+    update: async (key, value, target) => {
+      cleared.push({ key, value, target });
+      if (savedAtFirstUpdate == null) savedAtFirstUpdate = context.globalState.values['md2mind.plabVaultDir'];
+      if (target !== 1) throw new Error('未提供资源，因此无法写入"文件夹设置"。');
+    },
   };
   const vscode = {
     ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
@@ -563,28 +576,48 @@ test('plab.json 是唯一来源：启动/刷新不改目录；原生文件夹选
     require: name => name === 'vscode' ? vscode : require(name),
     module: { exports: {} }, console, process, path, fs, os,
   };
-  vm.runInNewContext(source + '\nmodule.exports = { getWorkDir, selectPlabVaultDir, showRuntimeInfo };\n', sandbox, { filename: extPath });
+  vm.runInNewContext(source + '\nmodule.exports = { getWorkDir, getPlabSettings, selectPlabVaultDir, showRuntimeInfo };\n', sandbox, { filename: extPath });
   const native = sandbox.module.exports;
   const context = {
     extensionPath: path.join(__dirname, '..', 'hosts'), // 源码根 server.js 在 hosts/；安装包在扩展根
     extension: { packageJSON: JSON.parse(pkgSource) },
-    globalState: { get: () => '', update: async () => {} },
+    globalState: {
+      values: { 'md2mind.plabVaultDir': path.join(BASE, 'stale-vault') },
+      get(key) { return this.values[key] || ''; },
+      async update(key, value) { this.values[key] = value; },
+    },
   };
   assert.equal(native.getWorkDir(context), nativeWork);
   assert.equal(fs.readFileSync(nativeConfig, 'utf8'), before, '只加载扩展与取得运行信息不得写配置或启动覆盖');
   vscode.window.showOpenDialog = async () => [{ fsPath: nativeVault }];
-  await native.selectPlabVaultDir(context);
+  await assert.doesNotReject(native.selectPlabVaultDir(context), '无工作区导致的旧值清理错误不能使选择失败');
   assert.equal(JSON.parse(fs.readFileSync(nativeConfig, 'utf8')).vaultDir, nativeVault, '选择器结果必须原样保存');
-  assert.equal(cleared.length, 3);
-  assert.ok(cleared.every(it => it.key === 'plabVaultDir' && it.value === undefined));
-  assert.match(info.at(-1), /原样使用/);
+  assert.equal(cleared.length, 3, '先保存Global选择，再尽力清理两个旧Workspace作用域');
+  assert.deepEqual(cleared.map(it => [it.key, it.value, it.target]), [
+    ['plabVaultDir', nativeVault, 1], ['plabVaultDir', undefined, 3], ['plabVaultDir', undefined, 2],
+  ]);
+  assert.equal(savedAtFirstUpdate, nativeVault, 'Global写入之前最后选择已经落盘，不能被无工作区报错打断');
+  assert.equal(context.globalState.values['md2mind.plabVaultDir'], nativeVault);
+  assert.equal(native.getPlabSettings(context).plabVaultDir, nativeVault, '下一次启动优先读取刚保存的实际选择，不再读取旧重复目录');
+  assert.match(info.at(-1), /已选择 vault：/);
+  assert.ok(info.at(-1).includes(nativeVault));
   native.showRuntimeInfo(context);
   assert.match(info.at(-1), new RegExp('安装版本：' + JSON.parse(pkgSource).version.replace(/\./g, '\\.')));
-  assert.match(info.at(-1), /plab 配置：.*plab\.json/);
+  assert.match(info.at(-1), /plab vault（所选文件夹）：/);
+  assert.ok(!/plab\.json/.test(info.at(-1)), '运行信息无需展示配置路径');
+  fs.writeFileSync(nativeConfig, before);
+  assert.throws(() => serverMod.startServer(0, nativeWork, { plabVaultDir: path.join(BASE, 'missing-vault'), seed: false }), /目录不存在/);
+  assert.equal(fs.readFileSync(nativeConfig, 'utf8'), before, '无效原生选择不能覆盖旧配置');
+  await stop();
+  const configBeforeExplicit = JSON.parse(fs.readFileSync(nativeConfig, 'utf8'));
+  serverMod._internal.plabConfig.save({ vaultDir: path.join(BASE, 'stale-vault') }, nativeWork);
+  await start('plab', { plabVaultDir: explicitVault }, nativeWork);
+  assert.equal(serverMod._internal.plabConfig.read(nativeWork).vaultDir, explicitVault, '启动时显式选择覆盖旧值，不追加子目录');
+  fs.writeFileSync(nativeConfig, JSON.stringify(configBeforeExplicit, null, 2) + '\n');
   const { syncVscodePackage, manifestMatchesVersion } = require('../scripts/host-version.js');
   const pkg = JSON.parse(pkgSource);
   const clone = syncVscodePackage(pkg);
-  assert.match(clone.contributes.configuration.title, new RegExp('安装版本 ' + pkg.version.replace(/\./g, '\\.')));
+  assert.equal(clone.contributes.configuration.title, 'VibeCodingSOP ' + pkg.version);
   assert.equal(clone.contributes.configuration.properties['md2mind.installedVersion'].default, pkg.version);
   assert.deepEqual(clone.contributes.configuration.properties['md2mind.installedVersion'].enum, [pkg.version], '原生设置只能选择实际同步的安装版本');
   assert.equal(fs.readFileSync(pkgPath, 'utf8'), pkgSource, '打包同步不得改写源清单');

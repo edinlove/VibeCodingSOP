@@ -110,12 +110,13 @@ function ensurePromptDefaults(context, workDir) {
 const LIBRARY_ROLE_DIRS = ['llm-instructions', 'rules', 'general', 'snippets'];
 // ============ Server 管理 ============
 
-// 2026-12-29：plab.json 是 vault 目录唯一来源，原生目录选择直接写它；启动不再用旧宿主值覆盖。
+// 2026-12-29：原生选择的文件夹就是 vault，启动原样使用，不追加任何目录。
 // md2mind.home 仅控制首页，不影响 vault 路径。
-function getPlabSettings() {
+function getPlabSettings(context) {
   const cfg = vscode.workspace.getConfiguration('md2mind');
   const home = cfg.get('home', 'vcsop') === 'plab' ? 'plab' : 'vcsop';
-  return { home };
+  const selected = context && context.globalState.get('md2mind.plabVaultDir');
+  return { home, plabVaultDir: String(selected || cfg.get('plabVaultDir', '') || '') };
 }
 
 function loadHostServerModule(context) {
@@ -134,42 +135,39 @@ function plabApi(context) {
   return api;
 }
 
-// 旧值只诊断、不参与启动、不自动删除；用户在原生目录选择中确认后才清除。
-let legacyPlabOverrideNotified = false;
-function warnLegacyPlabOverride() {
-  if (legacyPlabOverrideNotified) return;
-  const inspect = vscode.workspace.getConfiguration('md2mind').inspect('plabVaultDir');
-  if (!inspect || (!inspect.globalValue && !inspect.workspaceValue && !inspect.workspaceFolderValue)) return;
-  legacyPlabOverrideNotified = true;
-  const old = inspect.workspaceFolderValue || inspect.workspaceValue || inspect.globalValue;
-  vscode.window.showWarningMessage('[VibeCodingSOP] 已停用旧设置 md2mind.plabVaultDir（' + old + '），不会再覆盖 plab.json。请在命令面板运行“VibeCodingSOP：选择 plab vault 目录…”确认正确目录；旧值随后清除。');
-}
-
-async function clearLegacyPlabOverride() {
-  const cfg = vscode.workspace.getConfiguration('md2mind');
-  for (const target of [vscode.ConfigurationTarget.Global, vscode.ConfigurationTarget.Workspace, vscode.ConfigurationTarget.WorkspaceFolder]) {
-    await cfg.update('plabVaultDir', undefined, target);
-  }
-}
-
 async function selectPlabVaultDir(context) {
   const api = plabApi(context);
   const workDir = getWorkDir(context);
-  const current = api.read(workDir);
   const result = await vscode.window.showOpenDialog({
     canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
-    openLabel: '使用此 plab vault 目录',
-    defaultUri: vscode.Uri.file(current.vaultDir || getDataBase(context).dir)
+    openLabel: '将所选文件夹作为 vault',
+    defaultUri: vscode.Uri.file(getDataBase(context).dir)
   });
   if (!result || !result.length) return;
   const picked = result[0].fsPath; // 不 join、不追加 vcsop/plab-vault、不 trim 目录后缀
   const error = api.validate(picked);
   if (error) throw new Error(error);
-  api.save({ vaultDir: picked }, workDir); // 唯一真实值；服务已运行时同时切换控制器
-  await clearLegacyPlabOverride();
+  api.save({ vaultDir: picked }, workDir);
   const status = api.resolve(workDir);
-  vscode.window.showInformationMessage('[VibeCodingSOP] plab vault 目录已保存：' + status.dir + '\n配置文件：' + status.configPath + '\n已选目录原样使用，不追加任何目录名。' + (serverInstance ? '已应用；如页面缓存未更新，请重建导航缓存。' : '启动服务后生效。'));
-  logInfo('已保存 plab.json：vaultDir=' + status.dir + '；配置：' + status.configPath);
+  // 必须先保存“最后一次明确选择”，不能等旧作用域清理成功后再保存。
+  // 无文件夹的 VS Code 窗口不允许 update(..., WorkspaceFolder)，原顺序会中断并保留旧选择。
+  await context.globalState.update('md2mind.plabVaultDir', picked);
+  const cfg = vscode.workspace.getConfiguration('md2mind');
+  try { await cfg.update('plabVaultDir', picked, vscode.ConfigurationTarget.Global); }
+  catch (err) { logInfo('保存全局 vault 设置失败，已使用最后选择：' + (err && err.message || err)); }
+  let inspected = null;
+  try { inspected = cfg.inspect('plabVaultDir') || {}; } catch (_) { /* 无资源时只跳过可选清理 */ }
+  const legacyScopes = [
+    [vscode.ConfigurationTarget.WorkspaceFolder, inspected && inspected.workspaceFolderValue],
+    [vscode.ConfigurationTarget.Workspace, inspected && inspected.workspaceValue],
+  ];
+  for (const [target, value] of legacyScopes) {
+    if (value === undefined) continue;
+    try { await cfg.update('plabVaultDir', undefined, target); }
+    catch (err) { logInfo('忽略旧工作区 vault 设置清理失败：' + (err && err.message || err)); }
+  }
+  vscode.window.showInformationMessage('[VibeCodingSOP] 已选择 vault：' + picked + (serverInstance ? '\n已生效；如仍显示旧导航，请重建导航缓存。' : '\n启动服务后使用此文件夹。'));
+  logInfo('plab vault 已选择：' + status.dir);
 }
 
 function showRuntimeInfo(context) {
@@ -177,7 +175,7 @@ function showRuntimeInfo(context) {
   let plabText = '';
   try {
     const status = plabApi(context).resolve(workDir);
-    plabText = '\nplab vault（已选目录，原样使用）：' + status.dir + '\nplab 配置：' + status.configPath + (status.pathError ? '\n路径错误：' + status.pathError : '');
+    plabText = '\nplab vault（所选文件夹）：' + status.dir + (status.pathError ? '\n路径错误：' + status.pathError : '');
   } catch (err) { plabText = '\nplab 信息读取失败：' + (err && err.message ? err.message : String(err)); }
   const version = context.extension && context.extension.packageJSON && context.extension.packageJSON.version || '未知';
   vscode.window.showInformationMessage('[VibeCodingSOP] 安装版本：' + version + '\n数据目录：' + getDataBase(context).dir + '\n数据根：' + workDir + plabText);
@@ -191,7 +189,6 @@ async function ensureServer(context) {
   warnLegacyWorkDir(context);
   const workDir = getWorkDir(context);
 
-  warnLegacyPlabOverride();
   // 将插件自带的默认 Prompt 模板复制到 <数据目录>/vcsop/library（仅补缺失）
   ensurePromptDefaults(context, workDir);
 
@@ -202,11 +199,11 @@ async function ensureServer(context) {
   // 复用已加载代码，startServer 显式指定数据目录，重启无需清理模块缓存。
   loadHostServerModule(context);
 
-  const plab = getPlabSettings();
+  const plab = getPlabSettings(context);
 
   // 数据根准备（安全检测、可写探测、.gitignore 自我忽略、内置内容补齐）在 startServer 内完成，失败同步抛错。
   try {
-    serverInstance = serverModule.startServer(VCSOP_PORT, workDir, { home: plab.home });
+    serverInstance = serverModule.startServer(VCSOP_PORT, workDir, { home: plab.home, plabVaultDir: plab.plabVaultDir });
   } catch (err) {
     serverInstance = null;
     const e = new Error(err && err.message ? err.message : String(err));
@@ -306,6 +303,10 @@ class VibeCodingSOPSidebarProvider {
           if (!serverPort) { vscode.window.showInformationMessage('[VibeCodingSOP] 请先启动服务'); break; }
           await vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${serverPort}/plab/`));
           break;
+        case 'selectPlabVaultDir':
+          try { await selectPlabVaultDir(this.context); this.refresh(); }
+          catch (err) { vscode.window.showErrorMessage('[VibeCodingSOP] ' + (err && err.message ? err.message : String(err))); }
+          break;
         case 'getStatus':
           this.refresh();
           break;
@@ -326,7 +327,8 @@ class VibeCodingSOPSidebarProvider {
       workDir,
       dataDir: base.dir,
       dataSource: base.source,
-      home: getPlabSettings().home,
+      home: getPlabSettings(this.context).home,
+      plabVaultDir: getPlabSettings(this.context).plabVaultDir,
       running,
       port: serverPort
     });
@@ -437,11 +439,16 @@ class VibeCodingSOPSidebarProvider {
       <span class="info-label">首页</span>
       <span class="info-value" id="homeMode">-</span>
     </div>
+    <div class="info-row">
+      <span class="info-label">vault</span>
+      <span class="info-value" id="plabVaultDir">-</span>
+    </div>
+    <button class="btn secondary" id="btnSelectPlabVault">选择 vault 文件夹…</button>
     <div class="url-row" id="plabRow" style="display:none;">
       <span id="plabUrl">-</span>
       <button id="btnOpenPlab">打开</button>
     </div>
-    <div class="hint">在命令面板运行“VibeCodingSOP：选择 plab vault 目录…”直接选择真实文件夹，已选路径原样使用，不追加 vcsop/plab-vault。vault 以数据目录 vcsop/plab/plab.json 为唯一来源，网页设置与原生选择写同一文件；旧 md2mind.plabVaultDir 已停用，确认新目录后自动清除。正式使用请把 vault 放在项目文件夹外。</div>
+    <div class="hint">你选择的文件夹就是 vault，原样使用，不追加任何目录。更换时再次选择即可。</div>
   </div>
 
   <div class="section">
@@ -478,6 +485,9 @@ class VibeCodingSOPSidebarProvider {
     document.getElementById('btnOpenPlab').addEventListener('click', () => {
       vscode.postMessage({ command: 'openPlab' });
     });
+    document.getElementById('btnSelectPlabVault').addEventListener('click', () => {
+      vscode.postMessage({ command: 'selectPlabVaultDir' });
+    });
 
     window.addEventListener('message', (event) => {
       const msg = event.data;
@@ -486,6 +496,7 @@ class VibeCodingSOPSidebarProvider {
         document.getElementById('dataSource').textContent = msg.dataSource || '-';
         document.getElementById('workDir').textContent = msg.workDir || '-';
         document.getElementById('homeMode').textContent = msg.home === 'plab' ? 'plab 知识库主页' : '思维导图主页';
+        document.getElementById('plabVaultDir').textContent = msg.plabVaultDir || '未选择（请点击下方按钮选择）';
         const plabRow = document.getElementById('plabRow');
         if (msg.running) {
           plabRow.style.display = 'flex';
@@ -661,7 +672,7 @@ function activate(context) {
     vscode.commands.registerCommand('md2mind.selectWorkDir', () => handleSelectDataDir(context))
   );
 
-  // plab 目录唯一入口：直接选择现有文件夹并写入 plab.json，不套用另一份宿主覆盖值。
+  // plab 目录入口：选择哪个文件夹就使用哪个，不追加子目录。
   context.subscriptions.push(
     vscode.commands.registerCommand('md2mind.selectPlabVaultDir', runCommand(() => selectPlabVaultDir(context)))
   );

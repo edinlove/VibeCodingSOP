@@ -24,6 +24,19 @@ class Setting {
   constructor(containerEl) { this.containerEl = containerEl; (containerEl.settings || (containerEl.settings = [])).push(this); }
   setName(name) { this.name = name; return this; }
   setDesc(desc) { this.desc = desc; return this; }
+  addText(cb) {
+    const input = { setPlaceholder(value) { this.placeholder = value; return this; }, setValue(value) { this.value = value; return this; }, onChange(fn) { this.onChange = fn; return this; } };
+    this.input = input;
+    cb(input);
+    return this;
+  }
+  addButton(cb) {
+    const button = { setButtonText(value) { this.label = value; return this; }, setCta() { return this; }, onClick(fn) { this.onClick = fn; return this; } };
+    (this.buttons || (this.buttons = [])).push(button);
+    cb(button);
+    return this;
+  }
+  addDropdown(cb) { cb({ addOption() { return this; }, setValue() { return this; }, onChange() { return this; } }); return this; }
 }
 const originalLoad = Module._load;
 let Main;
@@ -130,6 +143,7 @@ function fakeElement() {
     removeClass(name) { this.classes.delete(name); },
     empty() { this.children = []; },
     setText(text) { this.text = text; },
+    createSpan() { const child = fakeElement(); this.children.push(child); return child; },
     createDiv() { const child = fakeElement(); this.children.push(child); return child; },
     createEl(tag, options = {}) {
       const child = fakeElement();
@@ -170,17 +184,28 @@ test('视图打开不自动启动；状态卡“启动服务”才是显式启�
   assert.equal(view.overlay, null);
 }));
 
-test('Obsidian 原生设置页显示当前插件 manifest 安装版本，不展示数据目录或服务状态冒充版本', () => {
+test('Obsidian 原生设置页标题直接显示当前安装版本，而非隐藏在说明或单独设置项', () => {
   const containerEl = fakeElement();
-  Main._testing.renderInstalledVersion(containerEl, { version: '9.8.7-test' });
-  const setting = containerEl.settings[0];
-  assert.equal(setting.name, '插件安装版本');
-  assert.equal(setting.desc, '9.8.7-test');
+  assert.equal(Main._testing.settingsTitle({ version: '9.8.7-test' }), 'VibeCodingSOP 9.8.7-test');
   const tab = Object.create(Main._testing.VibeCodingSOPSettingTab.prototype);
-  tab.plugin = { manifest: { version: '9.8.7-test' } };
+  tab.plugin = {
+    manifest: { version: '9.8.7-test' },
+    settings: { home: 'vcsop', plabVaultDir: '/picked/vault' },
+    getStatus: () => ({ state: 'stopped', busy: false }),
+    onStatusChange: () => () => {},
+  };
   tab.containerEl = fakeElement();
-  Main._testing.renderInstalledVersion(tab.containerEl, tab.plugin.manifest);
-  assert.equal(tab.containerEl.settings[0].desc, tab.plugin.manifest.version);
+  tab.display();
+  const title = tab.containerEl.children.find(el => el.tag === 'h2');
+  assert.equal(title.text, 'VibeCodingSOP 9.8.7-test');
+  assert.ok(!tab.containerEl.settings.some(it => it.name === '插件安装版本'), '版本不能只放在单独设置项');
+  const vaultCard = tab.containerEl.settings.find(it => it.name === 'vault 目录');
+  assert.ok(vaultCard, '保留Obsidian原本可用的vault目录设置');
+  assert.equal(vaultCard.input.value, '/picked/vault');
+  assert.equal(vaultCard.input.placeholder, '留空 = 默认');
+  assert.deepEqual(vaultCard.buttons.map(it => it.label), ['浏览…', '保存', '恢复默认'], '原版编辑、保存、恢复默认全部恢复');
+  assert.ok(vaultCard.buttons.every(it => typeof it.onClick === 'function'));
+  assert.match(tab.plabInfoEl.text, /当前设置：\/picked\/vault/);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'hosts', 'obsidian', 'manifest.json'), 'utf8'));
   assert.equal(pkg.version, manifest.version, 'Obsidian 安装版本与 VSCode 源版本一致；均由用户维护');

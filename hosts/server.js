@@ -4238,6 +4238,7 @@ server.on('connection', (socket) => { try { socket.setKeepAlive(true, 10000); } 
 
 // 2026-12-24：第三参 options：{ seed:false } 供测试跳过种子复制（避免污染 tmp 夹具与项目）。
 // 2026-12-26：options.home：'vcsop' | 'plab'（宿主设置：首页显示）。
+// 2026-12-29：options.plabVaultDir：宿主原生选择的绝对文件夹，原样使用；覆盖旧持久化值，不追加目录。
 function startServer(customPort, workDir, options) {
   const listenPort = customPort !== undefined ? customPort : PORT;
   if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
@@ -4245,6 +4246,15 @@ function startServer(customPort, workDir, options) {
   }
   // 新实例启动前显式切换路径，复用模块也能读取新 WORK_DIR，不要求重载代码。
   configureWorkDir(workDir);
+  if (options && typeof options.plabVaultDir === 'string' && options.plabVaultDir.trim()) {
+    const selected = options.plabVaultDir; // 原样使用：不 join、不追加 vcsop/plab-vault
+    const formatError = Plab.SiteConfig.vaultDirFormatError(selected);
+    if (formatError) throw Plab.SiteConfig.invalidVaultDir(selected);
+    let stat;
+    try { stat = fs.statSync(selected); } catch (_) { throw new Error('plab vault 目录不存在：' + selected); }
+    if (!stat.isDirectory()) throw new Error('plab vault 不是文件夹：' + selected);
+    getPlab().saveConfig({ vaultDir: selected });
+  }
   homeMode = computeHome(options);
   // 数据根准备：安全检测（插件包内/Git 跟踪）→ 可写探测 → 自我忽略 → 只补缺失的内置内容。
   // 失败直接抛错，由宿主展示原因，不会修改已有文件夹。

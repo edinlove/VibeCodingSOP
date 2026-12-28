@@ -214,10 +214,8 @@ class VibeCodingSOPView extends ItemView {
   }
 }
 
-function renderInstalledVersion(containerEl, manifest) {
-  new Setting(containerEl)
-    .setName('插件安装版本')
-    .setDesc(String(manifest && manifest.version || '未知'));
+function settingsTitle(manifest) {
+  return 'VibeCodingSOP ' + String(manifest && manifest.version || '未知');
 }
 
 class VibeCodingSOPSettingTab extends PluginSettingTab {
@@ -275,8 +273,7 @@ class VibeCodingSOPSettingTab extends PluginSettingTab {
     this.cleanupStatus();
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl('h2', { text: 'VibeCodingSOP 设置' });
-    renderInstalledVersion(containerEl, this.plugin.manifest);
+    containerEl.createEl('h2', { text: settingsTitle(this.plugin.manifest) });
     containerEl.createEl('h3', { text: '服务状态与控制' });
     const card = containerEl.createDiv({ cls: 'vcsop-service-card' });
     const statusLine = card.createDiv({ cls: 'vcsop-status-line' });
@@ -915,6 +912,6 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
 
 // 仅供本地自动测试读取真实视图生命周期，不影响 Obsidian 的插件默认导出。
 Object.defineProperty(module.exports, '_testing', {
-  value: { VibeCodingSOPView, VibeCodingSOPSettingTab, renderInstalledVersion },
+  value: { VibeCodingSOPView, VibeCodingSOPSettingTab, settingsTitle },
   enumerable: false,
 });

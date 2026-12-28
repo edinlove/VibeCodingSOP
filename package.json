@@ -2,7 +2,7 @@
   "name": "vibecodingsop",
   "displayName": "VibeCodingSOP",
   "description": "思维导图编辑器，支持Markdown导入导出、节点信息管理",
-  "version": "1.0.42",
+  "version": "1.0.45",
   "publisher": "EdPau",
   "license": "MIT",
   "repository": {
@@ -140,7 +140,7 @@
       ]
     },
     "configuration": {
-      "title": "VibeCodingSOP（安装版本 1.0.42）",
+      "title": "VibeCodingSOP 1.0.44",
       "properties": {
         "md2mind.dataDir": {
           "type": "string",
@@ -157,8 +157,7 @@
           "type": "string",
           "default": "",
           "scope": "window",
-          "deprecationMessage": "已停用：不再在启动时覆盖 plab.json。请运行命令“VibeCodingSOP：选择 plab vault 目录…”选择当前电脑的真实文件夹；目录以 <数据目录>/vcsop/plab/plab.json 为唯一来源，选中的绝对路径原样使用，不追加 vcsop/plab-vault。确认目录成功后，旧值会自动清除。",
-          "description": "旧版 plab 宿主覆盖值（已停用，不参与启动，不会覆盖 plab.json）。请在命令面板运行 VibeCodingSOP：选择 plab vault 目录…，确认真实 vault 文件夹后自动清除本项。"
+          "description": "vault：选择的文件夹原样使用，不追加任何目录。建议使用侧边栏“选择 vault 文件夹…”；最后选择优先，修改后需重启服务。"
         },
         "md2mind.home": {
           "type": "string",
@@ -172,11 +171,13 @@
         },
         "md2mind.installedVersion": {
           "type": "string",
-          "default": "1.0.42",
-          "enum": ["1.0.42"],
+          "default": "1.0.44",
+          "enum": [
+            "1.0.44"
+          ],
           "scope": "application",
-          "description": "当前安装的 VibeCodingSOP 插件版本（只读显示，由构建从 package.json 同步）。如需升级请安装对应 VSIX 并重载窗口，不要手改版本值。",
-          "markdownDescription": "当前安装的 VibeCodingSOP 插件版本：**1.0.42**（只读显示，由构建从 package.json 同步）。如需升级请安装对应 VSIX 并重载窗口，不要手改版本值。\n\n[选择 plab vault 目录…](command:md2mind.selectPlabVaultDir) · [查看实际目录与配置文件…](command:md2mind.showRuntimeInfo)"
+          "description": "安装版本：1.0.44（设置页标题也已显示）。升级后请重载窗口。",
+          "markdownDescription": "安装版本：**1.0.44**\n\n[选择 vault 文件夹…](command:md2mind.selectPlabVaultDir)"
         }
       }
     }
