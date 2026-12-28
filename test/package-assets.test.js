@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const A = require('../scripts/check-package-assets.js');
+const H = require('../scripts/host-runtime.js');
 const ROOT = path.resolve(__dirname, '..');
 const TEMP = fs.mkdtempSync(path.join(ROOT, 'tmp', 'assets-'));
 function put(root, rel, content) {
@@ -168,10 +169,11 @@ test('报告只写调用者指定的项目内路径', () => {
 test('VS Code 运行时白名单完整，且不与 .vscodeignore 混用', () => {
   const manifest = json(ROOT, 'package.json');
   // P4（2026-12-23）：前端改为加载 Vite 构建产物，包内不再发布源码 src/
-  for (const pattern of ['server.js', 'extension.js', 'js/**', 'styles/**',
+  for (const pattern of ['*.js', 'js/**', 'styles/**',
     'seeds/**']) {
     assert.ok(manifest.files.includes(pattern), pattern);
   }
+  assert.ok(!manifest.files.includes('server.js') && !manifest.files.includes('extension.js'), '根 JS 运行时由 *.js 统一覆盖，新增服务端依赖不再漏白名单');
   assert.ok(!manifest.files.includes('src/**'), '不发布源码目录 src/**');
   assert.equal(fs.existsSync(path.join(ROOT, '.vscodeignore')), false,
     'vsce 2.x 不允许 files 与 .vscodeignore 同时使用');
@@ -180,8 +182,31 @@ test('真实 VSIX 构建在 tmp 暂存，报告路径为相对路径', () => {
   const source = fs.readFileSync(path.join(ROOT, 'scripts/build-vscode.js'), 'utf8');
   assert.ok(source.includes("tmp', 'vscode-package-staging'"));
   assert.ok(source.includes('cwd: STAGING_DIR'));
-  assert.ok(source.includes("const DIST_DIRS = ['assets', 'js', 'styles', 'vendor', 'slide-assets', 'plab']") && source.includes("fs.cpSync(path.join(PROJECT_ROOT, SEED_DIR)") && source.includes("'hosts', name"), '暂存 library/frameworks 与 hosts 入口（含阶段 C 的 vendor/slide-assets、plab 一期站点模板）');
+  assert.ok(source.includes("const DIST_DIRS = ['assets', 'js', 'styles', 'vendor', 'slide-assets', 'plab']") && source.includes("fs.cpSync(path.join(PROJECT_ROOT, SEED_DIR)") && source.includes('hostRuntime.sourcePaths'), '暂存 library/frameworks 与服务端本地依赖（含阶段 C 的 vendor/slide-assets、plab 一期站点模板）');
   assert.ok(source.includes("'hosts', 'plab'"), 'hosts/plab 随 VSIX 分发（server.js 在 extension/hosts/plab 查找）');
   assert.ok(source.includes('path.relative(PROJECT_ROOT, reportPath)'));
   assert.ok(!source.includes("require.resolve('@vscode/vsce/out/main.js')"));
+});
+
+test('服务端本地 require 自动进入两个插件包：deckscript-c-tasks.js 不再遗漏；缺失/越界立即报错', () => {
+  const runtime = H.collectHostRuntime(ROOT);
+  assert.deepEqual(runtime.errors, []);
+  assert.ok(runtime.sourcePaths.includes('hosts/deckscript-c-tasks.js'));
+  assert.ok(runtime.packagePaths.includes('deckscript-c-tasks.js'));
+  const report = A.scanSource(ROOT);
+  assert.ok(report.required.includes('hosts/deckscript-c-tasks.js'));
+  assert.ok(H.packageRequired(report.required, runtime).includes('deckscript-c-tasks.js'));
+  const bad = fixture();
+  put(bad, 'hosts/server.js', "const a = require('./deckscript-c-tasks.js');\n");
+  put(bad, 'hosts/extension.js', 'module.exports = {};\n');
+  const missing = H.collectHostRuntime(bad);
+  assert.ok(missing.errors.some(e => e.includes('deckscript-c-tasks.js')));
+  assert.equal(A.scanSource(bad).ok, false);
+  put(bad, 'hosts/deckscript-c-tasks.js', "require('../../escape.js');\n");
+  assert.ok(H.collectHostRuntime(bad).errors.some(e => e.includes('越界')));
+  for (const name of ['build-vscode.js', 'build-obsidian.js']) {
+    const src = fs.readFileSync(path.join(ROOT, 'scripts', name), 'utf8');
+    assert.match(src, /packageRequired\(assets\.required, assets\.hostRuntime\)/);
+    assert.match(src, /hostRuntime\.sourcePaths/);
+  }
 });

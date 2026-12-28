@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { collectHostRuntime } = require('./host-runtime.js');
 
 function posix(p) { return String(p).replace(/\\/g, '/'); }
 function inside(root, rel) {
@@ -71,6 +72,13 @@ function validateFramework(f, id, errors) {
 function scanSource(root) {
   root = path.resolve(root || path.resolve(__dirname, '..'));
   const report = { ok: false, root, required: [], missing: [], errors: [], libraries: 0, templates: 0, instructionTemplates: 0, frameworks: [], packageForbidden: [] };
+  const hostRuntime = fs.existsSync(path.join(root, 'hosts')) ? collectHostRuntime(root) : { entries: [], sourcePaths: [], packagePaths: [], errors: [] };
+  report.hostRuntime = hostRuntime;
+  for (const e of hostRuntime.errors) report.errors.push(e);
+  for (const rel of hostRuntime.sourcePaths) {
+    if (!report.required.includes(rel)) report.required.push(rel);
+    if (!fileAt(root, rel) && !report.missing.includes(rel)) report.missing.push(rel);
+  }
   // 2026-12-24：内置内容（种子）位于 seeds/，安装后只在用户数据目录 vcsop/ 下“只补缺失”。
   const SEEDS = 'seeds/';
   // 2026-12-24 D3-A：不再要求手写 frameworks/index.json；目录由 server.js 按各 framework.json 即时生成。

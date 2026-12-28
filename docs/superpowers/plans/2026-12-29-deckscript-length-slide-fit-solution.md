@@ -132,6 +132,14 @@ AI 负责视觉编排，不能借机改写、删减或编造知识内容；原�
 
 隔离界面验收：14797 源页面、`tmp/d20-work` 测试数据、1584 × 905；生成一份长名测试 b 并保存，只验证界面，不调用模型、不修改真实 c 或账本。保存摘要高度 16.5px、底部操作行 35px、图标左对齐，页面无横向溢出；完整信息在 720px 宽 Toast 中两行显示；无 JS 异常。截图 `tmp/d20-saved-info-icon.png`、`tmp/d20-info-toast.png`，结果 `tmp/d20-ui.out.json`。
 
+### 本轮已实施的第 4 项：Mac 发布包缺少 deckscript-c-tasks.js
+
+根因：两个入口均引用 `./deckscript-c-tasks.js`，但 VS Code 暂存白名单与 Obsidian 复制清单只硬编码 `server.js` / `extension.js`；资产检查也只核对 Library/框架，未把该服务端模块列为必需文件，因此开发环境可运行而发布包启动失败。
+
+修复：新增 `scripts/host-runtime.js`，从两个入口递归收集受 `hosts/` 范围约束的本地 `require` 依赖；缺失或越界立即中止打包。两个构建脚本自动复制收集到的模块，检查脚本按发布后的平铺路径核对。VS Code 根目录 JS 白名单统一为 `*.js`，仅在受控暂存目录内生效，避免新增运行时模块再次漏包。
+
+验证：package-assets + deck-llm 共 **22/22**（`tmp/d21-package-test.log`）；`npm run build:release` 退出 0（`tmp/d21-release-build-final.log`），VSIX 404 文件 14245065 B，Obsidian 403 文件，224 个必需资产。实际 Obsidian 发布目录成功加载 3 个发布端模块（extension.js 仅模拟宿主 `vscode` 接口），VSIX CRC/文件清单检查通过，隔离端口随机启动后 `/index.html`、`/deckscript.html`、`/api/deckscript/c-tasks?limit=1` 均 HTTP 200；测试数据仅写 `tmp/d21-package-data`，发布目录未生成数据，未调用大模型（`tmp/d21-package-smoke.log`）。本轮保留用户维护的 1.0.39 版本号，未提交、未发布。
+
 ## 五、代码核对位置
 
 - 输入拆分：`js/deckscript-generate.js` 的 `DEFAULT_MAX_CHARS`、`splitByHeadings`、`hardSplit`。

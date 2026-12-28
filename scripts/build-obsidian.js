@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const assetCheck = require('./check-package-assets.js');
+const { packageRequired } = require('./host-runtime.js');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
@@ -29,9 +30,6 @@ const filesToCopy = [
   { src: 'hosts/obsidian/manifest.json', dst: 'manifest.json' },
   { src: 'hosts/obsidian/main.js', dst: 'main.js' },
   { src: 'hosts/obsidian/styles.css', dst: 'styles.css' },
-
-  // HTTP Server（核心后端）
-  { src: 'hosts/server.js', dst: 'server.js' },
 
   // 配置文件
   { src: 'config.json', dst: 'config.json' }
@@ -143,6 +141,7 @@ function build() {
     throw new Error('源码发布资产不完整；已中止，未修改 release/');
   }
   console.log(assetCheck.formatReport(assets));
+  const required = packageRequired(assets.required, assets.hostRuntime);
 
   // 同步版本号
   const version = syncVersion();
@@ -159,6 +158,10 @@ function build() {
   for (const item of filesToCopy) {
     copyFile(item.src, item.dst);
   }
+  // HTTP Server + 所有本地 require 模块，插件包内统一平铺到根（server.js 使用 __dirname）。
+  for (const rel of assets.hostRuntime.sourcePaths) {
+    copyFile(rel, rel.slice('hosts/'.length));
+  }
 
   // 前端构建产物（页面 + 静态资源）
   copyDist();
@@ -169,14 +172,14 @@ function build() {
   // 内置种子（Library 与框架），启动时只补缺失到用户数据目录
   copyDir('seeds', 'seeds');
 
-  const installed = assetCheck.checkRequired(DIST_DIR, assets.required);
+  const installed = assetCheck.checkRequired(DIST_DIR, required);
   assetCheck.writeReport(PROJECT_ROOT, 'tmp/package-assets-obsidian.json', { ...assets, ...installed });
-  fs.writeFileSync(path.join(PROJECT_ROOT, 'tmp/package-assets-required.json'), JSON.stringify({ assets: assets.required }, null, 2) + '\n');
+  fs.writeFileSync(path.join(PROJECT_ROOT, 'tmp/package-assets-required.json'), JSON.stringify({ assets: required }, null, 2) + '\n');
   if (!installed.ok) {
     console.error(assetCheck.formatReport({ ...assets, ...installed }));
     throw new Error('Obsidian 产物缺少 Library/框架资产；请不要安装该产物');
   }
-  console.log('[ASSETS] Obsidian 包内 ' + assets.required.length + ' 个 Library/框架必需文件完整；报告：tmp/package-assets-obsidian.json');
+  console.log('[ASSETS] Obsidian 包内 ' + required.length + ' 个必需文件（含 ' + assets.hostRuntime.packagePaths.length + ' 个服务端模块）完整；报告：tmp/package-assets-obsidian.json');
 
   console.log('\n=== 构建完成 ===');
   console.log('版本号:', version);

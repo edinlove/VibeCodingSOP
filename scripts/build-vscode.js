@@ -15,6 +15,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const assetCheck = require('./check-package-assets.js');
+const { packageRequired } = require('./host-runtime.js');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
@@ -29,8 +30,6 @@ const RUNTIME_FILES = [
 // server.js 在 __dirname 下找不到 plab/index.js 时改用 __dirname/hosts/plab/index.js。
 const DIST_DIRS = ['assets', 'js', 'styles', 'vendor', 'slide-assets', 'plab'];
 const SEED_DIR = 'seeds';
-// 入口源码在 hosts/，包内放到扩展根（extension.js 以 __dirname/.. 为资源根）
-const HOST_ENTRIES = ['server.js', 'extension.js'];
 
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) {
@@ -45,14 +44,16 @@ function buildFrontend() {
   if (r.status !== 0) throw new Error('前端构建失败，已中止，未修改 .vsix');
 }
 
-function prepareStaging() {
+function prepareStaging(hostRuntime) {
   fs.rmSync(STAGING_DIR, { recursive: true, force: true });
   ensureDir(STAGING_DIR);
   for (const name of RUNTIME_FILES) {
     fs.copyFileSync(path.join(PROJECT_ROOT, name), path.join(STAGING_DIR, name));
   }
-  for (const name of HOST_ENTRIES) {
-    fs.copyFileSync(path.join(PROJECT_ROOT, 'hosts', name), path.join(STAGING_DIR, name));
+  for (const rel of hostRuntime.sourcePaths) {
+    const dst = path.join(STAGING_DIR, rel.slice('hosts/'.length));
+    ensureDir(path.dirname(dst));
+    fs.copyFileSync(path.join(PROJECT_ROOT, rel), dst);
   }
   const hostsPlab = path.join(PROJECT_ROOT, 'hosts', 'plab');
   if (fs.existsSync(hostsPlab)) fs.cpSync(hostsPlab, path.join(STAGING_DIR, 'hosts', 'plab'), { recursive: true, force: true, filter: s => !/[\\/](\.DS_Store|\.bak|\.historylog)$/.test(s) && !/\.(tmp|log)$/i.test(s) });
@@ -90,6 +91,7 @@ function buildPackage() {
     throw new Error('源码发布资产不完整；已中止，未修改 .vsix');
   }
   console.log(assetCheck.formatReport(assets));
+  const required = packageRequired(assets.required, assets.hostRuntime);
 
   // 读取版本号
   const pkgPath = path.join(PROJECT_ROOT, 'package.json');
@@ -105,7 +107,7 @@ function buildPackage() {
     fs.unlinkSync(path.join(RELEASE_DIR, file));
     console.log(`[CLEAN] 删除旧包: ${file}`);
   }
-  prepareStaging();
+  prepareStaging(assets.hostRuntime);
 
   // 执行 vsce package
   const outputName = `vibecodingsop-${version}.vsix`;
@@ -131,15 +133,15 @@ function buildPackage() {
     const reportPath = path.join(PROJECT_ROOT, 'tmp', 'package-assets-vscode-' + stamp + '.json');
     fs.mkdirSync(path.dirname(listPath), { recursive: true });
     fs.writeFileSync(listPath, listing);
-    fs.writeFileSync(path.join(PROJECT_ROOT, 'tmp', 'package-assets-required.json'), JSON.stringify({ assets: assets.required }, null, 2) + '\n');
-    const checked = assetCheck.checkListing(PROJECT_ROOT, assets.required, zip);
+    fs.writeFileSync(path.join(PROJECT_ROOT, 'tmp', 'package-assets-required.json'), JSON.stringify({ assets: required }, null, 2) + '\n');
+    const checked = assetCheck.checkListing(PROJECT_ROOT, required, zip);
     // writeReport 接口要求项目内相对路径；绝对路径在 macOS 上会被拒绝。
     assetCheck.writeReport(PROJECT_ROOT, path.relative(PROJECT_ROOT, reportPath), checked);
     if (!checked.ok) {
       console.error(assetCheck.formatReport(checked));
       throw new Error('VSIX 缺少 Library/框架资产或包含用户数据；清单：' + listPath);
     }
-    console.log('[ASSETS] VSIX 内 ' + assets.required.length + ' 个 Library/框架必需文件完整；清单：' + path.relative(PROJECT_ROOT, listPath));
+    console.log('[ASSETS] VSIX 内 ' + required.length + ' 个必需文件（含 ' + assets.hostRuntime.packagePaths.length + ' 个服务端模块）完整；清单：' + path.relative(PROJECT_ROOT, listPath));
     console.log('\n=== 打包完成 ===');
     console.log('版本号：', version);
     console.log('输出文件:', outputPath);
