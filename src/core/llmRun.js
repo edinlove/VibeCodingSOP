@@ -61,7 +61,30 @@ export function buildAStages(promptMd, title) {
 
 // DeckScript 页：b 文件（dryRun 的 files）→ 各段调用 + 合并调用。
 // part 阶段：messages = [b 的第 i 份原文]；合并阶段：build(prevTexts) 生成消息（附各段输出）。
-export function buildCStages(files) {
+// 2026-12-28 第 14+15 批（Q2 A）：产物格式选“HTML 单文件”时传 opts.appendNote（C_HTML_NOTE），追加在每段 / 合并消息末尾；
+// 只影响本次调用，不写进 b 文件；选 Markdown 时原样不追加（b 与以前完全一致）。
+export const C_HTML_NOTE = [
+  '---',
+  '',
+  '## 产物增强说明（VCSOP：本次最终产物为 HTML 单文件，由 VCSOP 渲染；你仍按上面的 Markdown 结构写 c）',
+  '',
+  'c 仍是 Markdown（章 / 页 / 要点 / 附录 A–D 与文末 JSON 附录都不变），但正文中可以用下面 5 种代码块补充图表与结构化信息，VCSOP 会渲染成手机友好的图表；没有合适内容时不要硬加，每章 0–2 个即可。数字必须来自 a，并在块内写 source。',
+  '',
+  '1）数据图：```chart 后跟 JSON，type 为 bar（横向柱状，适合 2–8 项对比）/ line（趋势，至少 2 点）/ donut（占比，正数）：',
+  '```chart',
+  '{"type":"bar","title":"图标题","unit":" 个","source":"a 1.2","series":[{"label":"2021","value":37},{"label":"2026","value":148}]}',
+  '```',
+  '（line 用 "series":[{"label":"Q1","value":4.2},…]；donut 可加 "totalLabel":"合计"。）',
+  '2）时间线：```timeline 后跟 JSON 数组 [{"time":"2018","event":"事件","note":"说明"}]。',
+  '3）对比：```compare 后跟 {"title":"…","left":{"title":"左","items":["…"]},"right":{"title":"右","items":["…"]}}。',
+  '4）流程：```flow 后跟 JSON 数组 [{"step":1,"text":"步骤"}]。',
+  '5）大数字卡：```cards 后跟 JSON 数组 [{"value":148,"unit":"个","label":"标签","note":"来源"}]。',
+  '',
+  '不要写 CSS、HTML 页面、脚本或配色；附录 A–D 与 JSON 附录照旧。',
+].join('\n');
+function withNote(content, note) { return note ? String(content || '').replace(/\s+$/, '') + '\n\n' + note : content; }
+export function buildCStages(files, opts) {
+  const note = opts && opts.appendNote ? String(opts.appendNote) : '';
   const list = (files || []).filter(f => f && f.content);
   const parts = list.filter(f => !f.assemble).sort((a, b) => (a.part || 0) - (b.part || 0));
   const assemble = list.find(f => f.assemble) || null;
@@ -70,13 +93,13 @@ export function buildCStages(files) {
     kind: 'part', file: f.name, index: i + 1, count: parts.length,
     title: parts.length > 1 ? '第 ' + (i + 1) + ' / ' + parts.length + ' 部分（' + f.name + '）' : f.name,
     chars: f.content.length,
-    messages: [{ role: 'user', content: f.content }],
+    messages: [{ role: 'user', content: withNote(f.content, note) }],
   }));
   if (parts.length > 1 && assemble) {
     stages.push({
       kind: 'assemble', file: assemble.name, title: '合并（只合并不改写，文末只留一份附录 D）',
       chars: assemble.content.length,
-      build: prev => assembleMessages(assemble.content, parts, prev),
+      build: prev => withNote(assembleMessages(assemble.content, parts, prev), note),
     });
   }
   return stages;

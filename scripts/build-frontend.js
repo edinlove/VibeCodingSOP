@@ -25,6 +25,8 @@ const PAGES = ['index.html', 'table-viewer.html', 'prompt-library.html', 'prompt
 const REQUIRED_STATIC = [
   'js/parser.js', 'js/deck-framework.js', 'js/library-defaults.js', 'js/framework-instantiate.js',
   'js/deckscript-generate.js',
+  // 2026-12-28 第 14+15 批：DeckScript HTML 单文件渲染器（服务端 require，不进 Vite 模块图）+ 内嵌思源宋体常用字子集（GB2312 一级 + ASCII + 标点，约 774 KB）
+  'js/deck-html.js', 'assets/fonts/source-han-serif-sc-common.woff2',
   'assets/marked.min.js', 'assets/icon-logo.png',
   // 2026-12-24 节点挂载：入口与画布图标
   'assets/icon-attach.png', 'assets/icon-referencefile.png', 'assets/icon-hyperlink.png', 'assets/icon-mindmap-open.png', 'assets/icon-mindmap-close.png',

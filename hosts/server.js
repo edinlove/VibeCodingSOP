@@ -15,6 +15,9 @@ const BASE_DIR = process.env.VCSOP_STATIC_DIR
 const DeckFramework = require(path.join(BASE_DIR, 'js', 'deck-framework.js'));
 // 2026-12-25 阶段 B（DeckScript）：面向对象内容提示词 b 组装器（纯函数，零依赖；VCSOP 不调用大模型）。
 const DeckScriptGen = require(path.join(BASE_DIR, 'js', 'deckscript-generate.js'));
+// 2026-12-28 第 14+15 批（Q1 A / Q5 A）：c.md → HTML 单文件（手机阅读；思源宋体内嵌子集 + 图表块；不调用大模型）。
+// dist 预览（VCSOP_STATIC_DIR=dist）时 dist/js、dist/assets 已随构建平铺，__dirname 规则同样成立。
+const DeckHtml = require(path.join(BASE_DIR, 'js', 'deck-html.js'));
 // WORK_DIR：数据存储根目录。插件调用 startServer(port, workDir) 显式指定，
 // 不依赖 require.cache / require.resolve（Obsidian 的 require 不支持这些 Node 专有接口）。
 // 独立部署仍可用 MD2MIND_WORK_DIR 或默认 BASE_DIR（插件代码目录）。
@@ -919,6 +922,22 @@ function readRunRecord(id) {
   try { const j = JSON.parse(fs.readFileSync(runJsonPath(id), 'utf-8')); return j && typeof j === 'object' ? j : null; } catch (_) { return null; }
 }
 function writeRunRecord(run) { writeAtomic(runJsonPath(run.id), JSON.stringify(run, null, 2) + '\n'); return run; }
+// 2026-12-28 第 14+15 批：为一份 c.md 生成同名 .html（与 md 同目录；同名不覆盖，加 -2）；返回写出的文件信息
+function writeChtmlFor(dir, mdName, mdText, meta, options) {
+  const opts = DeckHtml.normalizeHtmlOptions(options);
+  const html = DeckHtml.renderDeckHtml({ md: mdText, title: meta && meta.title, meta: meta, options: opts });
+  const name0 = DeckHtml.htmlFileName(mdName);
+  let target = path.join(dir, name0); let n = 2;
+  while (fs.existsSync(target)) { target = path.join(dir, name0.replace(/\.html$/i, '') + '-' + n + '.html'); n++; }
+  const tmp = target + '.tmp-' + process.pid + '-' + Date.now();
+  fs.writeFileSync(tmp, html);
+  fs.renameSync(tmp, target);
+  return { file: path.basename(target), name: path.basename(target), path: target.replace(/\\/g, '/'), rel: dataRel(target), bytes: Buffer.byteLength(html, 'utf8'), rendererVersion: DeckHtml.RENDERER_VERSION, font: opts.font, options: opts, savedAt: new Date().toISOString() };
+}
+function cHtmlRecord(info) { return { file: info.name, rel: info.rel, bytes: info.bytes, rendererVersion: info.rendererVersion, font: info.font, createdAt: info.savedAt }; }
+function cHtmlMeta(run, mdName) {
+  return { toolVersion: run.toolVersion || readAppVersion(), model: String((run.c && run.c.actualModel) || ''), createdAt: new Date().toISOString(), source: String(mdName || ((run.c && run.c.savedFile) ? path.basename(String(run.c.savedFile)) : '')) };
+}
 function listRunRecords() {
   let names = [];
   try { names = fs.readdirSync(deckHistoryDir('runs')).filter(n => n.endsWith('.json')); } catch (_) { return []; }
@@ -3541,7 +3560,15 @@ const server = http.createServer((req, res) => {
         }
       }
       try { writeLogLine('server', 'info', '[deckscript] output', { kind, runId: runId || undefined, name: path.basename(target), chars: content.length, model: String(meta.model || '').slice(0, 120) }); } catch (_) {}
-      sendJson(res, { ok: true, kind, runId: runId || undefined, file: { name: path.basename(target), path: target.replace(/\\/g, '/'), rel, chars: content.length, dir: dir.replace(/\\/g, '/') }, records });
+      // 2026-12-28 第 14+15 批（Q2 A：产物格式在“调用大模型生成 c”处选）：format=html → md 照常保存，再渲染同名 .html
+      let chtml = null;
+      if (kind === 'c' && data.format === 'html') {
+        try {
+          chtml = writeChtmlFor(dir, path.basename(target), content, { toolVersion: readAppVersion(), model: String(meta.model || ''), createdAt: new Date().toISOString(), source: path.basename(target) }, data.htmlOptions);
+          if (run) { run.c = Object.assign({}, run.c || {}, { html: cHtmlRecord(chtml) }); try { writeRunRecord(run); } catch (_) { /* 记录回写失败不影响文件 */ } }
+        } catch (e) { chtml = { error: e.message || String(e) }; }
+      }
+      sendJson(res, { ok: true, kind, runId: runId || undefined, file: { name: path.basename(target), path: target.replace(/\\/g, '/'), rel, chars: content.length, dir: dir.replace(/\\/g, '/') }, records, html: chtml });
     });
     return;
   }
@@ -3583,6 +3610,7 @@ const server = http.createServer((req, res) => {
         if (type) items = [];
       } else if (view === 'files') {
         const knownC = new Set();
+        const knownH = new Set(); // 2026-12-28 第 14+15 批：run 记录已列出的 c.html（rel），下面按文件夹枚举时跳过（否则同一 .html 列两次）
         runs.forEach(r => {
           const srcs = (r.sources || []).map(s => s.name).filter(Boolean);
           const base = { runId: r.id, time: Date.parse(r.createdAt) || 0, scenarioId: String((r.scenario && r.scenario.id) || ''), scenarioName: String((r.scenario && r.scenario.name) || ''), sources: srcs };
@@ -3593,6 +3621,11 @@ const server = http.createServer((req, res) => {
             if (saved) knownC.add(String(r.c.savedFile));
             items.push(Object.assign({}, base, { kind: 'c', name: saved ? path.basename(r.c.savedFile) : ((srcs[0] || '未命名').replace(/\.[^.]+$/, '') + '-面向对象内容-（未保存）.md'), rel: r.c.savedFile || '', absDir: path.join(deckHistoryDir('c'), r.id).replace(/\\/g, '/'), saved, chars: r.c.savedChars || 0,
               account: (r.c.account && r.c.account.name) || '', accountId: (r.c.account && r.c.account.id) || '', requestedModel: r.c.requestedModel || '', actualModel: r.c.actualModel || '', status: r.c.status || '', time: Date.parse(r.c.savedAt) || base.time }));
+            // 2026-12-28 第 14+15 批：c.html（HTML 单文件）也按文件列出（kind='c-html'）
+            if (saved && r.c.html && r.c.html.rel && fs.existsSync(path.join(DATA_ROOT, String(r.c.html.rel)))) {
+              knownH.add(String(r.c.html.rel));
+              items.push(Object.assign({}, base, { kind: 'c-html', name: r.c.html.file || path.basename(String(r.c.html.rel)), rel: r.c.html.rel, absDir: path.join(deckHistoryDir('c'), r.id).replace(/\\/g, '/'), saved: true, chars: r.c.html.bytes || 0, bytes: r.c.html.bytes || 0, account: '', requestedModel: '', actualModel: '', status: '', time: Date.parse(r.c.html.createdAt) || base.time }));
+            }
           }
         });
         // 没有 run 记录的 c 文件夹（早期保存 / 记录被手工移走）：按文件列出
@@ -3608,10 +3641,17 @@ const server = http.createServer((req, res) => {
               let fst; try { fst = fs.statSync(abs); } catch (_) { continue; }
               items.push({ runId: id, kind: 'c', name: n, rel: relC, absDir: d.replace(/\\/g, '/'), saved: true, chars: fst.size, sources: [], scenarioId: '', scenarioName: '', account: '', requestedModel: '', actualModel: '', time: fst.mtimeMs });
             }
+            for (const n of fs.readdirSync(d).filter(f => /\.html$/i.test(f))) {
+              const abs = path.join(d, n); let fst; try { fst = fs.statSync(abs); } catch (_) { continue; }
+              const relH = dataRel(abs);
+              if (knownH.has(relH)) continue;
+              items.push({ runId: id, kind: 'c-html', name: n, rel: relH, absDir: d.replace(/\\/g, '/'), saved: true, chars: fst.size, bytes: fst.size, sources: [], scenarioId: '', scenarioName: '', account: '', requestedModel: '', actualModel: '', time: fst.mtimeMs });
+            }
           }
         } catch (_) { /* 无 c 目录 */ }
-        items = items.filter(x => (!type || x.kind === type) && (!scenario || x.scenarioId === scenario) && (!q || hay(x).indexOf(q) >= 0)
-          && (!cStatus || (x.kind === 'c' ? (x.saved ? 'saved' : 'unsaved') : 'none') === cStatus) && inRange(x.time, range));
+        // kind=c-html 归在类型“c”下；c 状态：已保存 c 即 saved（与 c.md 同步出现）
+        items = items.filter(x => (!type || x.kind === type || (type === 'c' && x.kind === 'c-html')) && (!scenario || x.scenarioId === scenario) && (!q || hay(x).indexOf(q) >= 0)
+          && (!cStatus || ((x.kind === 'c' || x.kind === 'c-html') ? (x.saved ? 'saved' : 'unsaved') : 'none') === cStatus) && inRange(x.time, range));
       } else {
         try {
           const ldir = deckHistoryDir('llm');
@@ -3657,7 +3697,15 @@ const server = http.createServer((req, res) => {
     });
     const cDir = path.join(deckHistoryDir('c'), id).replace(/\\/g, '/');
     const cAbs = run.c && run.c.savedFile ? path.join(DATA_ROOT, run.c.savedFile) : '';
-    sendJson(res, { ok: true, run, ovLabels: ov.labels, files, dirs: { b: path.join(deckHistoryDir('b'), id).replace(/\\/g, '/'), c: cDir }, cAbs, cStatus: runCStatus(run), c: run.c || null });
+    // 2026-12-28 第 14+15 批：c.html（HTML 单文件）信息与文件是否还在（“② 生成记录”预览与“为此 c 生成 HTML”用）
+    let cHtml = null;
+    if (run.c && run.c.html && run.c.html.rel) {
+      const hAbs = path.join(DATA_ROOT, String(run.c.html.rel));
+      let hExists = false, hSize = run.c.html.bytes || 0;
+      try { const st = fs.statSync(hAbs); hExists = st.isFile(); hSize = st.size; } catch (_) { /* 已移走 */ }
+      cHtml = { rel: run.c.html.rel, name: run.c.html.file || path.basename(hAbs), abs: hAbs.replace(/\\/g, '/'), exists: hExists, bytes: hSize, rendererVersion: run.c.html.rendererVersion || '', font: run.c.html.font || '', createdAt: run.c.html.createdAt || '' };
+    }
+    sendJson(res, { ok: true, run, ovLabels: ov.labels, files, dirs: { b: path.join(deckHistoryDir('b'), id).replace(/\\/g, '/'), c: cDir }, cAbs, cStatus: runCStatus(run), c: run.c || null, cHtml });
     });
     return;
   }
@@ -3718,6 +3766,47 @@ const server = http.createServer((req, res) => {
       } catch (_) { /* 无该文件夹 */ }
       try { writeLogLine('server', 'info', '[deckscript] history.archive', { id, dest: dataRel(dest), moved: moved.length }); } catch (_) { /* 忽略 */ }
       sendJson(res, { ok: true, id, dest: dataRel(dest), moved });
+    });
+    return;
+  }
+  // 2026-12-28 第 14+15 批：生成记录里的 HTML 单文件（只读 vcsop/deckscript/history/ 下的 .html，≤12 MB；“在新标签打开”/iframe 预览同用）
+  if (urlPath === '/api/deckscript/history/html' && req.method === 'GET') {
+    dshGet(() => {
+      const rel = String(new URL(req.url, 'http://localhost').searchParams.get('rel') || '').replace(/\\/g, '/');
+      const abs = path.resolve(DATA_ROOT, rel);
+      const root = path.resolve(deckHistoryRoot());
+      if (!rel || !/\.html$/i.test(abs) || !abs.startsWith(root + path.sep)) { const e = new Error('只能读取 vcsop/deckscript/history/ 下的 .html 文件'); e.status = 403; throw e; }
+      let st = null; try { st = fs.statSync(abs); } catch (_) { /* 不存在 */ }
+      if (!st || !st.isFile()) { const e = new Error('HTML 不存在：' + rel); e.status = 404; throw e; }
+      if (st.size > 12 * 1024 * 1024) { const e = new Error('文件过大（超过 12 MB）'); e.status = 413; throw e; }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      res.end(fs.readFileSync(abs));
+    });
+    return;
+  }
+  // 2026-12-28 第 14+15 批（Q7 A）：对已保存的 c.md 生成 HTML（“生成记录 → 为此 c 生成 HTML”）；已有且文件还在时不重复写
+  if (urlPath === '/api/deckscript/history/render-html' && req.method === 'POST') {
+    readBodyJson(req, res, 64 * 1024, data => {
+      const id = String(data.id || data.runId || '');
+      const run = readRunRecord(id);
+      if (!run) { const e = new Error('记录不存在：' + id); e.status = 404; throw e; }
+      const c = run.c && typeof run.c === 'object' ? run.c : null;
+      if (!c || !c.savedFile) { const e = new Error('还没有保存 c.md：请先在“① 面向对象脚本编辑 → 调用大模型生成 c”里点“保存 c.md 到生成记录”'); e.status = 400; throw e; }
+      const root = path.resolve(deckHistoryRoot());
+      const abs = path.resolve(DATA_ROOT, String(c.savedFile));
+      if (!abs.startsWith(root + path.sep) || !/\.md$/i.test(abs)) { const e = new Error('c.md 不在生成记录目录'); e.status = 403; throw e; }
+      if (c.html && c.html.rel) {
+        const have = path.resolve(DATA_ROOT, String(c.html.rel));
+        if (have.startsWith(root + path.sep) && fs.existsSync(have)) { sendJson(res, { ok: true, existed: true, runId: id, html: Object.assign({}, c.html, { path: have.replace(/\\/g, '/') }) }); return; }
+      }
+      let st = null; try { st = fs.statSync(abs); } catch (_) { /* 不存在 */ }
+      if (!st || !st.isFile()) { const e = new Error('c.md 文件不存在：' + c.savedFile); e.status = 404; throw e; }
+      if (st.size > 6 * 1024 * 1024) { const e = new Error('c.md 过大（超过 6 MB）'); e.status = 413; throw e; }
+      const info = writeChtmlFor(path.dirname(abs), path.basename(abs), fs.readFileSync(abs, 'utf8'), cHtmlMeta(run, path.basename(abs)), data.options);
+      run.c = Object.assign({}, c, { html: cHtmlRecord(info) });
+      writeRunRecord(run);
+      try { writeLogLine('server', 'info', '[deckscript] history.render-html', { id, name: info.name, bytes: info.bytes }); } catch (_) { /* 忽略 */ }
+      sendJson(res, { ok: true, existed: false, runId: id, html: info });
     });
     return;
   }

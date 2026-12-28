@@ -370,3 +370,27 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .dsh-path { flex: 1 1 auto; min-width: 0; font-size: 11px; color: #9ecbff; font-family: Consolas, "SFMono-Regular", Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 /* 2026-12-28 第 12 批（3.4）：页签③ 生成记录时隐藏生成按钮行（.ds-ops-bar 的 display:flex 会盖过 [hidden]） */
 .ds-ops-bar[hidden] { display: none !important; }
+/* 2026-12-28 第 14+15 批（Q2 A）：b 预览按钮行的“产物格式”（Markdown / Markdown + HTML 单文件）+ HTML 选项面板（绝对定位在按钮行上方，不进工具栏设置） */
+.ds-preview-actions { position: relative; }
+.ds-preview-actions .ds-cfmt select { max-width: 230px; }
+.ds-preview-actions .ds-cfmt select:disabled { opacity: .5; }
+.ds-html-opt-btn[aria-expanded="true"] { border-color: #6c9; background: #2c3a4a; color: #fff; }
+.ds-html-opt { position: absolute; right: 8px; bottom: calc(100% + 2px); z-index: 20; min-width: 330px; max-width: min(460px, 92vw); display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; background: #2a2a2a; border: 1px solid #666; border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); font-size: 12px; color: #d0d0d0; }
+.ds-html-opt[hidden] { display: none; }
+.ds-html-opt-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #e0e0e0; }
+.ds-html-opt label { display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.ds-html-opt select { background: #1e1e1e; border: 1px solid #444; border-radius: 3px; color: #e0e0e0; font-size: 12px; padding: 2px 5px; max-width: 250px; }
+.ds-html-opt-note { font-size: 11px; line-height: 1.5; white-space: normal; }
+/* 2026-12-28 第 14+15 批：② 生成记录 c.html 页签：沙箱 iframe（手机 390 / 面板宽度），上面一条工具栏 */
+#dshContent.is-html { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #1b1b1b; }
+.dsh-html-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid #3a3a3a; background: #262626; }
+.dsh-html-bar .ds-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.dsh-html-bar .ds-btn { height: 22px; text-decoration: none; }
+.dsh-html-bar .ds-btn.is-on { background: #2c3a4a; border-color: #6c9; color: #fff; }
+.dsh-html-wrap { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; overflow: auto; padding: 8px; box-sizing: border-box; }
+.dsh-html-frame { border: 1px solid #444; background: #fff; height: 100%; min-height: 300px; width: 100%; border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, .4); }
+.dsh-html-wrap[data-w="390"] .dsh-html-frame { width: 390px; flex: 0 0 390px; }
+.dsh-html-wrap[data-w="0"] { padding: 0; }
+.dsh-html-wrap[data-w="0"] .dsh-html-frame { border: none; border-radius: 0; }
+/* 生成记录预览头按钮多时换行（不影响左侧列表分页计算） */
+.dsh-preview-panel .dsh-head { flex-wrap: wrap; row-gap: 3px; }

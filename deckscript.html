@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
 <link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
 <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122802">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122807">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122808">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
@@ -102,7 +102,8 @@
             <label>讲稿备注<select id="dsNotes"><option value="">按场景</option><option value="speaker">讲稿备注</option><option value="qa">Q&amp;A 预案</option><option value="none">不写备注</option></select></label>
             <label>讲述时长<select id="dsDuration"><option value="0">不指定</option><option value="5">约 5 分钟</option><option value="10">约 10 分钟</option><option value="15">约 15 分钟</option><option value="20">约 20 分钟</option><option value="30">约 30 分钟</option><option value="45">约 45 分钟</option><option value="60">约 60 分钟</option></select></label>
             <label>分段上限<select id="dsMaxChars"><option value="30000">30000 字符（默认）</option><option value="20000">20000</option><option value="50000">50000</option><option value="100000">100000</option></select></label>
-            <label>输出格式<select id="dsToolFormat"><option value="generic">通用格式（默认）</option><option value="pku">pku_ppt_try 类工具</option></select></label>
+            <!-- 2026-12-28 第 14+15 批：原“输出格式”实为提示词里 c 的结构给哪个工具排版用，改名避免与产物格式混淆 -->
+            <label title="写进 b 提示词：c 的 Markdown 结构给哪个外部工具排版用（不是最终产物格式；产物格式在下方“调用大模型生成 c”旁）">目标工具格式<select id="dsToolFormat"><option value="generic">通用格式（默认）</option><option value="pku">pku_ppt_try 类工具</option></select></label>
             <label class="ds-check"><input type="checkbox" id="dsJsonAppendix" checked> 文末 JSON 附录</label>
             <label class="ds-check"><input type="checkbox" id="dsCopyExports"> 同时复制到 exports/deckscript/</label>
           </div>
@@ -164,6 +165,27 @@
           <select id="dsLlmAccount" disabled><option value="">正在读取…</option></select>
         </label>
         <span class="ds-muted ds-llm-state" id="dsLlmState"></span>
+        <!-- 2026-12-28 第 14+15 批（Q2 A）：产物格式（最终产物，不是提示词格式）。Markdown 是 Slide 页“输入脚本 c”的源；HTML 单文件用于手机阅读 -->
+        <label class="ds-llm-account ds-cfmt" title="“调用大模型生成 c”的最终产物格式：Markdown（默认，Slide 页用它编译）或 Markdown + HTML 单文件（思源宋体、小四 16px、窄边距，手机阅读；c.md 照常保存）。选择会记住">产物格式
+          <select id="dsCFormat"><option value="md">Markdown（默认）</option><option value="html">Markdown + HTML 单文件（手机阅读）</option></select>
+        </label>
+        <button type="button" class="ds-btn ds-html-opt-btn" id="dsHtmlOptBtn" title="HTML 单文件阅读选项：字体（内嵌思源宋体 / 只用系统宋体）、默认边距、默认主题、附录折叠。会记住">HTML 选项</button>
+        <div class="ds-html-opt" id="dsHtmlOpt" hidden>
+          <div class="ds-html-opt-head"><b>HTML 单文件选项</b><span class="fw-spacer"></span><button type="button" class="ds-btn" id="dsHtmlOptClose" title="收起">收起</button></div>
+          <label title="内嵌：文件里带思源宋体常用字子集（约 1 MB，安卓 / iPhone 显示一致）；系统：只用系统宋体（文件约几十 KB，安卓可能不是宋体）">字体
+            <select id="dsHtmlFont"><option value="embedded">内嵌思源宋体（默认）</option><option value="system">只用系统宋体（小文件）</option></select>
+          </label>
+          <label title="默认边距：窄 = 手机 0 外边距 + 10px 内边距；宽 = 20px。阅读时右上角仍可切换">默认边距
+            <select id="dsHtmlMargins"><option value="narrow">窄（默认，手机省空间）</option><option value="wide">宽</option></select>
+          </label>
+          <label title="默认主题：阅读时右上角仍可切换">默认主题
+            <select id="dsHtmlTheme"><option value="auto">跟随系统（默认）</option><option value="light">浅色</option><option value="dark">深色</option></select>
+          </label>
+          <label title="附录 A（裁剪说明）/ B（关键问题）/ C（JSON 附录）/ D（生成信息）">附录 A–D
+            <select id="dsHtmlAppendix"><option value="collapsed">默认折叠（推荐）</option><option value="open">默认展开</option></select>
+          </label>
+          <div class="ds-muted ds-html-opt-note">只影响“调用大模型生成 c”时选“HTML 单文件”的产物；c.md 不变。</div>
+        </div>
         <button type="button" class="ds-btn primary" id="dsLlmGenC" title="按“分段上限”把 b 逐份交给文本模型生成，再合并（只合并不改写）；确认后才写入工作目录">调用大模型生成 c</button>
         <button type="button" class="ds-btn" id="dsCopyAll">复制全文</button>
         <button type="button" class="ds-btn" id="dsOpenFolder" title="在运行服务的电脑上打开本次 b 所在文件夹（vcsop/deckscript/history/b/&lt;本次生成&gt;）">打开文件夹</button>
@@ -203,6 +225,8 @@
           <button type="button" class="ds-btn" id="dshAsSource" disabled title="把该 b / c 文件加入页签① 的“源文件（a）”，并切到页签①">作为源 a 再生成</button>
           <button type="button" class="ds-btn" id="dshReuse" disabled title="回填页签① 的场景 + 本次覆盖 + 运行选项（源文件请重新勾选）">复用本次配置</button>
           <button type="button" class="ds-btn" id="dshSaveC" hidden title="c 已生成但还没保存：写入 vcsop/deckscript/history/c/&lt;本次生成&gt;/，并回写生成记录">保存 c.md</button>
+          <!-- 2026-12-28 第 14+15 批（Q7 A）：已保存 c.md 但没有 HTML 时显示，把历史 c 转成 HTML 单文件（手机阅读，同一 c 文件夹，不覆盖） -->
+          <button type="button" class="ds-btn" id="dshRenderHtml" hidden title="为此 c.md 生成 HTML 单文件（手机阅读）">生成 HTML</button>
           <button type="button" class="ds-btn" id="dshOpenFolder" disabled title="在运行服务的电脑上打开所在文件夹">打开所在文件夹</button>
           <button type="button" class="ds-btn dsh-danger" id="dshArchive" disabled title="记录 + 其 b / c 文件夹 + 调用记录一起移到 backups/deckscript/history/（两次确认，不直接删除）">移到 backups</button>
         </div>

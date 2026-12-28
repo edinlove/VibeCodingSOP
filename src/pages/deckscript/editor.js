@@ -6,7 +6,7 @@ import { S, POLICY_FIELDS, POLICY_GROUPS, OV_LABELS, POLICY_TEXT_KEYS, scenarioD
 import { updateStats, loadTree, loadTempTree, renderTree, renderSelectedList } from './tree.js';
 // 2026-12-28 第 11 批（4C）：删除“目标模型”（src/core/modelHint.js 已删除），只有“文本模型”
 // 2026-12-27 第 9 批（D-2）：调用大模型生成 c（多份 b 逐段生成 + 合并调用，只合并不改写；Slide 解析只提示）
-import { fetchLlmStatus, fillAccountSelect, bindAccountSelect, llmStateText, accountLabel, buildCStages, runStages, fillActualModel, checkGenerationInfo, fmtChars as llmChars } from '../../core/llmRun.js';
+import { fetchLlmStatus, fillAccountSelect, bindAccountSelect, llmStateText, accountLabel, buildCStages, C_HTML_NOTE, runStages, fillActualModel, checkGenerationInfo, fmtChars as llmChars } from '../../core/llmRun.js';
 
 const DEPTH_LABEL = {  concise: '精炼', standard: '标准', detailed: '详尽', expand: '拓展' };
 const NOTES_LABEL = { speaker: '讲稿备注', qa: 'Q&A 预案', none: '不写备注' };
@@ -677,6 +677,7 @@ export function initEditor() {
   renderScenarioOptions();
   renderSourceList();
   updateGenStats();
+  bindHtmlOpt();
   initLlmC();
 }
 
@@ -684,6 +685,54 @@ export function initEditor() {
 let llmStatus = null;
 let llm = null; // {ctrl, running, stages, results, text, model, status, startedAt, failedAt, saved, error}
 let llmRaf = 0;
+// ---------- 2026-12-28 第 14+15 批：产物格式（md / html）+ HTML 选项（Q2 A：只放在“调用大模型生成 c”附近，不进工具栏设置） ----------
+const CFMT_KEY = 'vcsop.deck.cFormat';
+const HTML_OPT_KEY = 'vcsop.deck.htmlOpt';
+const HTML_OPT_DEFAULT = { font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed' };
+const HTML_OPT_ENUM = { font: ['embedded', 'system'], margins: ['narrow', 'wide'], theme: ['auto', 'light', 'dark'], appendix: ['collapsed', 'open'] };
+function readJsonLS(key) { try { const j = JSON.parse(localStorage.getItem(key) || 'null'); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch (_) { return null; } }
+function cFormat() { const el = $('dsCFormat'); return el && el.value === 'html' ? 'html' : 'md'; }
+function htmlOptions() {
+  const raw = readJsonLS(HTML_OPT_KEY) || {};
+  const o = {};
+  Object.keys(HTML_OPT_DEFAULT).forEach(k => { o[k] = HTML_OPT_ENUM[k].indexOf(String(raw[k] || '')) >= 0 ? String(raw[k]) : HTML_OPT_DEFAULT[k]; });
+  return o;
+}
+function saveTextFor(fmt) { return fmt === 'html' ? '保存 c.md + c.html 到生成记录' : '保存 c.md 到生成记录'; }
+function syncCFmt() {
+  const fmt = cFormat();
+  const b = $('dsLlmSaveC');
+  if (b && !(llm && llm.running) && !llm) b.textContent = saveTextFor(fmt);
+  const g = $('dsLlmGenC');
+  if (g) g.title = '按“分段上限”把 b 逐份交给文本模型生成，再合并（只合并不改写）；产物格式：' + (fmt === 'html' ? 'Markdown + HTML 单文件（思源宋体、小四 16px、窄边距，手机阅读；c.md 照常保存，Slide 页仍用 c.md）' : 'Markdown（Slide 页“输入脚本 c”用）') + '；确认后才写入生成记录';
+}
+function bindHtmlOpt() {
+  const sel = $('dsCFormat'); if (!sel) return;
+  let stored = 'md';
+  try { stored = localStorage.getItem(CFMT_KEY) === 'html' ? 'html' : 'md'; } catch (_) { /* 无 localStorage */ }
+  sel.value = stored;
+  sel.addEventListener('change', () => {
+    try { localStorage.setItem(CFMT_KEY, cFormat()); } catch (_) { /* 忽略 */ }
+    syncCFmt();
+    toast(cFormat() === 'html' ? '产物格式：Markdown + HTML 单文件（保存 c.md 时同时生成同名 .html；思源宋体、小四 16px、窄边距；选项见“HTML 选项”）' : '产物格式：Markdown（Slide 页“输入脚本 c”用）', 5200);
+  });
+  const form = { dsHtmlFont: 'font', dsHtmlMargins: 'margins', dsHtmlTheme: 'theme', dsHtmlAppendix: 'appendix' };
+  const o = htmlOptions();
+  Object.keys(form).forEach(id => { const el = $(id); if (el) el.value = o[form[id]]; });
+  const save = () => {
+    const n = {};
+    Object.keys(form).forEach(id => { const el = $(id); n[form[id]] = el && HTML_OPT_ENUM[form[id]].indexOf(String(el.value || '')) >= 0 ? String(el.value) : HTML_OPT_DEFAULT[form[id]]; });
+    try { localStorage.setItem(HTML_OPT_KEY, JSON.stringify(n)); } catch (_) { /* 忽略 */ }
+  };
+  Object.keys(form).forEach(id => { const el = $(id); if (el) el.addEventListener('change', save); });
+  const btn = $('dsHtmlOptBtn'), box = $('dsHtmlOpt');
+  const hide = () => { if (box) box.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); };
+  const show = () => { if (box) box.hidden = false; if (btn) btn.setAttribute('aria-expanded', 'true'); };
+  if (btn && box) { btn.setAttribute('aria-expanded', 'false'); btn.addEventListener('click', () => { if (box.hidden) show(); else hide(); }); }
+  const close = $('dsHtmlOptClose'); if (close) close.addEventListener('click', hide);
+  document.addEventListener('click', e => { if (!box || box.hidden) return; if (box.contains(e.target) || (btn && btn.contains(e.target))) return; hide(); });
+  syncCFmt();
+}
 function llmReady() { return !!(llmStatus && llmStatus.accounts && llmStatus.accounts.some(a => a.ready) && (!llmStatus.remote || llmStatus.remote.allowed !== false)); }
 function updateLlmControls() {
   const gen = $('dsLlmGenC'), st = $('dsLlmState');
@@ -739,7 +788,7 @@ export function closeLlmBox() {
   const pre = $('dsLlmText'); if (pre) pre.textContent = '';
   ['dsLlmProg', 'dsLlmInfo', 'dsLlmDiag'].forEach(id => { const el = $(id); if (el) { el.textContent = ''; el.innerHTML = ''; } });
   ['dsLlmStop', 'dsLlmRetry', 'dsLlmRetryFail'].forEach(id => { const el = $(id); if (el) el.hidden = true; });
-  const save = $('dsLlmSaveC'); if (save) { save.disabled = true; save.textContent = '保存 c.md 到生成记录'; }
+  const save = $('dsLlmSaveC'); if (save) { save.disabled = true; save.textContent = saveTextFor(cFormat()); }
   updateLlmControls();
 }
 async function parseForSlide(text) {
@@ -766,7 +815,9 @@ async function startLlmC(opts) {
   // 每次调用都按“当前选择 + 当前配置”重新 dryRun（不写文件）：避免源文件 / 场景 / 分段上限改了之后仍用旧的 b 预览
   await previewGenerate();
   if (!S.preview || !S.preview.files || !S.preview.files.length) { if (S.preview && S.preview.blocked) toast('有阻断问题：请先按上方诊断修改后再调用大模型', 6000); return; }
-  const stages = buildCStages(S.preview.files);
+  // 2026-12-28 第 14+15 批（Q2 A）：产物格式在调用时决定；HTML 模式在每段 / 合并消息末尾追加图表块说明（b 文件不变）
+  const wantHtml = cFormat() === 'html';
+  const stages = buildCStages(S.preview.files, wantHtml ? { appendNote: C_HTML_NOTE } : null);
   if (!stages.length) { toast('没有可用的 b 提示词（请先勾选全量内容脚本 a 并生成预览）', 6000); return; }
   let startAt = 0, prev = [];
   if (retry && llm && llm.failedAt >= 0 && llm.results && llm.results.length) { startAt = llm.failedAt; prev = llm.results.slice(0, startAt); }
@@ -775,11 +826,13 @@ async function startLlmC(opts) {
   const selAcc = llmStatus && llmStatus.accounts ? llmStatus.accounts.find(a => a.id === $('dsLlmAccount').value) : null;
   llm = { ctrl, running: true, stages, results: prev, text: startAt ? (prev[startAt - 1] || {}).text || '' : '', model: '', status: 'running', startedAt: Date.now(), failedAt: -1, saved: null, error: '', slide: null,
     account: selAcc ? { id: String(selAcc.id || ''), name: String(selAcc.name || '') } : null,
-    requestedModel: selAcc && selAcc.settings ? String(selAcc.settings.model || '') : '' };
+    requestedModel: selAcc && selAcc.settings ? String(selAcc.settings.model || '') : '',
+    wantHtml, htmlOpt: wantHtml ? htmlOptions() : null, savedHtml: null };
   $('dsLlmBox').hidden = false;
   $('dsLlmText').textContent = llm.text; llmDiagHtml('');
   $('dsLlmStop').hidden = false; $('dsLlmRetry').hidden = true; $('dsLlmRetryFail').hidden = true;
-  $('dsLlmSaveC').disabled = true; $('dsLlmSaveC').textContent = '保存 c.md 到生成记录';
+  // 2026-12-28 CDP 发现：saveTextFor 比较的是字符串 'html'，这里原来传布尔 wantHtml → HTML 模式也显示“保存 c.md 到生成记录”
+  $('dsLlmSaveC').disabled = true; $('dsLlmSaveC').textContent = saveTextFor(wantHtml ? 'html' : 'md');
   llmInfo(startAt ? '从第 ' + (startAt + 1) + ' 段重试（前 ' + startAt + ' 段已保留）' : '');
   tickLlm();
   updateLlmControls();
@@ -821,7 +874,7 @@ async function startLlmC(opts) {
     llm.records = llm.results.map(r => r.record).filter(Boolean);
     llm.status = 'done';
     scheduleLlmText();
-    llmProg('完成 · ' + (stages.length > 1 ? stages.length + ' 段 · ' : '') + llmChars(llm.text.length) + ' · ' + sec + ' 秒（未保存）');
+    llmProg('完成 · ' + (stages.length > 1 ? stages.length + ' 段 · ' : '') + llmChars(llm.text.length) + ' · ' + sec + ' 秒（未保存' + (wantHtml ? '；保存时同时生成 HTML 单文件' : '') + '）');
     llmInfo((last.usage ? 'tokens ' + (last.usage.prompt || 0) + '/' + (last.usage.completion || 0) + '/' + (last.usage.total || 0) + ' · ' : '') + '用时 ' + sec + ' 秒');
     $('dsLlmRetry').hidden = false;
     $('dsLlmSaveC').disabled = false;
@@ -840,16 +893,24 @@ async function saveLlmC() {
     const src0 = selectedSources()[0];
     const base = (src0 && src0[0] ? baseName(src0[0]).replace(/\.[^.]+$/, '') : '') || (S.preview && S.preview.base) || '未命名';
     // 2026-12-28 第 12 批（3.3/3.5）：写 deckscript/history/c/<runId>/，并回写 run.c（账户 / 请求→实际模型 / 状态 / 调用记录 / 保存文件）
+    // 2026-12-28 第 14+15 批：产物格式 = HTML 时带 format/htmlOptions，服务端保存 c.md 后渲染同名 .html（Q1 A：md 始终是源）
     const r = await postJson('/api/deckscript/output', { kind: 'c', runId: S.lastRunId || '', base, content: llm.text,
+      format: llm.wantHtml ? 'html' : undefined, htmlOptions: llm.wantHtml ? (llm.htmlOpt || htmlOptions()) : undefined,
       meta: { model: llm.model, records: llm.records || [], source: 'deckscript', account: llm.account, requestedModel: llm.requestedModel, status: llm.status, stages: (llm.stages || []).length } });
     llm.saved = r.file;
-    setPreviewMsg('c.md 已保存：' + r.file.name + ' → ' + r.file.dir + '（生成记录 ③ 可查看；Slide 页“输入脚本 c”默认目录即此文件夹）');
-    toast('c.md 已保存：' + r.file.name + '（' + r.file.dir + '）', 7000);
-    btn.textContent = '已保存';
+    // 2026-12-28 CDP 发现：服务端返回的 html 原来只有 name（没有 file）→ 这里判成“没生成 HTML”，按钮 / Toast 显示 md 文案
+    const h = r.html && (r.html.file || r.html.name) ? r.html : null;
+    const hErr = r.html && r.html.error ? String(r.html.error) : '';
+    llm.savedHtml = h;
+    const hTxt = h ? ' + ' + h.name + '（' + Math.max(1, Math.round(h.bytes / 1024)) + ' KB，手机阅读）' : (hErr ? '；HTML 生成失败：' + hErr : '');
+    setPreviewMsg('c.md' + (h ? ' + c.html' : '') + ' 已保存：' + r.file.name + hTxt + ' → ' + r.file.dir + '（② 生成记录可查看与预览 HTML；Slide 页“输入脚本 c”默认目录即此文件夹）');
+    toast('c.md' + (h ? ' + c.html' : '') + ' 已保存：' + r.file.name + hTxt, hErr ? 9000 : 7000);
+    if (hErr) toast('HTML 单文件生成失败（c.md 已保存）：' + hErr, 9000);
+    btn.textContent = h ? '已保存 c.md + c.html' : '已保存 c.md';
     try { await loadTree(); } catch (_) { /* 刷新文件树失败不影响保存 */ }
   } catch (e) {
     toast('保存 c.md 失败：' + (e.message || e), 7000);
-    btn.textContent = '保存 c.md 到生成记录';
+    btn.textContent = saveTextFor(llm.wantHtml ? 'html' : 'md');
     btn.disabled = false;
   }
 }

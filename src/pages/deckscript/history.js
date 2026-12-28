@@ -3,6 +3,7 @@
 // 三个视图：按生成（默认，一行 = 一次 b 生成，含 c 状态）/ 按文件（b 提示词、c 内容）/ 调用记录（deck-c 调用记录）。
 // 预览：元信息行 + 文件页签（part 1..N / 合并 / c）+ Markdown（复用 editor.js renderMarkdown）+ 目录；分页按可用高度（同 HistoryLog ROW_H）。
 // 操作：复制全文 / 作为源 a 再生成 / 复用本次配置 / 保存 c.md（未保存时）/ 打开所在文件夹（Q19 B：不加“在 Slide 页编译”）/ 移到 backups（Q13 两次确认）。
+// 2026-12-28 第 14+15 批（Q1 A / Q7 A）：c.html（HTML 单文件，手机阅读）页签（沙箱 iframe，手机 390 / 面板宽度）；“生成 HTML”把历史 c.md 转成 HTML。
 import { S, $, esc, toast, readJson, postJson, copyText, baseName, fmtSize } from './state.js';
 import { renderMarkdown, renderToc, applyRunConfig, useAsSource } from './editor.js';
 
@@ -11,7 +12,7 @@ const BODY_PAD = 8;        // .dsh-list 上下 padding
 const NEW_MS = 60000;      // 新记录 60 秒“新”标记
 const H = {
   inited: false, view: 'runs', page: 1, pageSize: 30, total: 0, totalPages: 1, items: [], now: Date.now(), seq: 0,
-  sel: null, run: null, runReq: null, tabs: [], tabIdx: 0, cText: null, cTextReq: null, meta: { sha: '', tip: '' },
+  sel: null, run: null, cHtml: null, rendering: false, runReq: null, tabs: [], tabIdx: 0, cText: null, cTextReq: null, meta: { sha: '', tip: '' },
   text: '', textName: '', newTimer: 0, searchT: 0, resizeT: 0
 };
 const v = id => { const el = $(id); return el ? String(el.value || '').trim() : ''; };
@@ -67,11 +68,12 @@ function rowHtml(it, key) {
       cStatusTag(it.cStatus) + '</div>';
   }
   if (H.view === 'files') {
-    const tag = it.kind === 'c' ? '<span class="dsh-tag c">c 内容（AI 生成）</span>' : '<span class="dsh-tag b">b 提示词</span>';
-    const sub = it.kind === 'c' ? ((it.account || '未保存') + (it.saved ? '' : '（未保存）')) : ((it.scenarioName || '自定义') + (it.part ? ' · part ' + it.part + '/' + it.parts : it.assemble ? ' · 合并指令' : ''));
+    const isHtml = it.kind === 'c-html';
+    const tag = isHtml ? '<span class="dsh-tag c" title="c.md 的 HTML 单文件（手机阅读）">HTML 单文件</span>' : it.kind === 'c' ? '<span class="dsh-tag c">c 内容（AI 生成）</span>' : '<span class="dsh-tag b">b 提示词</span>';
+    const sub = isHtml ? ('手机阅读 · ' + fmtSize(it.bytes || it.chars || 0)) : it.kind === 'c' ? ((it.account || '未保存') + (it.saved ? '' : '（未保存）')) : ((it.scenarioName || '自定义') + (it.part ? ' · part ' + it.part + '/' + it.parts : it.assemble ? ' · 合并指令' : ''));
     return '<div class="dsh-row' + on + (isNew ? ' is-new' : '') + '" data-key="' + esc(key) + '" title="' + esc(it.name + '\n' + (it.rel || '') + '\n' + (it.kind === 'c' ? '模型：' + modelText(it) + '\n' : '') + fmtCount(it.chars) + ' · ' + fmtTime(it.time)) + '">' + t + tag +
       '<span class="dsh-name">' + esc(it.name) + '</span>' + newTag(it) +
-      '<span class="dsh-sub">' + esc(sub) + '</span><span class="dsh-sub" title="字符数">' + esc(fmtCount(it.chars)) + '</span></div>';
+      '<span class="dsh-sub">' + esc(sub) + '</span><span class="dsh-sub" title="' + (isHtml ? '文件大小' : '字符数') + '">' + esc(isHtml ? fmtSize(it.bytes || it.chars || 0) : fmtCount(it.chars)) + '</span></div>';
   }
   const st = String(it.status || '');
   const stCls = /^done/i.test(st) ? 'c' : (/error|fail|timeout/i.test(st) ? 'err' : 'plain');
@@ -151,7 +153,7 @@ function findItem(key) { return H.items.find(it => itemKey(it) === key) || null;
 function clearPreview(msg) {
   // 2026-12-28 CDP 发现：原来这里 H.runReq = null，而 openItem 先 ++H.runReq 再 clearPreview → seq 永远 !== null，预览一直“加载中…”
   // 改为递增（让进行中的 openItem 失效）；openItem 在 clearPreview 之后读取 H.runReq 作为自己的 seq。
-  H.run = null; H.runReq = (H.runReq || 0) + 1; H.tabs = []; H.tabIdx = 0; H.cText = null; H.cTextReq = null; H.text = ''; H.textName = ''; H.meta = { sha: '', tip: '' };
+  H.run = null; H.cHtml = null; H.runReq = (H.runReq || 0) + 1; H.tabs = []; H.tabIdx = 0; H.cText = null; H.cTextReq = null; H.text = ''; H.textName = ''; H.meta = { sha: '', tip: '' };
   $('dshContent').innerHTML = '<div class="opt-placeholder">' + esc(msg || '点击左侧记录查看内容') + '</div>';
   $('dshToc').innerHTML = '';
   $('dshMeta').hidden = true; $('dshFileTabs').hidden = true; $('dshFileTabs').innerHTML = '';
@@ -172,6 +174,11 @@ function runMetaHtml(run, file) {
   if (file && file.sha256) L.push('sha256：<span class="dsh-hash" title="' + esc(file.sha256) + '">' + esc(String(file.sha256).slice(0, 8)) + '</span>（' + esc(file.rel || '') + '）');
   const c = run.c;
   if (c) L.push('c：' + esc(((c.account && c.account.name) || '-') + ' · ' + modelText({ requestedModel: c.requestedModel, actualModel: c.actualModel }) + ' · ' + (c.savedFile ? '已保存 ' + c.savedFile : '未保存') + (c.stages > 1 ? ' · ' + c.stages + ' 段' : '')));
+  // 2026-12-28 第 14+15 批（Q1 A / Q7 A）：HTML 单文件（md 是源，HTML 是本地渲染产物）
+  if (c && c.html && c.html.file) {
+    const ok = H.cHtml && H.cHtml.rel === c.html.rel;
+    L.push('HTML：' + esc(c.html.file) + '（' + (ok ? fmtSize(H.cHtml.bytes || c.html.bytes || 0) : '文件已移走') + ' · 渲染器 ' + esc(c.html.rendererVersion || '?') + ' · 字体 ' + (c.html.font === 'system' ? '系统宋体' : '内嵌思源宋体') + '）');
+  } else if (c && c.savedFile) L.push('HTML：未生成（可点上方“生成 HTML”）');
   return L.join('<br>');
 }
 function renderMeta() {
@@ -185,7 +192,7 @@ function renderTabs() {
   const box = $('dshFileTabs');
   if (!H.tabs.length) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
-  box.innerHTML = H.tabs.map((t, i) => '<button type="button" class="dsh-ftab' + (i === H.tabIdx ? ' is-active' : '') + '" data-idx="' + i + '" title="' + esc(t.label + '（' + (t.chars ? fmtCount(t.chars) : t.rel || '') + '）') + '">' + esc(t.label) + '</button>').join('');
+  box.innerHTML = H.tabs.map((t, i) => '<button type="button" class="dsh-ftab' + (i === H.tabIdx ? ' is-active' : '') + '" data-idx="' + i + '" title="' + esc(t.label + '（' + (t.kind === 'c-html' ? fmtSize(t.bytes || 0) : t.chars ? fmtCount(t.chars) : t.rel || '') + '）') + '">' + esc(t.label) + '</button>').join('');
 }
 async function showTab(i) {
   const t = H.tabs[i];
@@ -193,6 +200,33 @@ async function showTab(i) {
   H.tabIdx = i;
   renderTabs(); renderMeta(); updateButtons();
   const content = $('dshContent'), toc = $('dshToc');
+  // 2026-12-28 第 14+15 批（Q1 A）：c.html（HTML 单文件）用沙箱 iframe 预览（allow-scripts，无 same-origin）；可切手机 / 面板宽度
+  if (t.kind === 'c-html') {
+    const url = '/api/deckscript/history/html?rel=' + encodeURIComponent(t.rel);
+    content.classList.add('is-html');
+    let w = '390';
+    try { w = localStorage.getItem('vcsop.deck.htmlPreviewW') === '0' ? '0' : '390'; } catch (_) { /* 忽略 */ }
+    content.innerHTML = '<div class="dsh-html-bar"><span class="ds-muted" title="' + esc(t.rel || '') + '">HTML 单文件 · ' + esc(fmtSize(t.bytes || 0)) + ' · 渲染器 ' + esc(t.renderer || '?') + ' · 字体 ' + (t.font === 'system' ? '系统宋体' : '内嵌思源宋体') + '</span>'
+      + '<span class="fw-spacer"></span>'
+      + '<button type="button" class="ds-btn" data-w="390" title="按手机宽度（390px，iPhone 尺寸）预览">手机</button>'
+      + '<button type="button" class="ds-btn" data-w="0" title="按面板宽度预览">面板</button>'
+      + '<a class="ds-btn" href="' + url + '" target="_blank" rel="noopener noreferrer" title="在浏览器新标签页打开（手机上可直接打开保存的 .html 文件）">在新标签打开</a></div>'
+      + '<div class="dsh-html-wrap" id="dshHtmlWrap" data-w="' + w + '"><iframe class="dsh-html-frame" id="dshHtmlFrame" sandbox="allow-scripts" referrerpolicy="no-referrer" src="' + url + '" title="HTML 单文件预览"></iframe></div>';
+    const wrap = content.querySelector('#dshHtmlWrap');
+    const mark = () => { Array.prototype.forEach.call(content.querySelectorAll('.dsh-html-bar button[data-w]'), b => b.classList.toggle('is-on', b.dataset.w === wrap.dataset.w)); };
+    Array.prototype.forEach.call(content.querySelectorAll('.dsh-html-bar button[data-w]'), b => b.addEventListener('click', () => {
+      wrap.dataset.w = b.dataset.w === '0' ? '0' : '390'; mark();
+      try { localStorage.setItem('vcsop.deck.htmlPreviewW', wrap.dataset.w); } catch (_) { /* 忽略 */ }
+    }));
+    mark();
+    toc.innerHTML = '';
+    content.scrollTop = 0;
+    H.text = ''; H.textName = t.name || '';
+    $('dshPreviewName').textContent = (t.label || '') + (t.name ? ' · ' + t.name : '');
+    renderMeta(); updateButtons();
+    return;
+  }
+  content.classList.remove('is-html');
   if (t.text == null) {
     content.innerHTML = '<div class="opt-placeholder">加载中…</div>';
     try {
@@ -260,15 +294,18 @@ async function openItem(it, keepTab) {
   if (seq !== H.runReq) return;
   H.run = d.run; H.dirs = d.dirs || null; H.c = d.c || null;
   H.run.ovLabels = ovLabelMap(d);
+  H.cHtml = d.cHtml && d.cHtml.exists ? d.cHtml : null;
   H.tabs = (d.files || []).map(f => ({ label: f.part ? 'part ' + f.part + '/' + f.parts : f.assemble ? '合并指令' : 'b 单份', kind: 'b', name: f.name, rel: f.rel, abs: f.abs, absDir: f.absDir, chars: f.chars, sha256: f.sha256, text: f.exists ? f.content : null, missing: !f.exists }));
   if (d.cStatus && d.cStatus !== 'none') H.tabs.push({ label: 'c 内容（AI 生成）', kind: 'c', name: (d.c && d.c.savedFile) ? baseName(d.c.savedFile) : '（未保存）', rel: d.c && d.c.savedFile, abs: d.cAbs || '', absDir: H.dirs && H.dirs.c, chars: (d.c && d.c.savedChars) || 0, text: null });
+  // 2026-12-28 第 14+15 批（Q1 A）：c.html（HTML 单文件，手机阅读）页签，紧跟 c
+  if (H.cHtml) H.tabs.push({ label: 'c.html（手机阅读）', kind: 'c-html', name: H.cHtml.name, rel: H.cHtml.rel, bytes: H.cHtml.bytes, renderer: H.cHtml.rendererVersion, font: H.cHtml.font, absDir: H.dirs && H.dirs.c, text: null });
   if (!H.tabs.length) { clearPreview('这条生成记录没有 b 文件'); H.run = d.run; H.meta.tip = ''; renderMeta(); return; }
   let idx = 0;
   if (keepTab && it.kind) {
-    const k = H.tabs.findIndex(t => t.kind === wantKind && (!wantName || t.name === wantName || (wantKind === 'c' && t.kind === 'c')));
+    const k = H.tabs.findIndex(t => t.kind === wantKind && (!wantName || t.name === wantName || (wantKind === 'c' && t.kind === 'c') || (wantKind === 'c-html' && t.kind === 'c-html')));
     if (k >= 0) idx = k;
-  } else if (H.view === 'files' && wantKind === 'c') {
-    const k = H.tabs.findIndex(t => t.kind === 'c'); if (k >= 0) idx = k;
+  } else if (H.view === 'files' && (wantKind === 'c' || wantKind === 'c-html')) {
+    const k = H.tabs.findIndex(t => t.kind === wantKind); if (k >= 0) idx = k;
   }
   renderTabs(); renderMeta();
   await showTab(idx);
@@ -276,7 +313,7 @@ async function openItem(it, keepTab) {
 function updateButtons() {
   const t = currentTab();
   const item = findItem(H.sel);
-  const cOn = !!(t && t.kind === 'c');
+  const cOn = !!(t && (t.kind === 'c' || t.kind === 'c-html'));
   $('dshCopy').disabled = !H.text;
   $('dshCopy').title = H.text ? ('复制当前文件全文（' + fmtCount(H.text.length) + '）') : '没有可复制的内容';
   $('dshAsSource').disabled = !(item && item.kind && (item.kind === 'b' || item.kind === 'c') && item.name && (cOn ? (t.absDir || itemDir(item)) : itemDir(item)));
@@ -286,6 +323,14 @@ function updateButtons() {
   $('dshReuse').disabled = !H.run;
   $('dshSaveC').hidden = !(H.run && H.run.c && !H.run.c.savedFile && H.c && H.view !== 'llm');
   $('dshSaveC').disabled = $('dshSaveC').hidden;
+  // 2026-12-28 第 14+15 批（Q7 A）：已保存 c.md 但没有 HTML 时，显示“生成 HTML”（历史 c 转换）
+  const rh = $('dshRenderHtml');
+  if (rh) {
+    const can = !!(H.run && H.run.c && H.run.c.savedFile && !(H.cHtml && H.cHtml.rel === (H.run.c.html && H.run.c.html.rel)));
+    rh.hidden = !can; rh.disabled = !can || !!H.rendering;
+    rh.textContent = H.rendering ? '生成中…' : '生成 HTML';
+    rh.title = can ? '为此 c.md 生成 HTML 单文件（手机阅读）：写在同一 c 文件夹，已存在则不覆盖' : '';
+  }
   $('dshArchive').disabled = !(H.run && H.run.id);
   $('dshArchive').title = H.run ? ('把记录 ' + H.run.id + ' 及其 b / c 文件夹、调用记录一起移到 backups/deckscript/history/（两次确认，不直接删除）') : '只能移动有生成记录的项目';
 }
@@ -315,6 +360,30 @@ async function saveC() {
   } finally {
     btn.textContent = '保存 c.md';
     updateButtons();
+  }
+}
+// 2026-12-28 第 14+15 批（Q7 A）：“为此 c 生成 HTML”——历史已保存 c.md 转为 HTML 单文件（同一 c 文件夹，不覆盖）
+async function renderHtml() {
+  const run = H.run;
+  if (!run || !run.c || !run.c.savedFile || H.rendering) return;
+  const id = run.id, keep = H.sel;
+  H.rendering = true; updateButtons();
+  try {
+    const r = await postJson('/api/deckscript/history/render-html', { id });
+    const h = r.html || {};
+    if (r.existed) toast('HTML 单文件已存在（不覆盖）：' + (h.file || h.name || '') + '\n如需按新渲染器重新生成，请先把它移到 backups。', 7000);
+    else toast('已生成 HTML 单文件：' + (h.name || '') + '（' + fmtSize(h.bytes || 0) + '，手机阅读）→ ' + String(h.rel || '').replace(/[^/]+$/, '') + '\nmd 仍是源文件；在 ② 生成记录切到“c.html（手机阅读）”页签可预览。', 8000);
+    await loadList();
+    const it = findItem(keep) || findItem('run:' + id);
+    if (it) {
+      await openItem(it);
+      const k = H.tabs.findIndex(t => t.kind === 'c-html');
+      if (k >= 0) await showTab(k);
+    }
+  } catch (e) {
+    toast('生成 HTML 失败：' + (e.message || e), 7000);
+  } finally {
+    H.rendering = false; updateButtons();
   }
 }
 async function archiveRun() {
@@ -366,10 +435,11 @@ function bind() {
   });
   $('dshReuse').addEventListener('click', () => { if (H.run) window.dispatchEvent(new CustomEvent('ds:reuse-config', { detail: { run: H.run } })); });
   $('dshSaveC').addEventListener('click', saveC);
+  const rh = $('dshRenderHtml'); if (rh) rh.addEventListener('click', renderHtml);
   $('dshArchive').addEventListener('click', archiveRun);
   $('dshOpenFolder').addEventListener('click', async () => {
     const t = currentTab(), item = findItem(H.sel);
-    const cOn = !!(t && t.kind === 'c');
+    const cOn = !!(t && (t.kind === 'c' || t.kind === 'c-html'));
     const dir = cOn ? ((H.dirs && H.dirs.c) || (item && item.absDir) || '') : ((item && item.absDir) || (H.run && H.dirs ? H.dirs.b : '') || '');
     if (!dir) return;
     $('dshPathRow').hidden = false; $('dshPath').textContent = dir; $('dshPath').title = dir;

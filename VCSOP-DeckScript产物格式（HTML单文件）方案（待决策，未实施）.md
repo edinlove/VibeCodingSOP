@@ -1,8 +1,8 @@
-# VCSOP DeckScript 产物格式（HTML 单文件）方案（待决策，未实施）
+# VCSOP DeckScript 产物格式（HTML 单文件）方案（第 14+15 批已实施）
 
-> 日期：2026-12-28　状态：**只设计、未实施**。确认后按第 8 节拆成第 14、15 批。
+> 日期：2026-12-28　状态：**第 14、15 批已合并实施**（用户确认：“按照推荐方案Q1-Q7执行，14和15批合并做。如果有配置项，直接加载Q2的附近，而并不是放在工具栏设置里面。”）→ 实施记录见第 10 节。
 > 用户原话：“1、调整后续开发顺序，给我列出后续开发计划的简要清单。2、DeckScript页面中，增加一个输出格式的下拉菜单的选项：‘HTML单文件’，要求输出的是通用HTML格式，该格式可以根据需要增加图表和丰富的动态样式，文字用思源宋体，字体小四好大小，因为要用手机打开也能正常阅读，而且最好生产的HTML没有边距或者窄边距，避免手机阅读时浪费阅读空间。此外，改输出格式是否只有‘AI大模型输出的内容’才必要，需要给你我提供建议。我这里的输出格式，不是指提示词的格式，而是我期望的最终产物的格式。先评估然后给我解决方案，先不用实施。”
-> 当前基线：1.0.35；全量 409/409（36 文件）；第 11–13 批已完成；未提交、未发布；14729 开发服务运行中。
+> 基线：实施前 1.0.35、全量 409/409（36 文件）；实施后 420/420（37 文件，新增 test/deck-html.test.js 11 项）；第 11–13 批已完成；未提交、未发布；14729 开发服务运行中。
 
 ---
 
@@ -12,9 +12,9 @@
 
 | 顺序 | 批次 / 事项 | 内容 | 前提 / 说明 |
 |---|---|---|---|
-| 1 | **第 14 批：HTML 单文件（基础版）** | c.md → 同名 `.html` 单文件：思源宋体（内嵌子集）、小四字号、窄边距、目录、深色模式、附录折叠、生成记录页签预览、`run.c.html` 记录；“产物格式”下拉 | 本文 Q1–Q7 确认 |
-| 2 | **第 15 批：HTML 增强** | 图表（柱状 / 折线 / 环形 / 时间线 / 对比 / 流程 / 数字卡）、入场动画、阅读进度条、打印样式、受限 HTML 片段 | 第 14 批通过；可与第 14 批合并 |
-| 3 | 验收问题修复 | 第 14/15 批 CDP 与网页端实测发现的问题，单独一轮全量测试 + 四构建 | 随时可插队 |
+| 1 | ✅ **第 14 批：HTML 单文件（基础版）**（已实施） | c.md → 同名 `.html` 单文件：思源宋体（内嵌子集）、小四字号、窄边距、目录、深色模式、附录折叠、生成记录页签预览、`run.c.html` 记录；“产物格式”下拉 | 本文 Q1–Q7 确认 |
+| 2 | ✅ **第 15 批：HTML 增强**（已与第 14 批合并实施） | 图表（柱状 / 折线 / 环形 / 时间线 / 对比 / 流程 / 数字卡）、入场动画、阅读进度条、受限 HTML 片段；打印样式未做（取消） | 第 14 批通过 |
+| 3 | ✅ 验收问题修复（第 14+15 批内） | CDP 发现 3 处（HTML 返回无 file、按钮文案传布尔、A+ 字号无 CSS）已修并补测试 | 已做 |
 | 4 | V-2v | voice2md“复制 24 小时链接”真实签名验证（不产生费用） | 14729 重启后，约 10 分钟 |
 | 5 | **Q-1a：网页端总验收** | Prompt（生成 / 导出 a）→ DeckScript（b / c / HTML / 生成记录）→ Slide（编译、字段编辑、SlideLibrary）→ plab → voice2md → 大模型API 四家 | 功能批次全部完成后 |
 | 6 | **Q-2：提交 + 版本号 + CHANGELOG + tag** | 提交粒度、tag 格式、版本号（现 1.0.35，HTML 产物可考虑 1.0.36 或 1.1.0）待你定 | Q-1a 通过；可“先提交、暂不发布” |
@@ -165,6 +165,8 @@ vcsop/deckscript/history/c/20261228-1210ab-x9k2qf/
 
 ## 9. 需要你决策
 
+> **已确认（2026-12-28）**：Q1 A、Q2 A、Q3 A、Q4 A、Q5 A、Q6 A、Q7 A；“14 和 15 批合并做”；“如果有配置项，直接加载 Q2 的附近，而并不是放在工具栏设置里面”→ HTML 选项面板 `#dsHtmlOpt`（字体 / 边距 / 主题 / 附录）也放在 b 预览“调用大模型生成 c”按钮行（`#dsHtmlOptBtn`），工具栏设置页不加。下表保留原始选项供追溯。
+
 | # | 问题 | 选项（推荐加粗） |
 |---|---|---|
 | Q1 | 生成方式 | **A** md 为源 + 本地渲染（推荐）；B 大模型直出 HTML；C A + 第 15 批扩展块 |
@@ -176,3 +178,54 @@ vcsop/deckscript/history/c/20261228-1210ab-x9k2qf/
 | Q7 | 历史 c 转 HTML | **A** 生成记录页签加“为此 c 生成 HTML”；B 不做 |
 
 另需你确认：第 14、15 批合并做还是分开做（推荐分开：基础版先验收手机阅读效果，再决定图表需求）；Q-2 提交时版本号用 1.0.36 还是 1.1.0。
+
+---
+
+## 10. 实施记录（2026-12-28，第 14+15 批合并）
+
+### 10.1 范围与结果
+
+按确认的 Q1–Q7 全部 A 实施；第 14 批（基础版）与第 15 批（图表 + 受限 html）一次做完。配置项（产物格式下拉 + HTML 选项面板）放在 b 预览“调用大模型生成 c”按钮行，不进工具栏设置。全量测试 **420/420**（37 个文件，新增 `test/deck-html.test.js` 11 项，日志 `tmp/d14-test2.log`）；四项构建均 0（dist/index.html 541469 B、`index-taWClV87.js` 323.24 kB；VSIX 1.0.35，399 文件 13849.5 KB；Obsidian 397 文件；check:package-assets 226）；CDP（14797 + `tmp/d9-work` 伪数据 + mock 14790，不调用真实大模型）0 JS 异常 / 0 console error / 0 个 4xx。未提交、未发布。
+
+### 10.2 文件
+
+| 文件 | 改动 |
+|---|---|
+| `scripts/make-font-subset.py`（新） | fonttools 子集：`C:\Windows\Fonts\SourceHanSerifCN-Regular.otf` → GB2312 一级 + ASCII + 标点 3,903 字 |
+| `assets/fonts/source-han-serif-sc-common.woff2`（新） | 792,792 B（774 KB），运行时 base64 内嵌 |
+| `js/deck-html.js`（新） | 渲染器 `RENDERER_VERSION = '1.0.0'`：`normalizeHtmlOptions` / `htmlFileName` / `extractAppendices` / `sanitizeHtmlFragment` / `renderMarkdown` / 图表块（chart / timeline / compare / flow / cards）/ `renderDeckHtml` / `embeddedFontCss`；只被服务端 `require`，页面不引用 |
+| `hosts/server.js` | `/api/deckscript/output` `format:'html'`；`GET /api/deckscript/history/html?rel=`；`POST /api/deckscript/history/render-html`；`run.c.html`；`/history/run` 返回 `cHtml`；按文件视图列出 `c-html` |
+| `src/core/llmRun.js` | `C_HTML_NOTE`（5 类块语法与“数字必须来自 a”）；`buildCStages(files, { appendNote })` |
+| `deckscript.html` | 按钮行 `#dsCFormat`（产物格式）、`#dsHtmlOptBtn` + `#dsHtmlOpt` 面板（字体 / 边距 / 主题 / 附录折叠）、`#dshRenderHtml`；配置区“输出格式”→“目标工具格式” |
+| `src/pages/deckscript/editor.js` | `cFormat()` / `htmlOptions()` / `saveTextFor(fmt)` / `syncCFmt()` / `bindHtmlOpt()`；`startLlmC` wantHtml；`saveLlmC` 传 format / htmlOptions |
+| `src/pages/deckscript/history.js` | “c.html（手机阅读）”页签：`<iframe sandbox="allow-scripts">`、手机 390 / 面板切换（localStorage `vcsop.deck.htmlPreviewW`）、HTML 元信息行、“生成 HTML”按钮 |
+| `styles/deckscript.css` | `.ds-cfmt` / `.ds-html-opt` / `.dsh-html-*` / `#dshContent.is-html`；`?v=` → 2026122808 |
+| `scripts/build-frontend.js` / `scripts/check-package-assets.js` | 静态文件白名单 + 渲染器与字体；必需文件 224 → 226 |
+| `test/deck-html.test.js`（新） | 11 项；`package.json` `scripts.test` 加入 |
+
+### 10.3 与第 5 节原设计的差异
+
+- CSP 增加 `font-src data:`（内嵌字体必需）；`img-src data:` 保留。
+- 边距：窄 = 手机 0 外边距 + **10px** 内边距（原写 6px）；宽 = 20px；桌面窄边距 `max-width:1100px` 居中、宽 820px。
+- 打印样式（第 5.4 节最后一条）**未做**：需求聚焦手机阅读，留待需要时再加。
+- 附录折叠除 `<details>` 外，目录只列正文 h2/h3（附录不占目录）。
+
+### 10.4 CDP 发现并修复的 3 处
+
+1. `/api/deckscript/output` 的 `html` 返回值只有 `name` 没有 `file`，`editor.js saveLlmC` 按 `r.html.file` 判断 → 已生成 HTML 仍提示“c.md 已保存”。修：服务端返回加 `file`，前端 `r.html.file || r.html.name`。
+2. `startLlmC` 调 `saveTextFor(wantHtml)` 传的是布尔值，而 `saveTextFor` 比较字符串 `'html'` → HTML 模式按钮也显示“保存 c.md 到生成记录”。修：传 `wantHtml ? 'html' : 'md'`。
+3. 渲染器 CSS 缺 `:root[data-size="17.5"]{--fs:17.5px}` → 阅读器 A+ 只改了 `data-size`，字号仍是 16px。修：补规则。
+
+三处均补了测试断言。另：14797 测试服务（`serve-dist --skip-build`）对 `hosts/server.js` 与 `js/deck-html.js` 有 require 缓存，换了 dist 后必须重启才生效（这是测试环境问题，不影响产品）。
+
+### 10.5 验收要点（CDP，1584×905 与手机 390×844 DPR2）
+
+- 默认产物格式 Markdown；切“Markdown + HTML 单文件”后按钮 title / Toast 说明；mock 生成 c 572 字 → 保存 → c 目录同时有 `.md` 与 `.html`（1,073,507 B，含 data:font/woff2），`run.c.html` 齐全，按钮“已保存 c.md + c.html”，Toast 带大小与“手机阅读”。
+- HTML 选项面板在按钮行上方弹出（面板底 731 / 按钮行顶 732，右侧距 8px），默认“内嵌思源宋体 / 窄 / 自动 / 附录折叠”，修改写入 localStorage，点外部或“关闭”收起；设置页无这些配置。
+- ② 生成记录：文件页签 `b 单份 / c 内容（AI 生成）/ c.html（手机阅读）`；手机 390 宽预览、面板切换；元信息“HTML：…（1.0 MB · 渲染器 1.0.0 · 字体 内嵌思源宋体）”；历史 c 一键“生成 HTML”（首次生成、再次 existed 不覆盖），按钮点击后自动切到 c.html 页签。
+- 手机页：390 宽无横向溢出；16px / 行高 28.8px；思源宋体加载；正文内边距 10px；7 个图表（柱 / 线 / 环 / 时间线 / 对比 / 流程 / 数字卡）；附录 4 个默认折叠；`{{待补}}` 高亮；目录抽屉与滚动高亮；浅色 / 深色切换；**A+ 17.5px / A- 16px**；宽边距 20px；进度条；阅读器选择记住。
+- 截图：`tmp/d14-cfmt.png`、`d14-llm-html.png`、`d14-saved.png`、`d14-html-opt.png`、`d14-history-html.png`、`d14-render-btn.png`、`d14-html-mobile.png`、`d14-html-mobile-toc.png`、`d14-html-mobile-dark.png`；笔记 `tmp/d14-impl.md`。
+
+### 10.6 下一步
+
+Q-2 提交时版本号待定（1.0.36 或 1.1.0，暂不提交）；14729 需重启/刷新以加载新 dist。

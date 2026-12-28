@@ -237,7 +237,7 @@ test('移到 backups：记录 + b/c 文件夹 + 调用记录一起移动（不�
   assert.ok(fs.readdirSync(destAbs).length >= 2);
 });
 
-test('前端静态：② 生成记录页签、history.js 三个视图与操作、editor/index 接线、?v=2026122807、package.json 纳入测试', () => {
+test('前端静态：② 生成记录页签、history.js 三个视图与操作、editor/index 接线、?v=2026122808、package.json 纳入测试', () => {
   const html = R('deckscript.html');
   // 2026-12-28 用户要求：② 生成记录 在 ③ 面向对象场景库 之前
   const iTabLib = html.indexOf('id="dsTabLibrary"'), iTabHist = html.indexOf('id="dsTabHistory"'), iPageEd = html.indexOf('id="dsPageEditor"'), iPageHist = html.indexOf('id="dsPageHistory"'), iPageLib = html.indexOf('id="dsPageLibrary"');
@@ -247,10 +247,10 @@ test('前端静态：② 生成记录页签、history.js 三个视图与操作�
   assert.match(html, /id="dsTabHistory"[^>]*>② 生成记录</);
   assert.match(html, /id="dsTabLibrary"[^>]*>③ 面向对象场景库</);
   for (const id of ['dshFilters', 'dshType', 'dshScenario', 'dshCStatus', 'dshRange', 'dshSearch', 'dshClear', 'dshCount', 'dshList', 'dshPager', 'dshPreviewName', 'dshCopy', 'dshAsSource', 'dshReuse', 'dshSaveC', 'dshOpenFolder', 'dshArchive', 'dshMeta', 'dshFileTabs', 'dshContent', 'dshToc', 'dshPathRow', 'dshPath']) assert.ok(html.includes('id="' + id + '"'), '#' + id);
-  assert.match(html, /styles\/deckscript\.css\?v=2026122807/);
+  assert.match(html, /styles\/deckscript\.css\?v=2026122808/);
   assert.match(html, /保存到生成记录/);
   assert.match(html, /保存 c\.md 到生成记录/);
-  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122807/, f);
+  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122808/, f);
   assert.ok(!/2026122805/.test(R('deckscript.html') + R('slide.html') + R('voice2md.html')), '旧 ?v= 不再出现');
 
   const h = R('src/pages/deckscript/history.js');

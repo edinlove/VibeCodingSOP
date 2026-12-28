@@ -166,6 +166,14 @@ function scanSource(root) {
     }
   }
   // 2026-12-26 voice2md 一期：页面 voice2md.html、Node 后端 voice2md/（server.js require）、测试音频 seeds/voice2md/testfiles/。
+  // 2026-12-28 第 14+15 批：DeckScript HTML 单文件渲染器 js/deck-html.js（服务端 require）与内嵌思源宋体子集 assets/fonts/（三端都必须带，否则“HTML 单文件”产物会丢字体）
+  const deckRequired = ['js/deck-html.js', 'assets/fonts/source-han-serif-sc-common.woff2'];
+  if (fileAt(root, 'deckscript.html')) {
+    for (const rel of deckRequired) {
+      if (!report.required.includes(rel)) report.required.push(rel);
+      if (!fileAt(root, rel)) report.missing.push(rel);
+    }
+  }
   const v2mRequired = ['voice2md.html', 'styles/voice2md.css', 'assets/icon-voice2md.png',
     'voice2md/index.js', 'voice2md/tasks.js', 'voice2md/store.js', 'voice2md/accounts.js', 'voice2md/tos.js', 'voice2md/format.js', 'voice2md/audio.js',
     'voice2md/providers/index.js', 'voice2md/providers/volcengine.js'];
