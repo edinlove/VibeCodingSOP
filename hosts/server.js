@@ -4378,6 +4378,7 @@ module.exports = {
     plabConfig: {
       paths: workDir => Plab.SiteConfig.paths(workDir || WORK_DIR),
       read: (workDir) => Plab.SiteConfig.readConfig(workDir || WORK_DIR).config,
+      validate: raw => Plab.SiteConfig.vaultDirFormatError(raw),
       // 与当前服务数据目录相同时走控制器（立即切换 vault）；否则直接写该目录的 plab.json（服务未启动时）
       save: (patch, workDir) => {
         const wd = workDir || WORK_DIR;

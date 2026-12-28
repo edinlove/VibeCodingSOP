@@ -81,7 +81,7 @@ class PlabController {
       cacheDir: s.paths.cacheDir,
       siteName: s.config.siteName,
       cacheTtlSeconds: s.config.cacheTtlSeconds,
-      vault: { dir: s.vault.dir, defaultDir: s.vault.defaultDir, configured: s.vault.configured, isDefault: s.vault.isDefault, exists: s.vault.exists, inRepo: s.vault.inRepo, safe: s.vault.safe, warnings: s.vault.warnings },
+      vault: { dir: s.vault.dir, defaultDir: s.vault.defaultDir, configured: s.vault.configured, isDefault: s.vault.isDefault, exists: s.vault.exists, inRepo: s.vault.inRepo, safe: s.vault.safe, pathError: s.vault.pathError, warnings: s.vault.warnings },
       cache: { files: cacheFiles, meta: s.meta, rebuiltAt: s.rebuiltAt },
       home: this.opts.getHome ? this.opts.getHome() : null,
       lastError: s.lastError,
@@ -242,7 +242,7 @@ class PlabController {
             this._json(res, 200, { ok: true, config: r.config, vaultChanged: r.vaultChanged, homeChanged, status: this.status() });
           }
         } catch (err) {
-          this._json(res, 500, { ok: false, error: err && err.message || String(err), status: this.status() });
+          this._json(res, err && err.statusCode || 500, { ok: false, error: err && err.code || 'PLAB_CONFIG_ERROR', message: err && err.message || String(err), status: this.status() });
         }
       });
       return true;

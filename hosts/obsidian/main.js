@@ -493,7 +493,15 @@ module.exports = class VibeCodingSOPPlugin extends Plugin {
   // server.js 已加载时用 _internal.plabConfig.save（与当前服务数据目录相同时同时切换控制器 vault）；
   // 未加载时记 pendingPlab，启动服务时在 startServer 前写入。
   async setPlabVaultDir(dir) {
-    this.settings.plabVaultDir = String(dir || '').trim();
+    const value = String(dir || '').trim();
+    const api = this.serverModule && this.serverModule._internal && this.serverModule._internal.plabConfig;
+    const error = value && (api && typeof api.validate === 'function'
+      ? api.validate(value)
+      : ((process.platform !== 'win32' && /^[A-Za-z]:[\\/]/.test(value)) || (process.platform === 'win32' && /^\/(?!\/)/.test(value))
+        ? 'vault 目录来自另一个操作系统，请选择当前电脑上的目录'
+        : ''));
+    if (error) throw new Error(error);
+    this.settings.plabVaultDir = value;
     try { await this.saveData(this.settings); } catch (err) { console.warn('[VibeCodingSOP] 保存 plab 设置失败：', errorText(err)); }
     this.pendingPlab = Object.assign({}, this.pendingPlab, { vaultDir: this.settings.plabVaultDir });
     this.flushPlabSettings();

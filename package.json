@@ -2,7 +2,7 @@
   "name": "vibecodingsop",
   "displayName": "VibeCodingSOP",
   "description": "思维导图编辑器，支持Markdown导入导出、节点信息管理",
-  "version": "1.0.40",
+  "version": "1.0.41",
   "publisher": "EdPau",
   "license": "MIT",
   "repository": {
@@ -137,7 +137,7 @@
           "type": "string",
           "default": "",
           "scope": "window",
-          "description": "plab 知识库 vault 目录。留空 = 不覆盖 <数据目录>/vcsop/plab/plab.json 的当前值（默认 <数据目录>/vcsop/plab-vault）。支持 ~（用户主目录）、%环境变量%、绝对路径；相对路径按数据目录解析。填写后启动服务时写入 plab.json（唯一真实值，网页端 / Obsidian 设置读写同一份），升级插件不会覆盖 vault 内容；切换后需重建导航缓存或重启服务。正式使用请放在项目文件夹外（建议在 Mac 部署时用绝对路径指定）。"
+          "description": "plab 知识库 vault 目录。留空 = 不覆盖 <数据目录>/vcsop/plab/plab.json 的当前值（默认 <数据目录>/vcsop/plab-vault）。绝对路径原样生效，不追加任何目录名；请选择当前电脑上的目录，不能沿用另一系统的 Windows / macOS 路径。支持 ~（用户主目录）和 %环境变量%；相对路径按数据目录解析。填写后启动服务时写入 plab.json（唯一真实值，网页端 / Obsidian 设置读写同一份），无效路径不会覆盖原配置；切换后需重建导航缓存或重启服务。正式使用请放在项目文件夹外。"
         },
         "md2mind.home": {
           "type": "string",

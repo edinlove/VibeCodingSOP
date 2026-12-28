@@ -1,6 +1,8 @@
-# DeckScript 长 c 与 Slide 深入评估（待决策，未实施）
+# DeckScript 长 c 与 Slide 深入评估（长 c 待决策；Slide 已暂缓）
 
 2026-12-29 第 20 批评估文档。本文中的长文本生成链路和 Slide 架构仍**未实施**，供进一步选择；用户本轮第 3 项“保存信息过长”属于独立的小范围界面修正，已实施，见文末。
+
+> **2026-12-29 02:00 更新：用户明确“Slide 新架构，暂缓”。** 本文 S1/S2/S3 仅保留为后续评估，不再进入当前实施批次；固定 16:9 的既有 Slide 功能继续保留。长 c 的章节拼接建议仍待决策。
 
 ## 一、如果继续沿用当前“分段 + 合并”，6–20 段会怎样
 
@@ -90,7 +92,7 @@ AI 负责视觉编排，不能借机改写、删减或编造知识内容；原�
 
 适用模式：现场讲授、答辩、逐步引导讨论。对需要一张图看完所有内容的阅读材料不理想。
 
-### 推荐：S2 + S1，而不是继续修补旧模板
+### 推荐（已暂缓）：S2 + S1，而不是继续修补旧模板
 
 建议把 Slide 的底层概念改成**可组合视觉画布**：
 
@@ -139,6 +141,10 @@ AI 负责视觉编排，不能借机改写、删减或编造知识内容；原�
 修复：新增 `scripts/host-runtime.js`，从两个入口递归收集受 `hosts/` 范围约束的本地 `require` 依赖；缺失或越界立即中止打包。两个构建脚本自动复制收集到的模块，检查脚本按发布后的平铺路径核对。VS Code 根目录 JS 白名单统一为 `*.js`，仅在受控暂存目录内生效，避免新增运行时模块再次漏包。
 
 验证：package-assets + deck-llm 共 **22/22**（`tmp/d21-package-test.log`）；`npm run build:release` 退出 0（`tmp/d21-release-build-final.log`），VSIX 404 文件 14245065 B，Obsidian 403 文件，224 个必需资产。实际 Obsidian 发布目录成功加载 3 个发布端模块（extension.js 仅模拟宿主 `vscode` 接口），VSIX CRC/文件清单检查通过，隔离端口随机启动后 `/index.html`、`/deckscript.html`、`/api/deckscript/c-tasks?limit=1` 均 HTTP 200；测试数据仅写 `tmp/d21-package-data`，发布目录未生成数据，未调用大模型（`tmp/d21-package-smoke.log`）。本轮保留用户维护的 1.0.39 版本号，未提交、未发布。
+
+### 本轮已实施：plab 跨系统 vault 路径
+
+首条报错里的 `D:\github-code\…` 是另一系统的绝对路径，在 macOS 被 `path.resolve` 当相对路径拼到了数据根后；第二条仍显示重复片段，可能是选中的目录已经包含重复 `vcsop/plab-vault`，也可能是沿用旧配置。绝对路径解析本身不追加目录名。本次不是盲目裁掉后缀，而是：绝对目录原样生效；Windows/macOS 跨系统路径明确报错；无效值在写入前以 409 拒绝，不覆盖原有 `plab.json`。网页端显示实际目录、输入框不再被后台刷新冲掉；VS Code 写入前提示修改 `md2mind.plabVaultDir`；Obsidian 同样校验跨系统路径。plab 相关测试 36/36，隔离 CDP 保存完整绝对路径后无后缀变化，重建导航成功、设置面板保持可见、0 JS 异常。证据 `tmp/d22-plab-test.log`、`tmp/d22-cdp.out.json`、`tmp/d22-plab-path.png`、`tmp/d22-plab-path-nonexistent.png`。
 
 ## 五、代码核对位置
 

@@ -27,12 +27,35 @@ function paths(workDir) {
 // 之前误用 path.dirname(workDir) 得到 <数据目录>/plab-vault。
 function defaultVaultDir(workDir) { return path.join(workDir, 'plab-vault'); }
 
+// 2026-12-29：绝对目录是唯一真实值，绝不追加 plab-vault。
+// Windows 的 D:\… 在 macOS 上不是绝对路径；不能交给 path.resolve 当相对路径拼到数据目录后面。
+function vaultDirFormatError(raw, platform) {
+  const p = String(raw == null ? '' : raw).trim();
+  if (!p) return '';
+  if (p.includes('\0')) return 'vault 目录包含非法字符';
+  if ((platform || process.platform) !== 'win32' && /^[A-Za-z]:[\\/]/.test(p)) {
+    return 'vault 目录是 Windows 绝对路径，当前系统不能使用：' + p + '。请选择当前电脑上的 vault 目录；如设置了 md2mind.plabVaultDir，请改为本机路径或清空该宿主覆盖值';
+  }
+  if ((platform || process.platform) === 'win32' && /^\/(?!\/)/.test(p)) {
+    return 'vault 目录是 POSIX 绝对路径，当前系统不能使用：' + p + '。请选择当前电脑上的 vault 目录';
+  }
+  return '';
+}
+
+function invalidVaultDir(raw, platform) {
+  const err = new Error(vaultDirFormatError(raw, platform));
+  err.code = 'EINVALID_PLAB_VAULT';
+  err.statusCode = 409;
+  return err;
+}
+
 function expandPath(raw, workDir) {
   let p = String(raw == null ? '' : raw).trim();
   if (!p) return '';
   if (p === '~' || p.startsWith('~/') || p.startsWith('~\\')) p = path.join(os.homedir(), p.slice(1));
   p = p.replace(/%([^%]+)%/g, (all, name) => { const v = process.env[name] || process.env[name.toUpperCase()]; return v || all; });
-  if (!path.isAbsolute(p)) p = path.resolve(path.dirname(workDir), p); // 相对路径按“数据目录”解析
+  if (vaultDirFormatError(p)) return p; // 保留原值供状态页诊断，不隐式拼接
+  if (!path.isAbsolute(p)) p = path.resolve(path.dirname(workDir), p); // 相对路径按“数据目录”解析（绝对路径原样）
   return path.resolve(p);
 }
 
@@ -72,6 +95,10 @@ function readConfig(workDir, log) {
 
 function saveConfig(workDir, patch) {
   const P = paths(workDir);
+  // 保存前校验，不在宿主无效路径 / 错误系统路径时覆盖 plab.json 的有效配置。
+  if (patch && Object.prototype.hasOwnProperty.call(patch, 'vaultDir') && String(patch.vaultDir || '').trim()) {
+    if (vaultDirFormatError(patch.vaultDir)) throw invalidVaultDir(patch.vaultDir);
+  }
   let cur = {};
   try { cur = JSON.parse(fs.readFileSync(P.configPath, 'utf8')) || {}; } catch (_) { cur = {}; }
   const next = Object.assign({}, DEFAULTS, cur, patch || {});
@@ -101,22 +128,24 @@ function isInside(child, parent) {
 function resolveVault(workDir, config) {
   const cfg = config || readConfig(workDir).config;
   const def = defaultVaultDir(workDir);
+  const formatError = vaultDirFormatError(cfg.vaultDir);
   const expanded = expandPath(cfg.vaultDir, workDir);
   const isDefault = !expanded || path.resolve(expanded) === path.resolve(def);
   const dir = expanded || def;
   let real = dir;
   let exists = false, isDirFlag = false;
-  try { const st = fs.statSync(dir); exists = true; isDirFlag = st.isDirectory(); real = fs.realpathSync(dir); } catch (_) { exists = false; }
+  if (!formatError) { try { const st = fs.statSync(dir); exists = true; isDirFlag = st.isDirectory(); real = fs.realpathSync(dir); } catch (_) { exists = false; } }
   const safeRoot = path.resolve(workDir); // WORK_DIR = <数据目录>/vcsop：与系统服务分离的数据区（.gitignore）
   const inRepo = exists ? hasGitAncestor(real) : hasGitAncestor(dir);
   const safe = isInside(real, safeRoot);
   const warnings = [];
-  if (!exists) warnings.push('vault 目录不存在：' + dir);
+  if (formatError) warnings.push(formatError);
+  else if (!exists) warnings.push('vault 目录不存在：' + dir);
   else if (!isDirFlag) warnings.push('vault 路径不是文件夹：' + dir);
   if (inRepo && !safe) warnings.push('vault 位于 VCSOP 仓库内且不在 vcsop/ 数据区：升级或 git 操作可能覆盖内容，建议移到项目外');
   if (isDefault) warnings.push('开发期默认位置（' + def + '）；正式使用前请在 Obsidian / VS Code 设置中改为项目外的绝对路径');
   // 2026-12-27 第 5 批 L-5：defaultDir 供三端设置页显示“默认 = …”（清空 / 恢复默认时写回此路径）
-  return { dir, real, defaultDir: def, configured: cfg.vaultDir || '', isDefault, exists: exists && isDirFlag, inRepo, safe, warnings, siteName: cfg.siteName, cacheTtlSeconds: cfg.cacheTtlSeconds };
+  return { dir, real, defaultDir: def, configured: cfg.vaultDir || '', isDefault, exists: exists && isDirFlag, inRepo, safe, pathError: formatError, warnings, siteName: cfg.siteName, cacheTtlSeconds: cfg.cacheTtlSeconds };
 }
 
-module.exports = { DEFAULTS, VAULT_URL, SITE_URL, paths, defaultVaultDir, expandPath, normalizeConfig, readConfig, saveConfig, resolveVault, hasGitAncestor, writeJsonAtomic };
+module.exports = { DEFAULTS, VAULT_URL, SITE_URL, paths, defaultVaultDir, vaultDirFormatError, invalidVaultDir, expandPath, normalizeConfig, readConfig, saveConfig, resolveVault, hasGitAncestor, writeJsonAtomic };

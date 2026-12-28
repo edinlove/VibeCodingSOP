@@ -477,3 +477,42 @@ test('L-5 配置说明：Obsidian 设置卡有“恢复默认”；VS Code md2mi
   const st = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'main', 'settings.js'), 'utf8');
   assert.match(st, /“恢复默认”写回 ' \+ \(v\.defaultDir \|\| v\.dir \|\| ''\)/);
 });
+
+test('plab 绝对目录原样生效；Windows/macOS 跨系统路径不拼接，不误判默认目录', () => {
+  const SC = require('../hosts/plab/site-config.js');
+  const resolved = SC.resolveVault(WORK, { vaultDir: VAULT, siteName: 'Paulolab' });
+  assert.equal(resolved.dir, path.resolve(VAULT));
+  assert.equal(resolved.configured, VAULT);
+  assert.equal(resolved.pathError, '');
+  assert.equal(SC.expandPath(VAULT, WORK), path.resolve(VAULT));
+  assert.equal(SC.expandPath('课程/vault', WORK), path.resolve(path.dirname(WORK), '课程/vault'), '相对路径只解析一次，不再拼接 plab-vault');
+  const win = 'D:\\github-code\\vcsop\\VibeCodingSOP\\vcsop\\plab-vault';
+  assert.match(SC.vaultDirFormatError(win, 'darwin'), /Windows 绝对路径/);
+  assert.equal(SC.vaultDirFormatError('/Users/ed/vault', 'win32').includes('POSIX 绝对路径'), true);
+  assert.equal(SC.expandPath(win, WORK), win, '跨系统路径不能被拼到数据根后；保留原值供诊断');
+  const bad = SC.resolveVault(WORK, { vaultDir: win + '\0bad', siteName: 'Paulolab' });
+  assert.equal(bad.dir, win + '\0bad', '非法路径保留原值用于诊断，不能拼到数据根后');
+  assert.equal(bad.exists, false);
+  assert.match(bad.pathError, /非法字符/);
+  assert.ok(!SC.vaultDirFormatError(path.resolve(VAULT)));
+});
+
+test('plab 无效路径保存 409，plab.json 字节保持不变；网页端不追加目录名', async () => {
+  const SC = require('../hosts/plab/site-config.js');
+  const before = fs.readFileSync(PLAB_JSON, 'utf8');
+  const foreign = path.posix.join('/Users', 'ed', 'another-machine', 'vault') + '\0bad';
+  assert.throws(() => SC.saveConfig(WORK, { vaultDir: foreign }), err => err.code === 'EINVALID_PLAB_VAULT' && err.statusCode === 409);
+  assert.equal(fs.readFileSync(PLAB_JSON, 'utf8'), before, '无效值不得覆盖现有配置');
+  const r = await api_post('/api/plab/config', { vaultDir: foreign });
+  assert.equal(r.status, 409);
+  assert.equal(json(r).error, 'EINVALID_PLAB_VAULT');
+  assert.match(json(r).message, /非法字符/);
+  assert.equal(fs.readFileSync(PLAB_JSON, 'utf8'), before);
+  const saved = json(await api_post('/api/plab/config', { vaultDir: VAULT }));
+  assert.equal(saved.status.vault.dir, path.resolve(VAULT));
+  const ext = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'extension.js'), 'utf8');
+  assert.match(ext, /api\.validate\(plabVaultDir\)/, '宿主覆盖值在写入 plab.json 前校验');
+  const web = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'main', 'settings.js'), 'utf8');
+  assert.match(web, /实际目录（不追加任何目录名）/);
+  assert.match(web, /v\.pathError/);
+});

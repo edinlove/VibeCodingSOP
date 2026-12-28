@@ -314,10 +314,10 @@ function renderPlabStatus(st) {
     if (link) link.href = st.siteUrl || '/plab/';
     var input = document.getElementById('settingsPlabVaultInput');
     var v = st.vault || {};
-    if (input) { input.value = v.isDefault ? '' : (v.configured || ''); input.placeholder = PLAB_PLACEHOLDER(); }
+    if (input && document.activeElement !== input) { input.value = v.isDefault ? '' : (v.configured || ''); input.placeholder = PLAB_PLACEHOLDER(); }
     var resolved = document.getElementById('settingsPlabVaultResolved');
     if (resolved) {
-        resolved.textContent = (v.dir || '') + (v.exists ? '' : '（目录不存在）') + (v.isDefault ? '（开发期默认位置；“恢复默认”写回 ' + (v.defaultDir || v.dir || '') + '）' : '');
+      resolved.textContent = v.pathError ? ('路径无效：' + v.pathError) : ('实际目录（不追加任何目录名）：' + (v.dir || '') + (v.exists ? '' : '（目录不存在）') + (v.isDefault ? '（开发期默认位置；“恢复默认”写回 ' + (v.defaultDir || v.dir || '') + '）' : ''));
       resolved.style.color = (v.warnings && v.warnings.length) ? '#e6b450' : '';
       resolved.title = (v.warnings || []).join('\n');
     }
@@ -334,7 +334,8 @@ function renderPlabStatus(st) {
       cache.textContent = (count ? (count + ' 个文件 / ' + formatBytes(size) + (meta.builtAt ? '；生成于 ' + String(meta.builtAt).replace('T', ' ').slice(0, 19) : '')) : '尚未生成') +
         (meta.pages ? '；页面 ' + meta.pages : '') + '；位置 ' + (st.cacheDir || '');
     }
-    if (st.lastError) plabNote('plab 错误：' + st.lastError + '。请检查 vault 目录后点“重建导航缓存”。');
+    if (v.pathError) plabNote('vault 目录无效：' + v.pathError + '。请选择当前电脑上的 vault 目录并保存；不会自动追加 plab-vault。');
+    else if (st.lastError) plabNote('plab 错误：' + st.lastError + '。请检查 vault 目录后点“重建导航缓存”。');
   }
 function loadPlabStatus() {
     if (!document.getElementById('settingsPlabVaultInput')) return;
@@ -343,7 +344,11 @@ function loadPlabStatus() {
       .catch(function(e) { var el = document.getElementById('settingsPlabVaultResolved'); if (el) el.textContent = '读取失败：' + e.message; });
   }
 function afterPlabWrite(res, what) {
-    if (!res.ok || !res.j || res.j.ok === false) { showToastMsg('保存失败：' + ((res.j && (res.j.message || res.j.error)) || '未知错误')); return false; }
+    if (!res.ok || !res.j || res.j.ok === false) {
+      if (res.j && res.j.status) renderPlabStatus(res.j.status);
+      showToastMsg('保存失败：' + ((res.j && (res.j.message || res.j.error)) || '未知错误'));
+      return false;
+    }
     renderPlabStatus(res.j.status);
     showToastMsg(what + '已保存');
     notifyPlabReload();

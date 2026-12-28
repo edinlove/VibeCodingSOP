@@ -120,11 +120,19 @@ function getPlabSettings() {
   return { home, plabVaultDir };
 }
 function applyPlabVaultDir(serverModule, workDir, plabVaultDir) {
-  // 留空：保留 plab.json 当前值（默认 <数据目录>/vcsop/plab-vault）；非空原样写入，读取时按 site-config.expandPath 展开 ~ / %VAR% / 相对数据目录
+  // 留空：保留 plab.json 当前值；非空绝对目录原样写入，不追加 plab-vault。
+  // 2026-12-29：不同系统的绝对路径明确拒绝，不能覆盖 plab.json 的有效目录。
   if (!plabVaultDir) return;
   try {
     const api = serverModule && serverModule._internal && serverModule._internal.plabConfig;
     if (!api || typeof api.save !== 'function') throw new Error('server.js 未导出 plabConfig');
+    if (typeof api.validate === 'function') {
+      const error = api.validate(plabVaultDir);
+      if (error) {
+        vscode.window.showWarningMessage('[VibeCodingSOP] plab 目录未保存：' + error + '。请修改设置 md2mind.plabVaultDir，或在网页端“设置 → 配置 → plab 知识库”选择本机目录。');
+        return;
+      }
+    }
     api.save({ vaultDir: plabVaultDir }, workDir);
     logInfo('已写入 plab.json：vaultDir=' + plabVaultDir);
   } catch (err) {
