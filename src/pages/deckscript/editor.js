@@ -436,7 +436,8 @@ export async function saveGenerate() {
     S.lastRunId = res.runId || '';
     const names = S.lastFiles.map(f => f.name + (f.exportPath ? '（含 exports 副本）' : ''));
     toast('已保存 ' + S.lastFiles.length + ' 个文件到 ' + (res.outDir || '') + '：' + names.join('、'), 6000);
-    setPreviewMsg('已保存：' + S.lastFiles.map(f => f.name).join('、') + ' → ' + res.outDir);
+    setPreviewMsg('已保存 ' + S.lastFiles.length + ' 个文件', false,
+      '已保存：' + S.lastFiles.map(f => f.name).join('、') + ' → ' + res.outDir);
     const sr = $('dsStatResult');
     if (sr) { sr.textContent = S.lastFiles.length + ' 个 → ' + baseName(res.outDir); sr.parentElement.title = S.lastFiles.map(f => f.path).join('\n'); }
     $('dsStatResultWrap').hidden = false;
@@ -450,13 +451,22 @@ export async function saveGenerate() {
 
 // ---------- 预览 ----------
 // 2026-12-27 第 9 批后追加（Q11-3）：提示同时写预览底部行（#dsPreviewMsg）与生成按钮行左侧（#dsOpsMsg，预览折叠时也可见）。
-function setPreviewMsg(msg, isErr) {
+function setPreviewMsg(msg, isErr, detail) {
   ['dsPreviewMsg', 'dsOpsMsg'].forEach(id => {
     const el = $(id);
     if (!el) return;
     el.textContent = msg || '';
     el.classList.toggle('is-err', !!isErr);
+    el.title = detail || '';
   });
+  const info = $('dsPreviewInfo');
+  if (info) {
+    const tip = msg ? (detail || msg) : '';
+    info.hidden = !tip;
+    info.dataset.tip = tip;
+    info.title = tip;
+    info.setAttribute('aria-label', tip ? '查看信息：' + (msg || '') : '查看信息');
+  }
 }
 // 2026-12-27 第 9 批后追加（Q11-1 C / Q11-7）：放大/还原。放大 = #dsPageEditor.is-preview-max（隐藏上方编辑区，预览占编辑区全部高度）；
 // 只有预览展开时可点（折叠/关闭时 disabled）。图标同左侧“节点元数据”的“扩展编辑”（assets/icon-expand-text.png）。
@@ -667,6 +677,21 @@ export function initEditor() {
     if (e.target && e.target.closest && e.target.closest('button')) return;
     togglePreview();
   });
+  // 2026-12-29 第 20 批：保存文件全文不再撑宽/换行；信息图标悬浮查看，键盘可聚焦查看。
+  const info = $('dsPreviewInfo');
+  let infoTimer = 0, infoTip = '';
+  const showInfo = () => {
+    clearTimeout(infoTimer);
+    const tip = info && !info.hidden ? info.dataset.tip : '';
+    if (tip && tip !== infoTip) { infoTip = tip; toast(tip, 7000); }
+  };
+  if (info) {
+    info.addEventListener('pointerover', () => { clearTimeout(infoTimer); infoTimer = setTimeout(showInfo, 350); });
+    info.addEventListener('pointerout', () => { clearTimeout(infoTimer); infoTip = ''; });
+    info.addEventListener('focus', showInfo);
+    info.addEventListener('click', showInfo);
+    info.addEventListener('blur', () => { clearTimeout(infoTimer); infoTip = ''; });
+  }
   $('dsPreviewClose').addEventListener('click', closePreview);
   $('dsCopyAll').addEventListener('click', copyCurrent);
   $('dsOpenFolder').addEventListener('click', openOutFolder);

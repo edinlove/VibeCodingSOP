@@ -157,7 +157,10 @@
         </div>
       </div>
       <div class="ds-preview-actions">
-        <span class="ds-muted" id="dsPreviewMsg"></span>
+        <div class="ds-preview-msg-wrap">
+          <span class="ds-muted" id="dsPreviewMsg"></span>
+          <button type="button" class="ds-preview-info" id="dsPreviewInfo" hidden aria-label="查看已保存信息"><img src="assets/icon-info.png" alt="" /></button>
+        </div>
         <span class="fw-spacer"></span>
         <!-- 2026-12-27 第 9 批（D-2）：文本模型 + 调用大模型生成 c（b 仍用“保存到工作目录”导出） -->
         <label class="ds-llm-account" title="设置 → 大模型API → 文本处理中的账户（默认账户优先；选择会记住）">文本模型

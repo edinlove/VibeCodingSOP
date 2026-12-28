@@ -198,6 +198,12 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-toc a:hover { color: #fff; text-decoration: underline; }
 .ds-preview-actions { flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-top: 1px solid #555; background: #2b2b2b; flex-wrap: wrap; }
 .ds-preview-actions .ds-muted { flex: 1 1 200px; min-width: 0; color: #9a9a9a; }
+.ds-preview-msg-wrap { order: -1; flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 5px; }
+.ds-preview-msg-wrap .ds-muted { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-preview-info { flex: 0 0 20px; width: 20px; height: 20px; padding: 0; border: 0; background: transparent; border-radius: 3px; cursor: help; display: inline-flex; align-items: center; justify-content: center; }
+.ds-preview-info:hover, .ds-preview-info:focus-visible { background: #444; outline: 1px solid #7aa7d9; outline-offset: 1px; }
+.ds-preview-info img { width: 18px; height: 18px; object-fit: contain; }
+.ds-preview-info[hidden] { display: none; }
 .ds-muted.is-err { color: #f0a0a0; }
 .ds-preview-actions .ds-btn:disabled { opacity: .45; cursor: not-allowed; }
 
