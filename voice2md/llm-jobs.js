@@ -16,6 +16,7 @@ function preview(t, n) { const s = String(t || '').replace(/\s+/g, ' ').trim(); 
 function pub(job) {
   return {
     id: job.id, kind: job.kind, accountId: job.accountId, accountName: job.accountName, type: job.type, requestedModel: job.requestedModel,
+    byUser: !!job.cancelledByUser,
     toolVersion: job.toolVersion || '',
     model: job.model || '', status: job.status, createdAt: job.createdAt, startedAt: job.startedAt || null, finishedAt: job.finishedAt || null,
     inputChars: job.inputChars, outputChars: job.outputChars, reasoningChars: job.reasoningChars || 0, usage: job.usage || null,
@@ -99,7 +100,7 @@ class LlmJobs {
         if (!job.durationMs && job.startedAt) job.durationMs = Date.now() - Date.parse(job.startedAt);
         try { this._writeRecord(job); } catch (e) { try { this.log.warn && this.log.warn('[llm] 写入调用记录失败：' + (e && e.message)); } catch (_) { /* 忽略 */ } }
         if (job.status === 'done') emit('done', { job: pub(job), text: job.text, model: job.model, usage: job.usage, omitted: job.omitted, notes: job.notes, durationMs: job.durationMs, reasoningChars: job.reasoningChars, record: job.recordPath });
-        else emit('error', { job: pub(job), message: job.error, status: job.status });
+        else emit('error', { job: pub(job), message: job.error, status: job.status, byUser: !!job.cancelledByUser, record: job.recordPath });
         try { this.log.info && this.log.info(`[llm] 调用 ${job.status}：${job.accountName} · ${job.requestedModel || job.model || '-'} · 输入 ${job.inputChars} 字 · 输出 ${job.outputChars} 字 · ${Math.round(job.durationMs / 1000)} 秒${job.omitted.length ? ' · 省略 ' + job.omitted.join('/') : ''}`); } catch (_) { /* 忽略 */ }
       }
     });

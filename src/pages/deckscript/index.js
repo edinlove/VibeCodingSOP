@@ -8,6 +8,9 @@ import { initEditor, useScenario, closePreview, isPreviewOpen, updateGenStats } 
 import { initLibrary, loadScenarios, isEditOpen, closeEdit } from './library.js';
 // 2026-12-28 第 12 批（3.4）：页签 ② 生成记录（第 13 批前按用户要求放在 ③ 场景库之前）
 import { openHistory, initHistory, reuseConfig, useAsSourceItem } from './history.js';
+import { initLive, openLive } from './live.js';
+import { isLlmRunning, stopLlmTask } from './editor.js';
+import { getActiveTask } from './tasks.js';
 import { createFold } from '../../core/ui/fold.js';
 
 // 2026-12-27 第 7 轮 Bug 2：页签①“面向对象脚本工作目录”“面向对象脚本配置”加折叠/展开（同 Prompt 页样式，createFold）
@@ -26,20 +29,24 @@ function initFolds() {
   ];
   syncTopSlim();
 }
-function showTab(tab) {
-  S.tab = tab === 'library' ? 'library' : (tab === 'history' ? 'history' : 'editor');
+function showTab(tab, detail) {
+  S.tab = ['library', 'history', 'live'].includes(tab) ? tab : 'editor';
   $('dsPageEditor').hidden = S.tab !== 'editor';
   $('dsPageLibrary').hidden = S.tab !== 'library';
   $('dsPageHistory').hidden = S.tab !== 'history';
+  $('dsPageLive').hidden = S.tab !== 'live';
   $('dsTabEditor').classList.toggle('is-active', S.tab === 'editor');
   $('dsTabLibrary').classList.toggle('is-active', S.tab === 'library');
   $('dsTabHistory').classList.toggle('is-active', S.tab === 'history');
+  $('dsTabLive').classList.toggle('is-active', S.tab === 'live');
   $('dsTabEditor').setAttribute('aria-selected', String(S.tab === 'editor'));
   $('dsTabLibrary').setAttribute('aria-selected', String(S.tab === 'library'));
   $('dsTabHistory').setAttribute('aria-selected', String(S.tab === 'history'));
+  $('dsTabLive').setAttribute('aria-selected', String(S.tab === 'live'));
   // 生成 / 取消按钮行只属于页签①；页签③ 用整块高度显示记录（底部信息栏仍固定）
   const ops = $('dsOpsBar'); if (ops) ops.hidden = S.tab !== 'editor';
   if (S.tab === 'history') openHistory();
+  if (S.tab === 'live') openLive(detail);
 }
 async function refreshAll() {
   await Promise.all([loadDirInfo().then(() => loadTree()), loadScenarios()]);
@@ -52,6 +59,9 @@ async function reloadDir() {
 }
 
 function closePage() {
+  if (isLlmRunning() && !window.confirm('关闭 DeckScript 将停止正在生成的 c 任务。\n已生成的内容会保留在“实时生成”任务记录中，未完成草稿不会保存为正式 c。\n继续关闭？')) return;
+  const active = getActiveTask();
+  if (active) stopLlmTask(active.id);
   postToParent({ type: 'DECKSCRIPT_CLOSE' });
   if (window.self === window.top) window.close();
 }
@@ -71,9 +81,17 @@ window.addEventListener('message', e => {
   if (!d || typeof d !== 'object') return;
   if (d.type === 'RELOAD_DECKSCRIPT_DIR') reloadDir();
   else if (d.type === 'SCENARIO_CONFIG_UPDATED') loadScenarios();
+  else if (d.type === 'DECKSCRIPT_REQUEST_CLOSE') closePage();
+});
+window.addEventListener('beforeunload', e => {
+  if (!isLlmRunning()) return;
+  e.preventDefault(); e.returnValue = '';
+  return '';
 });
 
 window.addEventListener('ds:goto-library', () => showTab('library'));
+window.addEventListener('ds:goto-editor', () => showTab('editor'));
+window.addEventListener('ds:open-live', e => showTab('live', e.detail));
 // 2026-12-28 第 12 批（3.4）：生成记录 →“作为源 a 再生成”/“复用本次配置”，切回页签① 后执行
 window.addEventListener('ds:use-as-source', e => {
   const d = (e && e.detail) || {};
@@ -100,10 +118,13 @@ window.addEventListener('ds:use-scenario', e => {
 });
 
 function init() {
-  showTab('editor');
+  initEditor();
+  initLive();
+  showTab('live');
   $('dsTabEditor').addEventListener('click', () => showTab('editor'));
   $('dsTabLibrary').addEventListener('click', () => showTab('library'));
   $('dsTabHistory').addEventListener('click', () => showTab('history'));
+  $('dsTabLive').addEventListener('click', () => showTab('live'));
   $('dsClose').addEventListener('click', closePage);
   $('dsCancel').addEventListener('click', closePage);
   $('dsRefresh').addEventListener('click', refreshAll);
@@ -112,10 +133,10 @@ function init() {
   $('dsSetDefault').addEventListener('click', setAsDefault);
   document.addEventListener('keydown', onKeydown, true);
   initFolds();
-  initEditor();
   initLibrary();
   initHistory();
   initBrowser();
+  postToParent({ type: 'DECKSCRIPT_READY' });
   refreshAll();
   updateGenStats();
   // 排查入口（与日志一致：不改变数据，只暴露页面内部动作）

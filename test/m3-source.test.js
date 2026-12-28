@@ -191,7 +191,7 @@ test('M3 页面静态：SlideLibrary 卡片图标 chip + data-sl-tip + 悬停委
 });
 test('M3 前端调用（第 11 批 4C）：runStages 只带 toolVersion；modelHint.js 已删除，两页都不再传目标模型', () => {
   const lr = read('src/core/llmRun.js');
-  assert.match(lr, /toolVersion: opts\.toolVersion \|\| undefined \}/);
+  assert.match(lr, /toolVersion: opts\.toolVersion \|\| undefined, taskId: opts\.taskId \|\| undefined \}/);
   assert.ok(!/modelHint:/.test(lr.replace(/\/\/.*$/gm, '')), 'runStages 请求体不再带 modelHint');
   assert.ok(!fs.existsSync(path.join(ROOT, 'src/core/modelHint.js')), 'modelHint.js 已删除（Q21 A）');
   for (const f of ['src/pages/prompt-optimization/deckOutput.js', 'src/pages/deckscript/editor.js']) {

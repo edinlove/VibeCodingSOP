@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
 <link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
 <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122802">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122808">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122810">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
@@ -19,9 +19,10 @@
     <span class="fw-summary" id="dsSummary">阶段 B · 全量内容脚本 a + 场景 → 面向对象内容提示词 b</span>
     <div class="ds-tabs" id="dsTabs" role="tablist">
       <button type="button" class="ds-tab is-active" id="dsTabEditor" data-tab="editor" role="tab" aria-selected="true">① 面向对象脚本编辑</button>
-      <!-- 2026-12-28 第 12 批（3.4）：② 生成记录（DeckScript 产物区 vcsop/deckscript/history/，与 Prompt HistoryLog 分开）；第 13 批前调整：放在 ③ 场景库之前 -->
-      <button type="button" class="ds-tab" id="dsTabHistory" data-tab="history" role="tab" aria-selected="false" title="查看每次生成的 b 提示词、调用大模型生成的 c、调用记录（vcsop/deckscript/history/）">② 生成记录</button>
-      <button type="button" class="ds-tab" id="dsTabLibrary" data-tab="library" role="tab" aria-selected="false">③ 面向对象场景库</button>
+      <!-- 2026-12-28 第 16 批：② 实时生成独立任务账本；③ 生成记录（正式产物 + 调用记录）；④ 场景库 -->
+      <button type="button" class="ds-tab" id="dsTabLive" data-tab="live" role="tab" aria-selected="false" title="查看正在生成及成功、失败、取消、中断的全部 c 任务；切换页签不中断">② 实时生成</button>
+      <button type="button" class="ds-tab" id="dsTabHistory" data-tab="history" role="tab" aria-selected="false" title="查看每次生成的 b 提示词、保存的 c、调用记录（vcsop/deckscript/history/）">③ 生成记录</button>
+      <button type="button" class="ds-tab" id="dsTabLibrary" data-tab="library" role="tab" aria-selected="false">④ 面向对象场景库</button>
     </div>
     <span class="fw-spacer"></span>
     <button class="opt-icon-btn" id="dsRefresh" type="button" title="刷新（重新读取工作目录与场景库）"><img src="assets/icon-refresh.png" alt="刷新"></button>
@@ -138,15 +139,12 @@
               <b id="dsLlmTitle">面向对象内容脚本 c（大模型生成）</b>
               <span class="ds-muted" id="dsLlmProg"></span>
               <span class="fw-spacer"></span>
-              <button type="button" class="ds-btn" id="dsLlmStop" hidden>停止</button>
-              <button type="button" class="ds-btn" id="dsLlmRetry" hidden>重新生成</button>
-              <button type="button" class="ds-btn" id="dsLlmRetryFail" hidden>重试</button>
               <button type="button" class="ds-btn primary" id="dsLlmSaveC" disabled>保存 c.md 到生成记录</button>
-              <button type="button" class="ds-btn" id="dsLlmClose" title="收起（不保存）">收起</button>
+              <button type="button" class="ds-btn" id="dsLlmClose" title="切换到实时生成（不中断、不取消）">查看实时生成</button>
             </div>
             <div class="ds-llm-info" id="dsLlmInfo"></div>
             <div class="ds-llm-diag" id="dsLlmDiag"></div>
-            <pre class="ds-llm-text" id="dsLlmText"></pre>
+            <pre class="ds-llm-text" id="dsLlmText" aria-label="c 实时草稿（收起不取消）"></pre>
           </div>
           <div class="ds-diagnostics" id="dsDiagnostics"></div>
           <div class="ds-file-tabs" id="dsFileTabs"></div>
@@ -194,7 +192,55 @@
     </div>
   </div>
 
-  <!-- ========== 页签 ②：生成记录（布局同 Prompt → HistoryLog：筛选栏 + 左列表 + 右侧 Markdown 预览 + 目录；分页按可用高度） ========== -->
+  <!-- ========== 页签 ②：实时生成（任务状态不依赖 DOM；所有尝试保留；分页按可用高度） ========== -->
+  <div class="ds-page ds-live-page" id="dsPageLive" hidden>
+    <div class="dsl-filters" id="dslFilters">
+      <span class="dsl-heading">实时生成</span>
+      <label class="dsl-f">状态<select id="dslStatus"><option value="">全部状态</option><option value="active">排队中 / 生成中</option><option value="done">已完成</option><option value="error">失败</option><option value="cancelled">已取消</option><option value="interrupted">已中断</option></select></label>
+      <input type="text" class="dsl-search" id="dslSearch" placeholder="搜索场景 / 源文件 / 模型 / 任务" autocomplete="off" />
+      <button type="button" class="ds-btn" id="dslClear" title="清空状态筛选与搜索">清空</button>
+      <span class="fw-spacer"></span>
+      <span class="ds-muted" id="dslCount">加载中…</span>
+    </div>
+    <div class="dsl-body">
+      <div class="dsl-panel dsl-list-panel">
+        <div class="dsl-head"><span>生成任务</span><span class="ds-muted dsl-list-note">成功 / 失败 / 取消 / 中断均保留</span></div>
+        <div class="dsl-list" id="dslList" role="listbox" aria-label="c 生成任务历史"><div class="opt-placeholder">加载中…</div></div>
+        <div class="dsl-pager" id="dslPager"></div>
+      </div>
+      <div class="dsl-panel dsl-preview-panel">
+        <div class="dsl-head">
+          <span>实时预览</span><span class="dsl-name" id="dslName"></span>
+          <span class="fw-spacer"></span>
+          <button type="button" class="ds-btn" id="dslEditor" disabled title="回到脚本编辑页签（不中断任务）">返回编辑</button>
+          <button type="button" class="ds-btn dsl-danger" id="dslStop" disabled title="停止当前任务；已生成内容保留">停止</button>
+          <button type="button" class="ds-btn" id="dslRetry" disabled title="失败、取消、中断可从已完成段续跑；新任务保留旧记录">重试 / 重新生成</button>
+          <button type="button" class="ds-btn" id="dslCopy" disabled>复制全文</button>
+          <button type="button" class="ds-btn" id="dslExport" disabled title="下载已有内容的 Markdown 草稿；不写入正式 c 目录，不进 Slide 列表">导出草稿</button>
+          <button type="button" class="ds-btn primary" id="dslSave" disabled>保存 c.md 到生成记录</button>
+          <button type="button" class="ds-btn" id="dslOpenFolder" disabled title="打开 c-tasks 任务记录目录（未完成草稿不进入正式 c）">打开记录目录</button>
+        </div>
+        <div class="dsl-progress" id="dslProgress" role="status" aria-live="polite">从脚本编辑页签点击“调用大模型生成 c”；生成后自动切换到这里。</div>
+        <div class="dsl-meta" id="dslMeta" hidden></div>
+        <div class="dsl-diag" id="dslDiag" hidden></div>
+        <div class="dsl-views" role="tablist" aria-label="预览方式">
+          <button type="button" class="dsl-view is-active" id="dslViewMd" role="tab" aria-selected="true" data-view="md" title="Markdown 渲染，标题可折叠；目录点击跳转">Markdown 预览</button>
+          <button type="button" class="dsl-view" id="dslViewRaw" role="tab" aria-selected="false" data-view="raw" title="原文；分段可切换">原文</button>
+          <button type="button" class="dsl-view" id="dslViewStages" role="tab" aria-selected="false" data-view="stages" title="查看已完成段与当前段，失败内容也保留">已完成段</button>
+          <span class="fw-spacer"></span><span class="ds-muted" id="dslTruncated"></span>
+        </div>
+        <div class="dsl-preview-body">
+          <div class="md-preview-content dsl-md" id="dslContent"><div class="opt-placeholder">暂无任务。在①中选择全量内容脚本 a，预览并点击“调用大模型生成 c”。</div></div>
+          <pre class="dsl-raw" id="dslRaw" hidden></pre>
+          <div class="dsl-stages" id="dslStages" hidden></div>
+          <div class="dsl-side" id="dslTocWrap"><div class="dsl-side-head">目录</div><div class="dsl-toc" id="dslToc"></div></div>
+        </div>
+        <div class="dsl-path-row" id="dslPathRow" hidden><span id="dslPath"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 页签 ③：生成记录（布局同 Prompt → HistoryLog：筛选栏 + 左列表 + 右侧 Markdown 预览 + 目录；分页按可用高度） ========== -->
   <div class="ds-page ds-history-page" id="dsPageHistory" hidden>
     <div class="dsh-filters" id="dshFilters">
       <div class="dsh-views" role="tablist" aria-label="视图">
@@ -204,7 +250,7 @@
       </div>
       <label class="dsh-f" title="按文件类型筛选（仅“按文件”视图）">类型<select id="dshType"><option value="">全部类型</option><option value="b">b 提示词</option><option value="c">c 内容（AI 生成）</option><option value="llm">调用记录</option></select></label>
       <label class="dsh-f">场景<select id="dshScenario"><option value="">全部场景</option></select></label>
-      <label class="dsh-f" title="c 状态（仅“按生成 / 按文件”视图）">c 状态<select id="dshCStatus"><option value="">全部状态</option><option value="none">未生成</option><option value="unsaved">已生成未保存</option><option value="saved">已保存</option></select></label>
+      <label class="dsh-f" title="实时任务状态（按生成）；按文件只列已生成 / 已保存的正式 c">c 状态<select id="dshCStatus"><option value="">全部状态</option><option value="none">未生成</option><option value="queued">排队中</option><option value="running">生成中</option><option value="unsaved">已完成未保存</option><option value="saved">已保存</option><option value="error">失败</option><option value="cancelled">已取消</option><option value="interrupted">已中断</option></select></label>
       <label class="dsh-f">时间<select id="dshRange"><option value="all">全部</option><option value="recent5">最近 5 条</option><option value="day1">最近 1 天</option><option value="week7">最近 1 周</option></select></label>
       <input type="text" class="dsh-search" id="dshSearch" placeholder="搜索文件名 / 场景 / 源文件 / 模型名" autocomplete="off" />
       <button type="button" class="ds-btn" id="dshClear" title="清空筛选与搜索">清空</button>
@@ -221,6 +267,7 @@
         <div class="dsh-head">
           <span>预览</span><span class="dsh-head-name" id="dshPreviewName"></span>
           <span class="fw-spacer"></span>
+          <button type="button" class="ds-btn" id="dshTaskLive" hidden title="在② 实时生成中查看此任务的全文、分段与保存操作">实时生成任务</button>
           <button type="button" class="ds-btn" id="dshCopy" disabled title="复制当前文件全文">复制全文</button>
           <button type="button" class="ds-btn" id="dshAsSource" disabled title="把该 b / c 文件加入页签① 的“源文件（a）”，并切到页签①">作为源 a 再生成</button>
           <button type="button" class="ds-btn" id="dshReuse" disabled title="回填页签① 的场景 + 本次覆盖 + 运行选项（源文件请重新勾选）">复用本次配置</button>
@@ -241,7 +288,7 @@
     </div>
   </div>
 
-    <!-- ========== 页签 ③：面向对象场景库 ========== -->
+    <!-- ========== 页签 ④：面向对象场景库 ========== -->
   <div class="ds-page ds-library-page" id="dsPageLibrary" hidden>
     <div class="library-filters" id="dsFilters">
       <button type="button" class="ds-btn primary" id="dsNewScenario">新建场景</button>

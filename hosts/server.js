@@ -18,6 +18,8 @@ const DeckScriptGen = require(path.join(BASE_DIR, 'js', 'deckscript-generate.js'
 // 2026-12-28 第 14+15 批（Q1 A / Q5 A）：c.md → HTML 单文件（手机阅读；思源宋体内嵌子集 + 图表块；不调用大模型）。
 // dist 预览（VCSOP_STATIC_DIR=dist）时 dist/js、dist/assets 已随构建平铺，__dirname 规则同样成立。
 const DeckHtml = require(path.join(BASE_DIR, 'js', 'deck-html.js'));
+// 2026-12-28 实时生成：c 任务账本独立于 b run，数据目录注入避免测试/多实例串目录。
+const DeckCTasks = require('./deckscript-c-tasks.js');
 // WORK_DIR：数据存储根目录。插件调用 startServer(port, workDir) 显式指定，
 // 不依赖 require.cache / require.resolve（Obsidian 的 require 不支持这些 Node 专有接口）。
 // 独立部署仍可用 MD2MIND_WORK_DIR 或默认 BASE_DIR（插件代码目录）。
@@ -899,6 +901,8 @@ function scenarioConfigPath() { return path.join(deckscriptDefaultRoot(), 'scena
 // Prompt 侧：vcsop/historylog/ 根（Builder / Deck 规则栈）、a/（全量内容脚本 a）、llm/（deck-a 调用）、trial/（测试连接 / 试调用）、voice2md/（转写报告）
 function deckHistoryRoot() { return path.join(deckscriptDefaultRoot(), 'history'); }
 function deckHistoryDir(kind) { return path.join(deckHistoryRoot(), kind); }
+const deckCTaskStore = DeckCTasks.createStore({ getRoot: () => deckHistoryDir('c-tasks') });
+function updateDeckCTask(id, patch) { if (!id || !DeckCTasks.VALID_ID.test(String(id))) return null; try { return deckCTaskStore.update(id, patch); } catch (_) { return null; } }
 // 调用记录目录按任务类型分（voice2md/llm-jobs.js 注入）：deck-a → historylog/llm；deck-c → deckscript/history/llm；其它（trial / 试调用）→ historylog/trial
 function llmRecordDirFor(kind) {
   const k = String(kind || '');
@@ -1001,7 +1005,30 @@ function pickOverrides(raw) {
   return out;
 }
 function runCSaved(run) { return !!(run && run.c && run.c.savedFile); }
-function runCStatus(run) { return !run || !run.c ? 'none' : (runCSaved(run) ? 'saved' : 'unsaved'); }
+const CTASK_STATUSES = ['queued', 'running', 'done', 'error', 'cancelled', 'interrupted'];
+function cTaskStatus(t, hasSaved) { return !t ? (hasSaved ? 'saved' : 'none') : (hasSaved || t.savedFile ? 'saved' : t.status === 'done' ? 'unsaved' : t.status); }
+function runCStatus(run) { return run && run.cTask ? run.cTask.cStatus : (!run || !run.c ? 'none' : (runCSaved(run) ? 'saved' : 'unsaved')); }
+// 第16批：旧 run 记录保持原样，仅在读取时合并同 runId 的最新任务。
+// 草稿只进实时生成，不能伪装成 history/c 中的正式文件。
+function attachDeckCTasks(runs) {
+  const latest = deckCTaskStore.latestByRun();
+  runs.forEach(run => {
+    let t = latest.get(run.id);
+    if (!t) return;
+    const saved = runCSaved(run);
+    if (saved && DeckCTasks.VALID_ID.test(String(run.c.taskId || ''))) {
+      try { t = deckCTaskStore.get(run.c.taskId); } catch (_) { /* 账本归档后仍显示 run.c */ }
+    }
+    run.cTask = { id: t.id, status: t.status, cStatus: cTaskStatus(t, saved), createdAt: t.createdAt, updatedAt: t.updatedAt,
+      parentTaskId: t.parentTaskId, error: t.error || '', reason: t.reason || '', chars: t.chars || 0,
+      savedFile: t.savedFile || (saved ? run.c.savedFile : ''), savedHtml: t.savedHtml || (saved ? run.c.savedHtml : null) || null, account: t.account, requestedModel: t.requestedModel || '', actualModel: t.actualModel || '', llmRecords: t.llmRecords || [] };
+    if (t.savedFile) {
+      run.c = Object.assign({}, run.c, { taskId: t.id, savedFile: t.savedFile, savedAt: t.updatedAt, account: t.account,
+        requestedModel: t.requestedModel || '', actualModel: t.actualModel || '', status: t.status, savedHtml: t.savedHtml || null });
+    }
+  });
+  return runs;
+}
 function inRange(time, range) { if (range === 'day1' || range === 'week7') { const span = (range === 'day1' ? 24 : 24 * 7) * 3600 * 1000; return Number(time) >= Date.now() - span; } return true; }
 function deckscriptBakDir() { return path.join(BACKUP_ROOT, 'deckscript'); }
 function scenarioRel(id) { return 'deckscript/scenarios/' + id + '.json'; }
@@ -1662,6 +1689,8 @@ function getVoice2md() {
       getHistoryDir: () => HISTORY_DIR,
       // 2026-12-28 第 12 批（3.3）：调用记录按任务类型分目录（deck-a → historylog/llm；deck-c → deckscript/history/llm；trial → historylog/trial）
       getRecordDir: kind => llmRecordDirFor(kind),
+      updateCTask: (id, patch) => updateDeckCTask(id, patch),
+      getCTask: id => deckCTaskStore.get(id),
       // 2026-12-27（M3）：HistoryLog 大模型调用记录写 VCSOP 版本
       getAppVersion: () => readAppVersion(),
       // 2026-12-27 第 8 批 D-1：大模型调用按来源 IP 判定远程档位（环境变量 VCSOP_LLM_CLIENT_IP 仅供测试/CDP 模拟）
@@ -3377,6 +3406,25 @@ const server = http.createServer((req, res) => {
     });
   }
   function sendJson(res, obj) { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
+  if (urlPath === '/api/deckscript/c-tasks' || urlPath === '/api/deckscript/c-tasks/item' || urlPath === '/api/deckscript/c-tasks/update') {
+    if (req.method === 'GET') {
+      try {
+        if (urlPath === '/api/deckscript/c-tasks/item') { const id = new URL(req.url, 'http://localhost').searchParams.get('id'); if (!DeckCTasks.VALID_ID.test(String(id || ''))) { const e = new Error('任务 id 格式错误'); e.status = 400; throw e; } sendJson(res, { ok: true, task: deckCTaskStore.get(id) }); }
+        else { const u = new URL(req.url, 'http://localhost'); sendJson(res, Object.assign({ ok: true, dir: 'vcsop/deckscript/history/c-tasks/' }, deckCTaskStore.list({ page: u.searchParams.get('page'), limit: u.searchParams.get('limit'), status: u.searchParams.get('status'), q: u.searchParams.get('q'), runId: u.searchParams.get('runId') }))); }
+      } catch (e) { res.writeHead(e.status || 500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); }
+      return;
+    }
+    if (req.method === 'POST') {
+      readBodyJson(req, res, DeckCTasks.MAX_TEXT + 256 * 1024, data => {
+        const origin = req.headers.origin || '';
+        if (req.headers['x-vcsop-api'] !== '1' || (origin && origin !== 'http://' + req.headers.host)) { const e = new Error('Forbidden origin / missing x-vcsop-api'); e.status = 403; throw e; }
+        if (urlPath === '/api/deckscript/c-tasks/update' && !DeckCTasks.VALID_ID.test(String(data.id || ''))) { const e = new Error('任务 id 格式错误'); e.status = 400; throw e; }
+        const task = urlPath === '/api/deckscript/c-tasks' ? deckCTaskStore.create(data) : deckCTaskStore.update(data.id, data);
+        sendJson(res, { ok: true, task });
+      });
+      return;
+    }
+  }
   if (urlPath === '/api/deckscript/scenarios') {
     if (req.method === 'GET') {
       try { sendJson(res, Object.assign({ ok: true, config: readScenarioConfig(), root: 'vcsop/deckscript/scenarios/' }, buildScenarioCatalog())); }
@@ -3545,7 +3593,7 @@ const server = http.createServer((req, res) => {
           account: { id: String(acc.id || '').slice(0, 80), name: String(acc.name || '').slice(0, 120) },
           requestedModel: String(meta.requestedModel || '').slice(0, 120), actualModel: String(meta.model || '').slice(0, 120),
           status: String(meta.status || 'done').slice(0, 40), savedFile: rel, savedChars: content.length, savedAt: new Date().toISOString(),
-          llmRecords: records.map(r => dataRel(r)), stages: Math.max(1, Math.min(64, parseInt(meta.stages, 10) || 1))
+          taskId: String(meta.taskId || '').slice(0, 100), llmRecords: records.map(r => dataRel(r)), stages: Math.max(1, Math.min(64, parseInt(meta.stages, 10) || 1))
         };
         if (run) {
           const prev = run.c && typeof run.c === 'object' ? run.c : {};
@@ -3585,11 +3633,11 @@ const server = http.createServer((req, res) => {
       const type = ['b', 'c', 'llm'].indexOf(u.searchParams.get('type') || '') >= 0 ? u.searchParams.get('type') : '';
       const scenario = String(u.searchParams.get('scenario') || '');
       const q = String(u.searchParams.get('q') || '').trim().toLowerCase();
-      const cStatus = ['none', 'unsaved', 'saved'].indexOf(u.searchParams.get('cStatus') || '') >= 0 ? u.searchParams.get('cStatus') : '';
+      const cStatus = ['none', 'unsaved', 'saved'].concat(CTASK_STATUSES).indexOf(u.searchParams.get('cStatus') || '') >= 0 ? u.searchParams.get('cStatus') : '';
       const range = ['recent5', 'day1', 'week7'].indexOf(u.searchParams.get('range') || '') >= 0 ? u.searchParams.get('range') : 'all';
       const page = Math.max(1, parseInt(u.searchParams.get('page'), 10) || 1);
       const limit = Math.max(1, Math.min(200, parseInt(u.searchParams.get('limit'), 10) || 30));
-      const runs = listRunRecords();
+      const runs = attachDeckCTasks(listRunRecords());
       const scenariosSeen = new Map();
       runs.forEach(r => { const id = String((r.scenario && r.scenario.id) || ''); if (!scenariosSeen.has(id)) scenariosSeen.set(id, String((r.scenario && r.scenario.name) || id)); });
       let items = [];
@@ -3604,7 +3652,7 @@ const server = http.createServer((req, res) => {
             id: r.id, time: Date.parse(r.createdAt) || 0, createdAt: r.createdAt, scenarioId: String((r.scenario && r.scenario.id) || ''), scenarioName: String((r.scenario && r.scenario.name) || ''),
             sourceFirst: srcs[0] || '', sourceCount: srcs.length, sources: srcs, extras: (r.extras || []).length,
             bCount: outs.length, parts, hasAssemble: outs.some(o => o.assemble), bNames: outs.map(o => o.name), bChars: outs.reduce((n, o) => n + (o.chars || 0), 0),
-            ovCount: ov.keys.length, ovLabels: ov.labels, cStatus: runCStatus(r), cFile: (r.c && r.c.savedFile) || '', archived: !!r.archived
+            ovCount: ov.keys.length, ovLabels: ov.labels, cStatus: runCStatus(r), cFile: (r.c && r.c.savedFile) || (r.cTask && r.cTask.savedFile) || '', cTask: r.cTask || null, archived: !!r.archived
           };
         }).filter(x => (!scenario || x.scenarioId === scenario) && (!q || hay(x).indexOf(q) >= 0) && (!cStatus || x.cStatus === cStatus));
         if (type) items = [];
@@ -3616,7 +3664,7 @@ const server = http.createServer((req, res) => {
           const base = { runId: r.id, time: Date.parse(r.createdAt) || 0, scenarioId: String((r.scenario && r.scenario.id) || ''), scenarioName: String((r.scenario && r.scenario.name) || ''), sources: srcs };
           const bDir = path.join(deckHistoryDir('b'), r.id).replace(/\\/g, '/');
           (r.outputs || []).forEach(o => items.push(Object.assign({}, base, { kind: 'b', name: o.name, rel: o.rel, absDir: bDir, chars: o.chars || 0, part: o.part || 0, parts: o.parts || 0, assemble: !!o.assemble, exists: !!o.rel && fs.existsSync(path.join(DATA_ROOT, o.rel)), time: o.writtenAt || base.time })));
-          if (r.c) {
+          if (r.c && (!r.cTask || r.cTask.savedFile)) {
             const saved = !!r.c.savedFile;
             if (saved) knownC.add(String(r.c.savedFile));
             items.push(Object.assign({}, base, { kind: 'c', name: saved ? path.basename(r.c.savedFile) : ((srcs[0] || '未命名').replace(/\.[^.]+$/, '') + '-面向对象内容-（未保存）.md'), rel: r.c.savedFile || '', absDir: path.join(deckHistoryDir('c'), r.id).replace(/\\/g, '/'), saved, chars: r.c.savedChars || 0,
@@ -3660,7 +3708,8 @@ const server = http.createServer((req, res) => {
             if (!st.isFile()) continue;
             let text = ''; try { text = fs.readFileSync(abs, 'utf-8'); } catch (_) { continue; }
             const h = parseLlmRecordHead(text);
-            const run = h.task ? runs.find(r => r.c && (r.c.llmRecords || []).indexOf(dataRel(abs)) >= 0) : null;
+            const relRecord = dataRel(abs);
+            const run = h.task ? runs.find(r => (r.c && (r.c.llmRecords || []).indexOf(relRecord) >= 0) || (r.cTask && (r.cTask.llmRecords || []).indexOf(relRecord) >= 0)) : null;
             items.push({ kind: 'llm', runId: run ? run.id : '', name: n, rel: dataRel(abs), absDir: ldir.replace(/\\/g, '/'), chars: text.length, time: st.mtimeMs, scenarioId: run ? String((run.scenario && run.scenario.id) || '') : '',
               scenarioName: run ? String((run.scenario && run.scenario.name) || '') : '', sources: run ? (run.sources || []).map(s => s.name) : [],
               account: h.account, requestedModel: h.requestedModel, actualModel: h.actualModel, status: h.status, durationSec: h.durationSec, inputChars: h.inputChars, outputChars: h.outputChars, task: h.task });
@@ -3686,8 +3735,9 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/api/deckscript/history/run' && req.method === 'GET') {
     dshGet(() => {
     const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
-    const run = readRunRecord(id);
+    let run = readRunRecord(id);
     if (!run) { const e = new Error('记录不存在：' + id); e.status = 404; throw e; }
+    attachDeckCTasks([run]);
     const ov = runOverrides(run);
     const files = (run.outputs || []).map(o => {
       let content = '', exists = false;
@@ -4108,6 +4158,7 @@ function startServer(customPort, workDir, options) {
   // 数据根准备：安全检测（插件包内/Git 跟踪）→ 可写探测 → 自我忽略 → 只补缺失的内置内容。
   // 失败直接抛错，由宿主展示原因，不会修改已有文件夹。
   prepareDataRoot(WORK_DIR, options);
+  try { deckCTaskStore.markInterrupted(); } catch (e) { logWarn('[DeckScript] 恢复 c 任务记录失败：' + e.message); }
   server.listen(listenPort, '0.0.0.0', () => {
     const addr = server.address();
     const actualPort = addr ? addr.port : listenPort;

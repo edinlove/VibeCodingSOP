@@ -44,9 +44,11 @@ function modelText(it) {
   const req = it.requestedModel || '-', act = it.actualModel || '';
   return req + (act ? ' → ' + act : '');
 }
-function cStatusTag(st) {
+const CTASK_LABELS = { queued: '排队中', running: '生成中', done: '已完成', error: '失败', cancelled: '已取消', interrupted: '已中断' };
+function cStatusTag(st, task) {
   if (st === 'saved') return '<span class="dsh-tag c" title="c 已保存（deckscript/history/c/）">已保存 c</span>';
   if (st === 'unsaved') return '<span class="dsh-tag unsaved" title="c 已生成但还没保存：可在右侧“保存 c.md”写入 deckscript/history/c/">未保存 c</span>';
+  if (CTASK_LABELS[st]) return '<span class="dsh-tag dsl-b-' + esc(st) + '" title="' + esc((task && task.error) || ('实时任务：' + CTASK_LABELS[st]) + '（在② 实时生成中查看）') + '">' + esc(CTASK_LABELS[st]) + '</span>';
   return '<span class="dsh-tag plain" title="这次生成还没有调用大模型生成 c">未生成 c</span>';
 }
 function newTag(it) { return (it && it.time && H.now - it.time < NEW_MS) ? '<span class="dsh-tag new" title="60 秒内的新记录">新</span>' : ''; }
@@ -60,12 +62,12 @@ function rowHtml(it, key) {
   if (H.view === 'runs') {
     const src = it.sourceFirst ? (it.sourceFirst + (it.sourceCount > 1 ? ' 等 ' + it.sourceCount + ' 份' : '')) : '（无源文件）';
     const b = it.parts > 1 ? ('part ' + it.parts + (it.hasAssemble ? ' + 合并' : '')) : (it.bCount ? it.bCount + ' 份' : '0 份');
-    return '<div class="dsh-row' + on + (isNew ? ' is-new' : '') + '" data-key="' + esc(key) + '" title="' + esc((it.scenarioName || '自定义') + '\n源文件：' + src + '\nb 文件 ' + it.bCount + ' 个 · ' + fmtCount(it.bChars) + '\n本次覆盖 ' + it.ovCount + ' 项' + (it.ovCount ? '：' + it.ovLabels.join('、') : '') + '\n记录：' + it.id) + '">' + t +
+    return '<div class="dsh-row' + on + (isNew ? ' is-new' : '') + '" data-key="' + esc(key) + '" title="' + esc((it.scenarioName || '自定义') + '\n源文件：' + src + '\nb 文件 ' + it.bCount + ' 个 · ' + fmtCount(it.bChars) + '\n本次覆盖 ' + it.ovCount + ' 项' + (it.ovCount ? '：' + it.ovLabels.join('、') : '') + '\n记录：' + it.id + (it.cTask ? '\n实时任务：' + (CTASK_LABELS[it.cTask.status] || it.cTask.status) + ' · ' + it.cTask.id + (it.cTask.error ? '\n' + it.cTask.error : '') : '')) + '">' + t +
       '<span class="dsh-tag ' + (it.scenarioId ? 'b' : 'plain') + '">' + esc(it.scenarioName || '自定义') + '</span>' +
       '<span class="dsh-name">' + esc(src) + '</span>' + newTag(it) +
       '<span class="dsh-tag plain" title="b 文件">' + esc(b) + '</span>' +
       '<span class="dsh-sub' + (it.ovCount ? ' is-on' : '') + '" title="本次覆盖（只作用于这次生成）">' + (it.ovCount ? '覆盖 ' + it.ovCount : '无覆盖') + '</span>' +
-      cStatusTag(it.cStatus) + '</div>';
+      cStatusTag(it.cStatus, it.cTask) + '</div>';
   }
   if (H.view === 'files') {
     const isHtml = it.kind === 'c-html';
@@ -174,6 +176,12 @@ function runMetaHtml(run, file) {
   if (file && file.sha256) L.push('sha256：<span class="dsh-hash" title="' + esc(file.sha256) + '">' + esc(String(file.sha256).slice(0, 8)) + '</span>（' + esc(file.rel || '') + '）');
   const c = run.c;
   if (c) L.push('c：' + esc(((c.account && c.account.name) || '-') + ' · ' + modelText({ requestedModel: c.requestedModel, actualModel: c.actualModel }) + ' · ' + (c.savedFile ? '已保存 ' + c.savedFile : '未保存') + (c.stages > 1 ? ' · ' + c.stages + ' 段' : '')));
+  if (run.cTask) {
+    const ct = run.cTask;
+    L.push('实时生成任务：<b>' + esc(CTASK_LABELS[ct.status] || ct.status) + '</b> · ' + esc(ct.id) + (ct.parentTaskId ? '（续跑自 ' + esc(ct.parentTaskId) + '）' : ''));
+    if (ct.error) L.push('任务原因：' + esc(ct.error));
+    if (ct.status !== 'done' || !ct.savedFile) L.push('草稿 / 分段 / 保存请在<b>“实时生成任务”</b>中操作；未完成任务不会写入正式 c 或 Slide 脚本列表。');
+  }
   // 2026-12-28 第 14+15 批（Q1 A / Q7 A）：HTML 单文件（md 是源，HTML 是本地渲染产物）
   if (c && c.html && c.html.file) {
     const ok = H.cHtml && H.cHtml.rel === c.html.rel;
@@ -321,8 +329,10 @@ function updateButtons() {
   $('dshOpenFolder').disabled = !dir;
   $('dshOpenFolder').title = dir ? ('在运行服务的电脑上打开：' + dir) : '没有可用的文件夹';
   $('dshReuse').disabled = !H.run;
-  $('dshSaveC').hidden = !(H.run && H.run.c && !H.run.c.savedFile && H.c && H.view !== 'llm');
+  $('dshSaveC').hidden = !(H.run && !H.run.cTask && H.run.c && !H.run.c.savedFile && H.c && H.view !== 'llm');
   $('dshSaveC').disabled = $('dshSaveC').hidden;
+  const live = $('dshTaskLive');
+  if (live) { live.hidden = !(H.run && H.run.cTask); live.disabled = live.hidden; live.dataset.id = H.run && H.run.cTask ? H.run.cTask.id : ''; }
   // 2026-12-28 第 14+15 批（Q7 A）：已保存 c.md 但没有 HTML 时，显示“生成 HTML”（历史 c 转换）
   const rh = $('dshRenderHtml');
   if (rh) {
@@ -422,6 +432,8 @@ function bind() {
     loadList(true);
   });
   $('dshList').addEventListener('click', e => { const row = e.target.closest && e.target.closest('.dsh-row'); if (!row) return; const it = findItem(row.dataset.key); if (it) openItem(it); });
+  const live = $('dshTaskLive');
+  if (live) live.addEventListener('click', () => { const id = live.dataset.id; if (id) window.dispatchEvent(new CustomEvent('ds:open-live', { detail: { id } })); });
   $('dshPager').addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('.dsh-page'); if (!b || b.classList.contains('is-off')) return;
     const p = parseInt(b.dataset.page, 10) || 1; if (p === H.page) return; H.page = p; loadList();

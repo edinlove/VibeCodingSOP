@@ -268,11 +268,25 @@ class Voice2mdController {
         });
         const send = (ev, obj) => { if (closed) return; try { res.write('event: ' + ev + '\ndata: ' + JSON.stringify(obj) + '\n\n'); } catch (_) { closed = true; } };
         send('remote', { remote: this._remoteView(this._clientInfo(req)), account: { id: acc.id, name: acc.name, type: acc.type, model: acc.settings && acc.settings.model } });
+        const taskId = String(data.taskId || '');
+        const touchTask = patch => { try { if (this.opts.updateCTask) this.opts.updateCTask(taskId, patch); } catch (_) { /* 任务存档失败不影响 SSE */ } };
+        touchTask({ status: 'queued', jobId: '', account: { id: acc.id, name: acc.name }, requestedModel: (acc.settings && acc.settings.model) || '' });
         const job = this.llmJobs.run({
           account: acc, kind: String(data.kind || 'chat').slice(0, 40), messages, maxTokens: data.maxTokens,
           // 2026-12-27（M3）：Prompt / DeckScript 页面“调用大模型生成”时带工具版本（留空由服务端补 readAppVersion）；第 11 批删除目标模型
           toolVersion: data.toolVersion,
-          onEvent: (ev, obj) => { send(ev, obj); if (ev === 'done' || ev === 'error') { clearInterval(ping); setTimeout(() => { if (!closed) { try { res.end(); } catch (_) { /* 忽略 */ } closed = true; } }, 30); } },
+          onEvent: (ev, obj) => {
+            if (ev === 'queued' || ev === 'start') touchTask({ status: ev === 'start' ? 'running' : 'queued', jobId: obj.job ? obj.job.id : undefined });
+            if (ev === 'usage') touchTask({ actualModel: obj.model || undefined, model: obj.model || undefined });
+            if (ev === 'done' || ev === 'error') {
+              if (obj.record) {
+                let prev = []; try { prev = this.opts.getCTask ? this.opts.getCTask(taskId).llmRecords || [] : []; } catch (_) { /* 忽略 */ }
+                touchTask({ llmRecords: prev.concat(obj.record) });
+              }
+              if (ev === 'error') touchTask({ status: obj.status === 'cancelled' || obj.byUser ? 'cancelled' : 'error', reason: obj.byUser ? '用户停止' : '调用失败或超时', error: obj.message || '调用已结束' });
+              send(ev, obj); clearInterval(ping); setTimeout(() => { if (!closed) { try { res.end(); } catch (_) { /* 忽略 */ } closed = true; } }, 30);
+            } else send(ev, obj);
+          },
         });
         jobRef = job;
         if (closed && ['queued', 'running'].includes(job.status)) { try { this.llmJobs.cancel(job.id); } catch (_) { /* 忽略 */ } }

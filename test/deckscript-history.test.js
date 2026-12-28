@@ -4,7 +4,7 @@
 //   /api/llm/chat 调用记录按 kind 分目录（deck-a → historylog/llm、deck-c → deckscript/history/llm、trial → historylog/trial）；
 //   GET /api/deckscript/history（按生成 / 按文件 / 调用记录 + 筛选）、/history/run、/history/c（未保存时从记录“## 响应全文”截取）、
 //   /history/text（只读 history/ 下 .md）、POST /history/archive（移到 backups，不删除）；
-//   Slide 默认目录 = 固定 history/c；前端静态装配（② 生成记录页签、history.js、editor.js、index.js）。
+//   Slide 默认目录 = 固定 history/c；前端静态装配（③ 生成记录页签、history.js、editor.js、index.js）。
 // 全部使用本地 Mock OpenAI 兼容服务，不访问公网。
 'use strict';
 const test = require('node:test');
@@ -134,10 +134,10 @@ test('调用记录按 kind 分目录；deck-c → history/c/<runId>/；未保存
   recC = dirs['deck-c'];
 
   // 保存 c：带 runId + meta → 写进同一 run 的 c 文件夹，回写 run.c
-  const o1 = JSON.parse((await post('/api/deckscript/output', { kind: 'c', runId: run1.id, base: '讲座底稿', content: C_TEXT, meta: { model: 'mock-c-actual', records: [recC], account: { id: A.id, name: A.name }, requestedModel: 'mock-flash', status: 'done', stages: 1 } })).text);
+  const o1 = JSON.parse((await post('/api/deckscript/output', { kind: 'c', runId: run1.id, base: '讲座底稿', name: '同名不覆盖测试.md', content: C_TEXT, meta: { model: 'mock-c-actual', records: [recC], account: { id: A.id, name: A.name }, requestedModel: 'mock-flash', status: 'done', stages: 1 } })).text);
   assert.strictEqual(o1.runId, run1.id, '有 run 记录时复用 runId');
   assert.strictEqual(path.dirname(o1.file.path), path.join(HIST, 'c', run1.id).split(path.sep).join('/'));
-  assert.match(o1.file.name, /^讲座底稿-面向对象内容-\d{8}-\d{6}\.md$/);
+  assert.strictEqual(o1.file.name, '同名不覆盖测试.md');
   assert.ok(fs.readFileSync(path.join(WORK, recC), 'utf8').includes('本记录的输出已保存为：`' + o1.file.rel + '`（面向对象内容脚本 c）'));
   const rj = JSON.parse(fs.readFileSync(path.join(HIST, 'runs', run1.id + '.json'), 'utf8'));
   assert.strictEqual(rj.c.savedFile, o1.file.rel);
@@ -150,7 +150,7 @@ test('调用记录按 kind 分目录；deck-c → history/c/<runId>/；未保存
   const dc = await getJson('/api/deckscript/history/c?id=' + run1.id);
   assert.strictEqual(dc.json.source, 'file');
   assert.strictEqual(dc.json.text, C_TEXT);
-  const o2 = JSON.parse((await post('/api/deckscript/output', { kind: 'c', runId: run1.id, base: '讲座底稿', content: 'c 第二版', meta: { model: 'mock-c-actual' } })).text);
+  const o2 = JSON.parse((await post('/api/deckscript/output', { kind: 'c', runId: run1.id, base: '讲座底稿', name: o1.file.name, content: 'c 第二版', meta: { model: 'mock-c-actual' } })).text);
   assert.match(o2.file.name, /-2\.md$/, '同一文件夹同名不覆盖');
   assert.ok(fs.readFileSync(o1.file.path, 'utf8') === C_TEXT, '旧文件不变');
   assert.strictEqual((await getJson('/api/deckscript/history/c?id=' + run1.id)).json.text, 'c 第二版', '再次保存后读最新的 c（run.c.savedFile 指向 -2）');
@@ -237,20 +237,20 @@ test('移到 backups：记录 + b/c 文件夹 + 调用记录一起移动（不�
   assert.ok(fs.readdirSync(destAbs).length >= 2);
 });
 
-test('前端静态：② 生成记录页签、history.js 三个视图与操作、editor/index 接线、?v=2026122808、package.json 纳入测试', () => {
+test('前端静态：③ 生成记录页签、history.js 三个视图与操作、editor/index 接线、?v=2026122810、package.json 纳入测试', () => {
   const html = R('deckscript.html');
-  // 2026-12-28 用户要求：② 生成记录 在 ③ 面向对象场景库 之前
+  // 2026-12-28 第16批：① 编辑 → ② 实时生成 → ③ 生成记录 → ④ 场景库
   const iTabLib = html.indexOf('id="dsTabLibrary"'), iTabHist = html.indexOf('id="dsTabHistory"'), iPageEd = html.indexOf('id="dsPageEditor"'), iPageHist = html.indexOf('id="dsPageHistory"'), iPageLib = html.indexOf('id="dsPageLibrary"');
-  assert.ok(iTabHist > -1 && iTabLib > iTabHist, '② 生成记录在③ 场景库之前');
+  assert.ok(iTabHist > -1 && iTabLib > iTabHist, '③ 生成记录在④ 场景库之前');
   assert.ok(iPageHist > iPageEd && iPageLib > iPageHist, 'DOM：编辑 → 生成记录 → 场景库');
   assert.ok(iPageHist > iTabHist && html.indexOf('id="dsOpsBar"') > iPageLib, '页签页面在生成按钮行之前');
-  assert.match(html, /id="dsTabHistory"[^>]*>② 生成记录</);
-  assert.match(html, /id="dsTabLibrary"[^>]*>③ 面向对象场景库</);
+  assert.match(html, /id="dsTabHistory"[^>]*>③ 生成记录</);
+  assert.match(html, /id="dsTabLibrary"[^>]*>④ 面向对象场景库</);
   for (const id of ['dshFilters', 'dshType', 'dshScenario', 'dshCStatus', 'dshRange', 'dshSearch', 'dshClear', 'dshCount', 'dshList', 'dshPager', 'dshPreviewName', 'dshCopy', 'dshAsSource', 'dshReuse', 'dshSaveC', 'dshOpenFolder', 'dshArchive', 'dshMeta', 'dshFileTabs', 'dshContent', 'dshToc', 'dshPathRow', 'dshPath']) assert.ok(html.includes('id="' + id + '"'), '#' + id);
-  assert.match(html, /styles\/deckscript\.css\?v=2026122808/);
+  assert.match(html, /styles\/deckscript\.css\?v=2026122810/);
   assert.match(html, /保存到生成记录/);
   assert.match(html, /保存 c\.md 到生成记录/);
-  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122808/, f);
+  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122810/, f);
   assert.ok(!/2026122805/.test(R('deckscript.html') + R('slide.html') + R('voice2md.html')), '旧 ?v= 不再出现');
 
   const h = R('src/pages/deckscript/history.js');

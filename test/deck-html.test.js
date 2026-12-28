@@ -409,14 +409,14 @@ test('前端静态：产物格式下拉 + HTML 选项在 b 预览“调用大模
   assert.ok(css.includes('#dshContent.is-html') && css.includes('.dsh-html-frame') && css.includes('.dsh-html-wrap[data-w="390"] .dsh-html-frame { width: 390px;'));
   const ed = R('src/pages/deckscript/editor.js');
   assert.ok(ed.includes("const CFMT_KEY = 'vcsop.deck.cFormat';") && ed.includes("const HTML_OPT_KEY = 'vcsop.deck.htmlOpt';"));
-  assert.ok(ed.includes('appendNote: C_HTML_NOTE') && ed.includes("format: llm.wantHtml ? 'html' : undefined") && ed.includes('htmlOptions: llm.wantHtml ? (llm.htmlOpt || htmlOptions()) : undefined'));
+  assert.ok(ed.includes('appendNote: C_HTML_NOTE') && ed.includes("format: t.format === 'html' ? 'html' : undefined") && ed.includes('htmlOptions: t.format === \'html\' ? (t.htmlOptions || HTML_OPT_DEFAULT) : undefined'));
   assert.ok(ed.includes('bindHtmlOpt();') && ed.includes('保存 c.md + c.html 到生成记录'));
-  assert.ok(ed.includes('r.html && (r.html.file || r.html.name)'), 'saveLlmC 按 file 或 name 判断 HTML 已生成');
-  assert.ok(ed.includes("saveTextFor(wantHtml ? 'html' : 'md')") && ed.includes("return fmt === 'html' ? '保存 c.md + c.html 到生成记录'"), 'startLlmC 按钮文案按字符串格式');
+  assert.ok(ed.includes('r.html && (r.html.file || r.html.name)'), 'saveLlmTask 按 file 或 name 判断 HTML 已生成');
+  assert.ok(ed.includes('saveTextFor(cFormat())') && ed.includes("return fmt === 'html' ? '保存 c.md + c.html 到生成记录'"), '按钮文案按格式');
   const hj = R('src/pages/deckscript/history.js');
   assert.ok(hj.includes("kind: 'c-html'") && hj.includes('/api/deckscript/history/render-html') && hj.includes('sandbox="allow-scripts"') && hj.includes("'/api/deckscript/history/html?rel='"));
   assert.ok(hj.includes("'vcsop.deck.htmlPreviewW'") && hj.includes('HTML：未生成'));
   const pkg = JSON.parse(R('package.json'));
   assert.ok(pkg.scripts.test.includes('test/deck-html.test.js'), 'package.json 纳入测试');
-  for (const f of ['deckscript.html', 'slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122808/, f);
+  for (const f of ['deckscript.html', 'slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122810/, f);
 });

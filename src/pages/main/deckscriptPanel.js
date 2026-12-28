@@ -9,14 +9,41 @@ import { registerPanel } from './panelRegistry.js';
 const OVERLAY = 'deckscriptOverlay';
 const FRAME = 'deckscriptIframe';
 function $(id) { return document.getElementById(id); }
+let frameReady = false;
+let closing = false;
+function forceHideDeckScriptPage() {
+  closing = false;
+  const overlay = $(OVERLAY);
+  if (overlay) overlay.style.display = 'none';
+}
 export function showDeckScriptPage() {
   const overlay = $(OVERLAY);
   if (!overlay) return;
   closeAllPanels();
+  closing = false;
   ensureIframeLoaded(FRAME);
   overlay.style.display = 'flex';
 }
 export function hideDeckScriptPage() {
+  // 2026-12-28 第16批：活动 c 任务由子页确认；取消则保持浮层显示、生成继续。
+  if (closing) return;
+  if (frameReady) {
+    const frame = $(FRAME);
+    if (frame && frame.contentWindow) {
+      closing = true;
+      frame.contentWindow.postMessage({ type: 'DECKSCRIPT_REQUEST_CLOSE' }, window.location.origin);
+      return;
+    }
+  }
+  forceHideDeckScriptPage();
+}
+function onIframeMessage(event) {
+  const frame = $(FRAME);
+  if (!frame || !frame.contentWindow || event.source !== frame.contentWindow || !event.data || !event.data.type) return;
+  if (event.data.type === 'DECKSCRIPT_READY') { frameReady = true; return; }
+  if (event.data.type === 'DECKSCRIPT_CLOSE') forceHideDeckScriptPage();
+}
+function hideDirect() {
   const overlay = $(OVERLAY);
   if (overlay) overlay.style.display = 'none';
 }
@@ -37,7 +64,7 @@ export function init() {
     const t = e.target;
     if (!t || !t.closest) return;
     // 点击左侧工具栏其他按钮时先收起（避免新面板被浮层遮挡）；本按钮“打开”由 panelLazy.js 委托
-    if (t.closest('.left-toolbar .toolbar-btn') && !t.closest('#deckScriptBtn') && isDeckScriptPageOpen()) hideDeckScriptPage();
+    if (t.closest('.left-toolbar .toolbar-btn') && !t.closest('#deckScriptBtn') && isDeckScriptPageOpen() && !closing) hideDeckScriptPage();
   }, true);
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !isDeckScriptPageOpen()) return;
@@ -51,11 +78,7 @@ export function init() {
     hideDeckScriptPage();
   }, true);
 
-  window.addEventListener('message', event => {
-    const frame = $(FRAME);
-    if (!frame || !frame.contentWindow || event.source !== frame.contentWindow || !event.data || !event.data.type) return;
-    if (event.data.type === 'DECKSCRIPT_CLOSE') hideDeckScriptPage();
-  });
+  window.addEventListener('message', onIframeMessage);
   registerPanel('deckscript', { show: showDeckScriptPage, hide: hideDeckScriptPage, isOpen: isDeckScriptPageOpen });
 }
 init();

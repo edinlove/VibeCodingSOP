@@ -97,9 +97,9 @@ test('deckScript 生成器：诊断（未选源、引用模式、超长拆分与
   const pku = G.buildPrompt({ scenario: SRC_SCEN, sources: [{ name: 'a.md', mode: 'embed', text: '# x', ext: '.md' }], options: { stamp: 's5', toolFormat: 'pku' } });
   assert.match(pku.files[0].content, /pku_ppt_try/);
 });
-test('deckScript 生成器：内置 9 个场景字段完整且无语言/语气/页数', () => {
+test('deckScript 生成器：内置 10 个场景字段完整且无语言/语气/页数', () => {
   const files = fs.readdirSync(path.join(ROOT, 'seeds', 'deckscript', 'scenarios')).filter(f => f.endsWith('.json'));
-  assert.strictEqual(files.length, 9);
+  assert.strictEqual(files.length, 10);
   for (const f of files) {
     const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds', 'deckscript', 'scenarios', f), 'utf8'));
     const sc = G.normalizeScenario(raw);
@@ -142,7 +142,7 @@ test('deckScript 场景库：内置补齐、来源推断、配置默认值', asy
   assert.ok(seed.files['deckscript/scenarios/project-progress.json'], 'seed.json 记录内置场景校验值');
   const r = await getJson('/api/deckscript/scenarios');
   assert.strictEqual(r.status, 200);
-  assert.strictEqual(r.json.scenarios.length, 9);
+  assert.strictEqual(r.json.scenarios.length, 10);
   assert.ok(r.json.scenarios.every(s => s.source === 'builtin' && s.seedAvailable));
   assert.strictEqual(r.json.config.groups.length, 3);
   assert.deepStrictEqual(r.json.config.sources.map(s => s.id), ['builtin', 'builtin-modified', 'custom', 'missing']);

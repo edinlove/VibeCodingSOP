@@ -151,29 +151,35 @@ export async function runStages(opts) {
     let r;
     let jobId = '';
     let cancelSent = false;
-    const onAbort = () => { if (!cancelSent && jobId) { cancelSent = true; cancelJob(jobId); } };
+    let abortRequested = false;
+    const onAbort = () => { abortRequested = true; if (!cancelSent && jobId) { cancelSent = true; cancelJob(jobId); } };
     if (opts.signal) opts.signal.addEventListener('abort', onAbort, { once: true });
+    if (opts.signal && opts.signal.aborted) onAbort();
     try {
       r = await streamChat({
         body: { accountId: opts.accountId || undefined, kind: opts.kind || 'generate', messages, maxTokens: st.maxTokens,
-          toolVersion: opts.toolVersion || undefined },
+          toolVersion: opts.toolVersion || undefined, taskId: opts.taskId || undefined },
         signal: opts.signal,
         onEvent: (ev, d) => {
-          if ((ev === 'queued' || ev === 'start') && d && d.job && d.job.id) jobId = d.job.id;
+          if ((ev === 'queued' || ev === 'start') && d && d.job && d.job.id) {
+            jobId = d.job.id;
+            if (opts.onJob) opts.onJob(d.job, i);
+            if (abortRequested) onAbort();
+          }
           if (ev === 'chunk' && d && d.text) { text += d.text; if (opts.onChunk) opts.onChunk({ index: i, stage: st, text }); }
         },
       });
     } catch (e) {
-      if (opts.signal && opts.signal.aborted) return { results, cancelled: true, failedAt: -1, model };
-      return { results, error: (e && e.message) || String(e), failedAt: i, model };
+      if (opts.signal && opts.signal.aborted) return { results, cancelled: true, failedAt: i, model, partialText: text };
+      return { results, error: (e && e.message) || String(e), failedAt: i, model, partialText: text };
     } finally {
       if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
     }
-    if (r.cancelled) return { results, cancelled: true, failedAt: -1, model };
-    if (r.error) return { results, error: r.error, failedAt: i, model };
+    if (r.cancelled) return { results, cancelled: true, failedAt: i, model, partialText: text };
+    if (r.error) return { results, error: r.error, failedAt: i, model, partialText: text };
     const done = r.done || {};
     const out = String(done.text || text || '');
-    if (!out.trim()) return { results, error: st.title + '：大模型没有返回内容', failedAt: i, model };
+    if (!out.trim()) return { results, error: st.title + '：大模型没有返回内容', failedAt: i, model, partialText: text };
     model = done.model || model;
     results.push({ text: out, model: done.model || '', usage: done.usage || null, record: done.record || '', stage: st.title, omitted: done.omitted || [] });
     if (opts.onStageDone) opts.onStageDone({ index: i, stage: st, text: out, done });
