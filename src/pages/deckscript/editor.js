@@ -692,8 +692,8 @@ let llmStarting = false;
 // ---------- 2026-12-28 第 14+15 批：产物格式（md / html）+ HTML 选项（Q2 A：只放在“调用大模型生成 c”附近，不进工具栏设置） ----------
 const CFMT_KEY = 'vcsop.deck.cFormat';
 const HTML_OPT_KEY = 'vcsop.deck.htmlOpt';
-const HTML_OPT_DEFAULT = { font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed' };
-const HTML_OPT_ENUM = { font: ['embedded', 'system'], margins: ['narrow', 'wide'], theme: ['auto', 'light', 'dark'], appendix: ['collapsed', 'open'] };
+const HTML_OPT_DEFAULT = { font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed', timestamps: 'collapsed' };
+const HTML_OPT_ENUM = { font: ['embedded', 'system'], margins: ['narrow', 'wide'], theme: ['auto', 'light', 'dark'], appendix: ['collapsed', 'open'], timestamps: ['collapsed', 'open', 'hidden'] };
 function readJsonLS(key) { try { const j = JSON.parse(localStorage.getItem(key) || 'null'); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch (_) { return null; } }
 function cFormat() { const el = $('dsCFormat'); return el && el.value === 'html' ? 'html' : 'md'; }
 function htmlOptions() {
@@ -712,9 +712,9 @@ function bindHtmlOpt() {
   sel.addEventListener('change', () => {
     try { localStorage.setItem(CFMT_KEY, cFormat()); } catch (_) { /* 忽略 */ }
     syncCFmt();
-    toast(cFormat() === 'html' ? '产物格式：Markdown + HTML 单文件（保存 c.md 时同时生成同名 .html；思源宋体、小四 16px、窄边距；选项见“HTML 选项”）' : '产物格式：Markdown（Slide 页“输入脚本 c”用）', 5200);
+    toast(cFormat() === 'html' ? '产物格式：Markdown + HTML 单文件（保存 c.md 时同时生成同名 .html；思源宋体、小四 16px、全宽窄边距、时间戳默认折叠；Slide 不显示时间戳）' : '产物格式：Markdown（Slide 页“输入脚本 c”用；Slide 不显示时间戳）', 5200);
   });
-  const form = { dsHtmlFont: 'font', dsHtmlMargins: 'margins', dsHtmlTheme: 'theme', dsHtmlAppendix: 'appendix' };
+  const form = { dsHtmlFont: 'font', dsHtmlMargins: 'margins', dsHtmlTheme: 'theme', dsHtmlAppendix: 'appendix', dsHtmlTimestamps: 'timestamps' };
   const o = htmlOptions();
   Object.keys(form).forEach(id => { const el = $(id); if (el) el.value = o[form[id]]; });
   const save = () => {

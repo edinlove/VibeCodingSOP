@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
 <link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
 <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122802">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122811">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122812">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
@@ -173,8 +173,11 @@
           <label title="内嵌：文件里带思源宋体常用字子集（约 1 MB，安卓 / iPhone 显示一致）；系统：只用系统宋体（文件约几十 KB，安卓可能不是宋体）">字体
             <select id="dsHtmlFont"><option value="embedded">内嵌思源宋体（默认）</option><option value="system">只用系统宋体（小文件）</option></select>
           </label>
-          <label title="默认边距：窄 = 手机 0 外边距 + 10px 内边距；宽 = 20px。阅读时右上角仍可切换">默认边距
-            <select id="dsHtmlMargins"><option value="narrow">窄（默认，手机省空间）</option><option value="wide">宽</option></select>
+          <label title="默认边距：窄 = 全宽自适应、内边距 4–16px；宽 = 居中 820px。阅读时右上角仍可切换">默认边距
+            <select id="dsHtmlMargins"><option value="narrow">窄（默认，全宽自适应）</option><option value="wide">宽</option></select>
+          </label>
+          <label title="折叠：只显示 18px 小图标，点击展开时间范围并切换折叠图标；隐藏只影响 HTML，Markdown 与 Slide 源保留">时间戳
+            <select id="dsHtmlTimestamps"><option value="collapsed">折叠（默认）</option><option value="open">展开</option><option value="hidden">隐藏（仅 HTML）</option></select>
           </label>
           <label title="默认主题：阅读时右上角仍可切换">默认主题
             <select id="dsHtmlTheme"><option value="auto">跟随系统（默认）</option><option value="light">浅色</option><option value="dark">深色</option></select>
@@ -353,6 +356,9 @@
         <label class="fw-edit-field">亮点手法<textarea id="dsEditHighlight" rows="2"></textarea></label>
         <label class="fw-edit-field">讲稿备注<select id="dsEditNotes"><option value="speaker">讲稿备注</option><option value="qa">Q&amp;A 预案</option><option value="none">不写备注（阅读材料）</option></select></label>
         <label class="fw-edit-field ds-field-full">自检清单（每行一条，写进 b 的第 7 节）<textarea id="dsEditChecks" rows="3"></textarea></label>
+        <label class="fw-edit-field ds-field-full" title="只定义输出目录层级，不改变受众、主线或必须包含；留空自动推断。parts 为完整必备部分，pages 可选">输出结构（JSON，可选；notes = 学习笔记 / presentation = 演示）
+          <textarea id="dsEditOutput" rows="5" spellcheck="false" placeholder='留空自动推断；示例：{"mode":"notes","chapterLevel":2,"pageLevel":3,"tocLevel":2,"parts":["正式学习笔记","拓展包","附录、摸底分析"],"finalClosing":false}'></textarea>
+        </label>
       </div>
 <label class="ds-check"><input type="checkbox" id="dsEditEnabled" checked> 启用（停用的场景不出现在脚本编辑的“场景包”列表中）</label>
       <label class="ds-check"><input type="checkbox" id="dsEditFavorite"> 收藏（常用，置顶显示）</label>

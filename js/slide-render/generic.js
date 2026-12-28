@@ -90,7 +90,7 @@
       if (st === 'closing') { closingSlide = sl; continue; }
       out.push([st || 'content', sl]);
     }
-    out.push(['closing', closingSlide || {}]);
+    if (closingSlide) out.push(['closing', closingSlide]);
     return out;
   }
   // opts: { templateId, bodyClass, includeAnimations=true }

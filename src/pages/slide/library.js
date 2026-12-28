@@ -5,6 +5,7 @@
 import { S, $, esc, toast, readJson, postJson, fmtSize, fmtTime, fmtShortTime, genLabel, genTip, templateName, setStatus } from './state.js';
 import { refreshGroupOptions } from './config.js';
 import { openFields } from './fields.js';
+import { openSlidePreview } from './preview.js';
 
 // 2026-12-27（M3 + 卡片图标化，用户：“卡片底部的标签太多太宽，超出卡片边界；尽量用 assets 图标，悬停有 Toast”）：
 // 卡片信息 = “小图标 + 短值”chip（分组 / 模板 / 标签 / 来源 / 页数 / 修改 / 生成 / 最后修改 / 来源模型 / 提示 / sha256 / zip / id），
@@ -229,7 +230,7 @@ function cardHtml(c) {
     + '<div class="sl-card-meta">' + info.join('') + '</div>'
     + '<div class="sl-card-flags">' + flags.join('') + '</div>'
     + '<div class="sl-card-actions">'
-    + actBtn('preview', IC.preview, '预览', '在新标签页打开交付物（/slides/' + c.id + '/index.html）')
+    + actBtn('preview', IC.preview, '预览', '页内预览：左缩略图、右当前页，支持全屏 / 还原；也可在新标签页打开（/slides/' + c.id + '/index.html）')
     + actBtn('fields', IC.fields, '字段编辑', '按字段编辑：标题 / 要点 / 数据 / 对比 / 时间线 / 备注 / 版式\n保存后服务端重建 deck，旧版备份到 backups/slides/（id 不变）')
     + actBtn('edit', IC.edit, '编辑', '打开交付物并展开“字段修改”（只改文字）\n保存到 data/edits.json，任何浏览器打开都生效')
     + actBtn('meta', IC.meta, '分组/标签', '设置分组 / 标签\n写入交付物 manifest.json，原 manifest 备份到 backups/slides/')
@@ -290,7 +291,7 @@ async function onCardClick(e) {
   if (act === 'meta') { S.metaEditId = id; renderLibrary(); const inp = document.querySelector('.sl-meta-form[data-id="' + id + '"] #slMetaTags'); if (inp) { try { inp.focus({ preventScroll: true }); } catch (_) { inp.focus(); } } return; }
   if (act === 'meta-cancel') { S.metaEditId = ''; renderLibrary(); return; }
   if (act === 'meta-save') { await saveMeta(card); return; }
-  if (act === 'preview') { window.open(url, '_blank', 'noopener'); return; }
+  if (act === 'preview') { const cardData = S.cards.find(c => c.id === id); openSlidePreview(url, cardData && cardData.title || id, cardData && cardData.pages || 1); return; }
   if (S.metaEditId) { S.metaEditId = ''; }
   if (act === 'fields') { openFields(id); return; }
   if (act === 'edit') { window.open(url + '?edit=1', '_blank', 'noopener'); return; }

@@ -174,7 +174,7 @@ test('M3 页面静态：SlideLibrary 卡片图标 chip + data-sl-tip + 悬停委
   assert.match(css, /\.fw-btn\.is-icon img \{ width: 14px; height: 14px;/);
   assert.match(css, /\.sl-container \.fw-btn \{ background: #2f2f2f;/, '白色线框图标需要深色按钮底');
   assert.match(css, /#toastMsg \{ white-space: pre-line;/, '多行 Toast');
-  assert.match(read('slide.html'), /styles\/slide\.css\?v=2026122706/);
+  assert.match(read('slide.html'), /styles\/slide\.css\?v=2026122812/);
   const cfg = read('src/pages/slide/config.js');
   assert.match(cfg, /genLabel\(g\)/);
   assert.match(cfg, /if \(S\.parse && S\.parse\.generation\) body\.generation = S\.parse\.generation;/);

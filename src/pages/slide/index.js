@@ -8,6 +8,7 @@ import { initConfig, loadTemplates, renderDiagnostics, renderStructure } from '.
 import { initLibrary, loadLibrary, renderLibrary } from './library.js';
 import { initFields, isFieldsOpen, closeFields } from './fields.js';
 import { initFolds as initSectionFolds, sectionFolds } from './folds.js';
+import { initSlidePreview, openSlidePreview, isSlidePreviewOpen, closeSlidePreview } from './preview.js';
 
 // 2026-12-27 第 7 轮 Bug 3：页签①三个模块加折叠/展开（同 Prompt 页样式）；
 // 第 8 轮批次 2 之前改为手风琴（folds.js：同一时间只展开一个，标题栏始终可见，参考 Prompt → Optimization）。
@@ -31,6 +32,7 @@ function closePage() {
 }
 function onKeydown(e) {
   if (e.key !== 'Escape') return;
+  if (isSlidePreviewOpen()) { e.preventDefault(); e.stopPropagation(); closeSlidePreview(); return; }
   if (isBrowserOpen()) { e.preventDefault(); e.stopPropagation(); hideBrowser(); return; }
   // 2026-12-27 第 7 批（C-4 C）：字段编辑抽屉打开时，Esc 只关抽屉（有未保存修改需再按一次），不退出 Slide 浮层
   if (isFieldsOpen()) { e.preventDefault(); e.stopPropagation(); closeFields(); return; }
@@ -62,20 +64,21 @@ function init() {
     // 生成后：在状态行给出预览入口（不强制新开标签页，避免弹窗拦截）
     let a = $('slPreviewLink');
     if (!a) {
-      a = document.createElement('a');
+      a = document.createElement('button');
+      a.type = 'button';
       a.id = 'slPreviewLink';
       a.className = 'ds-btn sl-preview-link';
-      a.target = '_blank'; a.rel = 'noopener';
-      a.textContent = '在新标签页预览';
-      a.addEventListener('click', ev => { if (!a.href) { ev.preventDefault(); toast('还没有生成的交付物'); } });
+      a.textContent = '页内预览';
+      a.addEventListener('click', () => { if (!a.dataset.url) { toast('还没有生成的交付物'); return; } const card = S.cards.find(c => c.id === S.lastGeneratedId); openSlidePreview(a.dataset.url, card && card.title || 'Slide 交付物', card && card.pages || 1); });
       $('slStatus').appendChild(a);
     }
-    a.href = url;
-    a.title = '打开刚生成的交付物：' + url;
+    a.dataset.url = url;
+    a.title = '页内预览刚生成的交付物：' + url;
     loadLibrary().then(() => showTab('library'));
   } });
   initLibrary();
   initFields();
+  initSlidePreview();
   S.reloadLibrary = loadLibrary;
   initBrowser();
   refreshAll();

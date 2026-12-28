@@ -119,5 +119,18 @@
     "附录中的覆盖清单、归正预案、存疑清单和覆盖率自检是否完整且没有重复劳动？自检表是否按知识点 → 归入章节 → 状态（可完整整理／仅大意／存疑待核）三态填写？",
     "无逐字稿、不可辨内容或超长输入是否按契约处理，没有编造或静默截断？"
   ],
-  "updatedAt": ""
+  "updatedAt": "",
+  "output": {
+    "schema": "vcsop-deckscript-output/1",
+    "mode": "notes",
+    "chapterLevel": 2,
+    "pageLevel": 3,
+    "tocLevel": 2,
+    "parts": [
+      "正式学习笔记",
+      "拓展包",
+      "附录、摸底分析"
+    ],
+    "finalClosing": false
+  }
 }

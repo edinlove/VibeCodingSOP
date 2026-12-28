@@ -118,7 +118,7 @@ function functionSource(src, name) {
 test('前端编辑弹窗：逐行原文收集、差异 patch 只有描述；不 trim、不按标点拆列表', () => {
   const src = read('src/pages/deckscript/library.js');
   const values = new Map();
-  for (const k of ['Name', 'Id', 'Desc', 'Roles', 'Goal', 'Outcome', 'MustInclude', 'MustExclude']) values.set('dsEdit' + k, '');
+  for (const k of ['Name', 'Id', 'Desc', 'Roles', 'Goal', 'Outcome', 'MustInclude', 'MustExclude', 'Output']) values.set('dsEdit' + k, '');
   values.set('dsEditId', fixture.id); values.set('dsEditName', fixture.name);
   values.set('dsEditDesc', '  ' + fixture.description + '  '); values.set('dsEditRoles', fixture.audience.roles);
   values.set('dsEditGoal', fixture.purpose.goal); values.set('dsEditOutcome', fixture.purpose.outcome);

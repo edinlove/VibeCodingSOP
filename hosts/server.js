@@ -1100,6 +1100,14 @@ function validateScenarioPatch(raw) {
     if (!Array.isArray(obj[k]) || obj[k].some(x => typeof x !== 'string')) fail('场景列表 ' + k + ' 必须是逐行文本');
   }
   for (const k of ['favorite', 'enabled']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') fail('场景字段 ' + k + ' 必须是布尔值');
+  if (raw.output !== undefined) {
+    const out = raw.output;
+    if (!out || typeof out !== 'object' || Array.isArray(out)) fail('场景输出结构必须是 JSON 对象');
+    if (out.mode !== undefined && out.mode !== 'notes' && out.mode !== 'presentation') fail('输出结构 mode 只能是 notes / presentation');
+    for (const k of ['chapterLevel', 'pageLevel', 'tocLevel']) if (out[k] !== undefined && ![2, 3, 4, 5, 6].includes(out[k])) fail('输出结构 ' + k + ' 只能是 2–6');
+    if (out.finalClosing !== undefined && typeof out.finalClosing !== 'boolean') fail('输出结构 finalClosing 必须是布尔值');
+    if (out.parts !== undefined && (!Array.isArray(out.parts) || out.parts.some(p => (typeof p === 'string' ? !p.trim() : (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.title !== 'string' || !p.title.trim() || (p.pages !== undefined && (!Array.isArray(p.pages) || p.pages.some(x => typeof x !== 'string')))))))) fail('输出结构 parts 必须是标题列表，或含 title / pages 的对象列表');
+  }
 }
 function saveScenario(raw, opts) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { const e = new Error('场景格式错误'); e.status = 400; throw e; }
@@ -1114,7 +1122,7 @@ function saveScenario(raw, opts) {
   }
   // 缺失字段才用默认值；已有文件中的未知字段 / 用户原值优先，不执行 normalizeScenario 的整份重写。
   const data = Object.assign({}, DeckScriptGen.normalizeScenario(raw), oldRaw || {});
-  for (const k of ['name', 'group', 'tags', 'description', 'enabled', 'favorite', 'audience', 'purpose', 'questions', 'narrative', 'focus', 'condense', 'omit', 'keep', 'mustInclude', 'mustExclude', 'evidence', 'highlight', 'notes', 'depth', 'checks']) {
+  for (const k of ['name', 'group', 'tags', 'description', 'enabled', 'favorite', 'audience', 'purpose', 'questions', 'narrative', 'focus', 'condense', 'omit', 'keep', 'mustInclude', 'mustExclude', 'evidence', 'highlight', 'notes', 'depth', 'checks', 'output']) {
     if (raw[k] !== undefined) data[k] = raw[k];
   }
   for (const [k, keys] of [['audience', ['roles', 'concerns']], ['purpose', ['goal', 'outcome']]]) {
@@ -3924,9 +3932,10 @@ const server = http.createServer((req, res) => {
     // 2026-12-27 第 9 批（D-2）：DeckScript 页“调用大模型生成 c”在保存前用 Slide 解析器诊断（只提示，不阻断）。
     // 传 {text} 时直接解析文本（不落盘）；传 {dir, rel} 时读取文件（原用法）。
     readBodyJson(req, res, 8 * 1024 * 1024, data => {
+      const parseOpts = { tocLevel: Number(data.tocLevel) === 3 ? 3 : 2 };
       const r = typeof data.text === 'string'
-        ? SlideStore.parseText(data.text, { name: String(data.name || '（未保存）').slice(0, 200) })
-        : SlideStore.parseScript(data.dir, data.rel, {});
+        ? SlideStore.parseText(data.text, Object.assign({ name: String(data.name || '（未保存）').slice(0, 200) }, parseOpts))
+        : SlideStore.parseScript(data.dir, data.rel, parseOpts);
       // 2026-12-27（M3）：generation = c 文末“附录 D：生成信息”的指定模型 / 实际模型 / 生成日期 / VCSOP 版本
       sendJson(res, { ok: r.ok, diagnostics: r.diagnostics, slide: r.slide, meta: r.meta, stats: r.stats, source: r.source, generation: r.generation || null });
     });

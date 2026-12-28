@@ -9,6 +9,15 @@ export function initConfig(opts) { onGenerated = opts && opts.onGenerated; bindF
 
 function bindForm() {
   $('slTemplate').addEventListener('change', () => { S.templateId = $('slTemplate').value; savePrefs(); renderTemplateInfo(); updateStats(); });
+  $('slTocLevel').addEventListener('change', () => {
+    if (S.edited) {
+      if (!window.confirm('已编辑幻灯片 JSON。切换目录层级会按 c 重新解析并覆盖这些编辑，继续？')) { $('slTocLevel').value = currentTocLevel(); return; }
+      S.edited = null;
+      if (S.jsonOpen) resetJson();
+    }
+    savePrefs();
+    if (S.selected) parseSelected();
+  });
   ['slTitle', 'slAuthor', 'slOrg', 'slDate', 'slPkuSubtitle', 'slPkuMotto'].forEach(id => $(id).addEventListener('input', savePrefs));
   // 2026-12-27 第 6 批（C-5 B，Q6）：分组 / 标签也记住上次选择（localStorage 只记偏好，数据写入交付物 manifest.json）
   ['slGroup', 'slTags'].forEach(id => $(id).addEventListener('input', savePrefs));
@@ -36,16 +45,18 @@ function restorePrefs() {
   $('slPkuMotto').value = p.motto || '';
   $('slGroup').value = p.group || '';
   $('slTags').value = p.tags || '';
+  $('slTocLevel').value = p.tocLevel === 3 ? '3' : '2';
   if (p.showFooter === false) $('slShowFooter').checked = false;
   if (p.showPageNo === false) $('slShowPageNo').checked = false;
   if (p.showNotes === false) $('slShowNotes').checked = false;
 }
 function savePrefs() {
-  const p = { template: S.templateId, title: $('slTitle').value.trim(), author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
+  const p = { template: S.templateId, tocLevel: currentTocLevel(), title: $('slTitle').value.trim(), author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
     motto: $('slPkuMotto').value.trim(), showFooter: $('slShowFooter').checked, showPageNo: $('slShowPageNo').checked, showNotes: $('slShowNotes').checked,
     group: $('slGroup').value.trim(), tags: $('slTags').value.trim() };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (_) {}
 }
+function currentTocLevel() { return $('slTocLevel').value === '3' ? 3 : 2; }
 // 分组候选（datalist）随 /api/slides 返回的 groups 刷新；已在输入框里的值不受影响
 export function refreshGroupOptions(groups) {
   const dl = $('slGroupList');
@@ -93,14 +104,14 @@ function renderTemplateInfo() {
 function demoOptions() {
   return {
     // 2026-12-27 第 7 轮 Bug 5：题目 / 标题（留空 = 用 c 中 # 后的题目；服务端 slide-deck.js options.title || slide.title）
-    title: $('slTitle').value.trim(),
+    title: $('slTitle').value.trim(), tocLevel: currentTocLevel(),
     author: $('slAuthor').value.trim(), org: $('slOrg').value.trim(), date: $('slDate').value.trim(),
     showFooter: $('slShowFooter').checked, showPageNo: $('slShowPageNo').checked, showNotes: $('slShowNotes').checked,
     motto: $('slPkuMotto').value.trim(), subtitle: $('slPkuSubtitle').value.trim()
   };
 }
 export function hasEdited() { return !!S.edited; }
-export function clearEdited() { S.edited = null; if (S.jsonOpen) resetJson(); else renderStructure(); }
+export function clearEdited() { S.edited = null; if (S.jsonOpen) resetJson(); else if (S.selected) parseSelected(); else renderStructure(); }
 
 export async function onScriptSelected() {
   updateStats();
@@ -112,9 +123,9 @@ async function parseSelected() {
   if (!S.selected) return;
   setStatus('正在解析脚本 c：' + S.selected.name + ' …');
   try {
-    const r = await postJson('/api/slide/parse', { dir: S.selected.abs.replace(/[\\/][^\\/]+$/, ''), rel: S.selected.name });
+    const r = await postJson('/api/slide/parse', { dir: S.selected.abs.replace(/[\\/][^\\/]+$/, ''), rel: S.selected.name, tocLevel: currentTocLevel() });
     S.parse = r;
-    setStatus(r.ok ? '解析完成：' + r.stats.chapters + ' 章 / ' + r.stats.pages + ' 页' : '脚本 c 有阻断问题，不能生成');
+    setStatus(r.ok ? '解析完成：' + (currentTocLevel() === 3 ? '按 H3 内容页' : r.stats.chapters + ' 章') + ' / ' + r.stats.pages + ' 页' : '脚本 c 有阻断问题，不能生成');
     renderDiagnostics();
     renderStructure();
     updateStats();

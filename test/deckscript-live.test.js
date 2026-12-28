@@ -202,6 +202,6 @@ test('实时生成页面：第二页签、操作按钮、任务 CSS、editor 接
   const close = ed.slice(ed.indexOf('export function closeLlmBox()'), ed.indexOf('async function parseForSlide'));
   assert.ok(!/abort\(/.test(close), '收起/预览关闭不能 abort');
   assert.match(R('styles/deckscript.css'), /\.dsl-row/);
-  assert.match(html, /styles\/deckscript\.css\?v=2026122811/);
-  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122811/);
+  assert.match(html, /styles\/deckscript\.css\?v=2026122812/);
+  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122812/);
 });

@@ -8,8 +8,8 @@
 <link rel="stylesheet" href="styles/prompt-library.css?v=2026122701">
 <link rel="stylesheet" href="styles/frameworks.css?v=2026122701">
 <link rel="stylesheet" href="styles/prompt-optimization.css?v=2026122802">
-<link rel="stylesheet" href="styles/deckscript.css?v=2026122811">
-<link rel="stylesheet" href="styles/slide.css?v=2026122706">
+<link rel="stylesheet" href="styles/deckscript.css?v=2026122812">
+<link rel="stylesheet" href="styles/slide.css?v=2026122812">
 <link rel="stylesheet" href="styles/scrollbars.css?v=2026122701">
 </head>
 <body>
@@ -75,6 +75,9 @@
             </span>
           </label>
           <label class="ds-field ds-field-full">题目 / 标题<input type="text" id="slTitle" autocomplete="off" maxlength="120" placeholder="留空 = 使用脚本 c 中 # 后的题目"></label>
+          <label class="ds-field" title="H2：按 c 的二级标题编目录（默认）；H3：学习笔记等按三级内容页编目录，正文仍按真实 H2 章归属；没有 H3 时按 H2。修改后重新解析 c，已编辑 JSON 不自动覆盖">目录标题层级
+            <select id="slTocLevel"><option value="2">H2 章节（默认）</option><option value="3">H3 内容页（学习笔记）</option></select>
+          </label>
           <!-- 2026-12-27 第 6 批（C-5 B，Q6）：生成时可选分组 / 标签，写入交付物 manifest.json（只改本交付物，不改脚本 c） -->
           <label class="ds-field" title="写入交付物 manifest.json；可在 SlideLibrary 左栏新建分组"><span class="sl-meta-label">分组 <span class="sl-meta-help" title="SlideLibrary 左栏“分组”里可新建、重命名、删除分组">?</span></span><input type="text" id="slGroup" list="slGroupList" autocomplete="off" maxlength="40" placeholder="可空，如 论文答辩"></label>
           <datalist id="slGroupList"></datalist>
@@ -134,6 +137,26 @@
     </div>
     <div class="sl-library" id="slLibrary"><div class="empty-state">正在加载交付物…</div></div>
     </div>
+    </div>
+  </div>
+
+  <!-- 第18批：只读页内预览，左侧真实模板缩略图，右侧主画布；iframe 关闭即释放。 -->
+  <div class="sl-preview-modal" id="slPreviewModal" hidden role="dialog" aria-modal="true" aria-labelledby="slPreviewTitle">
+    <div class="sl-preview-dialog">
+      <div class="sl-preview-head">
+        <b id="slPreviewTitle">Slide 预览</b>
+        <span class="ds-muted" id="slPreviewPage">1 / 1</span>
+        <span class="fw-spacer"></span>
+        <button type="button" class="ds-btn" id="slPreviewPrev" title="上一页">上一页</button>
+        <button type="button" class="ds-btn" id="slPreviewNext" title="下一页">下一页</button>
+        <button type="button" class="ds-btn" id="slPreviewFull" title="全屏 / 还原（F11 或浏览器全屏由系统控制）" aria-pressed="false">全屏</button>
+        <button type="button" class="ds-btn" id="slPreviewExternal" title="在新标签页打开完整交付物（自带缩略图轨道）">新标签页</button>
+        <button type="button" class="settings-close-btn" id="slPreviewClose" title="关闭预览（Esc）" aria-label="关闭预览">&#x2715;</button>
+      </div>
+      <div class="sl-preview-body">
+        <aside class="sl-preview-thumbs" id="slPreviewThumbs" aria-label="页面缩略图"></aside>
+        <div class="sl-preview-main" id="slPreviewMain"></div>
+      </div>
     </div>
   </div>
 

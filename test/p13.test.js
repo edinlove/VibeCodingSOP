@@ -305,7 +305,7 @@ test('2026-12-27 第 8 轮：Slide 页签① 手风琴——编辑 JSON 后三�
   assert.match(css, /\.sl-config-page > \.ds-section\.is-expanded > \.sl-structure-body \{ flex: 1 1 0; min-height: 0; overflow-y: auto; \}/);
   assert.match(css, /#slStructureSection\.is-expanded \.sl-json-edit:not\(\[hidden\]\) textarea \{ flex: 1 1 0; min-height: 100px;/);
   assert.match(css, /:has\(\.sl-json-edit:not\(\[hidden\]\)\) > \.sl-structure-body > \.ds-diagnostics \{ max-height: min\(200px, 22vh\);/);
-  assert.match(read('slide.html'), /styles\/slide\.css\?v=2026122706/, '第 7 批（C-4 C）改 slide.css → ?v=2026122706');
+  assert.match(read('slide.html'), /styles\/slide\.css\?v=2026122812/, '第18批新增页内预览 → ?v=2026122812');
 });
 test('Bug 5：Slide 演示配置有“题目/标题”，写入 options.title（服务端 title: options.title || slide.title）', () => {
   const html = read('slide.html');
@@ -314,7 +314,7 @@ test('Bug 5：Slide 演示配置有“题目/标题”，写入 options.title（
   assert.match(html.slice(at - 200, at + 100), /题目\s*\/\s*标题/);
   const cfg = read('src/pages/slide/config.js');
   assert.match(cfg, /slTitle/);
-  assert.match(cfg, /const p = \{ template: S\.templateId, title: \$\(\s*'slTitle'\s*\)\.value\.trim\(\)/, '偏好保存带 title');
+  assert.match(cfg, /const p = \{ template: S\.templateId, tocLevel: currentTocLevel\(\), title: \$\(\s*'slTitle'\s*\)\.value\.trim\(\)/, '偏好保存带 title 和 tocLevel');
   assert.match(cfg, /title: \$\(\s*'slTitle'\s*\)\.value\.trim\(\),/, '演示选项带 title');
   assert.match(cfg, /\$\('slTitle'\)\.value = p\.title \|\| ''/, '恢复偏好');
   assert.match(read('js/slide-deck.js'), /title:\s*options\.title\s*\|\|\s*slide\.title/);
@@ -359,7 +359,7 @@ test('批次1 ②：DeckScript 页签① 分为 #dsTop（工作目录+配置）�
   assert.match(css, /#dsPageEditor:has\(> \.ds-preview\.is-expanded:not\(\[hidden\]\)\) > #dsTop \{ flex: 1 1 0; \}/, '预览展开时上半区与预览 1:1（2026-12-27 第 9 批后 Q11-4）');
   assert.match(css, /\.opt-footer\.ds-footer \{[^}]*position: fixed/, '状态行与生成按钮固定在底部');
   assert.match(css, /\.ds-preview-head \.settings-close-btn \{/, 'settings-close-btn 样式');
-  assert.match(html, /styles\/deckscript\.css\?v=2026122811/, 'deckscript.css 改后 ?v= 已更新');
+  assert.match(html, /styles\/deckscript\.css\?v=2026122812/, 'deckscript.css 改后 ?v= 已更新');
 });
 test('批次1 ②：renderPreview 不再 scrollIntoView；展开/折叠/关闭/标题行点击/Esc 行为同 Optimization', () => {
   const js = read('src/pages/deckscript/editor.js');

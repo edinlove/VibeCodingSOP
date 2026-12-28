@@ -77,7 +77,7 @@ test('deck-html 渲染：单文件骨架（doctype / viewport-fit / CSP / data-*
   assert.ok(html.includes('font-family:"SHS","Source Han Serif SC"'));
   // 窄边距：手机 0 外边距 + 10px 内边距；宽 = 20px
   assert.ok(html.includes('--pad:10px'));
-  assert.ok(html.includes(':root[data-margin="narrow"] main{max-width:1100px;margin:0 auto}'));
+  assert.ok(html.includes(':root[data-margin="narrow"] main{max-width:none;width:100%;margin:0}') && html.includes('--pad:clamp(4px,1.5vw,16px)'));
   assert.ok(html.includes('--pad:20px') && html.includes(':root[data-margin="wide"] main{max-width:820px'));
   // 章 / 页卡片、待补、元信息、目录
   assert.match(html, /<section class="chapter"><h2 id="c1">第 1 章 背景<\/h2>/);
@@ -158,7 +158,7 @@ test('deck-html XSS：原始 HTML 转义显示；```html 块白名单（去 scri
   ].join('\n');
   const html = DH.renderDeckHtml({ md, options: { font: 'system' } });
   const body = html.slice(html.indexOf('<main>'), html.indexOf('</main>'));
-  assert.ok(!/<script>alert/i.test(html), '没有可执行的脚本');
+  assert.ok(!/<script(?![^>]*type="application\/json")[^>]*>\s*alert/i.test(html), '没有可执行的注入脚本');
   assert.ok(!/<iframe/i.test(html) && !/<svg/i.test(html));
   assert.ok(!/<[a-z][^>]*\son\w+\s*=/i.test(body), '真实标签里没有 on* 事件属性（原始 HTML 中的 onerror= 只是转义后的文本）');
   assert.ok(!/href="javascript/i.test(body));
@@ -204,9 +204,9 @@ test('deck-html 图表块：chart（bar / line / donut）、timeline、compare�
 });
 
 test('deck-html 选项与文件名：normalizeHtmlOptions 只认枚举值（非法回落默认），htmlFileName 同名换 .html', () => {
-  assert.deepStrictEqual(DH.normalizeHtmlOptions(), { font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed' });
-  assert.deepStrictEqual(DH.normalizeHtmlOptions({ font: 'SYSTEM', margins: 'Wide', theme: 'dark', appendix: 'open' }), { font: 'system', margins: 'wide', theme: 'dark', appendix: 'open' });
-  assert.deepStrictEqual(DH.normalizeHtmlOptions({ font: 'x', margins: 1, theme: 'neon', appendix: null }), { font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed' });
+  assert.deepStrictEqual(DH.normalizeHtmlOptions(), { font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed', timestamps: 'collapsed' });
+  assert.deepStrictEqual(DH.normalizeHtmlOptions({ font: 'SYSTEM', margins: 'Wide', theme: 'dark', appendix: 'open' , timestamps: 'collapsed' }), { font: 'system', margins: 'wide', theme: 'dark', appendix: 'open', timestamps: 'collapsed' });
+  assert.deepStrictEqual(DH.normalizeHtmlOptions({ font: 'x', margins: 1, theme: 'neon', appendix: null }), { font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed' , timestamps: 'collapsed' });
   assert.strictEqual(DH.htmlFileName('讲座底稿-面向对象内容-20261228-101010.md'), '讲座底稿-面向对象内容-20261228-101010.html');
   assert.strictEqual(DH.htmlFileName('C:\\x\\y\\a.MD'), 'a.html');
   assert.strictEqual(DH.htmlFileName('a'), 'a.html');
@@ -218,7 +218,7 @@ test('deck-html 选项与文件名：normalizeHtmlOptions 只认枚举值（非�
 test('llmRun：C_HTML_NOTE 说明 5 类图表块；buildCStages(files, {appendNote}) 追加到每段与合并消息，不传时与以前完全一致', () => {
   assert.ok(LR.C_HTML_NOTE.includes('```chart') && LR.C_HTML_NOTE.includes('```timeline') && LR.C_HTML_NOTE.includes('```compare') && LR.C_HTML_NOTE.includes('```flow') && LR.C_HTML_NOTE.includes('```cards'));
   assert.ok(LR.C_HTML_NOTE.includes('不要写 CSS、HTML 页面、脚本或配色'));
-  assert.ok(LR.C_HTML_NOTE.includes('附录 A–D 与 JSON 附录照旧'));
+  assert.ok(LR.C_HTML_NOTE.includes('章节与必备部分必须服从场景') && LR.C_HTML_NOTE.includes('文末仅按要求保留一份生成信息附录 D'));
   const files = [
     { name: 'b-1.md', part: 1, parts: 2, content: '第一份 b' },
     { name: 'b-2.md', part: 2, parts: 2, content: '第二份 b' },
@@ -283,7 +283,7 @@ async function newRun(stamp) {
 
 test('服务端：/api/deckscript/output kind=c format=html → 保存 md + 同名 .html（同一 c 文件夹），回写 run.c.html；同名再保存 md 加 -2', async () => {
   const id = await newRun('20260302-090001');
-  const o = await postJson('/api/deckscript/output', { kind: 'c', runId: id, base: '讲座底稿', content: C_TEXT, format: 'html', htmlOptions: { font: 'system', margins: 'wide', theme: 'dark', appendix: 'open' },
+  const o = await postJson('/api/deckscript/output', { kind: 'c', runId: id, base: '讲座底稿', content: C_TEXT, format: 'html', htmlOptions: { font: 'system', margins: 'wide', theme: 'dark', appendix: 'open', timestamps: 'collapsed' },
     meta: { model: 'mock-c-actual', account: { id: A.id, name: A.name }, requestedModel: 'mock-flash', status: 'done', stages: 1 } });
   assert.strictEqual(o.status, 200);
   const j = o.json;
@@ -314,7 +314,8 @@ test('服务端：/api/deckscript/output kind=c format=html → 保存 md + 同�
   assert.strictEqual(rj.c.html.font, 'system');
   assert.ok(Date.parse(rj.c.html.createdAt) > 0);
   // 不带 format 再保存一次（例如生成记录里“保存 c.md”）：md 加 -2，不覆盖
-  const o2 = await postJson('/api/deckscript/output', { kind: 'c', runId: id, base: '讲座底稿', content: C_TEXT });
+  // 显式同 name 才稳定覆盖命名分支；不能依赖两次 HTTP 调用偶然落在同一秒。
+  const o2 = await postJson('/api/deckscript/output', { kind: 'c', runId: id, name: j.file.name, content: C_TEXT });
   assert.strictEqual(o2.status, 200);
   assert.match(o2.json.file.name, /-2\.md$/);
   assert.strictEqual(o2.json.html, null);
@@ -418,5 +419,5 @@ test('前端静态：产物格式下拉 + HTML 选项在 b 预览“调用大模
   assert.ok(hj.includes("'vcsop.deck.htmlPreviewW'") && hj.includes('HTML：未生成'));
   const pkg = JSON.parse(R('package.json'));
   assert.ok(pkg.scripts.test.includes('test/deck-html.test.js'), 'package.json 纳入测试');
-  for (const f of ['deckscript.html', 'slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122811/, f);
+  for (const f of ['deckscript.html', 'slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122812/, f);
 });

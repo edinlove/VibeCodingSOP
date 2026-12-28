@@ -67,7 +67,9 @@ test('deckScript 生成器：b 文件名、章节、覆盖字段、必须保留�
   const f = r.files[0];
   assert.strictEqual(f.name, '讲座底稿-面向对象-demo-20260101-101010.md');
   assert.match(f.content, /^# 面向对象内容提示词：演示场景$/m);
-  for (const h of ['## 0. 使用说明', '## 2. 受众与目的', '## 3. 全量内容脚本（只读输入）', '### 4.1 主线骨架', '### 4.5 必须保留的信息', '## 5. 改写规则', '## 6. 输出格式（c）', '## 7. 自检清单', '## 附录 A：裁剪说明', '## 附录 B：关键问题与回答要点']) assert.ok(f.content.includes(h), h);
+  for (const h of ['## 0. 使用说明', '## 2. 受众与目的', '## 3. 全量内容脚本（只读输入）', '### 4.1 主线骨架', '### 4.6 必须包含 / 必须排除', '## 5. 改写规则', '## 6. 输出格式（c）', '## 7. 自检清单', '## 附录 D：生成信息（VCSOP 追溯用）']) assert.ok(f.content.includes(h), h);
+  assert.ok(!f.content.includes('## 附录 A：裁剪说明') && !f.content.includes('## 附录 B：关键问题与回答要点'), '技术附录不再强制追加到 c 正文');
+  assert.ok(f.content.includes('冲突时场景优先') && /- 里程碑，风险\s+必须排除：/.test(f.content) && f.content.includes('并在第 7 节逐条自查'), '场景优先且保留整句及逐项自检');
   assert.match(f.content, /受众：项目委员会/);
   assert.match(f.content, /必须包含：\n- 里程碑，风险/);
   assert.match(f.content, /强调延期风险/);
@@ -103,7 +105,11 @@ test('deckScript 生成器：内置 10 个场景字段完整且无语言/语气/
   for (const f of files) {
     const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds', 'deckscript', 'scenarios', f), 'utf8'));
     const sc = G.normalizeScenario(raw);
-    assert.deepStrictEqual(sc, raw, f + ' 已是规范化格式');
+    const { output: normalizedOutput, ...withoutOutput } = sc;
+    const { output: rawOutput, ...rawWithoutOutput } = raw;
+    assert.deepStrictEqual(withoutOutput, rawWithoutOutput, f + ' 内容字段规范化不丢失或改写原文');
+    assert.ok(normalizedOutput && ['notes', 'presentation'].includes(normalizedOutput.mode), f + ' 输出结构已规范化');
+    if (rawOutput) assert.deepStrictEqual(normalizedOutput, rawOutput, f + ' 显式输出结构不截断');
     assert.strictEqual(f, sc.id + '.json');
     for (const k of ['roles']) assert.ok(sc.audience[k], f + ' ' + k);
     assert.ok(sc.audience.concerns.length && sc.purpose.goal && sc.questions.length >= 2, f);

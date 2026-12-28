@@ -154,6 +154,30 @@
   }
 
   // ---------- 场景字段规范化 ----------
+  function normalizeOutput(raw, sc) {
+    const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const infer = () => {
+      const items = sc && Array.isArray(sc.narrative) ? sc.narrative : [];
+      const text = items.slice(0, 8).join('\n');
+      if (!(/正式学习笔记/.test(text) && /拓展包/.test(text) && /附录/.test(text) && /摸底/.test(text))) return { mode: 'presentation', parts: [] };
+      const parts = [];
+      items.forEach(x => {
+        const m = /(?:输出[一二三四五六七八九十\d]+[、：:]|最后输出|最后)\s*(正式学习笔记|拓展包|附录[、，：:]?\s*摸底分析)/.exec(String(x));
+        if (m && !parts.includes(m[1])) parts.push(m[1]);
+      });
+      return { mode: 'notes', parts: parts.length >= 3 ? parts : ['正式学习笔记', '拓展包', '附录、摸底分析'] };
+    };
+    const base = infer();
+    const level = (k, n) => { const v = Number(o[k]); return [2, 3, 4, 5, 6].indexOf(v) >= 0 ? v : n; };
+    const parts = Array.isArray(o.parts) ? o.parts.filter(x => typeof x === 'string' || (x && typeof x === 'object')).map(x => {
+      if (typeof x === 'string') return str(x);
+      return { title: str(x.title), pages: Array.isArray(x.pages) ? x.pages.filter(p => typeof p === 'string').map(str) : [] };
+    }).filter(x => typeof x === 'string' ? !!x : !!x.title) : base.parts;
+    return { schema: 'vcsop-deckscript-output/1', mode: o.mode === 'notes' || o.mode === 'presentation' ? o.mode : base.mode,
+      chapterLevel: level('chapterLevel', 2), pageLevel: level('pageLevel', 3), tocLevel: level('tocLevel', 2),
+      parts, finalClosing: o.finalClosing === true };
+  }
+
   function normalizeScenario(raw) {
     raw = raw && typeof raw === 'object' ? raw : {};
     const aud = raw.audience && typeof raw.audience === 'object' ? raw.audience : {};
@@ -183,6 +207,7 @@
       notes: raw.notes === 'qa' || raw.notes === 'none' ? raw.notes : 'speaker',
       depth: raw.depth === 'concise' || raw.depth === 'detailed' || raw.depth === 'expand' ? raw.depth : 'standard',
       checks: textLines(raw.checks),
+      output: normalizeOutput(raw.output, { narrative: textLines(raw.narrative) }),
       updatedAt: str(raw.updatedAt || '')
     };
   }
@@ -197,14 +222,29 @@
   // ---------- 第 6 节：c 结构规范 ----------
   function cSpec(opts) {
     const lines = [];
-    lines.push('请按下面这个结构写出内容脚本 c（Markdown）。c 要能直接交给幻灯片编译器（如 pku_ppt_try、Marp、Slidev 或阶段 C 编译器）排版。');
+    const output = (opts && opts.output) || normalizeOutput(null, { narrative: [] });
+    const h = n => '#'.repeat(n);
+    const parts = output.parts.map(p => typeof p === 'string' ? p : p.title);
+    const notes = output.mode === 'notes';
+    lines.push('**结构优先级：第 4 节的场景内容策略（含本次覆盖）决定内容、章节、顺序与必备部分；本节的 Markdown 写法只是技术包装。** 冲突时场景优先，不能因固定模板省略、合并或重排场景要求的章节。场景未规定章数时按内容需要组织，不套用固定答辩章。');
+    lines.push('');
+    lines.push('c 要能直接交给 Slide 编译器排版。只按要求保留原文中存在的日期、事实和引用；本节的页面字段格式不新增事实。');
     lines.push('');
     lines.push('```markdown');
     lines.push('# <题目>（面向：<场景名>）');
     lines.push('> 来源：<a 文件名> ｜ 场景：<场景名> ｜ 主线：<一句话>');
     lines.push('');
-    lines.push('## 第 1 章 <章节名>');
-    lines.push('### 1.1 <论断式页标题>');
+    if (notes) {
+      lines.push('## <第一部分标题，必须对应第 4.1 节的完整产出结构>');
+      lines.push('### <该部分下的论断式页标题>');
+      if (parts.length) { lines.push(''); lines.push('本场景固定目录（必须逐项完整输出，不得删去最后一部分）：' + parts.join(' → ')); }
+    } else if (parts.length) {
+      lines.push('## ' + parts.join('\n## '));
+      lines.push('### <该章节下的论断式页标题>');
+    } else {
+      lines.push('## <第 4.1 节规定的章节名>');
+      lines.push('### <该章节下的论断式页标题>');
+    }
     lines.push('- 页类型：封面 / 目录 / 章节扉页 / 内容 / 总结');
     lines.push('- 一句话主旨：<对方记住这一页的一句话>');
     lines.push('- 要点：');
@@ -219,30 +259,25 @@
     lines.push('- 讲稿备注：<口语化，现场讲时；按第 5 节的备注要求>');
     lines.push('- 来源：<a 中的章节 / 小节名>');
     lines.push('');
-    lines.push('## 附录 A：裁剪说明');
-    lines.push('- 展开：<哪些议题被展开>');
-    lines.push('- 压缩：<哪些被压成一句，在哪一页>');
-    lines.push('- 省略：<哪些没出现>');
-    lines.push('');
-    lines.push('## 附录 B：关键问题与回答要点');
-    lines.push('- 问：<关键问题 1>');
-    lines.push('  答：<基于 a 内容的回答要点，2–3 条，标注来源>');
+    if (output.finalClosing) lines.push('## 结尾页：致谢\n- 仅使用场景明确要求的结束语，不添加场景未要求的“谢谢”。');
     lines.push('```');
     lines.push('');
-    lines.push('约束：封面、目录、章节扉页、总结页都算页；每个内容页至少 2 条要点；不要在 c 里写布局名、配色、字号、模板名（这些属于阶段 C）。');
+    lines.push('约束：封面、目录、章节扉页、总结页都算页；不要在 c 里写布局名、配色、字号、模板名（这些属于阶段 C）。' + (notes ? '本次为学习笔记/阅读材料：H2 为第 4.1 节规定的三大产出部分，H3 为该部分的具体内容页；正式学习笔记、拓展包、附录与摸底分析必须齐全。' : 'H2 为场景规定的章，H3 为页；每个内容页至少 2 条要点。'));
+    lines.push('总结/速查/金句/记忆卡片是正文内容页，保留在所属章节，不能改成空泛结尾页。只有场景明确要求结尾页时才添加；没有明确要求就不自动添加结尾页。');
     if (opts && opts.toolFormat === 'pku') {
       lines.push('');
-      lines.push('输出目标工具为 pku_ppt_try 一类“文稿 + 大模型排版”的工具：`#` 只用于题目，`##` 只用于章节（3–6 章），`###` 用于页；每页要点与结构化素材用普通段落或列表写在页下，便于工具把章节映射成幻灯片章节。');
+      lines.push('输出目标工具为 pku_ppt_try 一类工具：`#` 只用于题目，`##` 用于场景规定章节（章数服从场景，不限制 3–6 章），`###` 用于页；不要加入默认答辩目录。');
     }
     if (!opts || opts.jsonAppendix !== false) {
       lines.push('');
-      lines.push('**附录 C：结构化附录（必须输出）**——在 c 末尾加一个 ```json 代码块，内容是：');
+      lines.push('**文末 JSON 附录（必须输出）**——在 c 末尾加一个 ```json 代码块。`chapters` 与正文 H2 顺序完全一致（学习笔记模式下即正式笔记、拓展包、附录与摸底分析），不把正文三级页提升成章：');
       lines.push('');
       lines.push('```json');
       lines.push(JSON.stringify({
         schema: SCRIPT_SCHEMA,
         kind: 'vcsop-audience-script',
         scenario: '<场景 id>',
+        mode: output.mode,
         title: '<题目>',
         chapters: [{ id: 'c1', title: '<章节名>', pages: [{ id: 'p1', role: 'content', title: '<页标题>', keyMessage: '<一句话主旨>', bullets: [{ text: '<标题：正文>', source: '<a 章节>' }], data: [{ label: '', value: '', delta: '', source: '' }], compare: { left: { title: '', points: [] }, right: { title: '', points: [] } }, timeline: [{ when: '', title: '', body: '' }], steps: [''], visualIntent: '', speakerNotes: '', todo: [] }] }],
         questions: [{ q: '<关键问题>', a: ['<回答要点>'] }],
@@ -297,6 +332,7 @@
       checks: listOv('checks', 20, sc.checks),
       durationMin: Math.max(0, Math.min(600, parseInt(ov.durationMin, 10) || 0)) || 0
     };
+    scenario.output = sc.output;
     const addendum = hasOv('addendum') ? textOv('addendum', '') : '';
     const ovKeys = POLICY_KEYS.filter(hasOv);
     if (!sources.length) diagnostics.push({ severity: 'error', code: 'NO_SOURCE', message: '未选择源脚本（a）：请在第 3 节选入全量内容脚本' });
@@ -364,11 +400,12 @@
     L.push('');
     L.push('## 0. 使用说明');
     L.push('');
-    L.push('你是内容改写助手。请把第 3 节的“全量内容脚本 a”改写为一份面向本次场景的内容脚本 c，按第 6 节格式输出。只改写内容，不调用任何工具，不新增事实。');
+    L.push('你是内容改写助手。请把第 3 节的“全量内容脚本 a”改写为面向本次场景的内容脚本 c。**第 4 节场景要求（含本次覆盖）优先，第 6 节只规定技术格式，不得覆盖场景的必备章节、顺序或内容要求。** 第 4.6 节每一条必须包含都必须落实，并在第 7 节逐条自查。不得编造原文不存在的事实；按场景要求的日期等占位信息只能如实标注，不能猜测。');
     L.push(refs.length ? '第 3 节列出了需要以附件提供的源脚本：开始前先阅读附件（' + refs.map(s => s.name).join('、') + '），以附件内容为准。' : '本文件已包含源脚本全文，无需其他附件。');
     if (partCount > 1) {
       L.push('');
       L.push('**分段任务**：这是第 ' + partIdx + ' / ' + partCount + ' 部分（' + partTitle + '）。只改写本部分内容，保留其章节标题与来源；各部分写完后再按合并指令统一页编号、补附录 A/B。');
+      L.push('本段只处理自己负责的部分，不得把场景要求的其他部分删去；合并时必须保留完整的第 4.1 结构。');
     }
     L.push('');
     L.push('## 1. 角色与任务');
@@ -460,12 +497,12 @@
     L.push('');
     L.push('## 6. 输出格式（c）');
     L.push('');
-    L.push(cSpec({ jsonAppendix: options.jsonAppendix !== false, toolFormat: options.toolFormat }));
+    L.push(cSpec({ jsonAppendix: options.jsonAppendix !== false, toolFormat: options.toolFormat, output: scenario.output }));
     L.push('');
     L.push('## 7. 自检清单');
     L.push('');
-    const checks = scenario.checks.slice();
-    const common = ['焦点议题是否都已展开', '默认忽略项是否没有出现', '每个数字是否带单位和来源', '关键问题是否都能在 c 中找到回答', '必须包含项是否都在、必须排除项是否都不在', '文末附录 D 已追加（在 JSON 附录之后），且没有因此删改正文'];
+    const checks = scenario.checks.slice().concat(scenario.mustInclude.map((x, i) => '【必须包含 ' + (i + 1) + '】' + x));
+    const common = ['焦点议题是否都已展开', '默认忽略项是否没有出现', '每个数字是否带单位和来源', '关键问题是否都能在 c 中找到回答', '必须排除项是否都不在', '场景规定的所有章节与正文总结是否完整，JSON chapters 是否与正文 H2 一致', '文末附录 D 已追加（在 JSON 附录之后），且没有因此删改正文'];
     const jsonNote = options.jsonAppendix !== false ? '文末 JSON 附录与正文一致' : '结构符合第 6 节';
     L.push(checks.concat(common, [jsonNote]).map(x => '- [ ] ' + x).join('\n'));
     L.push('');
@@ -504,9 +541,9 @@
     });
     L.push('');
     L.push('合并规则：');
-    L.push('- 按顺序拼接，页编号与章节编号统一连续');
-    L.push('- 目录、封面、总结页只保留一份（取第一部分的开头与最后一部分的结尾）');
-    L.push('- 补一份完整的附录 A 裁剪说明、附录 B 关键问题与回答要点、附录 C JSON 附录');
+    L.push('- 按顺序拼接，页编号与章节编号统一连续，但完整保留场景规定的 H2 结构与顺序（学习笔记模式必须保留正式学习笔记/拓展包/附录摸底三部分）');
+    L.push('- 目录、封面只保留一份；正文总结/速查保留在各自所属章节，不合并、不删除；只有场景显式要求的结尾页才保留');
+    L.push('- 文末只补一份完整 JSON 附录，与正文章节一致；正文总结不可删，结尾页仅按场景显式要求保留');
     L.push('- 文末只保留一份附录 D：合并时列出各片段实际使用的模型；各片段模型不同则逐条列出');
     L.push('- 合并后按原提示词第 7 节自检清单逐条检查');
     L.push('');

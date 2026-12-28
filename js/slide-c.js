@@ -17,9 +17,23 @@
   const MATERIAL_ALIASES = { '数据': 'data', '关键数据': 'data', 'data': 'data', '对比': 'compare', 'compare': 'compare', '时间线': 'timeline', '时间轴': 'timeline', 'timeline': 'timeline', '流程': 'steps', '步骤': 'steps', '过程': 'steps', 'steps': 'steps' };
   const ROLE_MAP = [
     [/^(封面|标题页|cover)$/i, 'cover'], [/^(目录|contents|agenda)$/i, 'contents'],
-    [/^(章节扉页|章节页|章节过渡|过渡页|section|divider)$/i, 'section'], [/^(总结|结尾|结束页|致谢|closing|end)$/i, 'closing'],
+    [/^(章节扉页|章节页|章节过渡|过渡页|section|divider)$/i, 'section'],
+    [/^(总结|小结|summary|overview|金句|速查)(?:$|[\s:：、·—-])/i, 'summary'],
+    [/^(结尾页|结束页|致谢页|结尾|结束|致谢|closing|end)(?:$|[\s:：、·—-])/i, 'closing'],
     [/^(内容|正文|content)$/i, 'content']
   ];
+  // 第18批：Markdown c 保留定位时间戳；Slide 在唯一解析出口去时间戳与按钮。
+  // 只识别时分秒范围，不误删真实年份/日期/ID；保留原句，不删除整段内容。
+  const TIME = '(?:\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\.\\d+)?)';
+  const TIME_RANGE = TIME + '(?:\\s*[–—~～-]\\s*' + TIME + ')?';
+  function stripTimestamps(text) {
+    return s(text).replace(/<button\b[^>]*(?:data-(?:timestamp|time)|class=[\"'][^\"']*(?:ts-|timestamp))[^>]*>[\s\S]*?<\/button>/gi, '')
+      .replace(new RegExp('\\[@?' + TIME_RANGE + '\\]', 'g'), '')
+      .replace(new RegExp('@' + TIME_RANGE, 'g'), '')
+      .replace(new RegExp('[（(]\\s*' + TIME_RANGE + '(?:\\s*(?:，|,)\\s*)?[)）]', 'g'), '')
+      .replace(/[（(]\s*[–—~～-]+\s*[)）]/g, '')
+      .replace(/[（(]\s*[)）]/g, '').replace(/[ \t]{2,}/g, ' ').trim();
+  }
   function s(v) { return v === null || v === undefined ? '' : String(v); }
   function arr(v) { return Array.isArray(v) ? v : []; }
   function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
@@ -253,10 +267,11 @@
     const flush = function () { if (page && chapter) chapter.pages.push(parsePage(page.heading, page.bodyLines, page.line)); page = null; };
     for (let i = 0; i < lines.length; i++) {
       if (scan.fenced[i]) { if (page) page.bodyLines.push(lines[i]); continue; }
-      const line = lines[i];
-      let m = /^(#{1,6})\s+(.*)$/.exec(line);
+      const rawLine = lines[i];
+      let m = /^(#{1,6})\s+(.*)$/.exec(rawLine);
       if (m) {
         const level = m[1].length;
+        m[2] = stripTimestamps(m[2]);
         if (genLines && level <= 2) genLines = null; // 附录 D 内容到下一个一/二级标题为止
         if (level === 1) { flush(); if (chapter) { doc.chapters.push(chapter); chapter = null; } if (!doc.title) doc.title = stripHeadingNo(m[2]); continue; }
         if (level === 2) {
@@ -265,15 +280,18 @@
           chapter = { no: chapterNo, title: trim(m[2]), pages: [] };
           // 2026-12-27 批次 3（③ M2）：c 文末“附录 D：生成信息”是 VCSOP 追溯信息，单独识别为 info，不进“提示”计数
           if (/^附录\s*[DＤ]\s*[:：]?\s*生成信息/.test(trim(m[2]))) { doc.infos.push({ code: 'generation-info', message: '已读取附录 D：生成信息（VCSOP 追溯信息，不进入页面）' }); chapter = null; doc.inAppendix = true; genLines = []; }
-          else if (/^附录/.test(trim(m[2]))) { doc.warnings.push({ code: 'appendix-section', message: '已跳过附录章节：' + trim(m[2]) }); chapter = null; doc.inAppendix = true; } else doc.inAppendix = false;
+          // 第18批：只排除旧版技术附录 A–D；“附录、摸底分析”等场景正文必须保留为真实章节。
+          else if (/^附录\s*[A-DＡ-Ｄ]\s*[:：]/.test(trim(m[2]))) { chapter = null; doc.inAppendix = true; }
+          else doc.inAppendix = false;
           continue;
         }
         if (level === 3) { if (doc.inAppendix || !chapter) continue; flush(); page = { heading: m[2], line: i + 1, bodyLines: [] }; continue; }
-        if (page) page.bodyLines.push(line);
+        if (page) page.bodyLines.push(rawLine);
         continue;
       }
-      if (genLines) { genLines.push(line); continue; }
+      if (genLines) { genLines.push(rawLine); continue; }
       if (doc.inAppendix) continue;
+      const line = stripTimestamps(rawLine);
       if (page) { page.bodyLines.push(line); continue; }
       const q = /^\s*>\s*(.*)$/.exec(line);
       if (q) {
@@ -367,7 +385,7 @@
   function parseSlideScript(text, opts) {
     opts = obj(opts) || {};
     const diagnostics = [];
-    const ext = extractAppendix(text);
+    const ext = extractAppendix(stripTimestamps(text));
     const doc = parseMarkdownC(ext.md);
     (doc.infos || []).forEach(function (w) { diagnostics.push({ level: 'info', code: w.code, message: w.message }); });
     doc.warnings.forEach(function (w) { diagnostics.push({ level: 'hint', code: w.code, message: w.message }); });
@@ -390,16 +408,24 @@
     if (noRole) diagnostics.push({ level: 'hint', code: 'no-role', message: noRole + ' 页没有“页类型/一句话主旨”，按内容页处理' });
     if (noSource) diagnostics.push({ level: 'hint', code: 'data-no-source', message: noSource + ' 条数据缺少来源' });
     if (fewBullets) diagnostics.push({ level: 'hint', code: 'few-bullets', message: fewBullets + ' 个内容页要点少于 2 条' });
-    const slide = SJ.buildSlideJson(doc, { title: opts.title, subtitle: opts.subtitle });
+    const slide = SJ.buildSlideJson(doc, { title: opts.title, subtitle: opts.subtitle, tocLevel: Number(opts.tocLevel) === 3 ? 3 : 2 });
     slide.diagnosticsCount = { blocking: diagnostics.filter(function (d) { return d.level === 'blocking'; }).length, hint: diagnostics.filter(function (d) { return d.level !== 'blocking'; }).length };
     if (opts.questions !== false && arr(doc.questions).length) slide.questions = doc.questions;
     const st = SJ.stats(slide);
+    // 递归清理所有文本（含 JSON 附录、布局素材、讲稿备注与问题），同一出口供全部模板使用。
+    const cleanTree = x => {
+      if (typeof x === 'string') return stripTimestamps(x);
+      if (Array.isArray(x)) return x.map(cleanTree);
+      if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, cleanTree(v)]));
+      return x;
+    };
+    const cleanSlide = cleanTree(slide);
     const roles = {};
     doc.chapters.forEach(function (c) { c.pages.forEach(function (p) { roles[p.role] = (roles[p.role] || 0) + 1; }); });
     return {
       ok: !diagnostics.some(function (d) { return d.level === 'blocking'; }),
       diagnostics: diagnostics,
-      slide: slide,
+      slide: cleanSlide,
       generation: doc.generation || null,
       meta: { title: doc.title, subtitle: doc.subtitle, meta: doc.meta, scenario: trim(ext.appendix && ext.appendix.scenario), chapters: doc.chapters.map(function (c) { return c.title; }), appendix: ext.found, roles: roles, crop: ext.found ? obj(ext.appendix.crop) || null : null, questions: arr(doc.questions).length },
       stats: { chapters: doc.chapters.length, pages: st.pages, contentPages: st.contents, layouts: st.layouts, diversify: slide.diversify.length }
@@ -407,6 +433,7 @@
   }
   module.exports = {
     APPENDIX_SCHEMA: APPENDIX_SCHEMA, parseSlideScript: parseSlideScript, extractAppendix: extractAppendix,
-    parseMarkdownC: parseMarkdownC, mergeAppendix: mergeAppendix, parsePage: parsePage, roleOf: roleOf, clean: clean, parseGenerationInfo: parseGenerationInfo
+    parseMarkdownC: parseMarkdownC, mergeAppendix: mergeAppendix, parsePage: parsePage, roleOf: roleOf, clean: clean, parseGenerationInfo: parseGenerationInfo,
+    stripTimestamps: stripTimestamps
   };
 })();

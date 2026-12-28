@@ -121,7 +121,7 @@
   }
   // 解析 c 文本（页面编辑后的内容也可，便于“重新编译”）
   function parseText(text, source) {
-    const r = SlideC.parseSlideScript(text, {});
+    const r = SlideC.parseSlideScript(text, { tocLevel: Number(source && source.tocLevel) === 3 ? 3 : 2 });
     if (source) r.source = source;
     return r;
   }
@@ -134,7 +134,7 @@
     if (!tpl) throw err('未知模板：' + templateId);
     let slide = input.slide || null, source = input.source || null, parse = null;
     if (!slide) {
-      parse = parseScript(input.dir, input.rel, {});
+      parse = parseScript(input.dir, input.rel, { tocLevel: Number(input.options && input.options.tocLevel) === 3 ? 3 : 2 });
       if (!parse.ok) { const e = err('c 解析失败：' + parse.diagnostics.filter(d => d.level === 'blocking').map(d => d.message).join('；')); e.diagnostics = parse.diagnostics; e.status = 422; throw e; }
       slide = parse.slide;
       source = parse.source;

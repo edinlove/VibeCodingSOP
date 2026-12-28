@@ -22,6 +22,8 @@ export function scenarioEditPatch(sc, before) {
     for (const key of keys) if (JSON.stringify(sc[k][key]) !== JSON.stringify(oldObj[key] === undefined ? (key === 'concerns' ? [] : '') : oldObj[key])) delta[key] = sc[k][key];
     if (Object.keys(delta).length) patch[k] = delta;
   }
+  // 没有编辑结构 JSON 时不能把它当成“删除 output”；留空才显式清除已有结构。
+  if (sc.output !== undefined && JSON.stringify(sc.output) !== JSON.stringify(before && before.output)) patch.output = sc.output;
   return patch;
 }
 const DEPTH_LABEL = {  concise: '精炼', standard: '标准', detailed: '详尽', expand: '拓展' };
@@ -235,6 +237,7 @@ export function openEditor(sc, mode) {
   $('dsEditHighlight').value = (data.highlight || []).join('\n');
   $('dsEditNotes').value = data.notes || 'speaker';
   $('dsEditChecks').value = (data.checks || []).join('\n');
+  $('dsEditOutput').value = data.output ? JSON.stringify(data.output, null, 2) : '';
   $('dsEditEnabled').checked = data.enabled !== false;
   $('dsEditFavorite').checked = data.favorite === true;
   const ro = $('dsEditReadonly');
@@ -267,6 +270,10 @@ function collectEdit() {
     enabled: $('dsEditEnabled').checked, favorite: $('dsEditFavorite').checked
   };
   LIST_FIELDS.forEach(k => { sc[k] = splitLines(g('dsEdit' + k.charAt(0).toUpperCase() + k.slice(1))); });
+  const outputText = g('dsEditOutput');
+  if (typeof outputText === 'string' && outputText.trim()) {
+    try { sc.output = JSON.parse(outputText); } catch (e) { sc.outputInvalid = '输出结构 JSON 格式错误：' + e.message; }
+  } else if (typeof S !== 'undefined' && S.editing && S.editing.data.output) sc.output = null;
   // 第 17 批：所有列表都按“每行一项”读取；逗号/分号属于正文，不能作为分隔符。
   return sc;
 }
@@ -274,6 +281,9 @@ async function saveEdit() {
   if (!S.editing) return;
   const sc = collectEdit();
   const msg = $('dsEditMsg');
+  if (sc.outputInvalid) { msg.textContent = sc.outputInvalid; return; }
+  if (sc.output != null && (!sc.output || typeof sc.output !== 'object' || Array.isArray(sc.output))) { msg.textContent = '输出结构必须是 JSON 对象（留空 = 自动推断）'; return; }
+  delete sc.outputInvalid;
   if (!sc.name) { msg.textContent = '场景名称不能为空'; return; }
   if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(sc.id)) { msg.textContent = 'ID 只能包含小写字母、数字、点、下划线、短横线，且以字母或数字开头'; return; }
   if (!sc.audience.roles) { msg.textContent = '受众不能为空（描述面向谁做这次内容）'; return; }

@@ -54,7 +54,7 @@
       if (stype === 'closing') { closing = slide; continue; }
       planned.push([stype || 'content', slide]);
     }
-    planned.push(['closing', closing || {}]);
+    if (closing) planned.push(['closing', closing]);
     return planned;
   }
   function bulletsOf(slide) { return arr(slide.bullets).filter(function (b) { return typeof b === 'string'; }); }

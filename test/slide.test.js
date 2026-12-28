@@ -83,7 +83,9 @@ test('slide c 解析：示例讲座 3 章 12 页，无阻断，布局覆盖 kpi/
   assert.strictEqual(slides[0].type, 'cover');
   assert.ok(slides.some(s => s.type === 'contents'));
   assert.strictEqual(slides.filter(s => s.type === 'section').length, 3);
-  assert.strictEqual(slides[slides.length - 1].type, 'closing');
+  assert.strictEqual(slides[slides.length - 1].type, 'content');
+  assert.strictEqual(slides[slides.length - 1].summary, true);
+  assert.strictEqual(slides.filter(s => s.type === 'closing').length, 0, '未明确要求结尾页，不自动生成致谢页');
   assert.strictEqual(p.slide.schema, SlideJson.SLIDE_SCHEMA);
   for (const l of ['kpi-grid', 'comparison', 'timeline', 'process-steps', 'two-column', 'bullets']) assert.ok(p.stats.layouts[l], '布局 ' + l);
   const kpi = slides.find(s => s.layout === 'kpi-grid');

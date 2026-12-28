@@ -187,7 +187,7 @@ function plannedSlides(generic) {
     }
     planned.push([stype, slide]);
   }
-  planned.push(['closing', closingSlide || {}]);
+  if (closingSlide) planned.push(['closing', closingSlide]);
   return planned;
 }
 

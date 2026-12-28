@@ -470,7 +470,7 @@ function compile(generic, opts) {
     }
     if (!pyTruthy(get(options, 'logo'))) delete meta.logo;
 
-    const chapterTitles = [];
+    const chapterTitles = pyOr(get(generic, 'sectionTitles'), []).filter(function (x) { return typeof x === 'string' && x; });
     for (const slide of pyOr(get(generic, 'slides', []), [])) {
         if (get(slide, 'type') === 'section') {
             const title = titleOf(slide);
@@ -478,20 +478,24 @@ function compile(generic, opts) {
         }
     }
     let chapters;
-    if (chapterTitles.length >= 3 && chapterTitles.length <= 6) {
+    if (chapterTitles.length && chapterTitles.length <= 12) {
         chapters = chapterTitles.map(function (title) {
             return { title: title, subtitle: '' };
         });
-    } else {
+    } else if (options.useDefaultChapters === true) {
         chapters = deepClone(DEFAULT_CHAPTERS);
+    } else {
+        chapters = [];
     }
     const titleToIdx = new Map(chapters.map(function (c, i) { return [c.title, i]; }));
+    const tocChapters = Number(generic && generic.tocLevel) === 3
+        ? pyOr(pyOr(get(generic, 'contents'), {}).bullets, []).filter(function (x) { return typeof x === 'string'; }).map(function (title) { return { title: title, subtitle: '' }; })
+        : chapters;
 
     const pkuSlides = [];
     let currentChapter = 0;
     let currentSectionTitle = '';
     let hasCover = false;
-    let hasClosing = false;
 
     for (const slide of pyOr(get(generic, 'slides', []), [])) {
         const type = get(slide, 'type');
@@ -514,30 +518,25 @@ function compile(generic, opts) {
             pkuSlides.push({
                 layout: 'closing',
                 title: get(slide, 'title', '感谢您的倾听！'),
-                subtitle: 'THANK YOU FOR LISTENING',
-                message: pyOr(pyOr(get(slide, 'notes'), get(slide, 'speaker_notes')), '感谢导师的悉心指导，感谢各位老师与同学的支持。敬请各位老师批评指正。')
+                subtitle: '',
+                message: [].concat(pyOr(get(slide, 'bullets'), []), [pyOr(get(slide, 'notes'), get(slide, 'speaker_notes'))]).filter(Boolean).join('\n')
             });
-            hasClosing = true;
         } else if (type === 'content') {
             const section = strip(pyOr(pyOr(get(slide, 'section'), currentSectionTitle), ''));
             if (section && titleToIdx.has(section)) {
                 currentChapter = titleToIdx.get(section);
                 currentSectionTitle = section;
             }
-            pkuSlides.push(renderContent(slide, currentChapter, currentSectionTitle));
+            // 章节索引以通用 JSON 的真实目录归属为准；标题匹配只作兼容，不用默认目录兜底。
+            const ci = Number(get(slide, 'chapterIndex'));
+            if (Number.isInteger(ci) && ci >= 0 && ci < chapterTitles.length) currentChapter = ci;
+            else if (section && currentSectionTitle && section !== currentSectionTitle && chapterTitles.indexOf(section) >= 0) currentChapter = chapterTitles.indexOf(section);
+            pkuSlides.push(renderContent(slide, currentChapter, pyOr(chapters[currentChapter] && chapters[currentChapter].title, currentSectionTitle)));
         }
     }
 
     if (!hasCover) pkuSlides.unshift({ layout: 'cover' });
-    if (!hasClosing) {
-        pkuSlides.push({
-            layout: 'closing',
-            title: '感谢您的倾听！',
-            subtitle: 'THANK YOU FOR LISTENING',
-            message: '敬请各位老师批评指正。'
-        });
-    }
-    return { meta: meta, chapters: chapters, slides: pkuSlides };
+    return { meta: meta, chapters: tocChapters, slides: pkuSlides };
 }
 
 function render(generic, opts) {

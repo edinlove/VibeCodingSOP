@@ -16,7 +16,7 @@ const path = require('path');
 
 const RENDERER_VERSION = '1.0.0';
 const FONT_REL = 'assets/fonts/source-han-serif-sc-common.woff2';
-const HTML_OPTIONS_DEFAULT = Object.freeze({ font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed' });
+const HTML_OPTIONS_DEFAULT = Object.freeze({ font: 'embedded', margins: 'narrow', theme: 'auto', appendix: 'collapsed', timestamps: 'collapsed' });
 const APPX_TITLES = { A: '裁剪说明', B: '关键问题与回答要点', C: '结构化附录（JSON）', D: '生成信息（VCSOP 追溯用）' };
 
 // ---------- 基础 ----------
@@ -46,7 +46,40 @@ function fmtTime(v) {
 function normalizeHtmlOptions(o) {
   o = o && typeof o === 'object' ? o : {};
   const pick = (k, list) => { const v = String(o[k] || '').toLowerCase(); return list.indexOf(v) >= 0 ? v : HTML_OPTIONS_DEFAULT[k]; };
-  return { font: pick('font', ['embedded', 'system']), margins: pick('margins', ['narrow', 'wide']), theme: pick('theme', ['auto', 'light', 'dark']), appendix: pick('appendix', ['collapsed', 'open']) };
+  return { font: pick('font', ['embedded', 'system']), margins: pick('margins', ['narrow', 'wide']), theme: pick('theme', ['auto', 'light', 'dark']), appendix: pick('appendix', ['collapsed', 'open']), timestamps: pick('timestamps', ['collapsed', 'open', 'hidden']) };
+}
+
+let _timestampIcons = null;
+function timestampIcons() {
+  if (!_timestampIcons) {
+    const read = n => 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', n)).toString('base64');
+    _timestampIcons = { expand: read('icon-expand-timestamp.png'), collapse: read('icon-collapse-timestamp.png') };
+  }
+  return _timestampIcons;
+}
+function annotateTimestamps(html, mode) {
+  const TIME = '(?:\\d{1,2}:\\d{2}(?::\\d{2})?)';
+  const RANGE = '(?:\\s*[–—~～-]\\s*\\[?' + TIME + '\\]?)?';
+  const re = new RegExp('([（(]\\s*\\[?' + TIME + '\\]?' + RANGE + '\\s*[)）]|\\[' + TIME + '\\]' + RANGE + ')', 'g');
+  const icons = timestampIcons();
+  let inSkip = 0;
+  return String(html).replace(/<[^>]*>|[^<]+/g, part => {
+    if (/^</.test(part)) {
+      if (/^<(pre|code|script|style)\b/i.test(part)) inSkip++;
+      else if (/^<\/(pre|code|script|style)>/i.test(part)) inSkip = Math.max(0, inSkip - 1);
+      return part;
+    }
+    if (inSkip) return part;
+    // 只给真正的分/秒时间戳加开关，不把年份/日期/版本号当时间戳。
+    // 必须保持 marked 输出为已转义的文本片段，不能先 unesc 再回填（会重新启用原始 HTML）。
+    const marked = part.replace(re, (whole, raw) => {
+      if (mode === 'hidden') return '';
+      const original = whole;
+      const btn = '<button type="button" class="dr-ts-btn" data-timestamp="' + esc(original) + '" data-icon-expand="' + icons.expand + '" data-icon-collapse="' + icons.collapse + '" aria-expanded="' + (mode === 'open' ? 'true' : 'false') + '" title="' + (mode === 'open' ? '折叠时间戳' : '展开时间戳') + '"><img alt="" src="' + (mode === 'open' ? icons.collapse : icons.expand) + '"></button>';
+      return '<span class="dr-ts' + (mode === 'open' ? ' is-open' : '') + '"><span class="dr-ts-value">' + esc(raw) + '</span>' + btn + '</span>';
+    });
+    return marked;
+  });
 }
 function htmlFileName(mdName) {
   const n = String(mdName || '未命名.md').split(/[\\/]/).pop() || '未命名.md';
@@ -374,7 +407,7 @@ const CSS = [
   '.dr-tools button{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;min-width:34px;height:30px;padding:0 8px;font:inherit;font-size:13px;cursor:pointer}',
   '.dr-tools button:active{background:var(--soft)}',
   'main{padding:var(--pad) var(--pad) calc(40px + env(safe-area-inset-bottom))}',
-  ':root[data-margin="narrow"] main{max-width:1100px;margin:0 auto}',
+  ':root[data-margin="narrow"]{--pad:clamp(4px,1.5vw,16px)}:root[data-margin="narrow"] main{max-width:none;width:100%;margin:0}',
   ':root[data-margin="wide"]{--pad:20px}:root[data-margin="wide"] main{max-width:820px;margin:0 auto;padding-top:24px}',
   '.dr-hero h1{font-size:1.5em;line-height:1.35;margin:.4em 0 .2em}',
   '.dr-meta{color:var(--muted);font-size:.82em;margin:.2em 0 .6em}',
@@ -422,6 +455,10 @@ const CSS = [
   '.dr-appx>summary::before{content:"▸ ";color:var(--accent)}.dr-appx[open]>summary::before{content:"▾ "}.dr-appx>div{padding:0 12px 8px}',
   '.dr-json{max-height:320px;overflow:auto;background:var(--soft);border-radius:6px;padding:6px 8px;font-size:.78em}',
   '.dr-end{color:var(--muted);font-size:.78em;text-align:center;margin:24px 0 0}',
+  '.dr-ts{display:inline-flex;align-items:center;gap:3px;vertical-align:baseline;line-height:18px;height:18px;max-width:100%;white-space:nowrap;font-size:12px}',
+  '.dr-ts-value{display:none;color:var(--muted);font-size:12px;line-height:18px}.dr-ts.is-open .dr-ts-value{display:inline-block}',
+  '.dr-ts-btn{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;margin:0;border:0;background:transparent;vertical-align:top;cursor:pointer;line-height:18px}',
+  '.dr-ts-btn img{width:18px;height:18px;display:block;object-fit:contain}',
   '#drMask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:29;opacity:0;pointer-events:none;transition:opacity .2s}#drMask.on{opacity:1;pointer-events:auto}',
   '.dr-drawer{position:fixed;top:0;bottom:0;left:0;width:min(78vw,340px);z-index:30;background:var(--card);border-right:1px solid var(--line);transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column}',
   '.dr-drawer.open{transform:none}.dr-drawer h2{position:static;margin:0;padding:12px;font-size:1em;border-bottom:1px solid var(--line)}',
@@ -452,6 +489,7 @@ const READER_JS = [
   'drawer.addEventListener("click",function(e){if(e.target.closest("a")){closeDrawer()}});',
   'var bar=$("#drBar");function prog(){var h=d.scrollHeight-innerHeight;bar.style.width=(h>0?Math.min(100,100*scrollY/h):0)+"%"}',
   'addEventListener("scroll",prog,{passive:true});addEventListener("resize",prog);prog();',
+  'document.addEventListener("click",function(e){var b=e.target.closest(".dr-ts-btn");if(!b)return;var w=b.closest(".dr-ts");var open=w.classList.toggle("is-open");var icons=w.querySelector("img");if(icons)icons.src=open?b.getAttribute("data-icon-collapse"):b.getAttribute("data-icon-expand");b.setAttribute("aria-expanded",String(open));b.title=open?"折叠时间戳":"展开时间戳"});',
   'var links={};[].forEach.call(document.querySelectorAll(".dr-toc a"),function(a){links[a.getAttribute("data-id")]=a});',
   'var heads=[].slice.call(document.querySelectorAll("h2[id],h3[id]")).filter(function(h){return links[h.id]});var last="";',
   'function mark(id){if(id===last)return;last=id;for(var k in links)links[k].classList.toggle("on",k===id)}',
@@ -483,7 +521,7 @@ function renderDeckHtml(input) {
   const src = String(input.md == null ? '' : input.md).replace(/\r\n?/g, '\n');
   const ex = extractAppendices(src);
   const ctx = { toc: [] };
-  const bodyHtml = renderMarkdown(ex.body, ctx);
+  const bodyHtml = annotateTimestamps(renderMarkdown(ex.body, ctx), o.timestamps);
   const appxHtml = ex.appendices.map(a => renderAppendix(a, o)).join('\n');
   const title = String(input.title || meta.title || guessTitle(src) || 'VCSOP 文档').trim();
   const metaLine = [

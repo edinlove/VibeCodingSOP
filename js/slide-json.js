@@ -143,7 +143,8 @@
       notes: trim(p.speakerNotes || p.notes),
       visualIntent: trim(p.visualIntent),
       source: trim(p.source),
-      todo: arr(p.todo).map(trim).filter(Boolean)
+      todo: arr(p.todo).map(trim).filter(Boolean),
+      chapterIndex
     };
     if (data.length) slide.kpis = data.map(function (d) { return { label: d.label, value: d.value, delta: d.delta, status: d.status, source: d.source }; });
     if (compare) slide.compare = compare;
@@ -159,6 +160,7 @@
     opts = obj(opts) || {};
     const sc = obj(script) || {};
     const chapters = arr(sc.chapters).filter(obj);
+    const tocLevel3 = Number(opts.tocLevel) === 3;
     const title = trim(opts.title) || trim(sc.title);
     const subtitle = trim(opts.subtitle) || trim(sc.subtitle);
     const slides = [];
@@ -168,25 +170,31 @@
       const pages = arr(ch.pages).filter(obj);
       let sectionPage = null;
       pages.forEach(function (p, pi) {
-        const role = trim(p.role) || 'content';
+        let role = trim(p.role) || 'content';
+        // 场景正文常用“总结与速查”“小结”作页标题；这些是正文总结，不是自动致谢。
+        if (role === 'content' && !trim(p.roleRaw) && /^(总结|小结|summary|overview|金句|速查)(?:$|[\s:：、·—-]|与|和)/i.test(trim(p.title))) role = 'summary';
         if (role === 'cover') { coverPage = coverPage || p; return; }
         if (role === 'contents') { contentsPage = contentsPage || p; return; }
-        if (role === 'closing') { closingPage = closingPage || p; return; }
+        if (role === 'closing') { closingPage = p; return; }
         if (role === 'section') { sectionPage = sectionPage || p; return; }
         if (!trim(p.title) && !arr(p.bullets).length) return; // 空页跳过
-        slides.push({ chapterIndex: ci, slide: contentSlide(p, ch.title, ci, pi) });
+        const sl = contentSlide(p, ch.title, ci, pi);
+        if (role === 'summary') sl.summary = true; // 正文总结仍留在原章节，不提升成 closing
+        slides.push({ chapterIndex: ci, slide: sl });
       });
       sectionPages[ci] = sectionPage;
     });
     const out = [];
     const coverBullets = coverPage ? arr(coverPage.bullets).map(bulletText).filter(Boolean) : [];
     out.push({ type: 'cover', title: trim(coverPage && coverPage.title) || title, subtitle: subtitle, bullets: coverBullets, notes: trim(coverPage && coverPage.speakerNotes) });
-    const tocItems = contentsPage && arr(contentsPage.bullets).length ? arr(contentsPage.bullets).map(bulletText).filter(Boolean) : chapters.map(function (c) { return trim(c.title); }).filter(Boolean);
+    // 目录必须来自真实标题，不能使用大模型猜测的目录或固定答辩章。
+    const pageToc = chapters.flatMap(function (c) { return arr(c.pages).filter(obj).filter(function (p) { return ['', 'content', 'summary'].indexOf(trim(p.role)) >= 0 && (trim(p.title) || arr(p.bullets).length); }).map(function (p) { return trim(p.title); }); }).filter(Boolean);
+    const tocItems = tocLevel3 && pageToc.length ? pageToc : chapters.map(function (c) { return trim(c.title); }).filter(Boolean);
     if (tocItems.length >= 2) out.push({ type: 'contents', title: trim(contentsPage && contentsPage.title) || '目录', bullets: tocItems, notes: trim(contentsPage && contentsPage.speakerNotes) });
     let lastChapter = -1;
     slides.forEach(function (entry) {
       const ci = entry.chapterIndex;
-      if (ci !== lastChapter) {
+      if (ci !== lastChapter && !tocLevel3) {
         const sp = sectionPages[ci];
         out.push({ type: 'section', title: trim(sp && sp.title) || trim(chapters[ci].title) || ('第 ' + (ci + 1) + ' 章'), bullets: sp ? arr(sp.bullets).map(bulletText).filter(Boolean) : [], notes: trim(sp && sp.speakerNotes) });
         lastChapter = ci;
@@ -194,8 +202,8 @@
       out.push(entry.slide);
     });
     const diversifyChanges = diversify(out);
-    out.push({ type: 'closing', title: trim(closingPage && closingPage.title) || '谢谢', bullets: closingPage ? arr(closingPage.bullets).map(bulletText).filter(Boolean) : [], notes: trim(closingPage && closingPage.speakerNotes) || '' });
-    return { schema: SLIDE_SCHEMA, kind: 'vcsop-slide-json', title: title, subtitle: subtitle, slides: out, diversify: diversifyChanges };
+    if (closingPage) out.push({ type: 'closing', title: trim(closingPage.title) || '致谢', bullets: arr(closingPage.bullets).map(bulletText).filter(Boolean), notes: trim(closingPage.speakerNotes) || '' });
+    return { schema: SLIDE_SCHEMA, kind: 'vcsop-slide-json', title: title, subtitle: subtitle, slides: out, contents: { title: trim(contentsPage && contentsPage.title) || '目录', bullets: tocItems }, mode: trim(sc.mode) || 'presentation', tocLevel: tocLevel3 ? 3 : 2, sectionTitles: chapters.map(function (c) { return trim(c.title); }).filter(Boolean), diversify: diversifyChanges };
   }
   // 校验（配置页编辑 JSON 后、编译前）
   function validateSlideJson(input) {
@@ -205,7 +213,8 @@
     if (o.schema && o.schema !== SLIDE_SCHEMA) errors.push('schema 应为 ' + SLIDE_SCHEMA + '，实际 ' + o.schema);
     const slides = arr(o.slides);
     if (!slides.length) errors.push('slides 为空');
-    const value = { schema: SLIDE_SCHEMA, kind: 'vcsop-slide-json', title: trim(o.title), subtitle: trim(o.subtitle), slides: [] };
+    const value = { schema: SLIDE_SCHEMA, kind: 'vcsop-slide-json', title: trim(o.title), subtitle: trim(o.subtitle), slides: [],
+      mode: o.mode === 'notes' ? 'notes' : 'presentation', tocLevel: Number(o.tocLevel) === 3 ? 3 : 2, sectionTitles: arr(o.sectionTitles).map(trim).filter(Boolean) };
     const seen = {};
     slides.forEach(function (x, i) {
       const n = i + 1;

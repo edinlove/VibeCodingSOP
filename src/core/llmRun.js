@@ -68,7 +68,7 @@ export const C_HTML_NOTE = [
   '',
   '## 产物增强说明（VCSOP：本次最终产物为 HTML 单文件，由 VCSOP 渲染；你仍按上面的 Markdown 结构写 c）',
   '',
-  'c 仍是 Markdown（章 / 页 / 要点 / 附录 A–D 与文末 JSON 附录都不变），但正文中可以用下面 5 种代码块补充图表与结构化信息，VCSOP 会渲染成手机友好的图表；没有合适内容时不要硬加，每章 0–2 个即可。数字必须来自 a，并在块内写 source。',
+  'c 仍是 Markdown，章节与必备部分必须服从场景（第 6 节只是技术格式）；保留原时间戳定位，不为了 HTML 删除或改写。正文可用下面 5 种代码块补充图表，没有合适内容不要硬加，每章 0–2 个即可。数字必须来自 a，并写 source。',
   '',
   '1）数据图：```chart 后跟 JSON，type 为 bar（横向柱状，适合 2–8 项对比）/ line（趋势，至少 2 点）/ donut（占比，正数）：',
   '```chart',
@@ -80,7 +80,7 @@ export const C_HTML_NOTE = [
   '4）流程：```flow 后跟 JSON 数组 [{"step":1,"text":"步骤"}]。',
   '5）大数字卡：```cards 后跟 JSON 数组 [{"value":148,"unit":"个","label":"标签","note":"来源"}]。',
   '',
-  '不要写 CSS、HTML 页面、脚本或配色；附录 A–D 与 JSON 附录照旧。',
+  '不要写 CSS、HTML 页面、脚本或配色；若启用了文末 JSON 附录，则与正文一致；文末仅按要求保留一份生成信息附录 D。',
 ].join('\n');
 function withNote(content, note) { return note ? String(content || '').replace(/\s+$/, '') + '\n\n' + note : content; }
 export function buildCStages(files, opts) {
