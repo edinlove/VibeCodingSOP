@@ -34,8 +34,9 @@ function buildRequest(account, opts) {
   const tp = presets.temperatureFor(type, model, s.temperature);
   if (tp.value !== null) body.temperature = tp.value;
   if (tp.note) notes.push(tp.note);
-  const mt = o.maxTokens !== undefined && o.maxTokens !== null ? o.maxTokens : s.maxTokens;
-  if (mt !== null && mt !== undefined && mt !== '' && isFinite(Number(mt)) && Number(mt) > 0) body.max_tokens = Math.min(131072, parseInt(mt, 10));
+  const hasAccountLimit = s.maxTokens !== null && s.maxTokens !== undefined && s.maxTokens !== '' && isFinite(Number(s.maxTokens)) && Number(s.maxTokens) > 0;
+  const mt = hasAccountLimit ? s.maxTokens : o.maxTokens;
+  if (mt !== null && mt !== undefined && mt !== '' && isFinite(Number(mt)) && Number(mt) > 0) body.max_tokens = Math.max(1, Math.min(131072, parseInt(mt, 10)));
   if (o.stream) { body.stream = true; body.stream_options = { include_usage: true }; }
   return { body, notes };
 }
@@ -69,11 +70,12 @@ function sseLine(line, acc) {
   if (!payload) return null;
   if (payload === '[DONE]') return { done: true };
   let j; try { j = JSON.parse(payload); } catch (_) { return null; }
-  const out = { delta: '', reasoning: 0, usage: null, model: '' };
+  const out = { delta: '', reasoning: 0, usage: null, model: '', finishReason: '' };
   if (j.model) out.model = String(j.model);
   if (j.usage) out.usage = j.usage;
   const c = j.choices && j.choices[0];
   if (c) {
+    if (c.finish_reason) out.finishReason = String(c.finish_reason);
     const d = c.delta || c.message || {};
     if (typeof d.content === 'string' && d.content) out.delta = d.content;
     if (typeof d.reasoning_content === 'string' && d.reasoning_content) out.reasoning = d.reasoning_content.length;
@@ -133,17 +135,19 @@ async function chat(p) {
         const m = c.message || {};
         const text = typeof m.content === 'string' ? m.content : '';
         if (p.onChunk && text) p.onChunk(text, text);
-        return { text, model: j.model || body.model, requestedModel: body.model, usage: normUsage(j.usage), reasoningChars: (m.reasoning_content || '').length, omitted, notes, durationMs: Date.now() - t0 };
+        return { text, model: j.model || body.model, requestedModel: body.model, usage: normUsage(j.usage), reasoningChars: (m.reasoning_content || '').length,
+          finishReason: String(c.finish_reason || ''), maxTokens: body.max_tokens || null, outputLimitOmitted: omittedKeys.has('max_tokens'), omitted, notes, durationMs: Date.now() - t0 };
       }
       const reader = r.body.getReader();
       const dec = new TextDecoder('utf-8');
-      let buf = '', text = '', reasoning = 0, usage = null, model = '', finished = false;
+      let buf = '', text = '', reasoning = 0, usage = null, model = '', finished = false, finishReason = '';
       const handle = line => {
         const ev = sseLine(line.replace(/\r$/, ''));
         if (!ev) return;
         if (ev.done) { finished = true; return; }
         if (ev.model) model = ev.model;
         if (ev.usage) usage = ev.usage;
+        if (ev.finishReason) finishReason = ev.finishReason;
         reasoning += ev.reasoning || 0;
         if (ev.delta) { text += ev.delta; if (p.onChunk) p.onChunk(ev.delta, text); }
       };
@@ -156,7 +160,8 @@ async function chat(p) {
       }
       if (!finished && buf.trim()) handle(buf);
       if (!text && !usage) throw err('服务端返回了空响应（未收到 data 内容）', 502);
-      return { text, model: model || body.model, requestedModel: body.model, usage: normUsage(usage), reasoningChars: reasoning, omitted, notes, durationMs: Date.now() - t0 };
+      return { text, model: model || body.model, requestedModel: body.model, usage: normUsage(usage), reasoningChars: reasoning,
+        finishReason, maxTokens: body.max_tokens || null, outputLimitOmitted: omittedKeys.has('max_tokens'), omitted, notes, durationMs: Date.now() - t0 };
     }
     throw err('请求多次失败：服务端不接受当前参数', 502);
   } catch (e) {

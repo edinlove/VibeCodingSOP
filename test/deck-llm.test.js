@@ -61,6 +61,8 @@ const mock = http.createServer((req, res) => {
     if (/请严格按上面的合并规则/.test(prompt)) reply = '合并结果：正文 + 文末一份附录 D';
     else if (/A_MARK/.test(prompt)) reply = 'a 正文（Mock）\n\n## 附录 D：生成信息（VCSOP 追溯用）\n- 指定模型：未指定\n' + APPENDIX_D_PLACEHOLDER + '\n- 生成日期：2026-12-27\n';
     // SLOW_MARK：约 10 秒才发完（用于“停止 → 服务端任务取消 → 重试不排队”）
+    const truncated = /TRUNCATE_MARK/.test(prompt);
+    if (truncated) reply = '截断前正文：这是被模型输出上限截断的草稿，不应视为完成。';
     const slow = /SLOW_MARK/.test(prompt);
     if (slow) reply = '慢速内容 '.repeat(400);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
@@ -69,7 +71,7 @@ const mock = http.createServer((req, res) => {
     const timer = setInterval(() => {
       if (i < parts.length) { res.write('data: ' + JSON.stringify({ model: j.model, choices: [{ delta: { content: parts[i] } }] }) + '\n\n'); i++; return; }
       clearInterval(timer);
-      res.write('data: ' + JSON.stringify({ model: j.model, choices: [], usage: { prompt_tokens: 10, completion_tokens: i, total_tokens: 10 + i } }) + '\n\n');
+      res.write('data: ' + JSON.stringify({ model: j.model, choices: [{ delta: {}, finish_reason: truncated ? 'length' : 'stop' }], usage: { prompt_tokens: 10, completion_tokens: truncated ? (j.max_tokens || 8250) : i, total_tokens: 10 + i } }) + '\n\n');
       res.end('data: [DONE]\n\n');
     }, slow ? 25 : 1);
     res.on('close', () => clearInterval(timer)); // 注意：req 的 close 在请求读完时就触发，要听 res
@@ -285,6 +287,31 @@ test('D-2 停止即取消：中止后服务端任务变 cancelled（不跑完）
   global.fetch = origFetch;
 });
 
+test('截断保护：保留 finish_reason=length，c 分段显式请求 32768 输出上限，失败不追加 results', async () => {
+  assert.strictEqual(LR.buildCStages([{ name: 'part.md', content: 'x' }], null)[0].maxTokens, 32768);
+  const jobsNow = async () => (await (await fetch(origin() + '/api/llm/jobs', { headers: { Origin: origin() } })).json()).jobs;
+  const completed = [];
+  const p = LR.runStages({ accountId: A.id, kind: 'deck-c', stages: LR.buildCStages([{ name: 'part.md', content: 'TRUNCATE_MARK' }], null),
+    onStageDone: d => completed.push(d) });
+  const r = await p;
+  assert.match(r.error, /输出上限|截断|未完成/);
+  assert.strictEqual(r.failedAt, 0);
+  assert.strictEqual(r.results.length, 0);
+  assert.strictEqual(completed.length, 0);
+  assert.ok(r.partialText.includes('截断前正文'), '失败前的正文必须保留可导出/重试');
+  const jobs = await jobsNow();
+  const j = jobs.find(x => x.kind === 'deck-c' && x.status === 'error');
+  assert.ok(j);
+  assert.strictEqual(j.finishReason, 'length');
+  assert.strictEqual(j.truncated, true);
+  assert.strictEqual(j.maxTokens, 32768);
+  assert.ok(fs.readFileSync(j.record, 'utf8').includes('finish_reason=length'), '调用记录应保留可诊断的完成原因');
+  // 无显式输出上限：不猜测服务端是否截断，stop 的普通回复不受影响
+  const normal = await LR.runStages({ accountId: A.id, kind: 'deck-normal', stages: LR.buildAStages('普通测试') });
+  assert.strictEqual(normal.error, undefined);
+  assert.strictEqual(normal.results.length, 1);
+});
+
 // ───────── HTTP /api/deckscript/output ─────────
 test('D-2 HTTP /api/deckscript/output：a→historylog/a、c→deckscript/history/c/<runId>（2026-12-28 第 12 批）；默认名、名字清洗、不覆盖 -2、记录末尾追加“已保存为”、非法记录忽略、400/413', async () => {
   const root = path.join(WORK, 'historylog', 'a');
@@ -365,17 +392,18 @@ test('D-2 前端：Prompt 页“导出提示词（a.md）/ 调用大模型生成
   assert.ok(/resetPreviewState\(\)[\s\S]{0,200}closeLlmBox\(\)/.test(out), '重新生成时收起上一轮的大模型区');
   const ds = R('deckscript.html');
   for (const k of ['id="dsLlmAccount"', 'id="dsLlmGenC"', 'id="dsLlmBox"', 'id="dsLlmSaveC"', 'id="dsLlmClose"', 'id="dslStop"', 'id="dslRetry"', 'id="dslSave"', '调用大模型生成 c']) assert.ok(ds.includes(k), k);
-  assert.ok(/styles\/deckscript\.css\?v=2026122812/.test(ds) && /styles\/prompt-optimization\.css\?v=2026122802/.test(ds));
+  assert.ok(/styles\/deckscript\.css\?v=2026122813/.test(ds) && /styles\/prompt-optimization\.css\?v=2026122802/.test(ds));
   const ed = R('src/pages/deckscript/editor.js');
   assert.ok(/core\/llmRun\.js/.test(ed) && /buildCStages\(/.test(ed) && /'\/api\/slide\/parse'/.test(ed) && /kind: 'c'/.test(ed) && /loadTree\(\)/.test(ed));
   assert.ok(/initLlmC\(\);/.test(ed) && /updateLlmControls\(\)/.test(ed) && /closeLlmBox\(\)/.test(ed));
+  assert.ok(/\$\('dsLlmSaveC'\)[\s\S]{0,40}addEventListener\('click', \(\) => saveLlmC\(\)\)/.test(ed), '①保存 c 按钮必须有点击绑定，不能只改 disabled/文案');
   assert.ok(/from '\.\/tree\.js'/.test(ed) && /updateStats, loadTree/.test(ed));
   const css = R('styles/deckscript.css');
   for (const k of ['.ds-llm-box', '.ds-llm-head', '.ds-llm-diag', '.ds-llm-text', '.ds-preview-actions .ds-llm-state']) assert.ok(css.includes(k), k);
   assert.ok(R('styles/prompt-optimization.css').includes('.deck-llm-box'));
   for (const f of ['slide.html', 'voice2md.html']) {
     const h = R(f);
-    assert.ok(/styles\/prompt-optimization\.css\?v=2026122802/.test(h) && /styles\/deckscript\.css\?v=2026122812/.test(h), f);
+    assert.ok(/styles\/prompt-optimization\.css\?v=2026122802/.test(h) && /styles\/deckscript\.css\?v=2026122813/.test(h), f);
   }
   const srv = R('hosts/server.js');
   assert.ok(srv.includes("'/api/deckscript/output'") && /SlideStore\.parseText\(data\.text/.test(srv));

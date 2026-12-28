@@ -247,14 +247,15 @@ test('前端静态：③ 生成记录页签、history.js 三个视图与操作�
   assert.match(html, /id="dsTabHistory"[^>]*>③ 生成记录</);
   assert.match(html, /id="dsTabLibrary"[^>]*>④ 面向对象场景库</);
   for (const id of ['dshFilters', 'dshType', 'dshScenario', 'dshCStatus', 'dshRange', 'dshSearch', 'dshClear', 'dshCount', 'dshList', 'dshPager', 'dshPreviewName', 'dshCopy', 'dshAsSource', 'dshReuse', 'dshSaveC', 'dshOpenFolder', 'dshArchive', 'dshMeta', 'dshFileTabs', 'dshContent', 'dshToc', 'dshPathRow', 'dshPath']) assert.ok(html.includes('id="' + id + '"'), '#' + id);
-  assert.match(html, /styles\/deckscript\.css\?v=2026122812/);
+  assert.match(html, /styles\/deckscript\.css\?v=2026122813/);
   assert.match(html, /保存到生成记录/);
   assert.match(html, /保存 c\.md 到生成记录/);
-  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122812/, f);
+  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122813/, f);
   assert.ok(!/2026122805/.test(R('deckscript.html') + R('slide.html') + R('voice2md.html')), '旧 ?v= 不再出现');
 
   const h = R('src/pages/deckscript/history.js');
   for (const k of ['/api/deckscript/history?', '/api/deckscript/history/run?id=', '/api/deckscript/history/c?id=', '/api/deckscript/history/text?rel=', '/api/deckscript/history/archive', '/api/dialog/reveal', "ds:use-as-source", "ds:reuse-config", 'window.confirm', 'export function initHistory()', 'export function openHistory()', 'renderMarkdown', 'renderToc']) assert.ok(h.includes(k), k);
+  assert.match(h, /function renderMeta\(\)[\s\S]{0,260}t && t\.note \? '<br>' \+ esc\(t\.note\)/, '完整任务草稿提示不能被 renderMeta 重新渲染覆盖');
   assert.ok((h.match(/window\.confirm\(/g) || []).length >= 2, '两次确认');
   assert.ok(!/dshCompile|\/api\/slide\/compile/.test(h), 'Q19 B：不加“在 Slide 页编译”按钮');
   const idx = R('src/pages/deckscript/index.js');

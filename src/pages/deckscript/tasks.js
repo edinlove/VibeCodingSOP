@@ -24,13 +24,24 @@ export function taskTime(t) { return Date.parse(t && (t.createdAt || t.time) || 
 export function getTask(id) { return tasks.get(String(id || '')) || null; }
 export function getTasks() { return Array.from(tasks.values()); }
 export function getActiveTask() { return getTasks().find(taskActive) || null; }
-export function upsertTask(raw) {
+// 第二参数 full：来自完整文本快照（item/create/流式输出），而不是 c-tasks 列表元信息。
+// 非完整更新绝不能把 text / stage.text 冲成空；完整更新可显式清空（如重试的新任务）。
+export function upsertTask(raw, full) {
   if (!raw || !raw.id) return null;
   const old = tasks.get(raw.id);
   const prev = old ? copy(old) : null;
-  // 列表 JSON 不含实时 text；不能覆盖已有流式内容。服务端持久化返回的新文本则完整合并。
+  full = full === true || !!(String(raw.text || '').trim() || (Array.isArray(raw.stages) && raw.stages.some(s => s && String(s.text || '').trim())));
+  // 列表 JSON 不含实时 text；不能覆盖已有流式内容。完整快照则明确合并。
   const t = normalizeTask(Object.assign({}, old || {}, raw));
-  if (raw.text == null && old && old.text != null) t.text = old.text;
+  if (!full && old && old.text != null) t.text = old.text;
+  if (old) {
+    const prevStages = new Map((old.stages || []).map(s => [Number(s.index), s]));
+    t.stages = t.stages.map(s => {
+      const prevS = prevStages.get(Number(s.index));
+      if (prevS && !full) return Object.assign({}, prevS, s, { text: prevS.text != null ? prevS.text : s.text });
+      return s;
+    });
+  }
   // 原地更新：editor 与实时页必须共享任务引用，避免运行回调更新副本、
   // 实时页仍显示排队中，导致无法停止。
   let current = t;
@@ -39,7 +50,7 @@ export function upsertTask(raw) {
   listeners.forEach(fn => { try { fn(current, prev); } catch (_) { /* UI 错误不影响生成 */ } });
   return current;
 }
-export function patchTask(id, patch) { const old = getTask(id); return old ? upsertTask(Object.assign({}, old, patch)) : null; }
+export function patchTask(id, patch) { const old = getTask(id); return old ? upsertTask(Object.assign({}, old, patch), true) : null; }
 export function onTasksChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export function publicTask(t, includeText) {
   const out = copy(t);

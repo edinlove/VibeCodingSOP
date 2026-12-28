@@ -191,7 +191,11 @@ function runMetaHtml(run, file) {
 }
 function renderMeta() {
   const el = $('dshMeta');
-  if (H.run) { el.innerHTML = runMetaHtml(H.run, currentTab()); el.hidden = false; return; }
+  const t = currentTab();
+  if (H.run) {
+    el.innerHTML = runMetaHtml(H.run, t) + (t && t.note ? '<br>' + esc(t.note) : '');
+    el.hidden = false; return;
+  }
   if (H.meta.tip) { el.innerHTML = esc(H.meta.tip); el.hidden = false; return; }
   el.hidden = true;
 }
@@ -238,11 +242,13 @@ async function showTab(i) {
   if (t.text == null) {
     content.innerHTML = '<div class="opt-placeholder">加载中…</div>';
     try {
-      if (t.kind === 'c' && H.run) {
+      if (t.kind === 'c' && H.run && (H.run.c || (H.run.cTask && H.run.cTask.status === 'done'))) {
         if (!H.cTextReq) H.cTextReq = readJson('/api/deckscript/history/c?id=' + encodeURIComponent(H.run.id));
         const d = await H.cTextReq; H.cTextReq = null;
         t.text = d.text || ''; t.chars = (d.text || '').length;
-        t.note = d.source === 'record' ? '（未保存：文本来自调用记录 ' + (d.record || '') + ' 的“响应全文”，没有复制到别处）' : '';
+        t.note = d.source === 'draft' ? '（完整任务草稿，尚未保存；点上方“去实时生成保存”写入正式 c 与 HTML。草稿不计入“按文件”的正式 c 列表）'
+          : d.source === 'record' ? '（未保存：文本来自调用记录 ' + (d.record || '') + ' 的“响应全文”，没有复制到别处）' : '';
+        if (d.textTruncated) t.note += '；草稿超过 6 MB，仅显示已截取内容';
       } else {
         const d = await readJson('/api/deckscript/history/text?rel=' + encodeURIComponent(t.rel));
         t.text = d.text || ''; t.chars = t.chars || d.chars;
@@ -329,8 +335,12 @@ function updateButtons() {
   $('dshOpenFolder').disabled = !dir;
   $('dshOpenFolder').title = dir ? ('在运行服务的电脑上打开：' + dir) : '没有可用的文件夹';
   $('dshReuse').disabled = !H.run;
-  $('dshSaveC').hidden = !(H.run && !H.run.cTask && H.run.c && !H.run.c.savedFile && H.c && H.view !== 'llm');
+  const cTaskSave = !!(H.run && H.run.cTask && H.run.cTask.status === 'done' && !H.run.cTask.savedFile && !H.run.cTask.truncated && H.run.cTask.finishReason !== 'length');
+  const legacySave = !!(H.run && !H.run.cTask && H.run.c && !H.run.c.savedFile && H.c);
+  $('dshSaveC').hidden = !((cTaskSave || legacySave) && H.view !== 'llm' && t && t.kind === 'c');
   $('dshSaveC').disabled = $('dshSaveC').hidden;
+  $('dshSaveC').textContent = cTaskSave ? '去实时生成保存' : '保存 c.md';
+  $('dshSaveC').title = cTaskSave ? '跳转到实时生成并打开该任务；核对完整结果后保存正式 c 与 HTML' : '把未保存 c 文本写入 deckscript/history/c/';
   const live = $('dshTaskLive');
   if (live) { live.hidden = !(H.run && H.run.cTask); live.disabled = live.hidden; live.dataset.id = H.run && H.run.cTask ? H.run.cTask.id : ''; }
   // 2026-12-28 第 14+15 批（Q7 A）：已保存 c.md 但没有 HTML 时，显示“生成 HTML”（历史 c 转换）
@@ -353,7 +363,15 @@ function sourceItem() {
   return dir && t.name ? { dir, name: t.name, size: t.chars } : null;
 }
 async function saveC() {
-  if (!H.run || !H.run.c || H.run.c.savedFile) return;
+  if (!H.run || (H.run.c && H.run.c.savedFile)) return;
+  if (H.run.cTask) {
+    const t = H.run.cTask;
+    if (t.truncated || t.finishReason === 'length' || t.status !== 'done') { toast('任务未完整完成：草稿保留，不能正式保存；请到实时生成重试。', 6000); return; }
+    window.dispatchEvent(new CustomEvent('ds:open-live', { detail: { id: t.id } }));
+    toast('已打开完整任务草稿：确认内容后在右侧点“保存 c.md + c.html 到生成记录”。', 6000);
+    return;
+  }
+  if (!H.run.c) return;
   const btn = $('dshSaveC'); btn.disabled = true; btn.textContent = '保存中…';
   try {
     let text = H.cText;

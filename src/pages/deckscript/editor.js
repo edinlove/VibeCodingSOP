@@ -7,7 +7,7 @@ import { updateStats, loadTree, loadTempTree, renderTree, renderSelectedList } f
 // 2026-12-28 第 11 批（4C）：删除“目标模型”（src/core/modelHint.js 已删除），只有“文本模型”
 // 2026-12-27 第 9 批（D-2）：调用大模型生成 c（多份 b 逐段生成 + 合并调用，只合并不改写；Slide 解析只提示）
 import { fetchLlmStatus, fillAccountSelect, bindAccountSelect, llmStateText, accountLabel, buildCStages, C_HTML_NOTE, runStages, fillActualModel, checkGenerationInfo, fmtChars as llmChars } from '../../core/llmRun.js';
-import { getTask, getActiveTask, taskActive, upsertTask } from './tasks.js';
+import { getTask, getTasks, getActiveTask, taskActive, taskTime, upsertTask } from './tasks.js';
 
 const DEPTH_LABEL = {  concise: '精炼', standard: '标准', detailed: '详尽', expand: '拓展' };
 const NOTES_LABEL = { speaker: '讲稿备注', qa: 'Q&A 预案', none: '不写备注' };
@@ -741,8 +741,8 @@ function taskPayload(t, includeText) {
     sourceFirst: t.sourceFirst || '', account: t.account || null, requestedModel: t.requestedModel || '', actualModel: t.actualModel || '', model: t.model || '',
     format: t.format || 'md', htmlOptions: t.htmlOptions || null, jobId: t.jobId || '', llmRecords: (t.llmRecords || []).slice(),
     stageTotal: t.stageTotal || (t.stages || []).length, stageIndex: t.stageIndex || 0, failedAt: t.failedAt == null ? -1 : t.failedAt,
-    savedFile: t.savedFile || '', savedHtml: t.savedHtml || null,
-    stages: (t.stages || []).map(s => ({ index: s.index, title: s.title, status: s.status, chars: s.chars || 0, model: s.model || '', actualModel: s.actualModel || '', record: s.record || '', jobId: s.jobId || '', reused: !!s.reused })) };
+    savedFile: t.savedFile || '', savedHtml: t.savedHtml || null, finishReason: t.finishReason || '', truncated: !!t.truncated, maxTokens: t.maxTokens || null,
+    stages: (t.stages || []).map(s => ({ index: s.index, title: s.title, status: s.status, chars: s.chars || 0, model: s.model || '', actualModel: s.actualModel || '', record: s.record || '', jobId: s.jobId || '', reused: !!s.reused, finishReason: s.finishReason || '' })) };
   if (includeText) { p.text = t.text || ''; p.stageTexts = {}; (t.stages || []).forEach(s => { if (s.text != null) p.stageTexts[s.index] = s.text; }); }
   return p;
 }
@@ -753,12 +753,12 @@ function emitTask(t, immediate) {
   t.chars = Array.from(t.text || '').length;
   if (!immediate && typeof requestAnimationFrame === 'function') {
     if (t._emitRaf) return;
-    t._emitRaf = requestAnimationFrame(() => { t._emitRaf = 0; upsertTask(t); if (llm && llm.id === t.id) syncTaskEditor(t); });
+    t._emitRaf = requestAnimationFrame(() => { t._emitRaf = 0; upsertTask(t, true); if (llm && llm.id === t.id) syncTaskEditor(t); });
     return;
   }
   if (t._emitRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(t._emitRaf);
   t._emitRaf = 0;
-  upsertTask(t);
+  upsertTask(t, true);
   if (llm && llm.id === t.id) syncTaskEditor(t);
 }
 function aggregateTaskText(t) { return (t.stages || []).filter(s => s.text != null && String(s.text).trim()).sort((a, b) => a.index - b.index).map(s => s.text).join('\n\n'); }
@@ -783,7 +783,7 @@ function syncTaskEditor(t) {
   }
   const info = $('dsLlmInfo'); if (info) info.innerHTML = '账户：' + esc(t.account && t.account.name || '默认文本模型') + (t.requestedModel ? ' · 请求 ' + esc(t.requestedModel) : '') + (t.actualModel ? ' · 实际 ' + esc(t.actualModel) : '');
   const diag = $('dsLlmDiag'); if (diag) diag.innerHTML = slideTaskDiag(t);
-  const save = $('dsLlmSaveC'); if (save) { save.disabled = t.status !== 'done' || !!t.savedFile || !!t._saving; save.textContent = t.savedFile ? '已保存' : saveTextFor(t.format || 'md'); }
+  const save = $('dsLlmSaveC'); if (save) { save.disabled = !taskCanSave(t) || !!t._userSaving; save.textContent = t.savedFile ? '已保存' : saveTextFor(t.format || 'md'); }
   ['dsLlmStop', 'dsLlmRetry', 'dsLlmRetryFail'].forEach(id => { const el = $(id); if (el) el.hidden = true; });
   const close = $('dsLlmClose'); if (close) close.textContent = '查看实时生成';
   updateLlmControls();
@@ -828,7 +828,7 @@ async function createLlmTask(raw) {
   t._textVersion = 0; t._stageVersion = 0; t._savedTextVersion = -1; t._savedStageVersion = -1;
   if (raw.text) t.text = raw.text;
   t.text = aggregateTaskText(t) || raw.text || '';
-  const canonical = upsertTask(t);
+  const canonical = upsertTask(t, true);
   if (llm && llm.id === canonical.id) syncTaskEditor(canonical);
   return canonical;
 }
@@ -868,11 +868,12 @@ async function launchLlmTask(task, stages, startAt, prevTexts, accountId) {
   window.dispatchEvent(new CustomEvent('ds:open-live', { detail: { id: task.id } }));
   await persistTask(task, true);
   emitTask(task, true);
+  updateLlmControls();
   const ctrl = task.ctrl;
   try {
     const res = await runStages({
       accountId, kind: 'deck-c', taskId: task.id, stages, signal: ctrl.signal, startAt, prevTexts,
-      onJob: (job, i) => { if (task.ctrl !== ctrl) return; task.jobId = job.id || ''; task.stages[i] && (task.stages[i].jobId = job.id || ''); task.stages[i] && (task.stages[i].model = job.model || job.requestedModel || ''); emitTask(task); persistTask(task); },
+      onJob: (job, i) => { if (task.ctrl !== ctrl) return; task.jobId = job.id || ''; task.finishReason = job.finishReason || task.finishReason || ''; task.truncated = !!(job.truncated || task.truncated); task.maxTokens = job.maxTokens || task.maxTokens || null; task.stages[i] && (task.stages[i].jobId = job.id || ''); task.stages[i] && (task.stages[i].model = job.model || job.requestedModel || ''); task.stages[i] && (task.stages[i].finishReason = job.finishReason || task.stages[i].finishReason || ''); emitTask(task); persistTask(task); },
       onStage: c => { if (task.ctrl !== ctrl) return; task.stageIndex = c.index; task.status = 'running'; task.stages[c.index] && (task.stages[c.index].status = 'running'); task.stages[c.index] && (task.stages[c.index].title = c.stage.title); emitTask(task, true); persistTask(task); },
       onChunk: c => { if (task.ctrl !== ctrl) return; const s = task.stages[c.index]; if (!s) return; s.text = c.text; s.chars = Array.from(c.text).length; task.text = aggregateTaskText(task); task._textVersion++; emitTask(task); persistTask(task); },
       onStageDone: c => { if (task.ctrl !== ctrl) return; const s = task.stages[c.index]; if (!s) return; s.text = c.text; s.chars = Array.from(c.text).length; s.status = 'done'; s.record = c.done && c.done.record || s.record; s.actualModel = c.done && c.done.model || s.model; task.text = aggregateTaskText(task); task._textVersion++; task._stageVersion++; emitTask(task, true); persistTask(task); },
@@ -887,7 +888,7 @@ async function launchLlmTask(task, stages, startAt, prevTexts, accountId) {
     } else if (res.error) {
       const i = res.failedAt >= 0 ? res.failedAt : task.stageIndex;
       if (task.stages[i] && task.stages[i].status !== 'done') { task.stages[i].text = res.partialText || task.stages[i].text || ''; task.stages[i].status = 'error'; }
-      task.status = 'error'; task.failedAt = i; task.error = res.error;
+      task.status = 'error'; task.failedAt = i; task.error = res.error; if (res.truncated) task.truncated = true;
     } else {
       const f = fillActualModel(res.results && res.results.length ? res.results[res.results.length - 1].text : task.text, res.model);
       task.text = f.text;
@@ -967,23 +968,60 @@ export function stopLlmTask(id) {
   t._stopping = true; t.reason = '用户停止'; emitTask(t, true); persistTask(t);
   try { t.ctrl.abort(); } catch (_) { /* 已中止 */ }
 }
+export function taskCanSave(t) {
+  return !!(t && t.status === 'done' && !t.savedFile && !t.truncated && t.finishReason !== 'length' && String(t.text || '').trim());
+}
+async function loadLlmItem(id) {
+  if (!id) return null;
+  const r = await readJson('/api/deckscript/c-tasks/item?id=' + encodeURIComponent(id));
+  const t = r.task || null;
+  return t ? upsertTask(t, true) : null;
+}
+export function viewLlmTask(id) {
+  const t = getTask(id); if (!t) return false;
+  llm = t; syncTaskEditor(t);
+  const box = $('dsLlmBox'); if (box) box.hidden = false;
+  return true;
+}
+// 收起后从①再次找到同一份结果（流式中可以查看，完成草稿可以保存；不会开始新任务）。
+export async function openLatestLlmTask() {
+  if (llmStarting) return;
+  let t = getActiveTask() || llm || getTasks().slice().sort((a, b) => taskTime(b) - taskTime(a))[0];
+  try { if (t && !t._textLoaded && !taskActive(t)) t = await loadLlmItem(t.id) || t; }
+  catch (e) { toast('读取上次 c 任务失败：' + e.message, 6000); return; }
+  if (!t) { toast('还没有生成任务：请先“调用大模型生成 c”；也可以到“实时生成”查看任务记录。', 5000); return; }
+  llm = t; syncTaskEditor(t);
+  const preview = $('dsPreview'); if (preview) preview.hidden = false;
+  setPreviewExpanded(true); updateMaxBtn();
+  const box = $('dsLlmBox'); if (box) box.hidden = false;
+  setPreviewMsg('正在查看上次 c 任务：' + t.id + ' · ' + (taskCanSave(t) ? '可保存到生成记录' : '草稿保留，未保存为正式 c'));
+}
 export async function saveLlmTask(id) {
-  const t = getTask(id) || llm;
-  if (!t || t.status !== 'done' || t.savedFile || t._saving) return;
-  t._saving = true; emitTask(t, true);
+  let t = getTask(id) || llm;
+  if (!t || t._userSaving) return;
+  if (t.savedFile) { toast('该任务已保存正式 c：' + t.savedFile); return; }
+  if (t.status !== 'done') { toast('任务尚未完成（' + t.status + '），请先完成或重试；草稿不会保存为正式 c。', 6000); return; }
+  t._userSaving = true; emitTask(t, true);
   try {
+    // 先等后台持久化 FIFO；不让一次自动保存 Promise 使显式点击静默返回。
+    await taskSaveChain.catch(() => {});
+    if (!t._textLoaded || !String(t.text || '').trim()) t = await loadLlmItem(t.id) || t;
+    if (!String(t.text || '').trim()) { toast('任务全文尚未读取到，内容为空，未保存；请到“实时生成”重新打开该任务或刷新后重试。', 7000); return; }
+    if (!taskCanSave(t)) { toast('任务未完整完成（' + (t.finishReason === 'length' || t.truncated ? '模型输出达到上限、内容被截断' : t.status) + '），已保留草稿，不能保存为正式 c；请重试。', 8000); return; }
+    if (llm && llm.id === t.id) syncTaskEditor(t);
     const src = baseName(t.sourceFirst).replace(/\.[^.]+$/, '');
     const r = await postJson('/api/deckscript/output', { kind: 'c', runId: t.runId || '', base: src || '未命名', content: t.text || '', format: t.format === 'html' ? 'html' : undefined,
       htmlOptions: t.format === 'html' ? (t.htmlOptions || HTML_OPT_DEFAULT) : undefined,
-      meta: { model: t.actualModel, records: t.llmRecords || [], source: 'deckscript', account: t.account, requestedModel: t.requestedModel, status: t.status, stages: t.stages.length, taskId: t.id } });
+      meta: { model: t.actualModel, records: t.llmRecords || [], source: 'deckscript', account: t.account, requestedModel: t.requestedModel, status: t.status, stages: t.stages.length, taskId: t.id, finishReason: t.finishReason, maxTokens: t.maxTokens } });
     t.savedFile = r.file && (r.file.rel || r.file.name) || '';
     t.savedHtml = r.html && (r.html.file || r.html.name) ? r.html : null;
-    t._saving = false; emitTask(t, true); await persistTask(t, true);
+    t._userSaving = false; emitTask(t, true); await persistTask(t, true);
     const h = t.savedHtml ? ' + ' + t.savedHtml.name : '';
     setPreviewMsg('c.md' + h + ' 已保存：' + t.savedFile + ' → ' + (r.file && r.file.dir || '') + '（③ 生成记录可查看；Slide 默认目录 history/c）');
     toast('c.md' + h + ' 已保存：' + t.savedFile + (r.html && r.html.error ? '；HTML 生成失败：' + r.html.error : ''), 7000);
     try { await loadTree(); } catch (_) { /* 刷新树失败不影响保存 */ }
-  } catch (e) { t._saving = false; emitTask(t, true); toast('保存 c.md 失败：' + (e.message || e), 7000); }
+  } catch (e) { t._userSaving = false; emitTask(t, true); toast('保存 c.md 失败：' + (e.message || e), 7000); }
+  finally { t._userSaving = false; if (llm && llm.id === t.id) syncTaskEditor(t); }
 }
 async function saveLlmC() { return saveLlmTask(); }
 export async function exportLlmTaskDraft(id) {
@@ -1020,6 +1058,10 @@ function initLlmC() {
   if (!$('dsLlmGenC')) return;
   bindAccountSelect($('dsLlmAccount'));
   $('dsLlmGenC').addEventListener('click', () => startLlmC());
+  const saveC = $('dsLlmSaveC');
+  if (saveC) saveC.addEventListener('click', () => saveLlmC());
+  const reopen = $('dsLlmOpenC');
+  if (reopen) reopen.addEventListener('click', () => openLatestLlmTask().catch(e => toast('打开上次 c 失败：' + (e.message || e), 6000)));
   const close = $('dsLlmClose'); if (close) close.addEventListener('click', () => window.dispatchEvent(new CustomEvent('ds:open-live', { detail: { id: llm && llm.id } })));
   refreshLlmAccounts();
 }

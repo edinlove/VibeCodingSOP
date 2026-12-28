@@ -33,8 +33,8 @@ test('DeckScript 布局：生成按钮行在固定信息栏上一行，信息栏
   assert.ok(!/<button/.test(ft), '信息栏 #dsFooter 里不再有按钮');
   assert.ok(!/ds-footer-actions/.test(html), '旧 .ds-footer-actions 已移除');
   assert.ok(html.indexOf('id="dsGenerate"') < html.indexOf('id="dsFooter"') && html.indexOf('id="dsCancel"') < html.indexOf('id="dsFooter"'), '生成/取消在信息栏之前（视觉上在其上一行）');
-  assert.match(html, /styles\/deckscript\.css\?v=2026122812/);
-  for (const f of ['slide.html', 'voice2md.html']) assert.match(read(f), /styles\/deckscript\.css\?v=2026122812/, f);
+  assert.match(html, /styles\/deckscript\.css\?v=2026122813/);
+  for (const f of ['slide.html', 'voice2md.html']) assert.match(read(f), /styles\/deckscript\.css\?v=2026122813/, f);
 });
 
 test('DeckScript 布局 CSS：1:1、is-slim 全折叠占满、is-preview-max 隐藏编辑区、按钮行样式', () => {

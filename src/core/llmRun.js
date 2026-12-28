@@ -8,6 +8,9 @@
 import { streamChat } from '../pages/main/llmClient.js';
 
 export const LLM_ACCOUNT_KEY = 'vcsop.llm.account';
+// 2026-12-28 保存故障修复：c 单段可能有一两万字，不能依赖供应商 8250 的默认输出上限。
+// 账户 settings.maxTokens 明确配置时优先；普通 a / chat 不擅自提高输出上限。
+export const DECK_C_MAX_TOKENS = 32768;
 
 // ---------- 账户 ----------
 export function pickLlmAccount(list, storedId, defaultId) {
@@ -94,11 +97,13 @@ export function buildCStages(files, opts) {
     title: parts.length > 1 ? '第 ' + (i + 1) + ' / ' + parts.length + ' 部分（' + f.name + '）' : f.name,
     chars: f.content.length,
     messages: [{ role: 'user', content: withNote(f.content, note) }],
+    maxTokens: DECK_C_MAX_TOKENS,
   }));
   if (parts.length > 1 && assemble) {
     stages.push({
       kind: 'assemble', file: assemble.name, title: '合并（只合并不改写，文末只留一份附录 D）',
       chars: assemble.content.length,
+      maxTokens: DECK_C_MAX_TOKENS,
       build: prev => withNote(assembleMessages(assemble.content, parts, prev), note),
     });
   }
@@ -161,7 +166,7 @@ export async function runStages(opts) {
           toolVersion: opts.toolVersion || undefined, taskId: opts.taskId || undefined },
         signal: opts.signal,
         onEvent: (ev, d) => {
-          if ((ev === 'queued' || ev === 'start') && d && d.job && d.job.id) {
+          if (['queued', 'start', 'done', 'error'].includes(ev) && d && d.job && d.job.id) {
             jobId = d.job.id;
             if (opts.onJob) opts.onJob(d.job, i);
             if (abortRequested) onAbort();
@@ -180,8 +185,11 @@ export async function runStages(opts) {
     const done = r.done || {};
     const out = String(done.text || text || '');
     if (!out.trim()) return { results, error: st.title + '：大模型没有返回内容', failedAt: i, model, partialText: text };
+    if (done.finishReason === 'length' || (done.job && (done.job.truncated || done.job.finishReason === 'length'))) {
+      return { results, error: st.title + '：模型输出达到上限，内容未完成（finish_reason=length）；已保留部分草稿，请重试，不能保存为正式 c。', failedAt: i, model, partialText: text, truncated: true };
+    }
     model = done.model || model;
-    results.push({ text: out, model: done.model || '', usage: done.usage || null, record: done.record || '', stage: st.title, omitted: done.omitted || [] });
+    results.push({ text: out, model: done.model || '', usage: done.usage || null, record: done.record || '', stage: st.title, omitted: done.omitted || [], finishReason: done.finishReason || (done.job && done.job.finishReason) || '', maxTokens: done.maxTokens || (done.job && done.job.maxTokens) || null });
     if (opts.onStageDone) opts.onStageDone({ index: i, stage: st, text: out, done });
   }
   return { results, model };

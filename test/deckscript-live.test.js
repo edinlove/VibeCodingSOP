@@ -20,6 +20,10 @@ test('c 任务账本：原子 JSON、文本/分段快照、分页筛选与路径
     assert.match(a.id, /^ct-[a-z0-9-]+$/);
     assert.strictEqual(a.status, 'running');
     assert.strictEqual(a.createdAt, a.startedAt);
+    const seeded = s.create({ runId: 'seed-run', status: 'running', stages: [{ index: 0, status: 'done' }], stageTexts: { 0: '首段全文' } });
+    assert.ok(seeded.stages[0].textRel, '创建任务时也必须保存分段文件引用');
+    assert.strictEqual(s.get(seeded.id).stages[0].text, '首段全文');
+    s.update(seeded.id, { status: 'done' });
     const b = s.update(a.id, { text: '# c 正文\n第二行', status: 'error', error: '模拟失败',
       stages: [{ index: 0, title: 'part 1', status: 'error', chars: 10 }], stageTexts: { 0: '失败前内容' } });
     assert.strictEqual(b.chars, 10);
@@ -28,8 +32,9 @@ test('c 任务账本：原子 JSON、文本/分段快照、分页筛选与路径
     const got = s.get(a.id);
     assert.strictEqual(got.text, '# c 正文\n第二行');
     assert.strictEqual(got.stages[0].text, '失败前内容');
+    assert.strictEqual(s.list({}).items[0].text, undefined, '列表只返回元信息，不用空 text 覆盖内存草稿');
     assert.strictEqual(s.list({ status: 'error' }).total, 1);
-    assert.strictEqual(s.list({ status: 'done' }).total, 0);
+    assert.strictEqual(s.list({ status: 'done' }).total, 1);
     assert.strictEqual(s.list({ q: '模型 A' }).total, 1);
     assert.strictEqual(s.list({ q: 'lecture' }).total, 1);
     assert.throws(() => s.get('../api/accounts'), e => e.status === 400);
@@ -51,7 +56,7 @@ test('c 任务账本：原子 JSON、文本/分段快照、分页筛选与路径
     const huge = s.create({ status: 'running' });
     const cut = s.update(huge.id, { text: 'x'.repeat(Store.MAX_TEXT + 10) });
     assert.strictEqual(cut.textTruncated, true);
-    assert.ok(Buffer.byteLength(cut.text, 'utf8') <= Store.MAX_TEXT);
+    assert.ok(Buffer.byteLength(s.get(huge.id).text, 'utf8') <= Store.MAX_TEXT);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -59,16 +64,21 @@ test('前端任务状态：不依赖 DOM、状态中文、失败/取消草稿可
   const mod = await import(pathToFileURL(path.join(ROOT, 'src/pages/deckscript/tasks.js')).href);
   const seen = [];
   const off = mod.onTasksChange(t => seen.push(t.id));
-  const t = mod.upsertTask({ id: 'ct-test-1234', status: 'running', createdAt: '2026-12-28T07:00:00Z', text: '已收内容' });
+  const t = mod.upsertTask({ id: 'ct-test-1234', status: 'running', createdAt: '2026-12-28T07:00:00Z', text: '已收内容', stages: [{ index: 0, text: '已收分段' }] });
   assert.strictEqual(mod.getTask(t.id).text, '已收内容');
-  assert.strictEqual(mod.taskActive(t), true);
+  mod.upsertTask({ id: t.id, status: 'running', text: '', stages: [{ index: 0 }] });
+  assert.strictEqual(t.text, '已收内容', '列表空文本不得冲空完整草稿');
+  assert.strictEqual(t.stages[0].text, '已收分段', '未读取的分段文本不得被列表元信息冲空');
+  mod.upsertTask({ id: t.id, status: 'done', stages: [{ index: 0, status: 'done', text: '真实保存快照' }] });
+  assert.strictEqual(t.stages[0].text, '真实保存快照', '完整快照可以明确更新');
+  assert.strictEqual(mod.taskActive(t), false);
   mod.upsertTask({ id: t.id, status: 'running', text: '已收内容' });
   assert.strictEqual(mod.getTask(t.id), t, '状态更新必须原地复用引用，实时页与生成器不能分裂');
   assert.strictEqual(mod.TASK_STATUS_LABELS.cancelled, '已取消');
   mod.patchTask(t.id, { status: 'cancelled', finishedAt: '2026-12-28T07:00:01Z' });
   assert.strictEqual(mod.taskActive(mod.getTask(t.id)), false);
   assert.strictEqual(mod.taskText(mod.getTask(t.id)), '已收内容');
-  assert.strictEqual(seen.length, 3);
+  assert.strictEqual(seen.length, 5);
   off();
 });
 
@@ -154,7 +164,7 @@ test('实时生成服务：任务接口、路径拒绝、状态筛选、旧生�
     assert.strictEqual(detail.json.run.cTask.status, 'error');
     assert.strictEqual(fs.readFileSync(path.join(work, 'deckscript/history/runs/old-run.json'), 'utf8'), originalRun, '兼容视图只读，不回填旧 run 文件');
     assert.strictEqual((await post('/api/deckscript/c-tasks/update', { id: taskId, status: 'done', text: '模拟完成' })).status, 200);
-    const written = await post('/api/deckscript/output', { kind: 'c', runId: 'old-run', base: 'final', content: '# 正式 c\n', meta: { taskId, status: 'done' } });
+    const written = await post('/api/deckscript/output', { kind: 'c', runId: 'old-run', base: 'final', content: '模拟完成', meta: { taskId, status: 'done' } });
     assert.strictEqual(written.status, 200);
     assert.match(written.json.file.rel, /^deckscript\/history\/c\/old-run\/final-/);
     assert.strictEqual((await get('/api/deckscript/history?view=runs&cStatus=saved')).json.items[0].cTask.id, taskId);
@@ -166,6 +176,31 @@ test('实时生成服务：任务接口、路径拒绝、状态筛选、旧生�
     assert.strictEqual(savedFiles.json.items.length, 1);
     assert.strictEqual(savedFiles.json.items[0].name, path.basename(written.json.file.rel));
     assert.match(fs.readFileSync(path.join(work, 'deckscript/history/runs/old-run.json'), 'utf8'), /"taskId": "ct-/);
+    const draftRun = { id: 'draft-run', createdAt: new Date().toISOString(), scenario: { name: '学习笔记' }, sources: [{ name: 'lecture.md', rel: 'lecture.md' }], outputs: [] };
+    fs.writeFileSync(path.join(work, 'deckscript/history/runs/draft-run.json'), JSON.stringify(draftRun));
+    const originalDraft = fs.readFileSync(path.join(work, 'deckscript/history/runs/draft-run.json'), 'utf8');
+    const full = '# 完整 c 草稿\n\n## 正式笔记\n正文\n\n## 拓展包\n拓展内容\n\n## 附录 D：生成信息\n- 实际模型：mock-pro\n';
+    const madeDraft = await post('/api/deckscript/c-tasks', { runId: 'draft-run', sourceFirst: 'lecture.md', status: 'running', format: 'html', stageTotal: 2, stages: [{ index: 0 }, { index: 1 }], stageTexts: { 0: full, 1: '已收分段二' } });
+    const draftId = madeDraft.json.task.id;
+    assert.ok(madeDraft.json.task.stages[0].textRel, '创建任务必须返回分段文件引用');
+    await post('/api/deckscript/c-tasks/update', { id: draftId, status: 'done', text: full, stages: [{ index: 0, status: 'done' }, { index: 1, status: 'done' }], finishReason: 'stop', maxTokens: 32768 });
+    const draftList = await get('/api/deckscript/c-tasks?limit=200');
+    const draftItem = draftList.json.items.find(t => t.id === draftId);
+    assert.strictEqual(draftItem.text, undefined, '列表不能返回空 text 覆盖前端全文');
+    await post('/api/deckscript/c-tasks/update', { id: draftId, status: 'done', stages: draftItem.stages });
+    const draftAfter = (await get('/api/deckscript/c-tasks/item?id=' + encodeURIComponent(draftId))).json.task;
+    assert.strictEqual(draftAfter.text, full, '仅更新元信息不能清空 output.md');
+    assert.strictEqual(draftAfter.stages[0].text, full, '未提供 stageTexts 不能清空分段快照');
+    assert.strictEqual(draftAfter.stages[1].text, '已收分段二');
+    assert.strictEqual(draftAfter.finishReason, 'stop');
+    const draft = await get('/api/deckscript/history/c?id=draft-run');
+    assert.strictEqual(draft.status, 200); assert.strictEqual(draft.json.source, 'draft'); assert.strictEqual(draft.json.text, full); assert.strictEqual(draft.json.taskId, draftId);
+    assert.strictEqual(fs.readFileSync(path.join(work, 'deckscript/history/runs/draft-run.json'), 'utf8'), originalDraft, '读取草稿不能回写旧 run');
+    assert.ok(!(await get('/api/deckscript/history?view=files')).json.items.some(x => x.runId === 'draft-run'), '未保存草稿不伪装为正式 c / HTML');
+    await post('/api/deckscript/c-tasks/update', { id: draftId, status: 'error', finishReason: 'length', truncated: true, text: full, error: '输出达到上限，未完成' });
+    const rejected = await post('/api/deckscript/output', { kind: 'c', runId: 'draft-run', content: full, format: 'html', meta: { taskId: draftId, status: 'done' } });
+    assert.strictEqual(rejected.status, 422); assert.match(rejected.json.error, /截断|输出上限|未完成/);
+    assert.ok(!fs.existsSync(path.join(work, 'deckscript/history/c/draft-run')), '拒绝后不得留下半截正式 c 或 HTML');
   } finally {
     await new Promise(r => srv.close(r));
     fs.rmSync(base, { recursive: true, force: true });
@@ -191,6 +226,10 @@ test('实时生成页面：第二页签、操作按钮、任务 CSS、editor 接
   assert.match(R('src/pages/deckscript/index.js'), /initLive/);
   assert.match(R('src/pages/deckscript/live.js'), /openLive|loadTasks/);
   assert.match(R('src/pages/deckscript/live.js'), /renderMarkdown/);
+  assert.match(R('src/pages/deckscript/live.js'), /selectTask\(id, !!existing && !taskActive\(existing\) && !existing\._textLoaded\)/, '③跳②复用的列表元信息任务必须按需读取全文');
+  const liveSource = R('src/pages/deckscript/live.js');
+  const selectBody = liveSource.slice(liveSource.indexOf('async function selectTask('), liveSource.indexOf('function renderMeta('));
+  assert.match(selectBody, /renderMeta\(t\); renderPreview\(t, nearBottom\); renderList\(\);(?:\s|\/\/[^\n]*)*updateControls\(\);/, '切换任务后必须按新任务刷新保存按钮，不能沿用截断任务的禁用态');
   const ed = R('src/pages/deckscript/editor.js');
   assert.match(R('src/pages/deckscript/index.js'), /showTab\('live', e\.detail\)/, '切页签必须保留新任务的 ID');
   assert.match(ed, /selectedSources\(\)\.map\(\(\[rel\]\) => \(\{ name: baseName\(rel\), rel \}\)\)/, '源脚本二元组第二项是状态，不是文件名');
@@ -198,10 +237,16 @@ test('实时生成页面：第二页签、操作按钮、任务 CSS、editor 接
   assert.match(ed, /const job = taskSaveChain/, '任务持久化必须严格串行');
   assert.match(ed, /t\.savedFile = r\.file && \(r\.file\.rel \|\| r\.file\.name\)/, '保存任务必须记录可定位的相对路径，不是仅文件名');
   assert.match(ed, /stopLlmTask|saveLlmTask|retryLlmTask/);
+  assert.ok(html.indexOf('id="dsLlmOpenC"') < html.indexOf('id="dsPreview"'), '关闭 b 预览后仍必须能从①可见配置区打开上次 c');
+  assert.match(ed, /export async function openLatestLlmTask/);
+  assert.match(ed, /await taskSaveChain\.catch\(\(\) => \{\}\)/, '显式保存等待后台持久化，不静默返回');
+  assert.match(ed, /内容为空/, '空内容必须明确提示');
+  assert.match(ed, /taskCanSave\(t\)/, '截断任务不可进入保存按钮');
+  assert.match(R('src/pages/deckscript/tasks.js'), /if \(!full && old && old\.text != null\)/, '非完整快照不得冲空草稿');
   assert.ok(!/^\s*async\s*$/m.test(ed), '不能有孤立 async（浏览器报 async is not defined）');
   const close = ed.slice(ed.indexOf('export function closeLlmBox()'), ed.indexOf('async function parseForSlide'));
   assert.ok(!/abort\(/.test(close), '收起/预览关闭不能 abort');
   assert.match(R('styles/deckscript.css'), /\.dsl-row/);
-  assert.match(html, /styles\/deckscript\.css\?v=2026122812/);
-  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122812/);
+  assert.match(html, /styles\/deckscript\.css\?v=2026122813/);
+  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122813/);
 });

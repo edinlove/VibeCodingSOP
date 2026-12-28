@@ -39,7 +39,7 @@ function stages(v) {
   return (Array.isArray(v) ? v.slice(0, 64) : []).map((s, i) => ({
     index: Number.isInteger(s.index) ? Math.max(0, s.index) : i, title: clean(s.title, 300), status: STATUSES.includes(s.status) ? s.status : (s.status === 'completed' ? 'done' : 'queued'),
     chars: Math.max(0, Number(s.chars) || 0), model: clean(s.model, 200), actualModel: clean(s.actualModel || s.model, 200), record: clean(s.record, 500),
-    jobId: clean(s.jobId, 100), reused: !!s.reused, textRel: clean(s.textRel, 500)
+    jobId: clean(s.jobId, 100), reused: !!s.reused, textRel: clean(s.textRel, 500), finishReason: clean(s.finishReason, 80)
   }));
 }
 function lists(v) { return (Array.isArray(v) ? v.slice(0, 32) : []).map(x => clean(x, 500)).filter(Boolean); }
@@ -55,6 +55,9 @@ function normHtml(v) {
 function publicTask(raw, text) {
   const t = Object.assign({}, raw);
   delete t.stageTexts;
+  // 列表只传元信息。不能返回初始 text:''，否则前端 upsert 会把已加载的万字全文冲成 0 字。
+  delete t.text;
+  t.stages = (t.stages || []).map(s => { const c = Object.assign({}, s); delete c.text; return c; });
   if (text != null) t.text = text;
   return t;
 }
@@ -103,13 +106,14 @@ function createStore(opts) {
       stageTotal: Math.max(0, Number(raw.stageTotal) || (raw.stages || []).length), stageIndex: Math.max(0, Number(raw.stageIndex) || 0),
       failedAt: Number.isInteger(raw.failedAt) ? raw.failedAt : -1, savedFile: clean(raw.savedFile, 500), savedHtml: raw.savedHtml || null,
       text: '', chars: 0, textBytes: 0, textTruncated: false, textRel: 'c-tasks/' + id + '/output.md',
+      finishReason: clean(raw.finishReason, 80), truncated: !!raw.truncated, maxTokens: Number(raw.maxTokens) || null,
       addendum: str(raw.addendum, 4000)
     };
     if (task.finishedAt) task.finishedAt = time(task.finishedAt);
     const text = capText(raw.text);
     Object.assign(task, { chars: text.chars, textBytes: text.textBytes, textTruncated: text.textTruncated });
     atomic(path.join(dir(id), 'output.md'), text.text);
-    if (raw.stageTexts && typeof raw.stageTexts === 'object') stages(raw.stages).forEach(s => {
+    if (raw.stageTexts && typeof raw.stageTexts === 'object') task.stages.forEach(s => {
       if (raw.stageTexts[s.index] != null) writeStage(task, s, raw.stageTexts[s.index]);
     });
     return save(task);
@@ -137,6 +141,9 @@ function createStore(opts) {
     for (const k of ['requestedModel', 'actualModel', 'model']) if (patch[k] != null) task[k] = clean(patch[k], 200);
     for (const k of ['error', 'addendum']) if (patch[k] != null) task[k] = str(patch[k], k === 'error' ? 4000 : 4000);
     for (const k of ['stageTotal', 'stageIndex']) if (patch[k] != null) task[k] = Math.max(0, Number(patch[k]) || 0);
+    if (patch.finishReason != null) task.finishReason = clean(patch.finishReason, 80);
+    if (patch.truncated != null) task.truncated = !!patch.truncated;
+    if (patch.maxTokens != null) task.maxTokens = Math.max(1, Math.min(131072, Number(patch.maxTokens) || 0)) || null;
     if (patch.failedAt != null) task.failedAt = Number.isInteger(patch.failedAt) ? patch.failedAt : task.failedAt;
     if (patch.account) task.account = account(patch.account);
     if (patch.sources) task.sources = sources(patch.sources);
@@ -145,7 +152,11 @@ function createStore(opts) {
     if (patch.savedHtml !== undefined) task.savedHtml = patch.savedHtml || null;
     if (patch.format) task.format = patch.format === 'html' ? 'html' : 'md';
     if (patch.htmlOptions) task.htmlOptions = normHtml(patch.htmlOptions);
-    if (Array.isArray(patch.stages)) task.stages = stages(patch.stages);
+    if (Array.isArray(patch.stages)) {
+      // 元信息更新（只有状态/字符数，无文本）必须保留已存 textRel 与分段全文文件。
+      const prev = new Map((task.stages || []).map(s => [s.index, s]));
+      task.stages = stages(patch.stages).map(s => { const old = prev.get(s.index); if (old && !s.textRel) s.textRel = old.textRel; return s; });
+    }
     if (patch.stageTexts && typeof patch.stageTexts === 'object') task.stages.forEach(s => {
       if (patch.stageTexts[s.index] != null) writeStage(task, s, patch.stageTexts[s.index]);
     });

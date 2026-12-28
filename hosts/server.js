@@ -1033,6 +1033,7 @@ function attachDeckCTasks(runs) {
     }
     run.cTask = { id: t.id, status: t.status, cStatus: cTaskStatus(t, saved), createdAt: t.createdAt, updatedAt: t.updatedAt,
       parentTaskId: t.parentTaskId, error: t.error || '', reason: t.reason || '', chars: t.chars || 0,
+      finishReason: t.finishReason || '', truncated: !!t.truncated, maxTokens: t.maxTokens || null, textRel: t.textRel || '',
       savedFile: t.savedFile || (saved ? run.c.savedFile : ''), savedHtml: t.savedHtml || (saved ? run.c.savedHtml : null) || null, account: t.account, requestedModel: t.requestedModel || '', actualModel: t.actualModel || '', llmRecords: t.llmRecords || [] };
     if (t.savedFile) {
       run.c = Object.assign({}, run.c, { taskId: t.id, savedFile: t.savedFile, savedAt: t.updatedAt, account: t.account,
@@ -3617,8 +3618,23 @@ const server = http.createServer((req, res) => {
       name = name.replace(/[\x00-\x1f\x7f<>:"|?*]/g, '').trim();
       if (!name || name === '.md') name = defName;
       if (!/\.md$/i.test(name)) name += '.md';
-      if (name.length > 160) name = name.slice(0, 157).replace(/\.md$/i, '') + '.md';
+      if (name.length > 150) name = name.slice(0, 147).replace(/\.md$/i, '') + '.md';
       const meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
+      const taskId = String(meta.taskId || '');
+      if (kind === 'c' && taskId) {
+        if (!DeckCTasks.VALID_ID.test(taskId)) { const e = new Error('任务 id 格式错误'); e.status = 400; throw e; }
+        let task;
+        try { task = deckCTaskStore.get(taskId); } catch (_) { const e = new Error('实时生成任务不存在，不能保存正式 c'); e.status = 404; throw e; }
+        if (task.status !== 'done' || task.truncated || task.textTruncated || task.finishReason === 'length') {
+          const e = new Error('任务未完整完成（状态：' + task.status + (task.finishReason ? '，finish_reason=' + task.finishReason : '') + '），已保留草稿；请重试/提高输出上限后再保存，未写入正式 c 或 HTML。');
+          e.status = 422; throw e;
+        }
+        const contentBytes = Buffer.byteLength(content, 'utf8');
+        if (task.textBytes && contentBytes !== task.textBytes) {
+          const e = new Error('保存内容与完整任务不一致（任务 ' + task.textBytes + ' 字节，提交 ' + contentBytes + ' 字节），未写入正式 c；请重新打开该任务读取全文后保存。');
+          e.status = 409; throw e;
+        }
+      }
       let run = null, runId = '';
       let dir;
       if (kind === 'c') {
@@ -3654,7 +3670,7 @@ const server = http.createServer((req, res) => {
           account: { id: String(acc.id || '').slice(0, 80), name: String(acc.name || '').slice(0, 120) },
           requestedModel: String(meta.requestedModel || '').slice(0, 120), actualModel: String(meta.model || '').slice(0, 120),
           status: String(meta.status || 'done').slice(0, 40), savedFile: rel, savedChars: content.length, savedAt: new Date().toISOString(),
-          taskId: String(meta.taskId || '').slice(0, 100), llmRecords: records.map(r => dataRel(r)), stages: Math.max(1, Math.min(64, parseInt(meta.stages, 10) || 1))
+          taskId: taskId.slice(0, 100), llmRecords: records.map(r => dataRel(r)), stages: Math.max(1, Math.min(64, parseInt(meta.stages, 10) || 1))
         };
         if (run) {
           const prev = run.c && typeof run.c === 'object' ? run.c : {};
@@ -3824,7 +3840,20 @@ const server = http.createServer((req, res) => {
     dshGet(() => {
     const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
     const run = readRunRecord(id);
-    if (!run || !run.c) { const e = new Error('该记录还没有生成 c：' + id); e.status = 404; throw e; }
+    if (!run) { const e = new Error('生成记录不存在：' + id); e.status = 404; throw e; }
+    attachDeckCTasks([run]);
+    if (!run.c && run.cTask && run.cTask.status === 'done' && !run.cTask.savedFile) {
+      // 只给“已完整完成但未保存”的任务一个可查看的草稿入口；失败/截断/进行中任务不伪装成 c。
+      let t;
+      try { t = deckCTaskStore.get(run.cTask.id); } catch (_) { /* 账本已移走 */ }
+      if (t && t.status === 'done' && !t.truncated && t.finishReason !== 'length' && t.text) {
+        sendJson(res, { ok: true, id, source: 'draft', draft: true, taskId: t.id, file: t.textRel, name: 'c（未保存草稿）.md',
+          chars: t.chars, text: t.text, textTruncated: !!t.textTruncated,
+          c: { account: t.account, requestedModel: t.requestedModel, actualModel: t.actualModel, status: 'done', savedFile: '', llmRecords: t.llmRecords || [], stages: t.stageTotal || t.stages.length } });
+        return;
+      }
+    }
+    if (!run.c) { const e = new Error('该记录还没有生成 c：' + id); e.status = 404; throw e; }
     if (run.c.savedFile) {
       try {
         const abs = path.join(DATA_ROOT, run.c.savedFile);

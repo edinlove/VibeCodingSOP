@@ -2,7 +2,7 @@
 // 生成中的 text 来自 editor 的内存任务；历史任务按需读 c-tasks/item。
 import { $, esc, toast, readJson, postJson, copyText, baseName } from './state.js';
 import { getTask, getTasks, getActiveTask, taskActive, upsertTask, onTasksChange, TASK_STATUS_LABELS, taskTime, taskText } from './tasks.js';
-import { renderMarkdown, renderToc, stopLlmTask, retryLlmTask, saveLlmTask, exportLlmTaskDraft } from './editor.js';
+import { renderMarkdown, renderToc, stopLlmTask, retryLlmTask, saveLlmTask, exportLlmTaskDraft, taskCanSave, viewLlmTask } from './editor.js';
 
 const H = { initialized: false, view: 'md', status: '', q: '', page: 1, limit: 12, total: 0, totalPages: 1,
   items: [], id: '', selected: null, dir: '', req: 0, loading: false, rawStage: '', raw: '', renderRaf: 0, searchTimer: 0, lastRenderedId: '', lastRenderedAt: 0 };
@@ -60,7 +60,7 @@ async function loadTasks() {
   try {
     const r = await readJson('/api/deckscript/c-tasks?page=1&limit=200');
     if (seq !== H.req) return;
-    (r.items || []).forEach(t => { if (!getTask(t.id) || !taskActive(getTask(t.id))) upsertTask(t); });
+    (r.items || []).forEach(t => upsertTask(t));
     H.dir = r.dir || '';
     // 不把账本中已不存在的任务清空：本次运行中的任务内存仍在（服务故障也保留草稿）。
     if (!H.id) H.id = H.items[0] && H.items[0].id || getTasks()[0] && getTasks()[0].id || '';
@@ -81,17 +81,21 @@ function renderEmpty() {
   $('dslPathRow').hidden = true; $('dslTruncated').textContent = '';
   updateControls();
 }
-async function selectTask(id, load) {
+async function selectTask(id, load, showEditor) {
   H.id = String(id || ''); H.rawStage = ''; H.lastRenderedId = '';
   let t = getTask(H.id);
   if (load !== false && (!t || (!taskActive(t) && !t._textLoaded))) {
-    try { const r = await readJson('/api/deckscript/c-tasks/item?id=' + encodeURIComponent(H.id)); if (H.id === r.task.id) { r.task._textLoaded = true; t = upsertTask(r.task); } }
+    try { const r = await readJson('/api/deckscript/c-tasks/item?id=' + encodeURIComponent(H.id)); if (H.id === r.task.id) { r.task._textLoaded = true; t = upsertTask(r.task, true); } }
     catch (e) { toast('读取任务失败：' + e.message, 6000); }
   }
   if (!t) { H.selected = null; renderEmpty(); return; }
   H.selected = t;
+  if (showEditor) viewLlmTask(t.id);
   const box = $('dslContent'); const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   renderMeta(t); renderPreview(t, nearBottom); renderList();
+  // 读取 item 时的 upsert 先按旧选中任务刷新按钮；这里必须按新任务重新计算，
+  // 否则从截断任务切到完整草稿后保存按钮仍禁用，直到下次任务更新才恢复。
+  updateControls();
 }
 function renderMeta(t) {
   $('dslName').textContent = baseName(t.sourceFirst || '') || 'c 生成任务';
@@ -104,11 +108,13 @@ function renderMeta(t) {
     ['工具版本', t.toolVersion || '未记录'], ['已生成', chars(t.chars)], ['续跑自', t.parentTaskId || '—'], ['正式保存', t.savedFile || (t.status === 'done' ? '未保存（仅任务记录）' : '未保存')],
     ['已用时间', elapsedText(t)]
   ];
+  if (t.finishReason || t.maxTokens) rows.push(['完成原因', (t.finishReason || '未提供') + ' · 输出上限 ' + (t.maxTokens || '服务端默认/未提供')]);
   if (t.error) rows.push(['原因', t.error]);
   if (t.savedHtml) rows.push(['HTML 单文件', t.savedHtml.name || t.savedHtml.file || '已保存']);
   const meta = $('dslMeta'); meta.hidden = false;
   meta.innerHTML = rows.map(([k, v]) => '<span class="dsl-meta-k">' + esc(k) + '</span><span class="dsl-meta-v" title="' + esc(v) + '">' + esc(v) + '</span>').join('');
   const diag = $('dslDiag'); let dh = '';
+  if (t.truncated || t.finishReason === 'length') dh += '<div class="ds-diag err">模型输出达到上限，内容不完整：草稿保留，不能保存为正式 c。请提高输出上限或重新生成/重试。</div>';
   if (t.slide) {
     if (t.slide.error) dh += '<div class="ds-diag warn">Slide 解析不可用：' + esc(t.slide.error) + '（不影响草稿与保存）</div>';
     else {
@@ -120,7 +126,7 @@ function renderMeta(t) {
   if (t.generationNotes && t.generationNotes.length) dh += '<div class="ds-muted">' + esc(t.generationNotes.join('；')) + '</div>';
   diag.innerHTML = dh; diag.hidden = !dh;
   const p = $('dslPathRow'); p.hidden = false; $('dslPath').textContent = '任务记录目录：' + (H.dir || 'deckscript/history/c-tasks/') + '（未完成草稿不进入正式 c）';
-  $('dslTruncated').textContent = t.textTruncated ? '草稿超过 6 MB，显示已截取内容' : '';
+  $('dslTruncated').textContent = t.textTruncated ? '草稿超过 6 MB，显示已截取内容' : (t.truncated || t.finishReason === 'length' ? '输出不完整：已保留草稿，禁止正式保存' : '');
 }
 function elapsedText(t) {
   const a = Date.parse(t.startedAt || t.createdAt || ''); const b = t.finishedAt ? Date.parse(t.finishedAt) : Date.now();
@@ -132,6 +138,7 @@ function progressText(t) {
   const sec = (t.status === 'running' || t.status === 'queued') ? elapsedText(t) : '';
   if (t.status === 'queued') return '排队中…' + (t.error || '');
   if (t.status === 'running') return (total > 1 ? '第 ' + idx + ' / ' + total + ' 段 · ' : '') + '正在接收内容 · 已收 ' + chars(t.chars) + ' · ' + sec + ' 秒 · 切换页签不会中断';
+  if (t.status === 'done' && (t.truncated || t.finishReason === 'length')) return '输出不完整（达到上限）· ' + chars(t.chars) + ' · 草稿保留，不能正式保存';
   if (t.status === 'done') return '已完成 · ' + chars(t.chars) + ' · ' + elapsedText(t) + (t.savedFile ? ' · 已保存正式 c' : ' · 尚未保存为正式 c（草稿保留）');
   if (t.status === 'cancelled') return '已取消 · 部分内容已保留 · ' + chars(t.chars) + ' · 可续跑已完成段';
   if (t.status === 'interrupted') return '已中断（刷新 / 关闭连接 / 服务重启）· 草稿保留，可续跑';
@@ -179,7 +186,7 @@ function updateControls() {
   $('dslRetry').textContent = t && t.status === 'done' ? '重新生成' : '重试';
   $('dslCopy').disabled = !t || !t.text;
   $('dslExport').disabled = !t || !t.text;
-  $('dslSave').disabled = !t || t.status !== 'done' || !!t.savedFile || !!t._saving;
+  $('dslSave').disabled = !taskCanSave(t) || !!t._userSaving;
   $('dslSave').textContent = t && t.savedFile ? '已保存' : t && t.format === 'html' ? '保存 c.md + c.html' : '保存 c.md 到生成记录';
   $('dslOpenFolder').disabled = !H.dir && !t;
   $('dslEditor').disabled = !t;
@@ -207,7 +214,9 @@ export async function openLive(detail) {
     else {
       const found = filtered().findIndex(t => t.id === id);
       if (found >= 0) H.page = Math.floor(found / H.limit) + 1;
-      renderList(); await selectTask(id, false);
+      const existing = getTask(id);
+      // 列表只带元信息；从③跳回②时已有对象也可能尚未读取 output.md，必须按需读全文再显示保存按钮。
+      renderList(); await selectTask(id, !!existing && !taskActive(existing) && !existing._textLoaded);
     }
     requestAnimationFrame(() => { const row = document.querySelector('#dslList .dsl-row.is-active'); if (row) row.scrollIntoView({ block: 'nearest' }); });
   } else { await loadTasks(); }
@@ -228,7 +237,7 @@ export function initLive() {
   $('dslStatus').addEventListener('change', () => { H.status = $('dslStatus').value; H.page = 1; renderList(); });
   $('dslSearch').addEventListener('input', () => { clearTimeout(H.searchTimer); H.searchTimer = setTimeout(() => { H.q = $('dslSearch').value; H.page = 1; renderList(); }, 180); });
   $('dslClear').addEventListener('click', () => { H.status = ''; H.q = ''; H.page = 1; $('dslStatus').value = ''; $('dslSearch').value = ''; renderList(); });
-  $('dslList').addEventListener('click', e => { const row = e.target.closest('.dsl-row'); if (row) selectTask(row.dataset.id, true).catch(err => toast('读取任务失败：' + err.message)); });
+  $('dslList').addEventListener('click', e => { const row = e.target.closest('.dsl-row'); if (row) selectTask(row.dataset.id, true, true).catch(err => toast('读取任务失败：' + err.message)); });
   document.querySelectorAll('#dsPageLive .dsl-view').forEach(b => b.addEventListener('click', () => { H.view = b.dataset.view || 'md'; H.lastRenderedId = ''; if (H.selected) renderPreview(H.selected, false); }));
   $('dslStages').addEventListener('change', e => { if (e.target.id === 'dslRawStage') { H.rawStage = e.target.value; if (H.selected) renderStages(H.selected); } });
   $('dslStages').addEventListener('click', e => { const b = e.target.closest('[data-stage]'); if (!b) return; H.rawStage = b.dataset.stage; if (H.selected) renderStages(H.selected); });
@@ -240,7 +249,7 @@ export function initLive() {
     H.selected = getTask(t.id) || t; updateControls();
   });
   $('dslRetry').addEventListener('click', () => { if (H.selected) retryLlmTask(H.selected.id).catch(err => toast('重试失败：' + err.message, 7000)); });
-  $('dslSave').addEventListener('click', () => { if (H.selected) saveLlmTask(H.selected.id); });
+  $('dslSave').addEventListener('click', () => { if (H.selected) saveLlmTask(H.selected.id).catch(err => toast('保存 c.md 失败：' + (err.message || err), 7000)); });
   $('dslCopy').addEventListener('click', () => { if (H.selected && H.selected.text) copyText(H.selected.text, '已复制任务全文：' + chars(H.selected.text.length) + '（' + (TASK_STATUS_LABELS[H.selected.status] || '') + '）'); else toast('该任务尚无已生成内容'); });
   $('dslExport').addEventListener('click', () => { if (H.selected) exportLlmTaskDraft(H.selected.id).catch(err => toast('导出失败：' + err.message)); });
   $('dslOpenFolder').addEventListener('click', async () => {
@@ -248,7 +257,7 @@ export function initLive() {
     try { const r = await postJson('/api/dialog/reveal', { path: p }); toast(r.message || ('已打开任务记录目录：' + p), 5000); }
     catch (e) { toast('打开目录失败：' + e.message, 6000); }
   });
-  $('dslEditor').addEventListener('click', () => window.dispatchEvent(new CustomEvent('ds:goto-editor')));
+  $('dslEditor').addEventListener('click', () => { if (H.selected) viewLlmTask(H.selected.id); window.dispatchEvent(new CustomEvent('ds:goto-editor')); });
   let resizeTimer = 0;
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => renderList(), 180); });
   renderEmpty();

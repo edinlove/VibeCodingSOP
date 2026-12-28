@@ -493,3 +493,8 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
   .dsl-list-panel { flex: 0 0 190px; }
   .dsl-side { display: none; }
 }
+
+/* 2026-12-28 输出上限保护：已生成文件不代表内容完整，必须显示失败诊断。 */
+#dslTruncated:not(:empty) { color: #ffb28b; font-weight: 600; }
+#dslMeta .ds-diag.err { color: #ff9a9a; border-color: #743c3c; }
+#dsConfigHeader #dsLlmOpenC { white-space: nowrap; font-size: 11px; }
