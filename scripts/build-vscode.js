@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const assetCheck = require('./check-package-assets.js');
 const { packageRequired } = require('./host-runtime.js');
+const { syncVscodePackage } = require('./host-version.js');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
@@ -48,7 +49,12 @@ function prepareStaging(hostRuntime) {
   fs.rmSync(STAGING_DIR, { recursive: true, force: true });
   ensureDir(STAGING_DIR);
   for (const name of RUNTIME_FILES) {
-    fs.copyFileSync(path.join(PROJECT_ROOT, name), path.join(STAGING_DIR, name));
+    if (name === 'package.json') {
+      const pkg = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, name), 'utf8'));
+      fs.writeFileSync(path.join(STAGING_DIR, name), JSON.stringify(syncVscodePackage(pkg), null, 2) + '\n');
+    } else {
+      fs.copyFileSync(path.join(PROJECT_ROOT, name), path.join(STAGING_DIR, name));
+    }
   }
   for (const rel of hostRuntime.sourcePaths) {
     const dst = path.join(STAGING_DIR, rel.slice('hosts/'.length));

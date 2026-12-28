@@ -65,8 +65,10 @@ npm run build:release
 ### 6. 开发约定（最容易踩的坑）
 
 - **临时文件、日志、测试输出只放 `./tmp/`**（已 gitignore），不要写系统临时目录；没有指令不要删除它们，也不要归档/移动根目录的 `VCSOP-*.md` 文档。
+- **文档维护/归档清理待批准**：[文档维护交接与归档清理计划](./docs/superpowers/plans/2026-12-29-archive-cleanup-plan.md) 先做 P-D0～P-D6 文档审计与交接，再进入归档；尚未执行，默认保留 tmp、backups、用户数据和当前发布包，先列清单、哈希核对、隔离 7 天，再获独立批准清除。
 - **用户数据只落在 `<数据目录>/vcsop/`**（网页 / Obsidian / VS Code 三端同一套结构，不进 Git）；改用户数据前备份到 `<数据目录>/vcsop/backups/<area>/`。
-- 当前任务、批次记录与决策见 `AGENTS.md` 顶部、[VCSOP-三项需求方案](./VCSOP-三项需求方案（待决策，未实施）.md)、[VCSOP-剩余开发计划整理（2026-12-27）](./VCSOP-剩余开发计划整理（2026-12-27）.md)。
+- 当前任务、批次记录与决策见 `AGENTS.md` 顶部、[VCSOP-三项需求方案](./VCSOP-三项需求方案（待决策，未实施）.md)、[VCSOP-剩余开发计划整理（2026-12-27）](./VCSOP-剩余开发计划整理（2026-12-27）.md)、[长 c 与 Slide 深入评估（Slide 已暂缓）](./docs/superpowers/plans/2026-12-29-deckscript-length-slide-fit-solution.md)。
+> **2026-12-29 第 23 批当前进度（覆盖下方 1.0.36 历史段落）：** 版本 **1.0.42**（用户维护）；全量 **446/446**（40 个测试文件，`tmp/d23-full-test.log`），plab + Obsidian + data-dir 定向 39/39（`tmp/d23-target-test.log`）。plab.json 是唯一 vault 目录来源；VS Code 启动不再用旧 `md2mind.plabVaultDir` 覆盖；命令面板“VibeCodingSOP：选择 plab vault 目录…”直接选择真实文件夹、原样保存并清除旧值，“查看安装版本与运行信息”显示安装版本、数据根、plab.json 与实际 vault。VS Code 原生设置显示构建同步的只读安装版本；Obsidian 原生设置页新增“插件安装版本”。**Mac 完整 POSIX 重复路径尚未实机验证**，需用户安装最新包、重载、选择实际 vault 并核对运行信息，不能宣称已根除。交接文档维护计划 P-D0～P-D6 已写入归档方案，待批准后才全面重写；`package-lock.json` 版本仍为 1.0.10，列为审计项，不擅自升级依赖。Slide 新架构暂缓，长 c 多段拼接仍待决策；未提交、未发布，未移动或删除归档/临时文件。
 > **2026-12-27 经典脚本 `?v=` 维护规则写入本文（第 8 轮批次 1，需求①）**：`js/parser.js`、`js/framework-instantiate.js`、`js/deck-framework.js`、`assets/marked.min.js` 以及 `styles/*.css?v=` 这类带 `v=` 的经典资源由服务端返回 1 年 immutable 缓存，**改了文件必须同步改所有引用页面的 `?v=`**。规则与“文件 → 引用页面”对照表见「性能与缓存」节末「经典脚本 `?v=` 版本号维护」。
 
 > **2026-12-24 文件系统/系统服务分离（已实施，测试 193/193）**：代码在项目根（宿主入口 `hosts/`：server.js、extension.js、obsidian/）；**内置种子只读放在 `seeds/`**（`seeds/library/`、`seeds/frameworks/`，随 Git 与插件包发布）；**用户数据全部放在 `<数据目录>/vcsop/`**（`todos/ library/ frameworks/ historylog/ exports/ backups/ logs/ seed.json`，三端统一，不进 Git）。数据根布局、每个配置值存在哪个文件（seed.json / meta.json / framework.json / framework-config.json / promptTemplateConfig.json / promptTemplateLibrary.json）以及来源徽标判定，见 [框架与模板配置来源维护说明](./docs/VCSOP-框架与模板配置来源维护说明.md)。下文凡出现 `prompt/`、`todo/`、`templates/frameworks/`、根目录 `library/` 等旧路径，均为历史记录，现行为准以本文「文件系统与系统服务分离」节为准。

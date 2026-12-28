@@ -317,7 +317,7 @@ function renderPlabStatus(st) {
     if (input && document.activeElement !== input) { input.value = v.isDefault ? '' : (v.configured || ''); input.placeholder = PLAB_PLACEHOLDER(); }
     var resolved = document.getElementById('settingsPlabVaultResolved');
     if (resolved) {
-      resolved.textContent = v.pathError ? ('路径无效：' + v.pathError) : ('实际目录（不追加任何目录名）：' + (v.dir || '') + (v.exists ? '' : '（目录不存在）') + (v.isDefault ? '（开发期默认位置；“恢复默认”写回 ' + (v.defaultDir || v.dir || '') + '）' : ''));
+      resolved.textContent = v.pathError ? ('路径无效：' + v.pathError) : ('实际目录（不追加任何目录名）：' + (v.dir || '') + (v.exists ? '' : '（目录不存在）') + (v.isDefault ? '（开发期默认位置；“恢复默认”写回 ' + (v.defaultDir || v.dir || '') + '）' : '')) + (v.configPath ? ('\n配置文件（唯一真实值）：' + v.configPath + '\n数据根：' + (v.dataRoot || '')) : '');
       resolved.style.color = (v.warnings && v.warnings.length) ? '#e6b450' : '';
       resolved.title = (v.warnings || []).join('\n');
     }

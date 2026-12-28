@@ -49,14 +49,28 @@ function invalidVaultDir(raw, platform) {
   return err;
 }
 
-function expandPath(raw, workDir) {
+function pathApiFor(platform) {
+  return platform === 'win32' ? path.win32 : platform === 'darwin' ? path.posix : path;
+}
+
+function expandPath(raw, workDir, platform, pathApi) {
+  const pApi = pathApi || pathApiFor(platform || process.platform);
   let p = String(raw == null ? '' : raw).trim();
   if (!p) return '';
   if (p === '~' || p.startsWith('~/') || p.startsWith('~\\')) p = path.join(os.homedir(), p.slice(1));
   p = p.replace(/%([^%]+)%/g, (all, name) => { const v = process.env[name] || process.env[name.toUpperCase()]; return v || all; });
-  if (vaultDirFormatError(p)) return p; // 保留原值供状态页诊断，不隐式拼接
-  if (!path.isAbsolute(p)) p = path.resolve(path.dirname(workDir), p); // 相对路径按“数据目录”解析（绝对路径原样）
-  return path.resolve(p);
+  if (vaultDirFormatError(p, platform)) return p; // 保留原值供状态页诊断，不隐式拼接
+  if (!pApi.isAbsolute(p)) p = pApi.resolve(pApi.dirname(workDir), p); // 相对路径按“数据目录”解析（绝对路径原样）
+  return pApi.resolve(p);
+}
+
+// 纯路径解析，不读目录、不写 plab.json；三端和跨系统回归都使用同一实现。
+function resolveVaultPath(raw, workDir, platform, pathApi) {
+  return {
+    configured: String(raw == null ? '' : raw).trim(),
+    dir: expandPath(raw, workDir, platform, pathApi),
+    pathError: vaultDirFormatError(raw, platform)
+  };
 }
 
 function normalizeConfig(obj) {
@@ -126,6 +140,7 @@ function isInside(child, parent) {
 
 // vault 解析与校验：返回 { dir, configured, isDefault, exists, isDir, inRepo, safe, warnings[] }
 function resolveVault(workDir, config) {
+  const P = paths(workDir);
   const cfg = config || readConfig(workDir).config;
   const def = defaultVaultDir(workDir);
   const formatError = vaultDirFormatError(cfg.vaultDir);
@@ -140,12 +155,12 @@ function resolveVault(workDir, config) {
   const safe = isInside(real, safeRoot);
   const warnings = [];
   if (formatError) warnings.push(formatError);
-  else if (!exists) warnings.push('vault 目录不存在：' + dir);
+  else if (!exists) warnings.push('vault 目录不存在：' + dir + '\n配置值：' + (cfg.vaultDir || '（空，使用默认目录）') + '\n配置文件：' + P.configPath + '\n数据根：' + safeRoot);
   else if (!isDirFlag) warnings.push('vault 路径不是文件夹：' + dir);
-  if (inRepo && !safe) warnings.push('vault 位于 VCSOP 仓库内且不在 vcsop/ 数据区：升级或 git 操作可能覆盖内容，建议移到项目外');
+  if (inRepo && !safe) warnings.push('vault 位于 VCSOP 仓库内且不在 vcsop/ 数据区；升级或 git 操作可能覆盖内容，建议移到项目外');
   if (isDefault) warnings.push('开发期默认位置（' + def + '）；正式使用前请在 Obsidian / VS Code 设置中改为项目外的绝对路径');
   // 2026-12-27 第 5 批 L-5：defaultDir 供三端设置页显示“默认 = …”（清空 / 恢复默认时写回此路径）
-  return { dir, real, defaultDir: def, configured: cfg.vaultDir || '', isDefault, exists: exists && isDirFlag, inRepo, safe, pathError: formatError, warnings, siteName: cfg.siteName, cacheTtlSeconds: cfg.cacheTtlSeconds };
+  return { dir, real, defaultDir: def, configured: cfg.vaultDir || '', configuredResolved: expanded, configPath: P.configPath, dataRoot: safeRoot, isDefault, exists: exists && isDirFlag, inRepo, safe, pathError: formatError, warnings, siteName: cfg.siteName, cacheTtlSeconds: cfg.cacheTtlSeconds };
 }
 
-module.exports = { DEFAULTS, VAULT_URL, SITE_URL, paths, defaultVaultDir, vaultDirFormatError, invalidVaultDir, expandPath, normalizeConfig, readConfig, saveConfig, resolveVault, hasGitAncestor, writeJsonAtomic };
+module.exports = { DEFAULTS, VAULT_URL, SITE_URL, paths, defaultVaultDir, vaultDirFormatError, invalidVaultDir, expandPath, resolveVaultPath, normalizeConfig, readConfig, saveConfig, resolveVault, hasGitAncestor, writeJsonAtomic };

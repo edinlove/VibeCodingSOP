@@ -146,6 +146,10 @@ AI 负责视觉编排，不能借机改写、删减或编造知识内容；原�
 
 首条报错里的 `D:\github-code\…` 是另一系统的绝对路径，在 macOS 被 `path.resolve` 当相对路径拼到了数据根后；第二条仍显示重复片段，可能是选中的目录已经包含重复 `vcsop/plab-vault`，也可能是沿用旧配置。绝对路径解析本身不追加目录名。本次不是盲目裁掉后缀，而是：绝对目录原样生效；Windows/macOS 跨系统路径明确报错；无效值在写入前以 409 拒绝，不覆盖原有 `plab.json`。网页端显示实际目录、输入框不再被后台刷新冲掉；VS Code 写入前提示修改 `md2mind.plabVaultDir`；Obsidian 同样校验跨系统路径。plab 相关测试 36/36，隔离 CDP 保存完整绝对路径后无后缀变化，重建导航成功、设置面板保持可见、0 JS 异常。证据 `tmp/d22-plab-test.log`、`tmp/d22-cdp.out.json`、`tmp/d22-plab-path.png`、`tmp/d22-plab-path-nonexistent.png`。
 
+**最终回归与发布包（2026-12-29 02:09）：** 全量 443/443（40 文件，`tmp/d22-full-test.log`）；`build` / `build:vscode` / `build:obsidian` / `check:package-assets` 全部退出 0（`tmp/d22-build.log`）。首次全量 445 项中，两项旧 L9 重复测试仍断言已删除的 `fitExpandedBody` 与旧 7 组清单；现行 L10/8 组清单回归在 712/761 行已覆盖，移除 2 项过时重复断言，未放宽任何功能检查。用户已将版本更新为 **1.0.41**，实际打包采用：VSIX 404 文件、14246007 B；Obsidian 404 文件、19766140 B；229 个必需资产、224 个 VSIX 资产 CRC 通过。`tmp/d22-package-smoke.log` 验证 3 个发布端模块加载、两个 plab 模块与源文件字节一致、首页/DeckScript/`/api/plab/status`/c-tasks HTTP 200，并检查状态里无 `pathError`；发布目录内新增 `plab.json` 为隔离冒烟过程产物，仍保留。旧 `release/vibecodingsop.zip` 是历史包，本轮不以它为交付物。未提交、未发布；Mac 安装/重载及真实 vault 选择仍待用户完成。
+
+**归档与清理计划：** [2026-12-29 项目文档归档与临时文件清理计划](./2026-12-29-archive-cleanup-plan.md)。先冻结清单，再归档历史文档、分类 tmp、独立审查用户测试备份；外部证据归档目录尚未创建，全部实施项待用户批准。
+
 ## 五、代码核对位置
 
 - 输入拆分：`js/deckscript-generate.js` 的 `DEFAULT_MAX_CHARS`、`splitByHeadings`、`hardSplit`。

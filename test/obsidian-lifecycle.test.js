@@ -20,12 +20,17 @@ class Plugin {
 class Notice {
   constructor(message) { notices.push(message); }
 }
+class Setting {
+  constructor(containerEl) { this.containerEl = containerEl; (containerEl.settings || (containerEl.settings = [])).push(this); }
+  setName(name) { this.name = name; return this; }
+  setDesc(desc) { this.desc = desc; return this; }
+}
 const originalLoad = Module._load;
 let Main;
 try {
   Module._load = function (request, parent, isMain) {
     if (request === 'obsidian') {
-      return { Plugin, Notice, ItemView: class {}, Modal: class {}, PluginSettingTab: class {} };
+      return { Plugin, Notice, Setting, ItemView: class {}, Modal: class {}, PluginSettingTab: class {} };
     }
     return originalLoad.call(this, request, parent, isMain);
   };
@@ -164,3 +169,19 @@ test('视图打开不自动启动；状态卡“启动服务”才是显式启�
   await view.onClose();
   assert.equal(view.overlay, null);
 }));
+
+test('Obsidian 原生设置页显示当前插件 manifest 安装版本，不展示数据目录或服务状态冒充版本', () => {
+  const containerEl = fakeElement();
+  Main._testing.renderInstalledVersion(containerEl, { version: '9.8.7-test' });
+  const setting = containerEl.settings[0];
+  assert.equal(setting.name, '插件安装版本');
+  assert.equal(setting.desc, '9.8.7-test');
+  const tab = Object.create(Main._testing.VibeCodingSOPSettingTab.prototype);
+  tab.plugin = { manifest: { version: '9.8.7-test' } };
+  tab.containerEl = fakeElement();
+  Main._testing.renderInstalledVersion(tab.containerEl, tab.plugin.manifest);
+  assert.equal(tab.containerEl.settings[0].desc, tab.plugin.manifest.version);
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'hosts', 'obsidian', 'manifest.json'), 'utf8'));
+  assert.equal(pkg.version, manifest.version, 'Obsidian 安装版本与 VSCode 源版本一致；均由用户维护');
+});
