@@ -13,12 +13,13 @@
   const SCRIPT_SCHEMA = 'vcsop-audience-script/1';
   const DEFAULT_MAX_CHARS = 30000;
   const EMBED_EXTS = ['.md', '.markdown', '.txt', '.text', '.html', '.htm'];
-  const DEPTH_LABEL = { concise: '精炼', standard: '标准', detailed: '详尽' };
+  const DEPTH_LABEL = {  concise: '精炼', standard: '标准', detailed: '详尽', expand: '拓展' };
   const NOTES_LABEL = { speaker: '讲稿备注', qa: 'Q&A 预案', none: '不写备注' };
   const DEPTH_RULE = {
     concise: '每页 3–4 条要点，每条正文 20–45 字；只保留对主线有用的内容。',
     standard: '每页 3–5 条要点，每条“标题：正文”，标题 4–12 字，正文 30–60 字。',
-    detailed: '每页 4–7 条要点，每条正文 40–80 字，可保留更多论据、数据与案例细节。'
+    detailed: '每页 4–7 条要点，每条正文 40–80 字，可保留更多论据、数据与案例细节。',
+    expand: '查资料、补背景、核事实，并产出学习记忆卡片与行动清单'
   };
   // 2026-12-28 第 11 批（2A）：内容策略 16 项统一覆盖的键与短标签（编辑器卡片、b 头部“本次覆盖”行共用）
   const POLICY_KEYS = ['audience', 'concerns', 'purpose', 'outcome', 'narrative', 'focus', 'condense', 'omit', 'keep', 'addendum',
@@ -174,7 +175,7 @@
       evidence: strList(raw.evidence, 20),
       highlight: strList(raw.highlight, 20),
       notes: raw.notes === 'qa' || raw.notes === 'none' ? raw.notes : 'speaker',
-      depth: raw.depth === 'concise' || raw.depth === 'detailed' ? raw.depth : 'standard',
+      depth: raw.depth === 'concise' || raw.depth === 'detailed' || raw.depth === 'expand' ? raw.depth : 'standard',
       checks: strList(raw.checks, 20),
       updatedAt: str(raw.updatedAt || '')
     };
@@ -285,7 +286,7 @@
       mustExclude: listOv('mustExclude', 30, sc.mustExclude),
       evidence: listOv('evidence', 20, sc.evidence), highlight: listOv('highlight', 20, sc.highlight),
       notes: ['speaker', 'qa', 'none'].indexOf(ov.notes) >= 0 ? ov.notes : sc.notes,
-      depth: ['concise', 'standard', 'detailed'].indexOf(ov.depth) >= 0 ? ov.depth : sc.depth,
+      depth: ['concise', 'standard', 'detailed', 'expand'].indexOf(ov.depth) >= 0 ? ov.depth : sc.depth,
       checks: listOv('checks', 20, sc.checks),
       durationMin: Math.max(0, Math.min(600, parseInt(ov.durationMin, 10) || 0)) || 0
     };

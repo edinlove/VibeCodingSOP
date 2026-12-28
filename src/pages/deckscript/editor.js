@@ -8,7 +8,7 @@ import { updateStats, loadTree } from './tree.js';
 // 2026-12-27 第 9 批（D-2）：调用大模型生成 c（多份 b 逐段生成 + 合并调用，只合并不改写；Slide 解析只提示）
 import { fetchLlmStatus, fillAccountSelect, bindAccountSelect, llmStateText, accountLabel, buildCStages, runStages, fillActualModel, checkGenerationInfo, fmtChars as llmChars } from '../../core/llmRun.js';
 
-const DEPTH_LABEL = { concise: '精炼', standard: '标准', detailed: '详尽' };
+const DEPTH_LABEL = {  concise: '精炼', standard: '标准', detailed: '详尽', expand: '拓展' };
 const NOTES_LABEL = { speaker: '讲稿备注', qa: 'Q&A 预案', none: '不写备注' };
 const v = id => { const el = $(id); return el ? String(el.value || '').trim() : ''; };
 

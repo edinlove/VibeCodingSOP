@@ -7,7 +7,7 @@ import { renderScenarioOptions, useScenario, overrideCount } from './editor.js';
 
 const LIST_FIELDS = ['concerns', 'questions', 'narrative', 'focus', 'condense', 'omit', 'keep', 'mustInclude', 'mustExclude', 'evidence', 'highlight', 'checks'];
 const TAIL = { id: '__other', name: '其他' };
-const DEPTH_LABEL = { concise: '精炼', standard: '标准', detailed: '详尽' };
+const DEPTH_LABEL = {  concise: '精炼', standard: '标准', detailed: '详尽', expand: '拓展' };
 const NOTES_LABEL = { speaker: '讲稿备注', qa: 'Q&A 预案', none: '不写备注' };
 
 export async function loadScenarios() {
