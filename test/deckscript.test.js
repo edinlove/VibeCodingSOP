@@ -69,7 +69,7 @@ test('deckScript 生成器：b 文件名、章节、覆盖字段、必须保留�
   assert.match(f.content, /^# 面向对象内容提示词：演示场景$/m);
   for (const h of ['## 0. 使用说明', '## 2. 受众与目的', '## 3. 全量内容脚本（只读输入）', '### 4.1 主线骨架', '### 4.5 必须保留的信息', '## 5. 改写规则', '## 6. 输出格式（c）', '## 7. 自检清单', '## 附录 A：裁剪说明', '## 附录 B：关键问题与回答要点']) assert.ok(f.content.includes(h), h);
   assert.match(f.content, /受众：项目委员会/);
-  assert.match(f.content, /必须包含：里程碑、风险/);
+  assert.match(f.content, /必须包含：\n- 里程碑，风险/);
   assert.match(f.content, /强调延期风险/);
   assert.match(f.content, /- 里程碑/);
   assert.match(f.content, /```text\n# 背景\n正文\n```/);

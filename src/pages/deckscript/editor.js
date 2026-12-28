@@ -192,11 +192,12 @@ export function renderDetail() {
       '<button type="button" class="ds-btn" id="dsEditCur" title="打开场景编辑弹窗（保存后写回场景库，先自动备份）；本次覆盖保留">编辑场景</button></div>' +
       (sc.description ? '<div class="ds-detail-desc">' + esc(sc.description) + '</div>' : '') +
       '<div class="ds-detail-grid">' +
-      '<div><b>受众与关注</b>' + esc(sc.audience.roles || '—') + (sc.audience.concerns && sc.audience.concerns.length ? '：' + esc(sc.audience.concerns.join('；')) : '') + '</div>' +
+      '<div><b>受众与关注</b>' + esc(sc.audience.roles || '—') + (sc.audience.concerns && sc.audience.concerns.length ? '：' + esc(listText(sc.audience.concerns)) : '') + '</div>' +
       '<div><b>目的与期望</b>' + esc(sc.purpose.goal || '—') + (sc.purpose.outcome ? ' → ' + esc(sc.purpose.outcome) : '') + '</div>' +
       '<div><b>主线</b>' + esc(listText(sc.narrative)) + '</div>' +
       '<div><b>关键问题</b>' + esc(listText(sc.questions)) + '</div>' +
-      '<div><b>必须包含 / 排除</b>' + esc(listText(sc.mustInclude)) + ' / ' + esc(listText(sc.mustExclude)) + '</div>' +
+      '<div><b>必须包含</b>' + esc(listText(sc.mustInclude)) + '</div>' +
+      '<div><b>必须排除</b>' + esc(listText(sc.mustExclude)) + '</div>' +
       '<div><b>忽略 / 保留</b>' + esc(listText(sc.omit)) + ' / ' + esc(listText(sc.keep)) + '</div>' +
       '</div>';
     const ed = $('dsEditCur');
@@ -205,7 +206,8 @@ export function renderDetail() {
   const clr = $('dsClearOv');
   if (clr) clr.addEventListener('click', () => clearOverrides());
 }
-function listText(arr) { return (arr && arr.length) ? arr.join('；') : '—'; }
+// 第 17 批：仅改变预览显示，每项独立换行；不写入场景、不改变 b 的内容。
+function listText(arr) { return (arr && arr.length) ? arr.map(String).join('\n') : '—'; }
 export function clearOverrides(quiet) {
   S.policyOv = {};
   renderPolicyGrid();
@@ -374,7 +376,7 @@ export function buildRequest(dryRun) {
   POLICY_FIELDS.forEach(f => {
     if (S.policyOv[f.key] === undefined) return;
     const s = String(S.policyOv[f.key] == null ? '' : S.policyOv[f.key]);
-    ov[f.key] = POLICY_TEXT_KEYS.includes(f.key) ? s.trim() : splitLines(s);
+    ov[f.key] = POLICY_TEXT_KEYS.includes(f.key) ? s : splitLines(s);
   });
   if (v('dsDepth')) ov.depth = v('dsDepth');
   if (v('dsNotes')) ov.notes = v('dsNotes');

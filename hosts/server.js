@@ -718,6 +718,11 @@ function strList(v, max) {
   }
   return out;
 }
+// 框架元信息是短标签，沿用既有 trim/去重规则；第 17 批取消 60 字截断，不静默截断内容。
+function frameworkTextList(v) {
+  if (!Array.isArray(v)) return [];
+  return Array.from(new Set(v.map(x => String(x == null ? '' : x).trim()).filter(Boolean)));
+}
 function validFrameworkDirName(name) { return typeof name === 'string' && name && name !== '.' && name !== '..' && !/[\\/]/.test(name) && !/[\x00-\x1f]/.test(name); }
 // 扫描 <WORK_DIR>/frameworks/<id>/framework.json（每个子目录一个框架）
 function buildFrameworkCatalog() {
@@ -742,10 +747,10 @@ function buildFrameworkCatalog() {
     const pick = (key, def) => (meta[key] !== undefined ? meta[key] : def);
     out.push({
       id, dir: name, path: rel, dirPath: 'vcsop/frameworks/' + name + '/', kind: f.kind || 'mindmap',
-      name: String(pick('name', f.name || id)).slice(0, 120),
-      description: String(pick('description', f.description || '')).slice(0, 600),
-      tags: strList(pick('tags', f.tags), 30),
-      useCases: strList(pick('useCases', f.useCases), 20),
+      name: String(pick('name', f.name || id)),
+      description: String(pick('description', f.description || '')),
+      tags: frameworkTextList(pick('tags', f.tags)),
+      useCases: frameworkTextList(pick('useCases', f.useCases)),
       nodeCount: c.nodes, maxDepth: c.maxDepth, variants,
       defaultVariant: variants.some(v => v.id === meta.defaultVariant) ? meta.defaultVariant : '',
       hasOutline: fs.existsSync(path.join(root, name, 'outline.md')),
@@ -781,10 +786,16 @@ function updateFrameworkMeta(id, patch) {
   }
   if (typeof patch.favorite === 'boolean') meta.favorite = patch.favorite;
   if (typeof patch.disabled === 'boolean') meta.disabled = patch.disabled;
-  if (typeof patch.name === 'string') { const v = patch.name.trim().slice(0, 120); if (!v) { const e = new Error('名称不能为空'); e.status = 400; throw e; } meta.name = v; }
-  if (typeof patch.description === 'string') meta.description = patch.description.trim().slice(0, 600);
-  if (patch.tags !== undefined) meta.tags = strList(patch.tags, 30);
-  if (patch.useCases !== undefined) meta.useCases = strList(patch.useCases, 20);
+  const reject = msg => { const e = new Error(msg); e.status = 400; throw e; };
+  if (patch.name !== undefined && typeof patch.name !== 'string') reject('名称必须是文本');
+  if (patch.description !== undefined && typeof patch.description !== 'string') reject('描述必须是文本');
+  for (const k of ['tags', 'useCases']) {
+    if (patch[k] !== undefined && (!Array.isArray(patch[k]) || patch[k].some(x => typeof x !== 'string'))) reject('框架列表 ' + k + ' 必须是逐项文本');
+  }
+  if (typeof patch.name === 'string') { if (!patch.name.trim()) reject('名称不能为空'); meta.name = patch.name; }
+  if (typeof patch.description === 'string') meta.description = patch.description;
+  // 标签/适用场景沿用既有 trim/去重（不是提示词正文）；只更新实际提交的字段。
+  for (const k of ['tags', 'useCases']) if (Array.isArray(patch[k])) meta[k] = frameworkTextList(patch[k]);
   if (typeof patch.defaultVariant === 'string') {
     const v = patch.defaultVariant.trim();
     if (v && !fw.variants.some(x => x.id === v)) { const e = new Error('默认变体不存在：' + v); e.status = 400; throw e; }
@@ -793,6 +804,7 @@ function updateFrameworkMeta(id, patch) {
   const INFO_KEYS = ['name', 'description', 'tags', 'useCases', 'defaultVariant'];
   const hasAny = ['favorite', 'disabled'].some(k => typeof patch[k] === 'boolean') || INFO_KEYS.some(k => meta[k] !== undefined) || patch.reset === true;
   if (!hasAny) { const e = new Error('没有可保存的字段'); e.status = 400; throw e; }
+  if (fs.existsSync(metaPath)) createBackup(metaPath, path.join(WORK_DIR, 'backups', 'frameworks'), 'meta');
   writeAtomic(metaPath, JSON.stringify(meta, null, 2) + '\n');
   return meta;
 }
@@ -1069,15 +1081,56 @@ function writeScenarioFile(file, data, reason) {
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
   fs.renameSync(tmp, file);
 }
-function saveScenario(raw) {
+// 第 17 批：保存只合并本次实际提交的字段；旧值（含未知名、source）原样保留。
+// 列表必须为字符串数组，内容不裁剪、不去重、不按标点拆；非法类型明确拒绝，绝不静默转换。
+function validateScenarioPatch(raw) {
+  const fail = msg => { const e = new Error(msg); e.status = 400; throw e; };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('场景格式错误');
+  for (const k of ['name', 'group', 'description', 'notes', 'depth']) {
+    if (raw[k] !== undefined && typeof raw[k] !== 'string') fail('场景字段 ' + k + ' 必须是文本');
+  }
+  for (const [obj, keys] of [[raw.audience, ['roles']], [raw.purpose, ['goal', 'outcome']]]) {
+    if (obj === undefined) continue;
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) fail('场景对象字段格式错误');
+    for (const k of keys) if (obj[k] !== undefined && typeof obj[k] !== 'string') fail('场景字段 ' + k + ' 必须是文本');
+  }
+  for (const k of ['tags', 'concerns', 'questions', 'narrative', 'focus', 'condense', 'omit', 'keep', 'mustInclude', 'mustExclude', 'evidence', 'highlight', 'checks']) {
+    const obj = k === 'concerns' ? raw.audience : raw;
+    if (obj === undefined || obj[k] === undefined) continue;
+    if (!Array.isArray(obj[k]) || obj[k].some(x => typeof x !== 'string')) fail('场景列表 ' + k + ' 必须是逐行文本');
+  }
+  for (const k of ['favorite', 'enabled']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') fail('场景字段 ' + k + ' 必须是布尔值');
+}
+function saveScenario(raw, opts) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { const e = new Error('场景格式错误'); e.status = 400; throw e; }
-  if (!raw.id || !validScenarioId(String(raw.id))) { const e = new Error('场景 id 只能包含小写字母、数字、点、下划线、短横线'); e.status = 400; throw e; }
-  if (!String(raw.name == null ? '' : raw.name).trim()) { const e = new Error('场景名称不能为空'); e.status = 400; throw e; }
-  if (!raw.audience || !String(raw.audience.roles == null ? '' : raw.audience.roles).trim()) { const e = new Error('场景受众不能为空'); e.status = 400; throw e; }
-  const sc = DeckScriptGen.normalizeScenario(raw);
-  sc.updatedAt = new Date().toISOString();
-  const file = path.join(scenarioRoot(), sc.id + '.json');
-  writeScenarioFile(file, sc, 'edit');
+  validateScenarioPatch(raw);
+  const targetId = String(raw.id !== undefined ? raw.id : (opts && opts.id != null ? opts.id : ''));
+  if (!validScenarioId(targetId)) { const e = new Error('场景 id 只能包含小写字母、数字、点、下划线、短横线'); e.status = 400; throw e; }
+  const file = path.join(scenarioRoot(), targetId + '.json');
+  const oldRaw = readJsonSafe(file);
+  if (opts && opts.create && oldRaw) { const e = new Error('场景 id 已存在：' + raw.id); e.status = 409; throw e; }
+  if (!oldRaw && (!String(raw.name == null ? '' : raw.name).trim() || !raw.audience || !String(raw.audience.roles == null ? '' : raw.audience.roles).trim())) {
+    const e = new Error('场景名称与受众不能为空'); e.status = 400; throw e;
+  }
+  // 缺失字段才用默认值；已有文件中的未知字段 / 用户原值优先，不执行 normalizeScenario 的整份重写。
+  const data = Object.assign({}, DeckScriptGen.normalizeScenario(raw), oldRaw || {});
+  for (const k of ['name', 'group', 'tags', 'description', 'enabled', 'favorite', 'audience', 'purpose', 'questions', 'narrative', 'focus', 'condense', 'omit', 'keep', 'mustInclude', 'mustExclude', 'evidence', 'highlight', 'notes', 'depth', 'checks']) {
+    if (raw[k] !== undefined) data[k] = raw[k];
+  }
+  for (const [k, keys] of [['audience', ['roles', 'concerns']], ['purpose', ['goal', 'outcome']]]) {
+    if (!raw[k]) continue;
+    const oldObj = oldRaw && oldRaw[k] && typeof oldRaw[k] === 'object' ? oldRaw[k] : {};
+    data[k] = Object.assign({}, oldObj);
+    for (const key of keys) if (raw[k][key] !== undefined) data[k][key] = raw[k][key];
+  }
+  if (!oldRaw || (opts && opts.forceCustom)) data.source = 'custom';
+  delete data.path; delete data.seedAvailable;
+  const sc = DeckScriptGen.normalizeScenario(data);
+  if (!String(sc.name).trim() || !String(sc.audience.roles).trim()) { const e = new Error('场景名称与受众不能为空'); e.status = 400; throw e; }
+  data.schema = sc.schema;
+  data.id = sc.id;
+  data.updatedAt = new Date().toISOString();
+  writeScenarioFile(file, data, 'edit');
   return findScenario(sc.id);
 }
 function duplicateScenario(id, newId, name) {
@@ -1085,18 +1138,17 @@ function duplicateScenario(id, newId, name) {
   const nid = String(newId || '').trim();
   if (!validScenarioId(nid)) { const e = new Error('新场景 id 只能包含小写字母、数字、点、下划线、短横线'); e.status = 400; throw e; }
   if (fs.existsSync(path.join(scenarioRoot(), nid + '.json'))) { const e = new Error('场景 id 已存在：' + nid); e.status = 409; throw e; }
-  const copy = Object.assign({}, src, { id: nid, name: String(name || (src.name + '（副本）')).trim().slice(0, 80), source: 'custom', favorite: false });
+  const copy = Object.assign({}, src, { id: nid, name: String(name || (src.name + '（副本）')).trim(), source: 'custom', favorite: false });
   delete copy.path; delete copy.seedAvailable;
-  return saveScenario(copy);
+  return saveScenario(copy, { create: true, forceCustom: true });
 }
 function resetScenario(id) {
   const hit = findScenario(id);
   const text = seedScenarioText(hit.id);
   if (!text) { const e = new Error('该场景没有内置版本，无法恢复默认'); e.status = 400; throw e; }
   let seed; try { seed = JSON.parse(text); } catch (_) { const e = new Error('内置场景文件损坏'); e.status = 500; throw e; }
-  const data = DeckScriptGen.normalizeScenario(seed);
-  data.updatedAt = '';
-  writeScenarioFile(path.join(scenarioRoot(), hit.id + '.json'), data, 'reset');
+  // 恢复默认 = 写回内置原文，不二次规范化（保留原文格式与所有字段）。
+  writeScenarioFile(path.join(scenarioRoot(), hit.id + '.json'), seed, 'reset');
   return findScenario(hit.id);
 }
 function updateScenarioMeta(id, patch) {
@@ -1107,7 +1159,8 @@ function updateScenarioMeta(id, patch) {
   if (typeof patch.favorite === 'boolean') { data.favorite = patch.favorite; touched = true; }
   if (typeof patch.enabled === 'boolean') { data.enabled = patch.enabled; touched = true; }
   if (!touched) { const e = new Error('没有可保存的字段'); e.status = 400; throw e; }
-  writeScenarioFile(file, Object.assign(DeckScriptGen.normalizeScenario(data), { favorite: data.favorite === true, enabled: data.enabled !== false }), 'meta');
+  // 收藏/停用也只改这两个键，不能借机规范化或截断场景内容。
+  writeScenarioFile(file, data, 'meta');
   return findScenario(id);
 }
 function defaultScenarioConfig() {
@@ -3435,7 +3488,7 @@ const server = http.createServer((req, res) => {
       readBodyJson(req, res, 512 * 1024, data => {
         const action = String(data.action || 'save');
         let scenario;
-        if (action === 'save') scenario = saveScenario(data.scenario);
+        if (action === 'save') scenario = saveScenario(data.scenario, { id: data.id });
         else if (action === 'create') {
           const id = String((data.scenario && data.scenario.id) || '');
           if (validScenarioId(id) && fs.existsSync(path.join(scenarioRoot(), id + '.json'))) { const e = new Error('场景 id 已存在：' + id); e.status = 409; throw e; }

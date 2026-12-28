@@ -264,6 +264,7 @@ async function updateMeta(id, patch) {
 
 // 编辑弹窗（D1-A：只改卡片信息；骨架/framework.json 不改）
 let editingId = '';
+let editingBaseline = null;
 function openEdit(it) {
   if (!it) return;
   editingId = it.id;
@@ -287,18 +288,24 @@ function openEdit(it) {
   sel.innerHTML = '<option value="">不预选（完整骨架）</option>' + it.variantsList.map(v => '<option value="' + escapeHtml(v.id) + '">' + escapeHtml(v.name) + '</option>').join('');
   sel.value = it.defaultVariant || '';
   $('fwEditNote').textContent = '保存只写 vcsop/frameworks/' + (it.dir || it.id) + '/meta.json 的覆盖值；framework.json 与“来源”徽标不变。清空某项 = 不覆盖，沿用 framework.json 原值。';
+  editingBaseline = { name: it.name, description: it.description || '', tags: it.tags.join('，'), useCases: it.useCases.join('，'), defaultVariant: it.defaultVariant || '' };
   $('fwEditMsg').textContent = '';
   $('fwEditReset').style.display = it.source === 'builtin' || it.source === 'builtin-modified' ? '' : 'none';
   $('fwEditOverlay').style.display = 'flex';
   $('fwEditName').focus();
 }
-function closeEdit() { $('fwEditOverlay').style.display = 'none'; editingId = ''; }
+function closeEdit() { $('fwEditOverlay').style.display = 'none'; editingId = ''; editingBaseline = null; }
 async function saveEdit() {
   const it = state.items.find(x => x.id === editingId);
   if (!it) return;
-  const name = $('fwEditName').value.trim();
-  if (!name) { $('fwEditMsg').textContent = '名称不能为空'; return; }
-  const patch = { name, description: $('fwEditDesc').value.trim(), tags: splitList($('fwEditTags').value), useCases: splitList($('fwEditUseCases').value), defaultVariant: $('fwEditDefaultVariant').value || '' };
+  const name = $('fwEditName').value;
+  if (!name.trim()) { $('fwEditMsg').textContent = '名称不能为空'; return; }
+  const values = { name, description: $('fwEditDesc').value, tags: splitList($('fwEditTags').value), useCases: splitList($('fwEditUseCases').value), defaultVariant: $('fwEditDefaultVariant').value || '' };
+  const patch = {};
+  for (const k of ['name', 'description', 'tags', 'useCases', 'defaultVariant']) {
+    if (!editingBaseline || JSON.stringify(values[k]) !== JSON.stringify(editingBaseline[k])) patch[k] = values[k];
+  }
+  if (!Object.keys(patch).length) { $('fwEditMsg').textContent = '没有修改，无需保存'; return; }
   const btn = $('fwEditSave'); btn.disabled = true;
   try {
     await updateMeta(it.id, patch);

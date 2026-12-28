@@ -65,7 +65,7 @@ test('2A：不勾覆盖 = 场景默认；勾上留空 = 本次“无”（受众
   const base = build({});
   assert.equal(pick(base.md, /^- 受众：.*$/m), '- 受众：研究生');
   assert.ok(base.md.includes('- 期望结果：会复现'));
-  assert.ok(base.md.includes('必须排除：商业广告'));
+  assert.ok(base.md.includes('必须排除：\n- 商业广告'));
   assert.ok(base.md.includes('- [ ] 术语一致'));
   assert.equal(pick(base.md, /^> 本次覆盖：.*$/m), '> 本次覆盖：无（全部用场景默认）');
   assert.deepEqual(base.r.overrides, []);
@@ -73,7 +73,7 @@ test('2A：不勾覆盖 = 场景默认；勾上留空 = 本次“无”（受众
   assert.equal(pick(ov.md, /^- 受众：.*$/m), '- 受众：（未填写，请按场景默认受众）', '空字符串也算覆盖 → 不回退到场景受众');
   assert.ok(ov.r.diagnostics.some(d => d.code === 'NO_AUDIENCE' && d.severity === 'warn'));
   assert.ok(!ov.md.includes('- 期望结果：'), '空覆盖不写期望结果行');
-  assert.ok(ov.md.includes('必须排除：无'));
+  assert.ok(ov.md.includes('必须排除：\n- 无'));
   assert.ok(!ov.md.includes('- [ ] 术语一致'), '自检清单覆盖为空 → 只剩通用项');
   assert.deepEqual(ov.r.overrides, ['audience', 'outcome', 'mustExclude', 'checks']);
   assert.equal(pick(ov.md, /^> 本次覆盖：.*$/m), '> 本次覆盖：受众、期望结果、必须排除、自检清单');
@@ -85,7 +85,7 @@ test('2A：不勾覆盖 = 场景默认；勾上留空 = 本次“无”（受众
 
 test('2A：受众 / 目的 / 关注点 / 主线 / 补充说明覆盖生效；必须包含“每行一项”（不按顿号拆）', () => {
   const { r, md } = build({
-    audience: '企业研发负责人', purpose: '申请立项', concerns: '预算\n排期', narrative: '背景、问题、方案',
+    audience: '企业研发负责人', purpose: '申请立项', concerns: '预算\n排期', narrative: ['背景', '问题', '方案'],
     mustInclude: '方法与数据、对比实验', addendum: '控制 20 分钟'
   });
   assert.ok(md.includes('- 受众：企业研发负责人'));
@@ -93,15 +93,15 @@ test('2A：受众 / 目的 / 关注点 / 主线 / 补充说明覆盖生效；必
   const i2 = md.indexOf('## 2. 受众与目的'), i3 = md.indexOf('## 3. 全量内容脚本');
   const sec2 = md.slice(i2, i3);
   assert.ok(sec2.includes('- 预算\n- 排期'), '关注点每行一项');
-  assert.ok(md.includes('1. 背景\n2. 问题\n3. 方案'), '主线覆盖：逗号 / 顿号分隔');
-  assert.ok(md.includes('必须包含：方法与数据、对比实验'), '顿号在项内保留');
+  assert.ok(md.includes('1. 背景\n2. 问题\n3. 方案'), '主线覆盖：逐项数组保留顺序');
+  assert.ok(md.includes('必须包含：\n- 方法与数据、对比实验'), '单字符串必须包含：顿号与逗号不拆分');
   assert.ok(md.includes('### 4.9 补充说明\n\n控制 20 分钟'));
   assert.deepEqual(r.overrides.sort(), ['addendum', 'audience', 'concerns', 'mustInclude', 'narrative', 'purpose'].sort());
 });
 
 test('2A：buildRequest 单行项传字符串、列表项传每行一项的数组（editor.js）', () => {
   const ed = read('src/pages/deckscript/editor.js');
-  assert.match(ed, /ov\[f\.key\] = POLICY_TEXT_KEYS\.includes\(f\.key\) \? s\.trim\(\) : splitLines\(s\);/);
+  assert.match(ed, /ov\[f\.key\] = POLICY_TEXT_KEYS\.includes\(f\.key\) \? s : splitLines\(s\);/);
   assert.ok(!/if \(v\('dsAudience'\)\) ov\.audience/.test(ed), '旧的非空才覆盖已删除');
   assert.ok(!/body\.modelHint/.test(ed));
   assert.ok(!/\$\(id\)\.addEventListener\('change', updateGenStats\)/.test(ed) || !/\[[^\]]*'dsAudience'/.test(ed), 'initEditor 不再监听已删除的输入框');

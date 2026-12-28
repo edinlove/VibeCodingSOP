@@ -126,7 +126,8 @@ export async function postJson(url, body, headers) {
   return data;
 }
 export function splitList(text) { return String(text || '').split(/[,，、;；\n]+/).map(s => s.trim()).filter(Boolean); }
-export function splitLines(text) { return String(text || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean); }
+// 第 17 批：列表内容按换行取原文，不裁剪空格、不改标点、不去重。
+export function splitLines(text) { return String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(Boolean); }
 export function fmtSize(n) {
   n = Number(n) || 0;
   if (n < 1024) return n + ' B';

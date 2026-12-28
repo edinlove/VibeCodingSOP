@@ -83,9 +83,10 @@ html, body { height: 100%; min-height: 0; overflow: hidden; font-size: 13px; }
 .ds-options-row label { display: inline-flex; align-items: center; gap: 4px; }
 .ds-check { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b8b8b8; cursor: pointer; }
 .ds-detail { border-left: 3px solid #6c9; background: #233; padding: 5px 8px; border-radius: 3px; font-size: 11px; color: #cfd; line-height: 1.6; }
-.ds-detail-desc { color: #e8f4ea; margin-bottom: 2px; }
+.ds-detail-desc { color: #e8f4ea; margin-bottom: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ds-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2px 14px; }
 .ds-detail-grid b { color: #9ed8ae; font-weight: 600; margin-right: 4px; }
+.ds-detail-grid > div { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ds-detail .ds-muted { color: #9ab; }
 
 /* 内容策略覆盖（2026-12-28 第 11 批 2A：16 项三组；组头可折叠，组内卡片多列） */

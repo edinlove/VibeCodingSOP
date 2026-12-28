@@ -45,6 +45,12 @@
     }
     return out;
   }
+  // 第 17 批：内容字段只去空行/空项，不改标点、空格、顺序、重复项，不截断。
+  // 结构化标签继续用 strList；场景内容与本次覆盖必须原样进入 b。
+  function textLines(v) {
+    if (!Array.isArray(v)) return [];
+    return v.map(x => str(x).replace(/\r\n?/g, '\n')).filter(s => s.length > 0);
+  }
   // 文件名片段：非法字符替换为 -，去首尾点与空格，限长
   function sanitizeSegment(s, max) {
     let v = str(s).replace(/[\x00-\x1f\x7f\/\\:*?"<>|]/g, '-').replace(/\s+/g, '-');
@@ -155,28 +161,28 @@
     return {
       schema: SCENARIO_SCHEMA,
       id: sanitizeSegment(raw.id || 'custom', 64),
-      name: str(raw.name || '自定义场景').trim().slice(0, 80) || '自定义场景',
-      group: str(raw.group || '').trim().slice(0, 40),
+      name: str(raw.name || '自定义场景') || '自定义场景',
+      group: str(raw.group || ''),
       tags: strList(raw.tags, 30),
       source: raw.source === 'builtin' || raw.source === 'builtin-modified' || raw.source === 'custom' || raw.source === 'missing' ? raw.source : 'custom',
-      description: str(raw.description || '').trim().slice(0, 600),
+      description: str(raw.description || ''),
       enabled: raw.enabled !== false,
       favorite: raw.favorite === true,
-      audience: { roles: str(aud.roles || '').trim().slice(0, 200), concerns: strList(aud.concerns, 20) },
-      purpose: { goal: str(pur.goal || '').trim().slice(0, 300), outcome: str(pur.outcome || '').trim().slice(0, 300) },
-      questions: strList(raw.questions, 12),
-      narrative: strList(raw.narrative, 24),
-      focus: strList(raw.focus, 20),
-      condense: strList(raw.condense, 20),
-      omit: strList(raw.omit, 20),
-      keep: strList(raw.keep, 20),
-      mustInclude: strList(raw.mustInclude, 30),
-      mustExclude: strList(raw.mustExclude, 30),
-      evidence: strList(raw.evidence, 20),
-      highlight: strList(raw.highlight, 20),
+      audience: { roles: str(aud.roles || ''), concerns: textLines(aud.concerns) },
+      purpose: { goal: str(pur.goal || ''), outcome: str(pur.outcome || '') },
+      questions: textLines(raw.questions),
+      narrative: textLines(raw.narrative),
+      focus: textLines(raw.focus),
+      condense: textLines(raw.condense),
+      omit: textLines(raw.omit),
+      keep: textLines(raw.keep),
+      mustInclude: textLines(raw.mustInclude),
+      mustExclude: textLines(raw.mustExclude),
+      evidence: textLines(raw.evidence),
+      highlight: textLines(raw.highlight),
       notes: raw.notes === 'qa' || raw.notes === 'none' ? raw.notes : 'speaker',
       depth: raw.depth === 'concise' || raw.depth === 'detailed' || raw.depth === 'expand' ? raw.depth : 'standard',
-      checks: strList(raw.checks, 20),
+      checks: textLines(raw.checks),
       updatedAt: str(raw.updatedAt || '')
     };
   }
@@ -273,12 +279,13 @@
     // 页面“内容策略”覆盖（第 11 批 2A：16 项统一覆盖）：传字符串（逗号/换行分隔）或数组；
     // **键存在即覆盖**（空字符串 = 本次“无”），键不存在 = 用场景默认
     const hasOv = k => Object.prototype.hasOwnProperty.call(ov, k) && ov[k] != null;
-    const textOv = (k, def) => (hasOv(k) ? (Array.isArray(ov[k]) ? ov[k].join('、') : str(ov[k])).trim() : def);
-    const listOv = (k, max, def) => (hasOv(k) ? strList(Array.isArray(ov[k]) ? ov[k] : splitText(ov[k]), max || 30) : (def || []).slice());
+    // 第 17 批：覆盖文本原样进入 b；字符串列表仅按换行拆分，绝不按逗号/分号拆。
+    const textOv = (k, def) => (hasOv(k) ? (Array.isArray(ov[k]) ? ov[k].map(str).join('\n') : str(ov[k])) : def);
+    const listOv = (k, max, def) => (hasOv(k) ? textLines(Array.isArray(ov[k]) ? ov[k] : splitLines(str(ov[k]))) : (def || []).slice());
     const scenario = {
       id: sc.id, name: sc.name,
-      audience: { roles: textOv('audience', sc.audience.roles).slice(0, 200), concerns: listOv('concerns', 20, sc.audience.concerns) },
-      purpose: { goal: textOv('purpose', sc.purpose.goal).slice(0, 300), outcome: textOv('outcome', sc.purpose.outcome).slice(0, 300) },
+      audience: { roles: textOv('audience', sc.audience.roles), concerns: listOv('concerns', 20, sc.audience.concerns) },
+      purpose: { goal: textOv('purpose', sc.purpose.goal), outcome: textOv('outcome', sc.purpose.outcome) },
       questions: listOv('questions', 12, sc.questions),
       narrative: listOv('narrative', 24, sc.narrative), focus: listOv('focus', 20, sc.focus), condense: listOv('condense', 20, sc.condense),
       omit: listOv('omit', 20, sc.omit), keep: listOv('keep', 20, sc.keep),
@@ -290,7 +297,7 @@
       checks: listOv('checks', 20, sc.checks),
       durationMin: Math.max(0, Math.min(600, parseInt(ov.durationMin, 10) || 0)) || 0
     };
-    const addendum = hasOv('addendum') ? textOv('addendum', '').slice(0, 2000) : '';
+    const addendum = hasOv('addendum') ? textOv('addendum', '') : '';
     const ovKeys = POLICY_KEYS.filter(hasOv);
     if (!sources.length) diagnostics.push({ severity: 'error', code: 'NO_SOURCE', message: '未选择源脚本（a）：请在第 3 节选入全量内容脚本' });
     if (!scenario.audience.roles) diagnostics.push({ severity: 'warn', code: 'NO_AUDIENCE', message: '受众为空：建议填写受众或从场景库选一个场景' });
@@ -340,7 +347,7 @@
     if (ext === '.html' || ext === '.htm' || /\.html?$/i.test(ext || '')) t = htmlToMarkdown(t);
     return t.trim();
   }
-  function splitText(t) { return str(t).split(/[,，、;；\n]+/).map(s => s.trim()).filter(Boolean); }
+  function splitLines(t) { return str(t).replace(/\r\n?/g, '\n').split('\n'); }
   function bullets(list, empty) { return list && list.length ? list.map(x => '- ' + x).join('\n') : '- ' + (empty || '无（由大模型判断）'); }
   function ordered(list, empty) { return list && list.length ? list.map((x, i) => (i + 1) + '. ' + x).join('\n') : '- ' + (empty || '无（由大模型判断）'); }
 
@@ -416,9 +423,11 @@
     L.push('');
     L.push('### 4.6 必须包含 / 必须排除');
     L.push('');
-    L.push('必须包含：' + (scenario.mustInclude.length ? scenario.mustInclude.join('、') : '无'));
+    L.push('必须包含：');
+    L.push(bullets(scenario.mustInclude, '无'));
     L.push('');
-    L.push('必须排除：' + (scenario.mustExclude.length ? scenario.mustExclude.join('、') : '无'));
+    L.push('必须排除：');
+    L.push(bullets(scenario.mustExclude, '无'));
     L.push('');
     L.push('### 4.7 关键问题（c 必须能回答）');
     L.push('');

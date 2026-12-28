@@ -7,6 +7,23 @@ import { renderScenarioOptions, useScenario, overrideCount } from './editor.js';
 
 const LIST_FIELDS = ['concerns', 'questions', 'narrative', 'focus', 'condense', 'omit', 'keep', 'mustInclude', 'mustExclude', 'evidence', 'highlight', 'checks'];
 const TAIL = { id: '__other', name: '其他' };
+
+// 第 17 批：编辑只提交变更字段；服务端再按白名单合并，未编辑的原值完全不动。
+export function scenarioEditPatch(sc, before) {
+  const patch = { id: sc.id };
+  const keys = ['name', 'group', 'tags', 'description', 'enabled', 'favorite', 'questions', 'narrative', 'focus', 'condense', 'omit', 'keep', 'mustInclude', 'mustExclude', 'evidence', 'highlight', 'notes', 'depth', 'checks'];
+  for (const k of keys) {
+    const old = before && before[k] !== undefined ? before[k] : (Array.isArray(sc[k]) ? [] : typeof sc[k] === 'boolean' ? true : '');
+    if (JSON.stringify(sc[k]) !== JSON.stringify(old)) patch[k] = sc[k];
+  }
+  for (const [k, keys] of [['audience', ['roles', 'concerns']], ['purpose', ['goal', 'outcome']]]) {
+    const oldObj = before && before[k] ? before[k] : {};
+    const delta = {};
+    for (const key of keys) if (JSON.stringify(sc[k][key]) !== JSON.stringify(oldObj[key] === undefined ? (key === 'concerns' ? [] : '') : oldObj[key])) delta[key] = sc[k][key];
+    if (Object.keys(delta).length) patch[k] = delta;
+  }
+  return patch;
+}
 const DEPTH_LABEL = {  concise: '精炼', standard: '标准', detailed: '详尽', expand: '拓展' };
 const NOTES_LABEL = { speaker: '讲稿备注', qa: 'Q&A 预案', none: '不写备注' };
 
@@ -242,17 +259,15 @@ export function closeEdit() { $('dsEditOverlay').style.display = 'none'; S.editi
 function collectEdit() {
   const g = id => $(id).value;
   const sc = {
-    id: g('dsEditId').trim(), name: g('dsEditName').trim(), group: g('dsEditGroup').trim(),
-    tags: splitList(g('dsEditTags')), description: g('dsEditDesc').trim(),
-    audience: { roles: g('dsEditRoles').trim(), concerns: splitLines(g('dsEditConcerns')) },
-    purpose: { goal: g('dsEditGoal').trim(), outcome: g('dsEditOutcome').trim() },
+    id: g('dsEditId').trim(), name: g('dsEditName'), group: g('dsEditGroup'),
+    tags: splitList(g('dsEditTags')), description: g('dsEditDesc'),
+    audience: { roles: g('dsEditRoles'), concerns: splitLines(g('dsEditConcerns')) },
+    purpose: { goal: g('dsEditGoal'), outcome: g('dsEditOutcome') },
     notes: g('dsEditNotes'), depth: g('dsEditDepth'),
     enabled: $('dsEditEnabled').checked, favorite: $('dsEditFavorite').checked
   };
   LIST_FIELDS.forEach(k => { sc[k] = splitLines(g('dsEdit' + k.charAt(0).toUpperCase() + k.slice(1))); });
-  // 必须包含 / 必须排除：编辑框按每行一项填写，同时兼容逗号分隔
-  sc.mustInclude = splitList(g('dsEditMustInclude'));
-  sc.mustExclude = splitList(g('dsEditMustExclude'));
+  // 第 17 批：所有列表都按“每行一项”读取；逗号/分号属于正文，不能作为分隔符。
   return sc;
 }
 async function saveEdit() {
@@ -263,11 +278,13 @@ async function saveEdit() {
   if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(sc.id)) { msg.textContent = 'ID 只能包含小写字母、数字、点、下划线、短横线，且以字母或数字开头'; return; }
   if (!sc.audience.roles) { msg.textContent = '受众不能为空（描述面向谁做这次内容）'; return; }
   const mode = S.editing.mode;
+  const scenario = mode === 'edit' ? scenarioEditPatch(sc, S.editing.data) : sc;
+  if (mode === 'edit' && !Object.keys(scenario).length) { msg.textContent = '没有修改，无需保存'; return; }
   const btn = $('dsEditSave');
   btn.disabled = true;
   try {
     const action = mode === 'edit' ? 'save' : 'create';
-    const r = await postJson('/api/deckscript/scenarios', { action, scenario: sc });
+    const r = await postJson('/api/deckscript/scenarios', { action, scenario });
     applyData(r);
     const kept = keepCurrentOverrides(r.scenario, true);
     toast((mode === 'edit' ? '已保存场景：' : mode === 'duplicate' ? '已复制为：' : '已新建场景：') + r.scenario.name + '（' + r.scenario.id + '）' +
