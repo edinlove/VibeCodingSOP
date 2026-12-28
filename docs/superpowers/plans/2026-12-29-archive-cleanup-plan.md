@@ -1,6 +1,6 @@
-# VCSOP 1.0 文档维护交接与归档清理计划（待批准，未执行）
+# VCSOP 1.0 文档维护交接与归档清理计划（P-D0 已完成，P-D1–P-D6 待批准）
 
-2026-12-29 第 23 批更新。用户要求在归档与临时文件清理之前，先维护 README、配置文档、AGENTS 等，使新的开发工程师能快速接手并减少踩坑。**先执行 P-D0～P-D6 文档维护，再进入原 T0 归档清理；本计划尚未获得执行批准，不删除、不移动文档或测试证据，不修改用户数据。** Slide 新架构已暂缓；长 c 多段合并仍待决策。
+2026-12-29 03:43 用户问“一共要分成几个阶段执行？先开始下一阶段的任务。”本计划共 **13 个执行阶段**：P-D0～P-D6 共 7 个文档维护与交接阶段，T0～T5 共 6 个归档清理阶段；P-D7 是执行顺序/完成条件，不另算阶段。**P-D0 已按该指令完成，仅新增 docs/MAINTENANCE.md 与 tmp 审计证据，不改功能、不移动/删除历史或用户数据；P-D1 以后仍待用户批准。** 先执行 P-D0～P-D6 文档维护，再进入原 T0 归档清理。Slide 新架构已暂缓；长 c 多段合并仍待决策。
 
 ## 一、目标与不变量
 
@@ -13,11 +13,21 @@
 - 根目录 `README.md`、`AGENTS.md`、`CHANGELOG.md`、`LICENSE`、`DESIGN.md`、`config.json`、`package.json`、`package-lock.json`；`README-Config.md` 与 `README-MetadataLogic.md` 仍被维护文档引用，也保留。
 - `seeds/` 内置 Library、框架、场景与 voice2md 测试音频；第三方 `vendor/pku-ppt` 含许可证的运行时；它们不是可随手清理的测试垃圾。
 - `.git/`、当前工作代码、构建脚本和测试源文件。归档历史文档不能通过改写 Git 历史实现。
-- 最新 `release/vibecodingsop-1.0.42.vsix` 与 Obsidian 安装目录 `release/vibecodingsop/`。`release/vibecodingsop.zip` 是 Obsidian 安装目录的打包形式，不是 VS Code 插件；VSIX 须核对内部 `extension/package.json` 的真实版本和哈希。
+- 最新 `release/vibecodingsop-1.0.45.vsix` 与 Obsidian 安装目录 `release/vibecodingsop/`（P-D0 当前捕获版本；若用户后续重建，以 tmp/docs-baseline.json 的新快照为准）。`release/vibecodingsop.zip` 是 Obsidian 安装目录的打包形式，不是 VS Code 插件；VSIX 须核对内部 `extension/package.json` 的真实版本和哈希。
 
 用户已确认 Slide 新架构暂缓，所以不清理 `vendor/pku-ppt`、现有 Slide 测试和固定演示模板。长文本“分段拼接”方案仍待确认，评估文档继续保留。
 
-## 二、盘点基线（2026-12-29 只读统计）
+## 二、P-D0 当前审计基线（2026-12-29 03:44–03:48 Asia/Shanghai）
+
+当前源/原生 Obsidian manifest 为 **1.0.45**，最新 VSIX **1.0.45，404 条目，14248248 B，SHA256 `CD3DBDBE7DD3DAAF130BBF3ECE92B586C25C4FB898C5A0AE438A44B98008830F3`**，包内原生标题与默认安装版本均 1.0.45，三宿主模块与源码字节一致；Obsidian 目录 403 文件、19768008 B。VS Code 源清单 title/installedVersion 仍为 1.0.44，这是用户源版本维护与打包暂存同步的边界，当前安装包已同步。package-lock 仍 1.0.10。
+
+最终审计纳入 **464 个源/文档/种子/资产文件、77 份 Markdown（含新维护入口）、59 份根 VCSOP 文档、40 个测试文件**；文档候选动作为 keep 2 / update 12 / review 5 / archive 58（全部为候选，未移动；源全文件 review 6 含 package-lock 审计项）。逐项矩阵 tmp/docs-audit-matrix.csv/json、tmp/docs-inventory.jsonl、tmp/docs-references.json、tmp/docs-baseline.md、tmp/docs-version-config-audit.md、tmp/docs-open-questions.md。
+
+**验证边界**：tmp/d24-fix-full-test.log 是 **1.0.44** 的全量 **446/446、0 失败、40 文件**（UTF-16LE BOM），tmp/d24-fix-target-test.log 定向 **29/29**；旧构建/发布端冒烟证据也是 1.0.44。P-D0 没有重新测试、构建、安装或调用模型，不把旧证据写成当前 1.0.45 成功。缺失本地链接 6 条（5 条历史 tmp 证据、1 条旧截图）；另 2 条旧 Mac file:// 链接只作历史记录。新维护入口 docs/MAINTENANCE.md；git HEAD 405c9bd，采集开始无源码改动。未提交、未发布、未动 14729、真实 vault/用户数据。
+
+### 历史基线（P-D0 审计前，保留）
+
+以下为第 23 批计划原文，不再作为当前版本/验证状态使用。
 
 当前 Git HEAD 为 `53153c9 收尾工作前的备份`，用户维护版本为 **1.0.42**，第 23 批全量测试 **446/446**（40 个测试文件，`tmp/d23-full-test.log`），原生 plab/版本定向测试 39/39（`tmp/d23-target-test.log`）。测试中途用户将源版本从 1.0.41 改为 1.0.42，一致性回归立即发现 Obsidian 清单尚未同步；按源版本重同步后通过，证明“源版本 → 原生清单”检查有效。Mac 上最后一次仍报完整 POSIX 路径重复；新包尚未经用户在 Mac 实机验证，不能把“已修复”当作已验收。统计数量只用于定位，不是删除或移动授权。
 
@@ -44,12 +54,12 @@
 
 #### P-D0：文档、引用、配置与版本基线审计（只读）
 
-- [ ] 建立 `docs/MAINTENANCE.md` 作为接手总入口：维护对象、文档地图、当前状态、待决策、执行命令、数据保护、发布与回滚。新建前先确认存放位置，不在根目录再放一套重复手册。
-- [ ] 逐份审计根目录维护文档：`README.md`、`README-EN.md`、`README-Config.md`、`README-MetadataLogic.md`、`AGENTS.md`、`CHANGELOG.md`、`DESIGN.md`、`LICENSE`；记录章节、最后更新时间、版本、验证状态、错误命令、失效链接、重复内容与推荐去向。
-- [ ] 审计 `config.json` 与平台实际配置的区别。仓库 `config.json` 当前仅含 `{"debugLog":true}`，不能把平台数据根下的 `config.json`、`plab/plab.json`、`voice2md/config.json`、`api/accounts.json` 当成同一文件，也不能公开 Key。
-- [ ] 审计版本源：源 `package.json.version` 为用户维护的单一来源；`hosts/obsidian/manifest.json.version` 必须一致；`md2mind.installedVersion` 和暂存 VSIX 清单由构建同步；`package-lock.json` 当前仍为 1.0.10，列“依赖锁/版本元数据一致性”问题。未经批准不执行依赖升级，不手改 lock 来掩盖问题。
-- [ ] 只读核对页面、hosts、scripts、seeds、data 路径和测试文件清单；逐项标出入口与依赖，不凭旧文档推断。输出 `tmp/docs-inventory.jsonl`、`tmp/docs-baseline.md`，包括路径、大小、SHA256、引用来源、状态、动作 `keep/update/split/archive/review`。
-- [ ] 盘点文档所引用的版本、测试数、端口、构建产物、数据根、plab 路径规则、命令；不能把历史批次数当当前结果。基线以最新 Git HEAD、实际测试日志、真实构建日志为准。
+- [x] 建立 `docs/MAINTENANCE.md` 作为接手总入口：维护对象、文档地图、当前状态、待决策、执行命令、数据保护、发布与回滚。新建前先确认存放位置，不在根目录再放一套重复手册。
+- [x] 逐份审计根目录维护文档：`README.md`、`README-EN.md`、`README-Config.md`、`README-MetadataLogic.md`、`AGENTS.md`、`CHANGELOG.md`、`DESIGN.md`、`LICENSE`；记录章节、最后更新时间、版本、验证状态、错误命令、失效链接、重复内容与推荐去向。
+- [x] 审计 `config.json` 与平台实际配置的区别。仓库 `config.json` 当前仅含 `{"debugLog":true}`，不能把平台数据根下的 `config.json`、`plab/plab.json`、`voice2md/config.json`、`api/accounts.json` 当成同一文件，也不能公开 Key。
+- [x] 审计版本源：源 `package.json.version` 为用户维护的单一来源；`hosts/obsidian/manifest.json.version` 必须一致；`md2mind.installedVersion` 和暂存 VSIX 清单由构建同步；`package-lock.json` 当前仍为 1.0.10，列“依赖锁/版本元数据一致性”问题。未经批准不执行依赖升级，不手改 lock 来掩盖问题。
+- [x] 只读核对页面、hosts、scripts、seeds、data 路径和测试文件清单；逐项标出入口与依赖，不凭旧文档推断。输出 `tmp/docs-inventory.jsonl`、`tmp/docs-baseline.md`，包括路径、大小、SHA256、引用来源、状态、动作 `keep/update/split/archive/review`。
+- [x] 盘点文档所引用的版本、测试数、端口、构建产物、数据根、plab 路径规则、命令；不能把历史批次数当当前结果。基线以最新 Git HEAD、实际测试日志、真实构建日志为准。
 
 交付物：文档审计矩阵、版本/配置差异表、引用关系清单、待用户确认的问题清单。此步不改系统功能，不移动文件。
 
