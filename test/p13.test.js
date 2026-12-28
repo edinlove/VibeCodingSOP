@@ -359,7 +359,7 @@ test('批次1 ②：DeckScript 页签① 分为 #dsTop（工作目录+配置）�
   assert.match(css, /#dsPageEditor:has\(> \.ds-preview\.is-expanded:not\(\[hidden\]\)\) > #dsTop \{ flex: 1 1 0; \}/, '预览展开时上半区与预览 1:1（2026-12-27 第 9 批后 Q11-4）');
   assert.match(css, /\.opt-footer\.ds-footer \{[^}]*position: fixed/, '状态行与生成按钮固定在底部');
   assert.match(css, /\.ds-preview-head \.settings-close-btn \{/, 'settings-close-btn 样式');
-  assert.match(html, /styles\/deckscript\.css\?v=2026122813/, 'deckscript.css 改后 ?v= 已更新');
+  assert.match(html, /styles\/deckscript\.css\?v=2026122814/, 'deckscript.css 改后 ?v= 已更新');
 });
 test('批次1 ②：renderPreview 不再 scrollIntoView；展开/折叠/关闭/标题行点击/Esc 行为同 Optimization', () => {
   const js = read('src/pages/deckscript/editor.js');

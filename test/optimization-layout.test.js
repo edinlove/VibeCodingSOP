@@ -798,3 +798,99 @@ test('2026-12-25：Prompt 包子页签 Builder 行紧贴状态行，多余高度
   assert.match(css, /#templateBody > \.opt-ops-bar \{ flex:0 0 auto; margin-top:auto;/);
   assert.match(css, /#libraryBody\.opt-template-body \{ padding-bottom:0; \}/);
 });
+
+// ==================== 2026-12-23 16:49 用户反馈：节点预览占位 / Deck 三段标题醒目 / Module 默认展开 / HistoryLog 交付 bundleId ====================
+test('L8：节点预览未选择时显示占位文本；绑定事件后即出现；选中后清除占位类', () => {
+  const h1 = heading('H1'); h1.next = null;
+  const ph = previewHarness([h1]);
+  const box = ph.byId.get('metaPreviewContent');
+  ph.context.bindNodePreviewEvents();
+  assert.match(box.innerHTML, /meta-preview-empty/, '初始化即有占位');
+  assert.match(box.innerHTML, /祖宗节点元数据集/, '提示显示按钮位置');
+  assert.ok(box.classList.contains('is-empty'));
+  assert.equal(ph.byId.get('metaPreviewFoldAll').hidden, true);
+  ph.context.S.currentTree = { id: 'n-1', title: '需求 A', meta: {}, body: '内容', children: [] };
+  ph.context.showNodePreview('n-1');
+  assert.ok(!box.classList.contains('is-empty'), '选中后移除占位样式');
+  assert.doesNotMatch(box.innerHTML, /meta-preview-empty/);
+});
+test('L8：Deck 三段标题醒目（底色/左侧色条/加粗），Module 追加页展开且无折叠按钮', () => {
+  const css = read('styles/prompt-optimization.css');
+  const tail = css.slice(css.lastIndexOf('16:49（用户反馈）'));
+  assert.match(tail, /\.deck-stack-head \{ padding:[^}]*background:#383838;[^}]*border-left:4px solid/);
+  assert.match(tail, /#deckPrimarySection \.deck-stack-head \{ border-left-color:#6c9/);
+  assert.match(tail, /#deckRuleSection \.deck-stack-head \{ border-left-color:#e9b949/);
+  assert.match(tail, /\.deck-subsection-heading \{ font-size:13px; font-weight:700; color:#fff;/);
+  assert.match(tail, /\.deck-module-box > summary \{ display:none; \}/);
+});
+test('L8：HistoryLog 交付使用归档 JSON 的 bundle.id（不再用文件名，中文名不再报 bundleId 错误）', () => {
+  const src = read('src/pages/prompt-historylog/index.js');
+  const fn = src.slice(src.indexOf('function deliverFile'), src.indexOf('// ========== 搜索'));
+  assert.match(fn, /fetchHistoryLogFile\(jsonName\)/, '先读取同名 .json');
+  assert.match(fn, /json\.bundle\.id/, '从归档取 bundle.id');
+  assert.match(fn, /requestDelivery\(id, \[\], jsonName\)/);
+  assert.doesNotMatch(fn, /var bundleId = fileName\.replace/, '不再用文件名当 bundleId');
+  const server = read('hosts/server.js');
+  assert.match(server, /function strictBundleId\(id\)/, '服务端仍只接受 ASCII 安全 ID（导出目录名/URL 安全）');
+});
+
+// ==================== 2026-12-23 17:05：方案 A（展开区占满剩余视口高度）+ Deck 检查清单 ====================
+test('L9：方案 A——展开区高度 = 视口 − 其他块，最小 160px；折叠后清除内联高度；resize 重新计算', () => {
+  const { sandbox } = baseSandbox([]);
+  const cls = names => ({ set: new Set(names), contains(c) { return this.set.has(c); }, toggle() {} });
+  const kids = [];
+  const mkEl = (h, name) => ({ offsetHeight: h, hidden: false, style: {}, classList: cls(name), children: [], setAttribute() {}, addEventListener() {}, querySelector: () => null, parentNode: null });
+  const metaBody = mkEl(300, 'opt-section-body'), wsBody = mkEl(0, 'opt-section-body'), libBody = mkEl(0, 'opt-section-body');
+  const mkSec = (headerH, body, parent) => { const sec = mkEl(headerH + body.offsetHeight, 'opt-section'); sec.appendChild = () => {}; sec._children = []; sec.appendChild(sec._children.push.bind(sec._children)); sec.appendChild(sec._children.pop ? undefined : undefined); sec.children = sec._children; sec._children.push(body); body.parentNode = sec; sec.parentNode = parent; return sec; };
+  const deck = mkEl(200, 'opt-deck-section');
+  const row = { offsetHeight: 0, classList: cls(['opt-bottom-row']), children: [], parentNode: null };
+  const wsSec = mkSec(26, wsBody, row), libSec = mkSec(26, libBody, row);
+  row._children = [wsSec, libSec]; row.children = row._children; row.offsetHeight = 52;
+  const container = { offsetHeight: 0, classList: cls(['opt-container']), children: [mkEl(326, 'opt-section'), row, deck], parentNode: null };
+  container.children[0].children = [mkEl(26, 'opt-section-header'), metaBody]; metaBody.parentNode = container.children[0];
+  row.parentNode = container;
+  const win = { innerHeight: 900, getComputedStyle: () => ({ rowGap: '3px', paddingBottom: '38px' }), addEventListener() {} };
+  vm.runInNewContext(read('src/pages/prompt-optimization/layout.js').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '').replace(/^export /g, ''), sandbox);
+  // 视口 900 − 内边距 38 − 其他块(326 + 52 + 200) − 间距 3×2 − 2 = 276
+  assert.equal(sandbox.fitExpandedBody(wsSec, wsBody, win), 276);
+  assert.equal(wsBody.style.height, '276px');
+  win.innerHeight = 300;
+  assert.equal(sandbox.fitExpandedBody(wsSec, wsBody, win), sandbox.MIN_BODY_HEIGHT, '窗口过小时至少 160px');
+  assert.equal(sandbox.MIN_BODY_HEIGHT, 160);
+  wsBody.hidden = true;
+  assert.equal(sandbox.fitExpandedBody(wsSec, wsBody, win), 0, '折叠时不计算');
+  const src = read('src/pages/prompt-optimization/layout.js');
+  assert.match(src, /addEventListener\('resize'/, '窗口变化重新计算');
+  assert.match(src, /ResizeObserver/, 'Deck 预览块等变化时重新计算');
+  assert.match(read('styles/prompt-optimization.css'), /#workspaceBody, #metadataBody, #libraryBody \{ overscroll-behavior: contain; \}/);
+});
+test('L9：Deck 检查清单——按 7 组归类；全部通过显示绿色“检查通过”；有问题时列出检查项与逐条问题', () => {
+  const { sandbox } = baseSandbox([]);
+  const extra = { getCheckedWorkspaceFiles: () => [], S: sandbox.S, document: sandbox.document, globalThis: sandbox, CustomEvent: sandbox.CustomEvent };
+  Object.assign(sandbox, extra);
+  vm.runInNewContext(read('src/pages/prompt-optimization/deckOutput.js').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '').replace(/^export /g, ''), sandbox);
+  const scope = { selectedIds: ['a'], total: 3, contextCount: 1, cancelledCount: 0 };
+  let html = sandbox.diagnosticsHtml({ diagnostics: [], snapshot: { scope }, json: null });
+  assert.match(html, /deck-check-ok deck-check-head/);
+  assert.match(html, /✔ 检查通过：7 项检查未发现阻断或提示/);
+  assert.match(html, /已选 1 个节点；范围 3 个；祖先上下文 1 个/);
+  assert.match(html, /主指令（恰好 1 个/);
+  assert.match(html, /知识库清单/);
+  assert.doesNotMatch(html, /无诊断/);
+  const diags = [
+    { code: 'NO_PRIMARY', severity: 'blocking', blocking: true, message: '请选择恰好 1 个 LLM 指令模板' },
+    { code: 'RULES_LARGE', severity: 'warning', blocking: false, message: 'Library 规则正文超过 256 KiB，请确认' },
+    { code: 'NO_RULES_HINT', severity: 'info', blocking: false, message: '未选择 Library 补充规则' }
+  ];
+  html = sandbox.diagnosticsHtml({ diagnostics: diags, snapshot: { scope }, json: null });
+  assert.match(html, /✖ 检查发现 1 个阻断、1 个提示（共检查 7 项）/);
+  assert.match(html, /<li class="deck-error">✖ 主指令[^<]*（阻断 1）/);
+  assert.match(html, /<li class="fm-hint">⚠ Library 补充规则[^<]*（提示 1；说明 1）/);
+  assert.match(html, /发现的问题（逐条）：/);
+  assert.match(html, /\[blocking\] \[NO_PRIMARY\] 请选择恰好 1 个/);
+  assert.match(html, /\[warning\] \[RULES_LARGE\]/);
+  assert.doesNotMatch(html, /\[info\] \[NO_RULES_HINT\]/, 'info 不计入问题');
+  const groups = sandbox.groupDeckDiagnostics(diags.concat([{ code: 'X_UNKNOWN', severity: 'info' }]));
+  assert.equal(groups.length, 8, '未知码归入“其他检查”');
+  assert.equal(groups[7].label, '其他检查');
+});

@@ -130,8 +130,8 @@ test('2A：切换场景有覆盖 → 确认后清除；编辑 / 重置当前场�
   assert.match(st, /updateGroupBadge\(card\);/);
   assert.match(st, /function updateGroupBadge\(card\) \{[\s\S]*'覆盖 ' \+ n;/);
   assert.match(st, /export function clearOverrides\(quiet\) \{[\s\S]*renderDetail\(\);\n[\s\S]{0,200}renderScenarioOptions\(\);/);
-  // 场景包悬停 Toast 是多行文本：.toast-msg 默认 nowrap → deckscript.css 覆盖为 pre-line（同 slide.css）
-  assert.match(read('styles/deckscript.css'), /#toastMsg\{white-space:pre-line;max-width:min\(720px,90vw\);text-align:left\}/);
+  // 场景包/保存信息悬停 Toast 是多行文本：默认 nowrap 改为 pre-line，并允许长文件名和路径自然换行
+  assert.match(read('styles/deckscript.css'), /#toastMsg\{white-space:pre-line;max-width:min\(720px,90vw\);text-align:left;overflow-wrap:anywhere;word-break:break-word\}/);
 });
 
 // ---------- 3A：场景包选择 ----------

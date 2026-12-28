@@ -247,10 +247,10 @@ test('前端静态：③ 生成记录页签、history.js 三个视图与操作�
   assert.match(html, /id="dsTabHistory"[^>]*>③ 生成记录</);
   assert.match(html, /id="dsTabLibrary"[^>]*>④ 面向对象场景库</);
   for (const id of ['dshFilters', 'dshType', 'dshScenario', 'dshCStatus', 'dshRange', 'dshSearch', 'dshClear', 'dshCount', 'dshList', 'dshPager', 'dshPreviewName', 'dshCopy', 'dshAsSource', 'dshReuse', 'dshSaveC', 'dshOpenFolder', 'dshArchive', 'dshMeta', 'dshFileTabs', 'dshContent', 'dshToc', 'dshPathRow', 'dshPath']) assert.ok(html.includes('id="' + id + '"'), '#' + id);
-  assert.match(html, /styles\/deckscript\.css\?v=2026122813/);
+  assert.match(html, /styles\/deckscript\.css\?v=2026122814/);
   assert.match(html, /保存到生成记录/);
   assert.match(html, /保存 c\.md 到生成记录/);
-  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122813/, f);
+  for (const f of ['slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122814/, f);
   assert.ok(!/2026122805/.test(R('deckscript.html') + R('slide.html') + R('voice2md.html')), '旧 ?v= 不再出现');
 
   const h = R('src/pages/deckscript/history.js');

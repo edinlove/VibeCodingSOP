@@ -33,8 +33,8 @@ test('DeckScript 布局：生成按钮行在固定信息栏上一行，信息栏
   assert.ok(!/<button/.test(ft), '信息栏 #dsFooter 里不再有按钮');
   assert.ok(!/ds-footer-actions/.test(html), '旧 .ds-footer-actions 已移除');
   assert.ok(html.indexOf('id="dsGenerate"') < html.indexOf('id="dsFooter"') && html.indexOf('id="dsCancel"') < html.indexOf('id="dsFooter"'), '生成/取消在信息栏之前（视觉上在其上一行）');
-  assert.match(html, /styles\/deckscript\.css\?v=2026122813/);
-  for (const f of ['slide.html', 'voice2md.html']) assert.match(read(f), /styles\/deckscript\.css\?v=2026122813/, f);
+  assert.match(html, /styles\/deckscript\.css\?v=2026122814/);
+  for (const f of ['slide.html', 'voice2md.html']) assert.match(read(f), /styles\/deckscript\.css\?v=2026122814/, f);
 });
 
 test('DeckScript 布局 CSS：1:1、is-slim 全折叠占满、is-preview-max 隐藏编辑区、按钮行样式', () => {
@@ -58,7 +58,7 @@ test('DeckScript 布局 JS：index.js 两分区都折叠时同步 is-slim；edit
   assert.strictEqual((idx.match(/onChange: syncTopSlim/g) || []).length, 2, '两个分区都挂 onChange');
   assert.match(idx, /createFold\(\{[\s\S]*?\n  \];\n  syncTopSlim\(\);/, '初始化后同步一次');
   const ed = read('src/pages/deckscript/editor.js');
-  assert.match(ed, /function setPreviewMsg\(msg, isErr\) \{[\s\S]*?\['dsPreviewMsg', 'dsOpsMsg'\]\.forEach/, '提示同时写预览底部行与按钮行');
+  assert.match(ed, /function setPreviewMsg\(msg, isErr, detail\) \{[\s\S]*?\['dsPreviewMsg', 'dsOpsMsg'\]\.forEach/, '提示同时写预览底部行与按钮行');
   assert.match(ed, /\$el\.classList\.toggle\('is-err', !!isErr\)|\bel\.classList\.toggle\('is-err', !!isErr\)/, '错误样式同步');
   assert.match(ed, /if \(!keepMsg\) setPreviewMsg\(\(res\.files \|\| \[\]\)\.length/, '生成后按钮行显示结果概要（不自动折叠）');
   assert.match(ed, /'已生成 ' \+ res\.files\.length \+ ' 个 b 文件/, '结果概要文案');

@@ -392,7 +392,7 @@ test('D-2 前端：Prompt 页“导出提示词（a.md）/ 调用大模型生成
   assert.ok(/resetPreviewState\(\)[\s\S]{0,200}closeLlmBox\(\)/.test(out), '重新生成时收起上一轮的大模型区');
   const ds = R('deckscript.html');
   for (const k of ['id="dsLlmAccount"', 'id="dsLlmGenC"', 'id="dsLlmBox"', 'id="dsLlmSaveC"', 'id="dsLlmClose"', 'id="dslStop"', 'id="dslRetry"', 'id="dslSave"', '调用大模型生成 c']) assert.ok(ds.includes(k), k);
-  assert.ok(/styles\/deckscript\.css\?v=2026122813/.test(ds) && /styles\/prompt-optimization\.css\?v=2026122802/.test(ds));
+  assert.ok(/styles\/deckscript\.css\?v=2026122814/.test(ds) && /styles\/prompt-optimization\.css\?v=2026122802/.test(ds));
   const ed = R('src/pages/deckscript/editor.js');
   assert.ok(/core\/llmRun\.js/.test(ed) && /buildCStages\(/.test(ed) && /'\/api\/slide\/parse'/.test(ed) && /kind: 'c'/.test(ed) && /loadTree\(\)/.test(ed));
   assert.ok(/initLlmC\(\);/.test(ed) && /updateLlmControls\(\)/.test(ed) && /closeLlmBox\(\)/.test(ed));
@@ -403,8 +403,47 @@ test('D-2 前端：Prompt 页“导出提示词（a.md）/ 调用大模型生成
   assert.ok(R('styles/prompt-optimization.css').includes('.deck-llm-box'));
   for (const f of ['slide.html', 'voice2md.html']) {
     const h = R(f);
-    assert.ok(/styles\/prompt-optimization\.css\?v=2026122802/.test(h) && /styles\/deckscript\.css\?v=2026122813/.test(h), f);
+    assert.ok(/styles\/prompt-optimization\.css\?v=2026122802/.test(h) && /styles\/deckscript\.css\?v=2026122814/.test(h), f);
   }
   const srv = R('hosts/server.js');
   assert.ok(srv.includes("'/api/deckscript/output'") && /SlideStore\.parseText\(data\.text/.test(srv));
+});
+
+test('2026-12-29 第 20 批：b 保存摘要单行，信息图标悬浮完整文件名/路径；空消息和错误正确清空', () => {
+  const vm = require('node:vm');
+  const src = R('src/pages/deckscript/editor.js');
+  const fn = src.slice(src.indexOf('function setPreviewMsg('), src.indexOf('// 2026-12-27 第 9 批后追加（Q11-1 C / Q11-7）'));
+  assert.ok(fn.length > 0, 'setPreviewMsg 源码存在');
+  const mk = () => ({ textContent: '', title: '', hidden: false, dataset: {}, attrs: {}, classList: { isErr: false, toggle(k, v) { this.isErr = v; } }, setAttribute(k, v) { this.attrs[k] = v; } });
+  const els = { dsPreviewMsg: mk(), dsOpsMsg: mk(), dsPreviewInfo: mk() };
+  const ctx = vm.createContext({ $: id => els[id] });
+  vm.runInContext(fn + '\nglobalThis.setPreviewMsg = setPreviewMsg;', ctx);
+  const detail = '已保存：讲座-part1of2.md、讲座-part2of2.md、讲座-assemble.md → D:/github-code/vcsop/VibeCodingSOP/vcsop/deckscript/history/b/20261229-000723-ad7a32';
+  ctx.setPreviewMsg('已保存 3 个文件', false, detail);
+  for (const id of ['dsPreviewMsg', 'dsOpsMsg']) {
+    assert.strictEqual(els[id].textContent, '已保存 3 个文件');
+    assert.ok(!els[id].textContent.includes('讲座'), '文件名和目录不进入可见状态行');
+    assert.strictEqual(els[id].title, detail, '完整信息保留给鼠标悬停');
+  }
+  assert.strictEqual(els.dsPreviewInfo.hidden, false);
+  assert.strictEqual(els.dsPreviewInfo.dataset.tip, detail);
+  assert.strictEqual(els.dsPreviewInfo.attrs['aria-label'], '查看信息：已保存 3 个文件');
+  ctx.setPreviewMsg('保存失败：内容为空', true);
+  assert.strictEqual(els.dsPreviewMsg.classList.isErr, true);
+  assert.strictEqual(els.dsPreviewInfo.dataset.tip, '保存失败：内容为空');
+  ctx.setPreviewMsg('');
+  assert.strictEqual(els.dsPreviewInfo.hidden, true);
+  assert.strictEqual(els.dsPreviewInfo.dataset.tip, '');
+  const html = R('deckscript.html');
+  assert.match(html, /id="dsPreviewInfo"[^>]*hidden[^>]*><img src="assets\/icon-info.png"/);
+  const actions = html.slice(html.indexOf('class="ds-preview-actions"'));
+  assert.ok(actions.indexOf('class="ds-preview-msg-wrap"') < actions.indexOf('class="fw-spacer"'), '信息区域左对齐');
+  assert.match(src, /setPreviewMsg\('已保存 ' \+ S\.lastFiles\.length \+ ' 个文件', false,/);
+  assert.match(src, /infoTimer = setTimeout\(showInfo, 350\)/);
+  assert.match(src, /info\.addEventListener\('focus', showInfo\)/);
+  const css = R('styles/deckscript.css');
+  assert.match(css, /\.ds-preview-msg-wrap \{[^}]*order: -1/);
+  assert.match(css, /\.ds-preview-msg-wrap \.ds-muted \{[^}]*white-space: nowrap[^}]*text-overflow: ellipsis/);
+  assert.match(css, /\.ds-preview-info \{[^}]*width: 20px; height: 20px/);
+  assert.match(css, /\.ds-preview-info\[hidden\] \{ display: none; \}/);
 });

@@ -419,5 +419,5 @@ test('前端静态：产物格式下拉 + HTML 选项在 b 预览“调用大模
   assert.ok(hj.includes("'vcsop.deck.htmlPreviewW'") && hj.includes('HTML：未生成'));
   const pkg = JSON.parse(R('package.json'));
   assert.ok(pkg.scripts.test.includes('test/deck-html.test.js'), 'package.json 纳入测试');
-  for (const f of ['deckscript.html', 'slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122813/, f);
+  for (const f of ['deckscript.html', 'slide.html', 'voice2md.html']) assert.match(R(f), /styles\/deckscript\.css\?v=2026122814/, f);
 });
