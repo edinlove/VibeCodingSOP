@@ -4232,6 +4232,35 @@ server.on('close', function() {
   if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
 });
 
+// Node 19 之前 server.close() 不会主动关闭空闲 keep-alive socket。
+// 跟踪请求数：停服先安全回收空闲连接；超时后再由宿主决定是否中断在途请求。
+const serverSockets = new Set();
+const activeRequestsBySocket = new Map();
+server.prependListener('request', (req, res) => {
+  const socket = req.socket;
+  activeRequestsBySocket.set(socket, (activeRequestsBySocket.get(socket) || 0) + 1);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    activeRequestsBySocket.set(socket, Math.max(0, (activeRequestsBySocket.get(socket) || 0) - 1));
+  };
+  res.once('finish', release);
+  res.once('close', release);
+});
+function closeIdleServerConnections() {
+  let closed = 0;
+  for (const socket of serverSockets) {
+    if ((activeRequestsBySocket.get(socket) || 0) === 0) { socket.destroy(); closed++; }
+  }
+  return closed;
+}
+function closeAllServerConnections() {
+  let closed = 0;
+  for (const socket of serverSockets) { socket.destroy(); closed++; }
+  return closed;
+}
+
 // 2026-12-27 首屏卡顿排查：Node 默认 keepAliveTimeout=5s，空闲 5 秒后服务端主动断开，
 // 浏览器下次请求要重新建 TCP 连接（个别机器上每次建连/首包要 1 秒以上），冷加载 90 个左右
 // 请求会被拆成十几批慢连接。延长到 30 秒，并发 6 个连接基本整页复用。
@@ -4239,7 +4268,12 @@ server.on('close', function() {
 server.keepAliveTimeout = 30000;
 server.headersTimeout = 35000;
 // TCP 层保活：只用于避免长连接被中间设备（防火墙/杀毒的网络层）提前回收，开销可忽略
-server.on('connection', (socket) => { try { socket.setKeepAlive(true, 10000); } catch (_) {} });
+server.on('connection', (socket) => {
+  serverSockets.add(socket);
+  activeRequestsBySocket.set(socket, 0);
+  socket.once('close', () => { serverSockets.delete(socket); activeRequestsBySocket.delete(socket); });
+  try { socket.setKeepAlive(true, 10000); } catch (_) {}
+});
 
 // 2026-12-24：第三参 options：{ seed:false } 供测试跳过种子复制（避免污染 tmp 夹具与项目）。
 // 2026-12-26：options.home：'vcsop' | 'plab'（宿主设置：首页显示）。
@@ -4320,6 +4354,8 @@ module.exports = {
   getWorkDir: () => WORK_DIR,
   server,
   _internal: {
+    closeIdleServerConnections,
+    closeAllServerConnections,
     isHashedAssetPath,
     slideScriptRoot,
     slideScriptInfo,

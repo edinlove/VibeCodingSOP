@@ -16,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const assetCheck = require('./check-package-assets.js');
 const { packageRequired } = require('./host-runtime.js');
-const { syncVscodePackage } = require('./host-version.js');
+const { createVscodeBuildId, syncVscodePackage } = require('./host-version.js');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
@@ -45,13 +45,13 @@ function buildFrontend() {
   if (r.status !== 0) throw new Error('前端构建失败，已中止，未修改 .vsix');
 }
 
-function prepareStaging(hostRuntime) {
+function prepareStaging(hostRuntime, buildId) {
   fs.rmSync(STAGING_DIR, { recursive: true, force: true });
   ensureDir(STAGING_DIR);
   for (const name of RUNTIME_FILES) {
     if (name === 'package.json') {
       const pkg = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, name), 'utf8'));
-      fs.writeFileSync(path.join(STAGING_DIR, name), JSON.stringify(syncVscodePackage(pkg), null, 2) + '\n');
+      fs.writeFileSync(path.join(STAGING_DIR, name), JSON.stringify(syncVscodePackage(pkg, buildId), null, 2) + '\n');
     } else {
       fs.copyFileSync(path.join(PROJECT_ROOT, name), path.join(STAGING_DIR, name));
     }
@@ -103,6 +103,8 @@ function buildPackage() {
   const pkgPath = path.join(PROJECT_ROOT, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const version = pkg.version;
+  const buildId = createVscodeBuildId();
+  console.log('[BUILD] 安装标识:', buildId);
 
   // 确保 release 目录存在
   ensureDir(RELEASE_DIR);
@@ -113,7 +115,7 @@ function buildPackage() {
     fs.unlinkSync(path.join(RELEASE_DIR, file));
     console.log(`[CLEAN] 删除旧包: ${file}`);
   }
-  prepareStaging(assets.hostRuntime);
+  prepareStaging(assets.hostRuntime, buildId);
 
   // 执行 vsce package
   const outputName = `vibecodingsop-${version}.vsix`;

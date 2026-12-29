@@ -34,6 +34,11 @@ let inited = false;
 export function init() {
   if (inited) return;
   inited = true;
+  const requestVscodeHostReady = () => {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'VCSOP_VSCODE_HOST_READY_REQUEST' }, '*');
+    }
+  };
   document.addEventListener('click', e => {
     const t = e.target;
     if (!t || !t.closest) return;
@@ -64,6 +69,8 @@ export function init() {
     const frame = $(FRAME);
     if (frame && frame.getAttribute('src')) { try { frame.contentWindow.location.reload(); } catch (_) { /* 跨窗口不可达时忽略 */ } }
   });
+  // 此模块由 panelLazy.js 延迟加载，可能晚于外壳 appFrame 的 load 事件；握手必须可重试。
+  requestVscodeHostReady();
   registerPanel('plab', { show: showPlabPage, hide: hidePlabPage, isOpen: isPlabPageOpen });
 }
 init();

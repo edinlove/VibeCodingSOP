@@ -161,12 +161,45 @@ test('frame-ancestors 兼容旧版 VS Code Webview scheme-source', async () => {
   }
 });
 
+test('frame-ancestors 接受 VS Code 返回的复合 CSP 来源列表', async () => {
+  const previous = frameAncestorSource;
+  frameAncestorSource = "'self' https://*.vscode-cdn.net vscode-file://vscode-app vscode-webview://webview-test-123";
+  try {
+    const r = await request('/plab/');
+    const csp = r.headers['content-security-policy'] || '';
+    assert.match(csp, /frame-ancestors 'self' https:\/\/\*\.vscode-cdn\.net vscode-file:\/\/vscode-app vscode-webview:\/\/webview-test-123/);
+    assert.doesNotMatch(csp, /frame-ancestors 'self' 'self'/);
+  } finally {
+    frameAncestorSource = previous;
+  }
+});
+
+test('frame-ancestors 拒绝混入未批准来源的复合列表', async () => {
+  const previous = frameAncestorSource;
+  frameAncestorSource = "'self' https://*.vscode-cdn.net vscode-file://vscode-app.evil https://attacker.example";
+  try {
+    const r = await request('/plab/');
+    const csp = r.headers['content-security-policy'] || '';
+    assert.match(csp, /frame-ancestors 'self';/);
+    assert.doesNotMatch(csp, /vscode-cdn\.net|vscode-file|attacker\.example/);
+  } finally {
+    frameAncestorSource = previous;
+  }
+});
+
 test('VS Code 新标签消息桥校验 frame 来源并固定打开 /plab/', () => {
   const extension = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'extension.js'), 'utf8');
   const panel = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'main', 'plabPanel.js'), 'utf8');
   assert.ok(extension.includes('event.source !== appFrame.contentWindow || event.origin !== appOrigin'), '外壳必须校验来源 iframe 和 origin');
   assert.ok(extension.includes('vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${port}/plab/`))'), '扩展只能打开固定 localhost plab 地址');
+  assert.ok(extension.includes('origin: window.location.origin'), 'Webview 报告自身运行时 origin');
+  assert.ok(extension.includes('normalizeWebviewFrameOrigin(message.origin)'), '扩展端严格校验 Webview origin');
+  assert.ok(extension.includes('getPlabFrameAncestorSource(webview, currentWebviewOrigin)'), 'CSP 来源使用当前 Webview 精确 origin');
+  assert.ok(extension.includes("sources.push('vscode-file://vscode-app')"), '工作台祖先仅添加精确 origin');
+  assert.ok(extension.includes("msg.type === 'VCSOP_VSCODE_HOST_READY_REQUEST'"), '外壳必须响应懒加载模块发起的握手请求');
+  assert.ok(extension.includes("type: 'VCSOP_VSCODE_HOST_READY'"), '外壳必须将 READY 回发到已验证的 app iframe');
   assert.ok(panel.includes("event.source === window.parent"), '应用必须验证握手消息来自父 Webview');
+  assert.ok(panel.includes("type: 'VCSOP_VSCODE_HOST_READY_REQUEST'"), '懒加载模块必须在监听注册后主动请求 READY');
   assert.ok(panel.includes("type: 'VCSOP_OPEN_PLAB_EXTERNAL'"), '点击仅发送固定动作，不传入任意 URL');
 });
 
@@ -342,7 +375,42 @@ test('重启（options.home 优先于 config.json）', async () => {
 // 生成合集目录：规则与 qflab make_collection.py 逐字一致（tmp/plab-parity/phase2_compare.js 对真实 vault 78 个文件夹 0 差异）；
 // 重复检查：规则与 audit_dir_pages.py 一致（同一对照脚本：2 个页面、15 行、0 差异）。
 const BACKUPS = path.join(WORK, 'backups', 'plab'); // <数据目录>/vcsop/backups/plab
-const { Collection, Audit } = require('../hosts/plab/index.js');
+const { Collection, Audit, PlabController } = require('../hosts/plab/index.js');
+
+function renderIndexCsp(frameAncestorSource) {
+  const plabDir = path.join(BASE, 'plab-csp-mock');
+  fs.mkdirSync(plabDir, { recursive: true });
+  const templateFile = path.join(plabDir, 'index.html');
+  fs.writeFileSync(templateFile, '<!doctype html><html></html>');
+  const st = fs.statSync(templateFile);
+  const siteName = 'CSP test';
+  const builtAt = 'csp-test';
+  const controller = new PlabController({
+    getWorkDir: () => WORK,
+    plabDir: () => plabDir,
+    getFrameAncestorSource: () => frameAncestorSource,
+  });
+  controller.state = { config: { siteName }, meta: { builtAt } };
+  controller.htmlCache = { key: st.mtimeMs + '|' + siteName + '|' + builtAt, html: '<!doctype html><html></html>' };
+  controller.ensure = () => {};
+  let headers = null;
+  controller._index({ url: '/plab/', headers: {} }, {
+    writeHead(status, value) { assert.strictEqual(status, 200); headers = value; },
+    end() {},
+  }, false);
+  return headers['Content-Security-Policy'];
+}
+
+test('Plab CSP 响应头接受 VS Code 返回的复合来源列表（mock response）', () => {
+  const csp = renderIndexCsp("'self' https://*.vscode-cdn.net vscode-file://vscode-app");
+  assert.match(csp, /frame-ancestors 'self' https:\/\/\*\.vscode-cdn\.net vscode-file:\/\/vscode-app;/);
+});
+
+test('Plab CSP 响应头拒绝混有未批准来源的复合列表（mock response）', () => {
+  const csp = renderIndexCsp("'self' https://*.vscode-cdn.net vscode-file://vscode-app.evil https://attacker.example");
+  assert.match(csp, /frame-ancestors 'self';/);
+  assert.doesNotMatch(csp, /vscode-cdn\.net|vscode-file|attacker\.example/);
+});
 
 test('二期 tree：只列文件夹、隐藏 . 与 _ 开头；越界 / 隐藏段 403', async () => {
   write('_私有/草稿.md', '# 草稿\n');
@@ -611,7 +679,7 @@ test('原生最后选择原样保存且优先；清除旧Workspace覆盖；显�
     require: name => name === 'vscode' ? vscode : require(name),
     module: { exports: {} }, console, process, path, fs, os,
   };
-  vm.runInNewContext(source + '\nmodule.exports = { getWorkDir, getPlabSettings, selectPlabVaultDir, showRuntimeInfo };\n', sandbox, { filename: extPath });
+  vm.runInNewContext(source + '\nmodule.exports = { getWorkDir, getPlabSettings, selectPlabVaultDir, showRuntimeInfo, __setCurrentPanel: panel => { currentPanel = panel; } };\n', sandbox, { filename: extPath });
   const native = sandbox.module.exports;
   const context = {
     extensionPath: path.join(__dirname, '..', 'hosts'), // 源码根 server.js 在 hosts/；安装包在扩展根
@@ -640,6 +708,10 @@ test('原生最后选择原样保存且优先；清除旧Workspace覆盖；显�
   assert.match(info.at(-1), new RegExp('安装版本：' + JSON.parse(pkgSource).version.replace(/\./g, '\\.')));
   assert.match(info.at(-1), /plab vault（所选文件夹）：/);
   assert.ok(!/plab\.json/.test(info.at(-1)), '运行信息无需展示配置路径');
+  native.__setCurrentPanel({ webview: { cspSource: 'https://123.vscode-webview.vscode-cdn.net' } });
+  native.showRuntimeInfo(context);
+  assert.ok(info.at(-1).includes('VS Code Webview CSP 来源：https://123.vscode-webview.vscode-cdn.net'), info.at(-1));
+  native.__setCurrentPanel(null);
   fs.writeFileSync(nativeConfig, before);
   assert.throws(() => serverMod.startServer(0, nativeWork, { plabVaultDir: path.join(BASE, 'missing-vault'), seed: false }), /目录不存在/);
   assert.equal(fs.readFileSync(nativeConfig, 'utf8'), before, '无效原生选择不能覆盖旧配置');
@@ -649,12 +721,17 @@ test('原生最后选择原样保存且优先；清除旧Workspace覆盖；显�
   await start('plab', { plabVaultDir: explicitVault }, nativeWork);
   assert.equal(serverMod._internal.plabConfig.read(nativeWork).vaultDir, explicitVault, '启动时显式选择覆盖旧值，不追加子目录');
   fs.writeFileSync(nativeConfig, JSON.stringify(configBeforeExplicit, null, 2) + '\n');
-  const { syncVscodePackage, manifestMatchesVersion } = require('../scripts/host-version.js');
+  const { createVscodeBuildId, syncVscodePackage, manifestMatchesVersion } = require('../scripts/host-version.js');
   const pkg = JSON.parse(pkgSource);
-  const clone = syncVscodePackage(pkg);
-  assert.equal(clone.contributes.configuration.title, 'VibeCodingSOP ' + pkg.version);
-  assert.equal(clone.contributes.configuration.properties['md2mind.installedVersion'].default, pkg.version);
-  assert.deepEqual(clone.contributes.configuration.properties['md2mind.installedVersion'].enum, [pkg.version], '原生设置只能选择实际同步的安装版本');
+  const buildId = 'B20261229T064200123Z';
+  const clone = syncVscodePackage(pkg, buildId);
+  const installedVersion = clone.contributes.configuration.properties['md2mind.installedVersion'];
+  assert.equal(createVscodeBuildId(new Date('2026-12-29T06:42:00.123Z')), buildId, '构建标识由 UTC 时间戳生成');
+  assert.equal(clone.contributes.configuration.title, 'VibeCodingSOP ' + pkg.version + ' [' + buildId + ']');
+  assert.equal(installedVersion.default, pkg.version);
+  assert.deepEqual(installedVersion.enum, [pkg.version], '原生设置只能选择实际同步的安装版本');
+  assert.match(installedVersion.description, new RegExp('安装版本：' + pkg.version + '；构建标识：' + buildId));
+  assert.ok(installedVersion.markdownDescription.includes('构建标识：**' + buildId + '**'));
   assert.equal(fs.readFileSync(pkgPath, 'utf8'), pkgSource, '打包同步不得改写源清单');
   assert.equal(manifestMatchesVersion(clone, pkg.version), true);
   assert.equal(manifestMatchesVersion({ version: 'old' }, pkg.version), false);

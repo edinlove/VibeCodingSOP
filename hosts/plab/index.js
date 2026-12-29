@@ -36,11 +36,18 @@ function contentType(ext) { return PLAB_MIME[ext] || 'application/octet-stream';
 function normalizeWebviewCspSource(source) {
   if (typeof source !== 'string' || source.length > 512) return '';
   const value = source.trim();
-  if (!value || /[\s;'"<>]/.test(value)) return '';
-  if (/^https:\/\/(?:\*\.)?(?:[a-z0-9+_-]+\.)*vscode-cdn\.net$/i.test(value)) return value;
-  if (/^vscode-webview:\/\/[a-z0-9._-]+$/i.test(value)) return value;
-  if (/^(?:vscode-webview|vscode-resource):$/i.test(value)) return value;
-  return '';
+  if (!value) return '';
+  const sources = [];
+  for (const token of value.split(/\s+/)) {
+    if (token === "'self'") continue;
+    const allowed = /^https:\/\/(?:\*\.)?(?:[a-z0-9+_-]+\.)*vscode-cdn\.net$/i.test(token)
+      || /^vscode-webview:\/\/[a-z0-9._-]+$/i.test(token)
+      || /^vscode-file:\/\/vscode-app$/i.test(token)
+      || /^(?:vscode-webview|vscode-resource):$/i.test(token);
+    if (!allowed) return '';
+    if (!sources.includes(token)) sources.push(token);
+  }
+  return sources.join(' ');
 }
 function isInside(child, parent) {
   const a = path.resolve(child), b = path.resolve(parent);

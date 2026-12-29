@@ -10,6 +10,25 @@ let serverModule = null;
 let serverInstance = null;
 let serverPort = null;
 let currentPanel = null;
+let serverStopPromise = null;
+const SERVER_STOP_GRACE_MS = 5000;
+let currentWebviewOrigin = '';
+
+function normalizeWebviewFrameOrigin(value) {
+  const origin = typeof value === 'string' ? value.trim() : '';
+  return /^vscode-webview:\/\/[a-z0-9._-]{1,128}$/i.test(origin) ? origin : '';
+}
+
+function getPlabFrameAncestorSource(webview, reportedOrigin) {
+  if (!webview) return '';
+  const cspSource = String(webview.cspSource || '').trim();
+  if (!cspSource) return '';
+  const sources = [cspSource];
+  const origin = normalizeWebviewFrameOrigin(reportedOrigin);
+  if (origin) sources.push(origin);
+  sources.push('vscode-file://vscode-app');
+  return sources.join(' ');
+}
 
 // 固定端口（1B）：端口不变 → 页面 origin 不变 → localStorage 中的暂存与设置在重启后仍可读。
 // 两个实例同时运行时，第二个会因 EADDRINUSE 失败，并给出明确提示。
@@ -173,12 +192,20 @@ async function selectPlabVaultDir(context) {
 function showRuntimeInfo(context) {
   const workDir = getWorkDir(context);
   let plabText = '';
+  let webviewCspSource = '无活动编辑器面板';
+  let webviewOrigin = '无活动编辑器面板';
+  try {
+    if (currentPanel && currentPanel.webview) {
+      webviewCspSource = String(currentPanel.webview.cspSource || '(空)');
+      webviewOrigin = currentWebviewOrigin || '尚未收到 Webview origin';
+    }
+  } catch (_) { webviewCspSource = '读取失败'; webviewOrigin = '读取失败'; }
   try {
     const status = plabApi(context).resolve(workDir);
     plabText = '\nplab vault（所选文件夹）：' + status.dir + (status.pathError ? '\n路径错误：' + status.pathError : '');
   } catch (err) { plabText = '\nplab 信息读取失败：' + (err && err.message ? err.message : String(err)); }
   const version = context.extension && context.extension.packageJSON && context.extension.packageJSON.version || '未知';
-  vscode.window.showInformationMessage('[VibeCodingSOP] 安装版本：' + version + '\n数据目录：' + getDataBase(context).dir + '\n数据根：' + workDir + plabText);
+  vscode.window.showInformationMessage('[VibeCodingSOP] 安装版本：' + version + '\n数据目录：' + getDataBase(context).dir + '\n数据根：' + workDir + plabText + '\nVS Code Webview CSP 来源：' + webviewCspSource + '\nVS Code Webview 实际 origin：' + webviewOrigin);
 }
 
 async function ensureServer(context) {
@@ -206,7 +233,10 @@ async function ensureServer(context) {
     serverInstance = serverModule.startServer(VCSOP_PORT, workDir, {
       home: plab.home,
       plabVaultDir: plab.plabVaultDir,
-      getPlabFrameAncestorSource: () => currentPanel && currentPanel.webview && currentPanel.webview.cspSource || '',
+      getPlabFrameAncestorSource: () => {
+        const webview = currentPanel && currentPanel.webview;
+        return getPlabFrameAncestorSource(webview, currentWebviewOrigin);
+      },
     });
   } catch (err) {
     serverInstance = null;
@@ -238,17 +268,50 @@ async function ensureServer(context) {
 }
 
 function stopServer() {
-  return new Promise((resolve) => {
-    if (serverInstance) {
-      serverInstance.close(() => {
-        serverInstance = null;
-        serverPort = null;
-        resolve();
-      });
-    } else {
+  if (serverStopPromise) return serverStopPromise;
+  const instance = serverInstance;
+  if (!instance) { serverPort = null; return Promise.resolve(); }
+
+  serverStopPromise = new Promise(resolve => {
+    let completed = false;
+    let forceTimer = null;
+    let settleTimer = null;
+    const finish = () => {
+      if (completed) return;
+      completed = true;
+      if (forceTimer) clearTimeout(forceTimer);
+      if (settleTimer) clearTimeout(settleTimer);
+      if (serverInstance === instance) { serverInstance = null; serverPort = null; }
+      serverStopPromise = null;
       resolve();
+    };
+    const internal = serverModule && serverModule._internal;
+    try { instance.close(finish); }
+    catch (err) {
+      logError('Server close failed:', err && err.message ? err.message : String(err));
+      finish();
+      return;
     }
+
+    // 必须在 close() 之后调用；新 Node 用内建实现，旧 Node 走服务端 socket 跟踪回退。
+    try {
+      if (typeof instance.closeIdleConnections === 'function') instance.closeIdleConnections();
+      else if (internal && typeof internal.closeIdleServerConnections === 'function') internal.closeIdleServerConnections();
+    } catch (err) { logError('Close idle connections failed:', err && err.message ? err.message : String(err)); }
+
+    // 短暂保留在途保存请求；避免异常长请求令“停止服务”永久等待。
+    forceTimer = setTimeout(() => {
+      try {
+        if (typeof instance.closeAllConnections === 'function') instance.closeAllConnections();
+        else if (internal && typeof internal.closeAllServerConnections === 'function') internal.closeAllServerConnections();
+      } catch (err) { logError('Force close connections failed:', err && err.message ? err.message : String(err)); }
+      // 正常应由 close callback 完成；此兜底避免宿主版本差异卡住侧栏命令。
+      settleTimer = setTimeout(finish, 1000);
+      if (settleTimer.unref) settleTimer.unref();
+    }, SERVER_STOP_GRACE_MS);
+    if (forceTimer.unref) forceTimer.unref();
   });
+  return serverStopPromise;
 }
 
 async function getServerUrl() {
@@ -566,7 +629,12 @@ async function openEditorPanel(context) {
   const panel = currentPanel;
   const webview = panel.webview;
   webview.onDidReceiveMessage(async message => {
-    if (!message || message.command !== 'openPlabExternal' || currentPanel !== panel) return;
+    if (!message || currentPanel !== panel) return;
+    if (message.command === 'reportWebviewOrigin') {
+      currentWebviewOrigin = normalizeWebviewFrameOrigin(message.origin);
+      return;
+    }
+    if (message.command !== 'openPlabExternal') return;
     try {
       const port = serverPort;
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('服务当前未运行');
@@ -578,7 +646,12 @@ async function openEditorPanel(context) {
     }
   });
   webview.html = getEditorHtml(serverUrl, appOrigin);
-  currentPanel.onDidDispose(() => { currentPanel = null; });
+  currentPanel.onDidDispose(() => {
+    if (currentPanel === panel) {
+      currentPanel = null;
+      currentWebviewOrigin = '';
+    }
+  });
 }
 
 function getEditorHtml(serverUrl, appOrigin) {
@@ -608,11 +681,13 @@ function getEditorHtml(serverUrl, appOrigin) {
   </div>
   <script>
     const vscodeApi = acquireVsCodeApi();
+    vscodeApi.postMessage({ command: 'reportWebviewOrigin', origin: window.location.origin });
     const appOrigin = ${appOriginLiteral};
     const appFrame = document.getElementById('appFrame');
-    appFrame.addEventListener('load', () => {
-      if (appFrame.contentWindow) appFrame.contentWindow.postMessage({ type: 'VCSOP_VSCODE_HOST_READY' }, appOrigin);
-    });
+    const sendHostReady = () => {
+      if (appFrame && appFrame.contentWindow) appFrame.contentWindow.postMessage({ type: 'VCSOP_VSCODE_HOST_READY' }, appOrigin);
+    };
+    appFrame.addEventListener('load', sendHostReady);
     window.addEventListener('message', (event) => {
       const msg = event.data;
       if (msg && msg.command === 'updateUrl') {
@@ -620,6 +695,10 @@ function getEditorHtml(serverUrl, appOrigin) {
         return;
       }
       if (!msg || event.source !== appFrame.contentWindow || event.origin !== appOrigin) return;
+      if (msg.type === 'VCSOP_VSCODE_HOST_READY_REQUEST') {
+        sendHostReady();
+        return;
+      }
       if (msg.type === 'VCSOP_OPEN_PLAB_EXTERNAL') vscodeApi.postMessage({ command: 'openPlabExternal' });
     });
   </script>

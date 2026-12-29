@@ -734,3 +734,77 @@ test('B1 pair：第二份提交失败回滚第一份，无临时文件，journal
     assert.strictEqual(fs.readFileSync(path.join(dir, mdFileName), 'utf8'), mdContent);
   } finally { I.setPairTestHook(null); }
 });
+
+test('服务关闭连接回收：清理空闲 keep-alive，但保留在途写请求', async () => {
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  try {
+    let idleSocket;
+    await new Promise((resolve, reject) => {
+      const req = http.get(base + '/api/config', { agent }, res => {
+        idleSocket = req.socket;
+        res.resume();
+        res.on('end', resolve);
+      });
+      req.on('error', reject);
+    });
+    assert.ok(idleSocket && !idleSocket.destroyed, '响应完成后 socket 仍处于 keep-alive 空闲状态');
+    const idleClosed = new Promise(resolve => idleSocket.once('close', resolve));
+    assert.ok(I.closeIdleServerConnections() >= 1, '至少回收一个空闲连接');
+    await idleClosed;
+    assert.ok(idleSocket.destroyed, '空闲 socket 已关闭');
+
+    const payload = JSON.stringify({ file: 'stop-grace.md', content: 'saved' });
+    let activeSocket;
+    const response = new Promise((resolve, reject) => {
+      const req = http.request(base + '/api/todo/save', {
+        method: 'POST', agent,
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
+      }, res => { activeSocket = req.socket; res.resume(); res.on('end', () => resolve(res.statusCode)); });
+      req.on('socket', socket => { activeSocket = socket; });
+      req.on('error', reject);
+      req.write(payload.slice(0, 8));
+      setTimeout(() => req.end(payload.slice(8)), 30);
+    });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.ok(activeSocket && !activeSocket.destroyed, '未完成的请求仍保持连接');
+    I.closeIdleServerConnections();
+    assert.ok(!activeSocket.destroyed, '空闲回收不会中断在途写请求');
+    assert.strictEqual(await response, 200, '在途保存正常完成');
+    assert.strictEqual(fs.readFileSync(path.join(TODO, 'stop-grace.md'), 'utf8'), 'saved');
+  } finally { agent.destroy(); }
+
+  const extension = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'extension.js'), 'utf8');
+  assert.ok(extension.includes('SERVER_STOP_GRACE_MS = 5000'), '停服有界宽限');
+  assert.ok(extension.includes('closeIdleServerConnections'), '旧 Node 有空闲连接回退');
+  assert.ok(extension.includes('closeAllServerConnections'), '超时后能强制回收遗留连接');
+});
+
+test('停服复现：server.close 等待未结束请求；强制回收连接后关闭回调完成', async () => {
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  let req;
+  try {
+    let activeSocket;
+    const requestError = new Promise(resolve => {
+      req = http.request(base + '/api/todo/save', {
+        method: 'POST', agent,
+        headers: { 'Content-Type': 'application/json', 'Content-Length': 1000 }
+      });
+      req.on('socket', socket => { activeSocket = socket; });
+      req.on('error', resolve);
+      req.write('{"file":'); // 故意保持 body 未完成，模拟停服时仍在途的请求。
+    });
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.ok(activeSocket && !activeSocket.destroyed, '在途请求已建立');
+
+    let closeCompleted = false;
+    const closed = new Promise(resolve => serverMod.server.close(() => { closeCompleted = true; resolve(); }));
+    I.closeIdleServerConnections();
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.strictEqual(closeCompleted, false, '仅调用 server.close 时，未结束请求会阻止关闭回调');
+
+    I.closeAllServerConnections();
+    await Promise.race([closed, new Promise((_, reject) => setTimeout(() => reject(new Error('close callback timeout')), 1000))]);
+    assert.strictEqual(closeCompleted, true, '强制回收 socket 后 server.close 回调完成');
+    await requestError;
+  } finally { if (req) req.destroy(); agent.destroy(); }
+});
