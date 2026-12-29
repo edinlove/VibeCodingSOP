@@ -1,33 +1,38 @@
 # VCSOP 维护与交接入口
 
-> 文档维护阶段 P-DA 与 P-DB 覆盖原 P-D1～P-D6。这里是当前接手入口；历史批次原文见 [AGENTS 历史原文](history/agents-original.md)。T0 只读冻结与 T1 文档归档已分别按授权完成；T2～T5 及 tmp 清理、真实数据处理仍未获准。
+> 文档维护阶段 P-DA 与 P-DB 覆盖原 P-D1～P-D6。这里是当前接手入口；历史批次原文见 [AGENTS 历史原文](history/agents-original.md)。T0 与 T1 已按授权完成；T2获批的202项先转移并逐文件/逐树核验，隔离全量回归于2026-12-29退出码1，随后按manifest恢复202/202项，恢复后202/202树哈希匹配（147,222文件、8,509,354,868 B），永久删除0。失败原因待诊断；不得永久删除。WMI命令行检查受限，14个Code进程命令行未知。T3～T5与真实数据处理仍未获准。
 
 ## 当前状态
 
 <!-- BEGIN:CURRENT-BASELINE -->
-以下为 2026-12-29 T1 文档归档与入口收敛的实际结果；P-DB 的历史基线见 `docs/HISTORY.md`，不作为本轮测试数据。
+以下为 2026-12-29 T1 审计修复与 T2 实际执行/恢复结果；P-DB 的历史基线见 `docs/HISTORY.md`，不作为本轮测试数据。
 
 | 项目 | 实测值 | 边界/证据 |
 | --- | --- | --- |
-| 采集时间（Asia/Shanghai） | 2026/12/29 | T1 最终定向验证；非实机/产品验收，具体时间见验证汇总 |
-| Git HEAD | `b3b7d55741126ef54d85f2b2d70e3d08f6a7a45e` | T1 起始 HEAD；未提交 |
+| 采集时间（Asia/Shanghai） | 全量回归于 19:54–19:56 退出 1；202/202 恢复与树哈希核验于约 20:05 完成 | 精确时间见回归与恢复 JSON；本轮未完成清理 |
+| Git HEAD / 工作区 | `e2c05a5247d35a49b585e08ac846af77fc3eac17` | 用户提交 HEAD 保持不变；本轮文档修复与状态记录未提交 |
 | package / Obsidian manifest / lock | 1.0.56 / 1.0.55 / 1.0.10 | 版本不一致；T1 未修改版本或依赖 |
 | T1 归档 | 11 项；6 项逐字一致；5 项只修相对链接 | 来源/目标字节与 SHA256 见[批次 manifest](archive/2026-12-pre-1.0/manifest.json) |
-| 当前文档状态 | 3 份已实施方案文件名/标题已校正 | 状态区分已实施与取消；14729 未重启或验收 |
 | 文档质量检查 | errors 2；warnings 3；退出码 1 | 阻断：manifest 1.0.55 与源 1.0.56 不一致；VSIX 快照仍是旧版 1.0.45 |
-| 文档质量定向测试 | 5/6 通过、1 失败；退出码 1 | 唯一失败由上述两项既有版本阻断触发 |
+| T1 审计修复 | README 单次预览改为 `npm run serve:dist`；监听预览单列 `npm run serve:dist:watch` | HEAD 原命令表混写；修复未提交，不改产品功能 |
+| 文档质量定向测试 | 5/6 通过、1 失败；退出码 1 | 唯一失败由上述两项既有版本阻断触发；未获授权修版本/基线 |
 | 归档完整性与链接审计 | 11 项哈希不匹配 0；归档 13 份 Markdown/40 个本地链接无缺失；已迁移目标入链 33 处无断链 | 汇总见 [`T1 最终验证`](../tmp/t1-final-validation-20261229.json)；入链范围为根 Markdown 与 `docs/`（排除 `docs/history/`） |
-| `git diff --check` | 退出码 0 | Git 对部分 LF/CRLF 文件给出转换提示，无空白错误 |
-| 全量产品测试/构建/打包 | 未执行 | 超出 T1 文档归档范围；没有生成或改动包 |
-| 数据范围 | 未修改、移动或删除用户数据、vault、缓存、发布产物 | 一次早期宽泛搜索误读了 `vcsop/backups/testdata/` 下一份 Markdown；只读，随后停止，不再访问 `vcsop/` |
+| `git diff --check` | 最终复核退出码 0 | 检查包含本轮 README、AGENTS、维护入口与计划修改；无空白错误 |
+| T2 元数据盘点与候选提议 | 初始 `tmp/`：247,977 文件；70,281 目录；12,216,549,633 B；202 项提议 | 初始扫描只读元数据；原提议 JSON 保留其初始 `hold` 快照，见 [`T2 报告`](../tmp/t2-classification-20261229.md)、[元数据](../tmp/t2-inventory-20261229.json) 与[逐项提议](../tmp/t2-cleanup-proposal-20261229.json) |
+| 预检、哈希与转移 | 历史转移阶段202/202树SHA256复核通过；147,222文件、8,509,354,868 B；0跳过、0回滚 | 预检 [`JSON`](../tmp/t2-transfer-preflight-20261229.json)；本地结果 [`final.json`](../tmp/t2-transfer-execution-20261229/final.json)；外部回滚manifest和逐文件哈希在 `D:\github-code\_backup\raw-evidence\t2-transfer-20261229-*` |
+| 归档目标与进程检查 | 外部 `D:\github-code\_backup\raw-evidence\candidate-dirs` 已不含这202项；WMI命令行查询被拒；14个 `Code.exe` | 无法判断Code是否引用候选，不停止进程；恢复按原manifest完成 |
+| 实际转移/恢复/永久删除 | 曾转移202/202；失败后恢复202/202；永久删除0 | 恢复后全量目录树SHA256匹配原manifest；见 [`恢复报告`](../tmp/t2-restore-after-regression-20261229.json) 与外部 `D:\github-code\_backup\raw-evidence\t2-restore-after-regression-20261229.json` |
+| 全量回归 | 41个测试文件；进程退出码1；日志可见427个 `✔`、71个 `✖` 输出标记 | 共498条标记不是正式用例总数；Node summary行/预期运行器JSON未生成。日志 [`T2 full test`](../tmp/t2-regression-full-test-20261229.log)，后处理摘要 [`JSON`](../tmp/t2-regression-full-test-20261229.json)，失败明细 [`JSON`](../tmp/t2-regression-log-analysis-20261229.json)；原因待诊断 |
+| 主工作区 `dist/` | 测试前后均341文件、15,996,689 B，目录指纹相同 | 指纹 `B0D88B3374BE3C777C920B4C5AD25B46232D4D43215F91907614ABFD5B520335`；前后报告 [`before`](../tmp/t2-regression-dist-before-20261229.json) / [`after`](../tmp/t2-regression-dist-after-20261229.json) |
+| 构建/打包与数据范围 | 仅隔离测试触发前端构建；未运行打包，未生成包 | 未触碰 `vcsop/`、vault、真实库、release 或主工作区 `dist/`；T3～T5未获授权 |
 <!-- END:CURRENT-BASELINE -->
 
-当前代码由用户维护版本；本维护轮不升版本、不提交、不发布、不改真实库或 vault。T1 已完成；T2～T5 仍需单独批准。Slide 新架构暂缓，长 c 多段合并待决策，Ollama 待开发。Windows 自动验收不代替 Mac 实机验收。
+当前代码由用户维护版本；本维护轮不升版本、不提交、不发布、不改真实库或vault。T1已完成并修复README命令表；T2隔离全量回归退出码1后，获批202项已按manifest恢复且树SHA256 202/202匹配，永久删除0。失败原因尚未定位，T2不通过；先诊断回归/运行器汇总问题，未重新通过全量回归不得删除。进程命令行检查受限。T3～T5仍需单独批准。Slide新架构暂缓，长c多段合并待决策，Ollama待开发。Windows自动验收不代替Mac实机验收。
 
 ## 快速开始
 
 1. 项目根执行 `npm ci` 安装锁定依赖；已有 `node_modules/` 且版本匹配时无需重复安装。本项目只验证过 Node v26.15.1 / npm 11.21.3，未在 `engines` 声明最低 Node 版本。
-2. 执行 `npm test`；测试日志按需写到 `tmp/`。本机终端可能因 `npm test` 重启，可从 `package.json.scripts.test` 读取参数后用 `spawnSync(process.execPath,args,{encoding:'utf8'})` 运行并保存 UTF-8 日志；当前 `tmp/pdab-full-test.log` 即此方式。历史 d24 日志是 UTF-16LE BOM，需用 `TextDecoder('utf-16le')` 解码；两种都核对最后 `ℹ pass/fail/tests` 和退出码，不按编码乱码判定失败。
+2. 执行 `npm test`；测试日志按需写到 `tmp/`。本机终端可能因 `npm test` 重启，可从 `package.json.scripts.test` 读取参数后用 `spawnSync(process.execPath,args,{encoding:'utf8'})` 运行并保存 UTF-8 日志；P-DB历史示例为 `tmp/pdab-full-test.log`。T2本轮日志 `tmp/t2-regression-full-test-20261229.log` 退出码1且没有正式Node汇总行，不能只凭 `✔/✖` 标记计数断言测试总数。历史 d24 日志是 UTF-16LE BOM，需用 `TextDecoder('utf-16le')` 解码；所有结论核对原始日志与进程退出码，不按编码乱码判定失败。
 3. 前端预览执行 `npm run serve:dist:watch`，访问 `http://localhost:14729/`。只供开发，不进生产安装流程；共享 `dist/` 禁止多个 watch 或构建并发写。
 4. 发布由用户确认版本后执行 `npm run build:release`；它在打包前构建前端并检查发布资产。只查宿主用 `npm run build:vscode` / `npm run build:obsidian`，它们不会先单独构建前端。
 
@@ -94,11 +99,11 @@
 
 ## 验证与恢复
 
-P-DB 的 1.0.45 VSIX 结构/模块/哈希与隔离服务核验是历史记录，不代表当前包。本轮 T1 未构建、检查或安装 VSIX；文档质量门报告的 `tmp/docs-baseline.json` VSIX 1.0.45 快照已过期。T1 归档清单见 [manifest](archive/2026-12-pre-1.0/manifest.json)，实际验证结果见 [T1 执行记录](superpowers/plans/2026-12-29-archive-cleanup-plan.md)。
+P-DB 的 1.0.45 VSIX 结构/模块/哈希与隔离服务核验是历史记录，不代表当前包。本轮未构建、检查或安装 VSIX；文档质量门报告的 `tmp/docs-baseline.json` VSIX 1.0.45 快照已过期。T1 归档清单见 [manifest](archive/2026-12-pre-1.0/manifest.json)，T1/T2 实际验证见 [批次计划与执行记录](superpowers/plans/2026-12-29-archive-cleanup-plan.md)。
 不把写入成功当生成完整；不把 Windows 模拟当 Mac 实机通过；不把测试计划勾选当用户验收成功。本轮尚未实测的界面交互保留现有自动回归证据边界，不伪造浏览器截图。
 
 ## 历史与下一步
 
-历史索引见 [HISTORY.md](HISTORY.md)。P-DA/P-DB、T0 与 T1 已在各自授权范围内完成；T1 只归档索引列明的 11 份文档。未清理 tmp/备份，未处理 vault、缓存或发布产物；T2～T5 仍需分别批准。
+历史索引见 [HISTORY.md](HISTORY.md)。P-DA/P-DB、T0与T1已在各自授权范围内完成；T1只归档索引列明的11份文档。T2全量回归退出码1，日志可见427个通过标记与71个失败标记但没有Node正式汇总；获批202项已按manifest恢复、树哈希202/202匹配，永久删除0。失败原因待诊断；需先排查失败及summary生成，再经授权重测。WMI命令行查询被拒，14个Code进程用途无法判断，不停止进程；未遇锁定、链接、元数据变化或哈希异常。T3～T5仍需分别批准。
 
-本轮 T1 证据：`docs/archive/2026-12-pre-1.0/manifest.json`、`tmp/t1-*-20261229.json`、`tmp/t1-*20261229.log`；结果限于文档归档、哈希、链接与质量门，不代表产品功能验收。仍待决定：Mac 实机验收；长 c 多段策略；Ollama 后续开发；依赖锁元数据审计。Slide 新架构与 DeckScript 预览手风琴/拖拽三项仍按已确认决定暂缓/取消，不自动恢复。
+本轮T1/T2证据：`docs/archive/2026-12-pre-1.0/manifest.json`、`tmp/t1-final-validation-20261229.json`、`tmp/t1-*-20261229.log`、[`T2分类报告`](../tmp/t2-classification-20261229.md)、[`T2元数据JSON`](../tmp/t2-inventory-20261229.json)、[`T2初始提议快照`](../tmp/t2-cleanup-proposal-20261229.json)、[`T2预检`](../tmp/t2-transfer-preflight-20261229.json)、[`T2转移最终状态`](../tmp/t2-transfer-execution-20261229/final.json)、[`T2回归日志`](../tmp/t2-regression-full-test-20261229.log)、[`T2回归派生摘要`](../tmp/t2-regression-full-test-20261229.json)、[`T2恢复报告`](../tmp/t2-restore-after-regression-20261229.json)。外部目录 `D:\github-code\_backup\raw-evidence` 保留原转移manifest/哈希/事件材料及恢复报告；202个候选均已恢复，不在 `candidate-dirs`。T2未完成永久清理；只有失败原因得到处理、随后完整回归通过且满足原授权条件，才可再次考虑清理。仍待决定/执行：Mac实机验收；长c多段策略；Ollama后续开发；依赖锁元数据审计。Slide新架构与DeckScript预览手风琴/拖拽三项仍按已确认决定暂缓/取消，不自动恢复。

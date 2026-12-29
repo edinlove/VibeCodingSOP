@@ -24,7 +24,8 @@ npm run serve:dist:watch
 | 用途 | 命令 |
 | --- | --- |
 | 源码模式 | `node hosts\server.js`（macOS：`node hosts/server.js`；根目录没有 `server.js`） |
-| 构建后单次预览 | `npm run serve:dist<br>`npm run serve:dist:watch |
+| 构建后单次预览 | `npm run serve:dist` |
+| 开发监听预览 | `npm run serve:dist:watch` |
 | 前端构建 | `npm run build`（只 Vite，不含全部资产自检） |
 | 全量测试 | `npm test` |
 | 文档质量 | `node scripts/check-docs.js` |
@@ -107,9 +108,8 @@ npm run serve:dist:watch
 
 ## 开发约束
 
-临时文件、测试日志和截图只放 `tmp/`；无指令不删 tmp/日志/备份，不移动根 VCSOP 历史文档。文档维护完成后才进入归档；T0～T5 尚未执行，每个阶段需用户批准。不提交、不发布、不升级依赖、不改真实数据或 14729。Slide 新架构暂缓，长 c 多段合并待决策，Ollama 待开发；Mac 实机验收由用户完成。
+临时文件、测试日志和截图只放 `tmp/`；无授权不删 tmp/日志/备份，不移动根 VCSOP 历史文档。T0/T1 已完成；T2 获批的202项曾逐文件记录SHA256并可恢复转移。隔离全量回归于2026-12-29退出码1，随后按manifest恢复202/202项，恢复后树哈希全部匹配（147,222文件、8,509,354,868 B），永久删除0；失败原因尚未诊断，因此T2未通过，不能据此清理。14个 `Code.exe` 命令行无法检查，不停止进程。T3～T5仍需单独批准。不提交、不发布、不升级依赖、不改真实数据或14729。Slide新架构暂缓，长c多段合并待决策，Ollama待开发；Mac实机验收由用户完成。
 
 ## 许可
 
 MIT，见 [LICENSE](LICENSE)。
-
