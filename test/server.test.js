@@ -18,6 +18,16 @@ process.env.MD2MIND_CONFIG_FILE = path.join(WORK, 'config.json');
 
 const serverMod = require('../hosts/server.js');
 const { _internal: I } = serverMod;
+const { shouldEnableDebugLogging } = require('../hosts/debug-log-policy.js');
+
+test('VS Code debugLog 仅在 Debug Extension Host 且显式开启时生效', () => {
+  const development = 2;
+  assert.strictEqual(shouldEnableDebugLogging(development, development, true), true);
+  assert.strictEqual(shouldEnableDebugLogging(development, development, false), false);
+  assert.strictEqual(shouldEnableDebugLogging(1, development, true), false);
+  assert.strictEqual(shouldEnableDebugLogging(undefined, development, true), false);
+  assert.strictEqual(shouldEnableDebugLogging(development, undefined, true), false);
+});
 
 const TODO = path.join(WORK, 'todos');
 const BAK = path.join(WORK, 'backups', 'todos');

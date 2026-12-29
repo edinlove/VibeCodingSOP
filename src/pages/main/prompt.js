@@ -130,7 +130,7 @@ function sendOptimizationNodeData() {
           tree: serializeTreeForOptimization(S.data),
           fileName: S.currentFileName || null // Q7：Builder 文件名前缀
         }, '*');
-        console.debug('[Optimization-Sync] sent SELECTED_NODES_DATA', selectedNodeIdsArray);
+        if (import.meta.env.DEV) console.debug('[Optimization-Sync] sent SELECTED_NODES_DATA', selectedNodeIdsArray);
       });
     }
   }
@@ -140,7 +140,7 @@ function sendOptimizationNodeData() {
 // Optimization 收到后保留卡片勾选/展开状态（metadata.js handleSelectedNodesData 判断选中集合是否相同）。
 // 21:47：以 DOM 上的 .prompt-panel-open 为准（S.promptPanelOpen 可能与实际可见状态不一致）；
 // 不再用 document.readyState==='complete' 拦截（postMessage 在接收文档加载完成后才投递，监听器此时已就绪）；
-// 加 console.debug 便于 Mac 端排查（过滤 "[Optimization-Sync]"）。
+// Debug/Vite 开发构建保留同步诊断；Release production build 会编译移除此日志。
 var optimizationSyncTimer = null;
 function scheduleOptimizationSync() {
     clearTimeout(optimizationSyncTimer);
@@ -150,7 +150,7 @@ function scheduleOptimizationSync() {
       if (!open) return;
       var tab = document.querySelector('.prompt-tab.active');
       if (!tab || tab.getAttribute('data-tab') !== '1') {
-        console.debug('[Optimization-Sync] skip: active tab =', tab && tab.getAttribute('data-tab'));
+        if (import.meta.env.DEV) console.debug('[Optimization-Sync] skip: active tab =', tab && tab.getAttribute('data-tab'));
         return;
       }
       var f = document.getElementById('promptOptimizationFrame');

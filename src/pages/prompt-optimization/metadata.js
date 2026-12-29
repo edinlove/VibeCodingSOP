@@ -416,7 +416,7 @@ export function handleSelectedNodesData(data) {
   S.selectedNodeIds = newIds;
   S.currentFileName = data.fileName || null;
   S.previousSelectedIds = newIds.slice();
-  console.log('[Optimization] Received tree + selectedIds:', S.selectedNodeIds);
+  if (import.meta.env.DEV) console.debug('[Optimization] Received tree + selectedIds:', S.selectedNodeIds);
   initMetadataSection(sameSelection);
   document.dispatchEvent(new CustomEvent('deckSelectionChanged'));
 }

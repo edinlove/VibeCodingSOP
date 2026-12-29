@@ -32,7 +32,8 @@ const filesToCopy = [
   { src: 'hosts/obsidian/styles.css', dst: 'styles.css' },
 
   // 配置文件
-  { src: 'config.json', dst: 'config.json' }
+  { src: 'config.json', dst: 'config.json' },
+  { src: 'LICENSE', dst: 'LICENSE' }
 ];
 
 // 先运行 Vite 构建（含产物自检），失败即中止，不改 release/
@@ -98,7 +99,13 @@ function copyFile(src, dst) {
     return;
   }
   ensureDir(path.dirname(dstPath));
-  fs.copyFileSync(srcPath, dstPath);
+  if (src === 'config.json') {
+    const config = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
+    config.debugLog = false;
+    fs.writeFileSync(dstPath, JSON.stringify(config, null, 2) + '\n');
+  } else {
+    fs.copyFileSync(srcPath, dstPath);
+  }
   console.log(`[COPY] ${src} -> ${dst}`);
 }
 

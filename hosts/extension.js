@@ -2,9 +2,18 @@ const vscode = require('vscode');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { shouldEnableDebugLogging } = require('./debug-log-policy');
 
-function logInfo(...args) { console.log('[VibeCodingSOP]', ...args); }
+let debugLoggingEnabled = false;
+function logInfo(...args) { if (debugLoggingEnabled) console.log('[VibeCodingSOP]', ...args); }
 function logError(...args) { console.error('[VibeCodingSOP]', ...args); }
+
+function isDebugLoggingEnabled(context) {
+  const extensionMode = context && context.extensionMode;
+  const developmentMode = vscode.ExtensionMode && vscode.ExtensionMode.Development;
+  const requested = vscode.workspace.getConfiguration('md2mind').get('debugLog', false);
+  return shouldEnableDebugLogging(extensionMode, developmentMode, requested);
+}
 
 let serverModule = null;
 let serverInstance = null;
@@ -173,7 +182,7 @@ async function selectPlabVaultDir(context) {
   await context.globalState.update('md2mind.plabVaultDir', picked);
   const cfg = vscode.workspace.getConfiguration('md2mind');
   try { await cfg.update('plabVaultDir', picked, vscode.ConfigurationTarget.Global); }
-  catch (err) { logInfo('保存全局 vault 设置失败，已使用最后选择：' + (err && err.message || err)); }
+  catch (err) { logError('保存全局 vault 设置失败，已使用最后选择：' + (err && err.message || err)); }
   let inspected = null;
   try { inspected = cfg.inspect('plabVaultDir') || {}; } catch (_) { /* 无资源时只跳过可选清理 */ }
   const legacyScopes = [
@@ -183,7 +192,7 @@ async function selectPlabVaultDir(context) {
   for (const [target, value] of legacyScopes) {
     if (value === undefined) continue;
     try { await cfg.update('plabVaultDir', undefined, target); }
-    catch (err) { logInfo('忽略旧工作区 vault 设置清理失败：' + (err && err.message || err)); }
+    catch (err) { logError('忽略旧工作区 vault 设置清理失败：' + (err && err.message || err)); }
   }
   vscode.window.showInformationMessage('[VibeCodingSOP] 已选择 vault：' + picked + (serverInstance ? '\n已生效；如仍显示旧导航，请重建导航缓存。' : '\n启动服务后使用此文件夹。'));
   logInfo('plab vault 已选择：' + status.dir);
@@ -211,8 +220,8 @@ function showRuntimeInfo(context) {
 async function ensureServer(context) {
   if (serverInstance) return serverPort;
 
-  const vsConfig = vscode.workspace.getConfiguration('md2mind');
-  const debugLog = vsConfig.get('debugLog', false);
+  const debugLog = isDebugLoggingEnabled(context);
+  debugLoggingEnabled = debugLog;
   warnLegacyWorkDir(context);
   const workDir = getWorkDir(context);
 
@@ -755,6 +764,7 @@ async function offerRestartIfRunning() {
  * @param {vscode.ExtensionContext} context
  */
 function activate(context) {
+  debugLoggingEnabled = isDebugLoggingEnabled(context);
   const runCommand = (handler, successText) => async () => {
     try {
       await handler();

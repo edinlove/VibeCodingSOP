@@ -68,6 +68,37 @@ npm run serve:dist:watch
 - [现行规则 AGENTS](AGENTS.md) 与 [历史索引](docs/HISTORY.md)；旧原文全部可逐字追溯。
 - [英文入口](README-EN.md)、[配置入口](README-Config.md)、[设计入口](DESIGN.md)、[变更记录](CHANGELOG.md)。
 
+## 故障排查日志
+
+### 2026-12-29：VS Code Webview 内 Plab 页面空白
+
+**状态：** 用户已确认 Plab 页面问题解决。本条记录保留当时的现象、定位依据和排查步骤；本次文档更新没有重新进行 Mac 实机验收。
+
+**现象：** 普通浏览器打开 `http://localhost:14729/plab/` 可以显示页面。在 VS Code 内打开思维导图后，从工具栏进入 Plab，页面标题和关闭按钮出现，但内容区域空白。Network 面板中的 `/plab/` 请求可能显示 `200 OK`，Console 同时报告 `frame-ancestors` 违规。
+
+**根因：** Plab 响应中的 CSP `frame-ancestors` 没有允许当前 VS Code Webview 的实际来源。浏览器采集到的祖先来源包含动态生成的 `vscode-webview://<authority>`，以及上层的 `vscode-file://vscode-app`。只允许 `'self'` 或只添加 `https://*.vscode-cdn.net`，不能替代当前 Webview 的实际来源。
+
+`webview.cspSource` 是 VS Code 提供给 Webview CSP 使用的资源来源表达式，常见值包括 `'self'` 和 CDN 来源。它不等同于 Webview 文档的 `location.origin`，不能单凭它推断嵌入 Plab 的父页面来源。`'self'` 在 Plab 响应中指 `http://localhost:14729` 本身，也不会自动表示 VS Code Webview。
+
+**排查步骤：**
+
+1. 确认当前安装的版本和构建标识。重载 VS Code 并重新启动服务后，再检查 Network，避免读取旧安装包或旧响应头。
+2. 在 VS Code Developer Tools 的 Console 中选择实际的 Webview 文档执行上下文，而不是主 Workbench 或 Plab iframe。运行：
+
+   ```js
+   ({
+     href: location.href,
+     origin: location.origin,
+     ancestorOrigins: Array.from(location.ancestorOrigins || [])
+   })
+   ```
+
+   在 Webview 文档上下文，`location.origin` 应显示该实例的 `vscode-webview://<authority>`。若在 Plab iframe 上下文，`location.origin` 会是 `http://localhost:14729`；`ancestorOrigins` 可用于核对上层 Webview 和 Workbench 来源。若看到 `vscode-file://vscode-app`，确认当前执行上下文是否误选为主 Workbench。
+3. 在 Network 中检查 `/plab/` 请求的 URL、状态、`Sec-Fetch-Dest` 和完整的 `Content-Security-Policy` 响应头。`Sec-Fetch-Dest: iframe` 可确认该请求来自 iframe 导航。
+4. 分别核对两层策略：父 Webview 的 `frame-src` 是否允许 Plab 地址；Plab 响应的 `frame-ancestors` 是否允许当前运行时的 Webview 及实际存在的上层来源。只允许已核实且受控的来源，不用宽泛通配值替代来源核验。
+
+**结果判读：** `200 OK` 只说明服务器返回了 HTTP 响应，不保证浏览器允许将页面嵌入 iframe。浏览器仍会根据响应 CSP 检查嵌入来源，因此 Network 中有响应与页面被 CSP 阻止可以同时发生。Console 中的 `frame-ancestors` 违规指向嵌入策略拦截；Chromium 关于 `document.write()` 的警告，以及旧路径的数据安全告警，属于不同问题，应按各自消息和触发场景分别排查。
+
 ## 开发约束
 
 临时文件、测试日志和截图只放 `tmp/`；无指令不删 tmp/日志/备份，不移动根 VCSOP 历史文档。文档维护完成后才进入归档；T0～T5 尚未执行，每个阶段需用户批准。不提交、不发布、不升级依赖、不改真实数据或 14729。Slide 新架构暂缓，长 c 多段合并待决策，Ollama 待开发；Mac 实机验收由用户完成。

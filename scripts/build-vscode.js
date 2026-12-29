@@ -23,7 +23,7 @@ const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
 const STAGING_DIR = path.join(PROJECT_ROOT, 'tmp', 'vscode-package-staging');
 // P4（2026-12-23）：前端运行时文件与资源来自 Vite 构建产物 dist/，不再打包源码 src/。
 const RUNTIME_FILES = [
-  'package.json', 'config.json', 'README.md'
+  'package.json', 'config.json', 'README.md', 'LICENSE'
 ];
 // 2026-12-24：library/frameworks 改为内置种子 seeds/（随服务发布，安装后只补缺失到 <数据目录>/vcsop/）。
 // 2026-12-25 阶段 C：vendor（pku-ppt 模板）与 slide-assets（交付物注入脚本）由服务端读取，必须随包分发。
@@ -52,6 +52,10 @@ function prepareStaging(hostRuntime, buildId) {
     if (name === 'package.json') {
       const pkg = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, name), 'utf8'));
       fs.writeFileSync(path.join(STAGING_DIR, name), JSON.stringify(syncVscodePackage(pkg, buildId), null, 2) + '\n');
+    } else if (name === 'config.json') {
+      const config = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, name), 'utf8'));
+      config.debugLog = false;
+      fs.writeFileSync(path.join(STAGING_DIR, name), JSON.stringify(config, null, 2) + '\n');
     } else {
       fs.copyFileSync(path.join(PROJECT_ROOT, name), path.join(STAGING_DIR, name));
     }

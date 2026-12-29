@@ -2,7 +2,7 @@
   "name": "vibecodingsop",
   "displayName": "VibeCodingSOP",
   "description": "思维导图编辑器，支持Markdown导入导出、节点信息管理",
-  "version": "1.0.55",
+  "version": "1.0.56",
   "publisher": "EdPau",
   "license": "MIT",
   "repository": {
@@ -40,6 +40,7 @@
     "*.js",
     "config.json",
     "README.md",
+    "LICENSE*",
     "assets/**",
     "js/**",
     "styles/**",
@@ -151,7 +152,7 @@
         "md2mind.debugLog": {
           "type": "boolean",
           "default": false,
-          "description": "开启调试日志（重启 VS Code 后生效）"
+          "description": "仅在 Debug Extension Host 开发模式下生效；正式安装的 Release 版强制关闭（重启 VS Code 后生效）"
         },
         "md2mind.plabVaultDir": {
           "type": "string",
