@@ -1,5 +1,6 @@
 // B1/A1：真实框架资产实例化；无 DOM，所有新增节点均为新 UUID。
 const test = require('node:test');
+const { after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,6 +9,20 @@ const F = require('../js/framework-instantiate.js');
 const ROOT = path.resolve(__dirname, '..');
 // 2026-12-24 D3-A：不再有手写 index.json，按 seeds/frameworks/<id>/framework.json 扫描
 const FW_ROOT = path.join(ROOT, 'seeds/frameworks');
+const TMPROOT = path.join(ROOT, 'tmp');
+fs.mkdirSync(TMPROOT, { recursive: true });
+const WORK = fs.mkdtempSync(path.join(TMPROOT, 'framework-instantiate-'));
+const savedEnv = { work: process.env.MD2MIND_WORK_DIR, config: process.env.MD2MIND_CONFIG_FILE, log: process.env.MD2MIND_LOG_LEVEL };
+process.env.MD2MIND_WORK_DIR = WORK;
+process.env.MD2MIND_CONFIG_FILE = path.join(WORK, 'config.json');
+process.env.MD2MIND_LOG_LEVEL = 'silent';
+fs.cpSync(FW_ROOT, path.join(WORK, 'frameworks'), { recursive: true });
+after(() => {
+  try { fs.rmSync(WORK, { recursive: true, force: true }); } catch (_) {}
+  if (savedEnv.work === undefined) delete process.env.MD2MIND_WORK_DIR; else process.env.MD2MIND_WORK_DIR = savedEnv.work;
+  if (savedEnv.config === undefined) delete process.env.MD2MIND_CONFIG_FILE; else process.env.MD2MIND_CONFIG_FILE = savedEnv.config;
+  if (savedEnv.log === undefined) delete process.env.MD2MIND_LOG_LEVEL; else process.env.MD2MIND_LOG_LEVEL = savedEnv.log;
+});
 const ASSETS = fs.readdirSync(FW_ROOT, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(FW_ROOT, e.name, 'framework.json'))).sort((a, b) => a.name.localeCompare(b.name)).map(d => {
   const framework = JSON.parse(fs.readFileSync(path.join(FW_ROOT, d.name, 'framework.json'), 'utf8'));
   return { entry: { id: d.name, path: 'frameworks/' + d.name + '/framework.json' }, framework };

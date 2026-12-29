@@ -93,6 +93,10 @@ test('slide c 解析：示例讲座 3 章 12 页，无阻断，布局覆盖 kpi/
   assert.match(kpi.kpis[1].delta, /↓12pp/);
   assert.ok(slides.every(s => typeof s.notes === 'string'));
 });
+test('slide c 解析：CRLF与LF输入得到相同结果', () => {
+  const crlf = C_TEXT.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n');
+  assert.deepStrictEqual(SlideC.parseSlideScript(crlf, {}), SlideC.parseSlideScript(C_TEXT, {}));
+});
 test('slide c 诊断：无标题 / 无页为阻断；无附录、无页类型为提示', () => {
   const noTitle = SlideC.parseSlideScript('## 第一章\n### 1.1 页\n- 要点', {});
   assert.ok(noTitle.diagnostics.some(d => d.code === 'no-title' && d.level === 'blocking'));

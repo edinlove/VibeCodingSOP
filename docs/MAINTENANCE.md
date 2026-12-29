@@ -1,6 +1,6 @@
 # VCSOP 维护与交接入口
 
-> 文档维护阶段 P-DA 与 P-DB 覆盖原 P-D1～P-D6。这里是当前接手入口；历史批次原文见 [AGENTS 历史原文](history/agents-original.md)。T0 与 T1 已按授权完成；T2获批的202项先转移并逐文件/逐树核验，隔离全量回归于2026-12-29退出码1，随后按manifest恢复202/202项，恢复后202/202树哈希匹配（147,222文件、8,509,354,868 B），永久删除0。失败原因待诊断；不得永久删除。WMI命令行检查受限，14个Code进程命令行未知。T3～T5与真实数据处理仍未获准。
+> 文档维护阶段 P-DA 与 P-DB 覆盖原 P-D1～P-D6。这里是当前接手入口；历史批次原文见 [AGENTS 历史原文](history/agents-original.md)。T0 与 T1 已按授权完成；T2获批的202项先转移并逐文件/逐树核验，隔离全量回归于2026-12-29官方计数462/427/35、退出码1，随后按manifest恢复202/202项，恢复后202/202树哈希匹配（147,222文件、8,509,354,868 B），永久删除0。已审计归因并修复部分缺陷，但完整回归尚未重跑，T2未通过；不得永久删除。WMI命令行检查受限，14个Code进程命令行未知。T3～T5与真实数据处理仍未获准。
 
 ## 当前状态
 
@@ -22,17 +22,18 @@
 | 预检、哈希与转移 | 历史转移阶段202/202树SHA256复核通过；147,222文件、8,509,354,868 B；0跳过、0回滚 | 预检 [`JSON`](../tmp/t2-transfer-preflight-20261229.json)；本地结果 [`final.json`](../tmp/t2-transfer-execution-20261229/final.json)；外部回滚manifest和逐文件哈希在 `D:\github-code\_backup\raw-evidence\t2-transfer-20261229-*` |
 | 归档目标与进程检查 | 外部 `D:\github-code\_backup\raw-evidence\candidate-dirs` 已不含这202项；WMI命令行查询被拒；14个 `Code.exe` | 无法判断Code是否引用候选，不停止进程；恢复按原manifest完成 |
 | 实际转移/恢复/永久删除 | 曾转移202/202；失败后恢复202/202；永久删除0 | 恢复后全量目录树SHA256匹配原manifest；见 [`恢复报告`](../tmp/t2-restore-after-regression-20261229.json) 与外部 `D:\github-code\_backup\raw-evidence\t2-restore-after-regression-20261229.json` |
-| 全量回归 | 41个测试文件；进程退出码1；日志可见427个 `✔`、71个 `✖` 输出标记 | 共498条标记不是正式用例总数；Node summary行/预期运行器JSON未生成。日志 [`T2 full test`](../tmp/t2-regression-full-test-20261229.log)，后处理摘要 [`JSON`](../tmp/t2-regression-full-test-20261229.json)，失败明细 [`JSON`](../tmp/t2-regression-log-analysis-20261229.json)；原因待诊断 |
+| 全量回归 | 41个测试文件；Node官方汇总462 tests / 427 pass / 35 fail；退出码1 | 原始日志743–750行有 `ℹ` summary；旧后处理误报 summary 缺失。427/71是输出标记，不是用例总数。见[`原始日志`](../tmp/t2-regression-full-test-20261229.log)、[汇总纠正](../tmp/t2-regression-summary-correction-20261229.json)与[旧失败明细](../tmp/t2-regression-log-analysis-20261229.json) |
+| T2失败审计与修复 | 35项按8类归因；修复3处产品缺陷及测试行尾/隔离问题；定向测试106/106与20/20均通过 | 全量41文件尚未重跑；三个Plab vendor文件仍未跟踪，KaTeX许可证文本待核；T2仍未通过。详见[审计报告](../tmp/t2-audit-report-20261229.md)、两组[定向摘要](../tmp/t2-fix-targeted-20261229.json)与[Slide补跑摘要](../tmp/t2-slide-followup-20261229.json) |
 | 主工作区 `dist/` | 测试前后均341文件、15,996,689 B，目录指纹相同 | 指纹 `B0D88B3374BE3C777C920B4C5AD25B46232D4D43215F91907614ABFD5B520335`；前后报告 [`before`](../tmp/t2-regression-dist-before-20261229.json) / [`after`](../tmp/t2-regression-dist-after-20261229.json) |
 | 构建/打包与数据范围 | 仅隔离测试触发前端构建；未运行打包，未生成包 | 未触碰 `vcsop/`、vault、真实库、release 或主工作区 `dist/`；T3～T5未获授权 |
 <!-- END:CURRENT-BASELINE -->
 
-当前代码由用户维护版本；本维护轮不升版本、不提交、不发布、不改真实库或vault。T1已完成并修复README命令表；T2隔离全量回归退出码1后，获批202项已按manifest恢复且树SHA256 202/202匹配，永久删除0。失败原因尚未定位，T2不通过；先诊断回归/运行器汇总问题，未重新通过全量回归不得删除。进程命令行检查受限。T3～T5仍需单独批准。Slide新架构暂缓，长c多段合并待决策，Ollama待开发。Windows自动验收不代替Mac实机验收。
+当前代码由用户维护版本；本维护轮不升版本、不提交、不发布、不改真实库或vault。T1已完成并修复README命令表；T2原始全量为462/427/35、退出码1，后处理漏认Node `ℹ` summary已更正。已定位并修复确认的产品/测试问题，定向126项通过，但全量未重跑，T2仍不通过；获批202项按manifest恢复且树SHA256 202/202匹配，永久删除0。需要另行授权完整重验，未通过前不得删除。T3不被此次失败自动证明为技术不可执行，但仍需单独批准，不自动启动。进程命令行检查受限。Slide新架构暂缓，长c多段合并待决策，Ollama待开发。Windows自动验收不代替Mac实机验收。
 
 ## 快速开始
 
 1. 项目根执行 `npm ci` 安装锁定依赖；已有 `node_modules/` 且版本匹配时无需重复安装。本项目只验证过 Node v26.15.1 / npm 11.21.3，未在 `engines` 声明最低 Node 版本。
-2. 执行 `npm test`；测试日志按需写到 `tmp/`。本机终端可能因 `npm test` 重启，可从 `package.json.scripts.test` 读取参数后用 `spawnSync(process.execPath,args,{encoding:'utf8'})` 运行并保存 UTF-8 日志；P-DB历史示例为 `tmp/pdab-full-test.log`。T2本轮日志 `tmp/t2-regression-full-test-20261229.log` 退出码1且没有正式Node汇总行，不能只凭 `✔/✖` 标记计数断言测试总数。历史 d24 日志是 UTF-16LE BOM，需用 `TextDecoder('utf-16le')` 解码；所有结论核对原始日志与进程退出码，不按编码乱码判定失败。
+2. 执行 `npm test`；测试日志按需写到 `tmp/`。本机终端可能因 `npm test` 重启，可从 `package.json.scripts.test` 读取参数后用 `spawnSync(process.execPath,args,{encoding:'utf8'})` 运行并保存 UTF-8 日志；P-DB历史示例为 `tmp/pdab-full-test.log`。T2原始日志 `tmp/t2-regression-full-test-20261229.log` 退出码1且含Node官方汇总462/427/35；旧后处理漏认 `ℹ` 行，错误记summary缺失。427/71是输出标记，不能代替官方计数；更正见 `tmp/t2-regression-summary-correction-20261229.json`。历史 d24 日志是 UTF-16LE BOM，需用 `TextDecoder('utf-16le')` 解码；所有结论核对原始日志与进程退出码，不按编码乱码判定失败。
 3. 前端预览执行 `npm run serve:dist:watch`，访问 `http://localhost:14729/`。只供开发，不进生产安装流程；共享 `dist/` 禁止多个 watch 或构建并发写。
 4. 发布由用户确认版本后执行 `npm run build:release`；它在打包前构建前端并检查发布资产。只查宿主用 `npm run build:vscode` / `npm run build:obsidian`，它们不会先单独构建前端。
 
@@ -104,6 +105,6 @@ P-DB 的 1.0.45 VSIX 结构/模块/哈希与隔离服务核验是历史记录，
 
 ## 历史与下一步
 
-历史索引见 [HISTORY.md](HISTORY.md)。P-DA/P-DB、T0与T1已在各自授权范围内完成；T1只归档索引列明的11份文档。T2全量回归退出码1，日志可见427个通过标记与71个失败标记但没有Node正式汇总；获批202项已按manifest恢复、树哈希202/202匹配，永久删除0。失败原因待诊断；需先排查失败及summary生成，再经授权重测。WMI命令行查询被拒，14个Code进程用途无法判断，不停止进程；未遇锁定、链接、元数据变化或哈希异常。T3～T5仍需分别批准。
+历史索引见 [HISTORY.md](HISTORY.md)。P-DA/P-DB、T0与T1已在各自授权范围内完成；T1只归档索引列明的11份文档。T2全量官方汇总462/427/35、退出码1；失败已分类，确认问题已修复并完成126项定向测试，但尚未重跑全量，因此T2未通过。获批202项已按manifest恢复、树哈希202/202匹配，永久删除0。三项vendor资源仍未跟踪，待用户决定持久化来源；版本基线阻断保持原状。完整重验需另行授权。WMI命令行查询被拒，14个Code进程用途无法判断，不停止进程；未遇锁定、链接、元数据变化或哈希异常。T3～T5仍需分别批准。
 
-本轮T1/T2证据：`docs/archive/2026-12-pre-1.0/manifest.json`、`tmp/t1-final-validation-20261229.json`、`tmp/t1-*-20261229.log`、[`T2分类报告`](../tmp/t2-classification-20261229.md)、[`T2元数据JSON`](../tmp/t2-inventory-20261229.json)、[`T2初始提议快照`](../tmp/t2-cleanup-proposal-20261229.json)、[`T2预检`](../tmp/t2-transfer-preflight-20261229.json)、[`T2转移最终状态`](../tmp/t2-transfer-execution-20261229/final.json)、[`T2回归日志`](../tmp/t2-regression-full-test-20261229.log)、[`T2回归派生摘要`](../tmp/t2-regression-full-test-20261229.json)、[`T2恢复报告`](../tmp/t2-restore-after-regression-20261229.json)。外部目录 `D:\github-code\_backup\raw-evidence` 保留原转移manifest/哈希/事件材料及恢复报告；202个候选均已恢复，不在 `candidate-dirs`。T2未完成永久清理；只有失败原因得到处理、随后完整回归通过且满足原授权条件，才可再次考虑清理。仍待决定/执行：Mac实机验收；长c多段策略；Ollama后续开发；依赖锁元数据审计。Slide新架构与DeckScript预览手风琴/拖拽三项仍按已确认决定暂缓/取消，不自动恢复。
+本轮T1/T2证据：`docs/archive/2026-12-pre-1.0/manifest.json`、`tmp/t1-final-validation-20261229.json`、`tmp/t1-*-20261229.log`、[`T2分类报告`](../tmp/t2-classification-20261229.md)、[`T2元数据JSON`](../tmp/t2-inventory-20261229.json)、[`T2初始提议快照`](../tmp/t2-cleanup-proposal-20261229.json)、[`T2预检`](../tmp/t2-transfer-preflight-20261229.json)、[`T2转移最终状态`](../tmp/t2-transfer-execution-20261229/final.json)、[`T2回归日志`](../tmp/t2-regression-full-test-20261229.log)、[`T2汇总纠正`](../tmp/t2-regression-summary-correction-20261229.json)、[`T2审计报告`](../tmp/t2-audit-report-20261229.md)、[`T2定向测试摘要`](../tmp/t2-fix-targeted-20261229.json)、[`Slide补跑摘要`](../tmp/t2-slide-followup-20261229.json)、[`T2恢复报告`](../tmp/t2-restore-after-regression-20261229.json)。外部目录 `D:\github-code\_backup\raw-evidence` 保留原转移manifest/哈希/事件材料及恢复报告；202个候选均已恢复，不在 `candidate-dirs`。T2未完成永久清理；只有确认vendor来源、另行授权完整回归并全量通过且满足原授权条件，才可再次考虑清理。仍待决定/执行：Mac实机验收；长c多段策略；Ollama后续开发；依赖锁元数据审计。Slide新架构与DeckScript预览手风琴/拖拽三项仍按已确认决定暂缓/取消，不自动恢复。

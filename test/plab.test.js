@@ -12,6 +12,7 @@ const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const os = require('os');
+const { createRequire } = require('node:module');
 
 const TMPROOT = path.join(__dirname, '..', 'tmp');
 fs.mkdirSync(TMPROOT, { recursive: true });
@@ -92,6 +93,14 @@ const OK_WRITE = () => ({ Origin: origin(), 'x-vcsop-plab': '1' });
 
 before(async () => { await start('plab', { getPlabFrameAncestorSource: () => frameAncestorSource }); });
 after(async () => { await stop(); try { fs.rmSync(BASE, { recursive: true, force: true }); } catch (_) { /* Windows 文件占用时忽略 */ } });
+
+test('Plab首页注入兼容CRLF模板并保留模板行尾', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'plab', 'index.html'), 'utf8').replace(/\r\n?/g, '\n');
+  const crlf = source.replace(/\n/g, '\r\n');
+  const html = require('../hosts/plab/preview-data.js').injectIndex(crlf, { namespace: 'plab-fixture', order: ['/'] }, '测试站点');
+  assert.ok(html.includes("namespace: 'plab-fixture',\r\n          paths: [\r\n            '/',\r\n          ],"));
+  assert.ok(html.includes('<title>测试站点</title>'));
+});
 
 test('首页为 plab：/ → 302 /plab/；/index.html 不受影响', async () => {
   const r = await request('/');
@@ -645,6 +654,7 @@ test('原生最后选择原样保存且优先；清除旧Workspace覆盖；显�
   const extPath = path.join(__dirname, '..', 'hosts', 'extension.js');
   const pkgSource = fs.readFileSync(pkgPath, 'utf8');
   const source = fs.readFileSync(extPath, 'utf8');
+  const extensionRequire = createRequire(extPath);
   const nativeRoot = path.join(BASE, 'native-extension-data');
   const nativeWork = path.join(nativeRoot, 'vcsop');
   const nativeVault = path.join(BASE, 'native-picked-vault');
@@ -676,7 +686,7 @@ test('原生最后选择原样保存且优先；清除旧Workspace覆盖；显�
     env: {},
   };
   const sandbox = {
-    require: name => name === 'vscode' ? vscode : require(name),
+    require: name => name === 'vscode' ? vscode : extensionRequire(name),
     module: { exports: {} }, console, process, path, fs, os,
   };
   vm.runInNewContext(source + '\nmodule.exports = { getWorkDir, getPlabSettings, selectPlabVaultDir, showRuntimeInfo, __setCurrentPanel: panel => { currentPanel = panel; } };\n', sandbox, { filename: extPath });

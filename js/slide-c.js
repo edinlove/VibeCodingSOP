@@ -40,7 +40,8 @@
   function trim(v) { return s(v).trim(); }
   function normLines(text) {
     let t = s(text).replace(/^\uFEFF/, '');
-    t = t.replace(/\r\n?/g, '\n').normalize ? t.normalize('NFC') : t;
+    t = t.replace(/\r\n?/g, '\n');
+    if (typeof t.normalize === 'function') t = t.normalize('NFC');
     return t.split('\n');
   }
   // 去掉 Markdown 强调与列表前缀，得到纯文字

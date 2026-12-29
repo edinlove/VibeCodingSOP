@@ -9,7 +9,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n?/g, '\n');
 
 test('DeckScript 布局：生成按钮行在固定信息栏上一行，信息栏只留状态；放大按钮同“扩展编辑”图标', () => {
   const html = read('deckscript.html');

@@ -12,7 +12,7 @@ const HOME_TITLE = 'Paulolab 首页';
 const HOME_HREF = '/plab/'; // qflab 原为 '/'；挂载到 /plab/ 后首页链接指回 plab 站点（R9：首页切换不影响站内“首页”）
 const ROW_RE = /^\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|/;
 const SIDEBAR_RULES_REL = '05-站点维护/_侧栏设置.md';
-const INJECT_RE = /(\/\* plab-inject:begin[^\n]*\*\/\n)[\s\S]*?(\n[ \t]*\/\* plab-inject:end \*\/)/;
+const INJECT_RE = /(\/\* plab-inject:begin[^\r\n]*\*\/\r?\n)[\s\S]*?(\r?\n[ \t]*\/\* plab-inject:end \*\/)/;
 
 function norm_folder(p) { return C.strip(C.stripChars(C.strip(p), '`')).replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''); }
 
@@ -225,9 +225,11 @@ function injectIndex(html, meta, siteName) {
     }
   }
   const order = meta.order || ['/'];
-  const injected = `namespace: '${meta.namespace}',\n          paths: [\n` +
-    order.map(r => `            '${r}',`).join('\n') + '\n          ],';
-  if (!INJECT_RE.test(out)) throw new Error('plab/index.html 缺少 plab-inject 标记，无法注入 search.paths');
+  const match = INJECT_RE.exec(out);
+  if (!match) throw new Error('plab/index.html 缺少 plab-inject 标记，无法注入 search.paths');
+  const eol = match[1].endsWith('\r\n') ? '\r\n' : '\n';
+  const injected = `namespace: '${meta.namespace}',${eol}          paths: [${eol}` +
+    order.map(r => `            '${r}',`).join(eol) + eol + '          ],';
   out = out.replace(INJECT_RE, (all, a, b) => a + injected + b);
   return out;
 }

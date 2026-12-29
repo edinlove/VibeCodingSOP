@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const ROOT = path.join(__dirname, '..');
-const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n?/g, '\n');
 const TMPROOT = path.join(ROOT, 'tmp');
 fs.mkdirSync(TMPROOT, { recursive: true });
 const FIX = fs.mkdtempSync(path.join(TMPROOT, 'p13-'));

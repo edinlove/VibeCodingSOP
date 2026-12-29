@@ -1075,12 +1075,15 @@ function findScenario(id) {
   if (!hit) { const e = new Error('场景不存在：' + id); e.status = 404; throw e; }
   return hit;
 }
-function writeScenarioFile(file, data, reason) {
+function writeScenarioTextFile(file, text, reason) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (fs.existsSync(file)) createBackup(file, deckscriptBakDir(), reason || 'edit');
   const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  fs.writeFileSync(tmp, text, 'utf8');
   fs.renameSync(tmp, file);
+}
+function writeScenarioFile(file, data, reason) {
+  writeScenarioTextFile(file, JSON.stringify(data, null, 2) + '\n', reason);
 }
 // 第 17 批：保存只合并本次实际提交的字段；旧值（含未知名、source）原样保留。
 // 列表必须为字符串数组，内容不裁剪、不去重、不按标点拆；非法类型明确拒绝，绝不静默转换。
@@ -1157,7 +1160,7 @@ function resetScenario(id) {
   if (!text) { const e = new Error('该场景没有内置版本，无法恢复默认'); e.status = 400; throw e; }
   let seed; try { seed = JSON.parse(text); } catch (_) { const e = new Error('内置场景文件损坏'); e.status = 500; throw e; }
   // 恢复默认 = 写回内置原文，不二次规范化（保留原文格式与所有字段）。
-  writeScenarioFile(path.join(scenarioRoot(), hit.id + '.json'), seed, 'reset');
+  writeScenarioTextFile(path.join(scenarioRoot(), hit.id + '.json'), text, 'reset');
   return findScenario(hit.id);
 }
 function updateScenarioMeta(id, patch) {

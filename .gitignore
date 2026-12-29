@@ -4,6 +4,16 @@ release/*
 release/vibecodingsop/*
 node_modules
 dist
+# Plab运行时依赖的三个vendor静态文件；其余dist构建产物仍保持忽略。
+!plab/assets/vendor/docsify/dist/
+plab/assets/vendor/docsify/dist/**
+!plab/assets/vendor/docsify/dist/docsify.min.js
+!plab/assets/vendor/docsify/dist/plugins/
+plab/assets/vendor/docsify/dist/plugins/**
+!plab/assets/vendor/docsify/dist/plugins/search.min.js
+!plab/assets/vendor/katex/dist/
+plab/assets/vendor/katex/dist/**
+!plab/assets/vendor/katex/dist/katex.min.js
 .DS_Store
 *.swp
 .git/*
