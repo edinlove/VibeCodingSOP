@@ -5,9 +5,10 @@
 ## 权限边界
 
 - 当前为 1.0 本地项目，用户维护版本；无指令不升版本、不改用户数据、不提交、不发布、不推送。
-- 文档维护 P-D0 已完成；2026-12-29 用户要求合并后续并执行，已合并为 P-DA（原 P-D1/D2/D4）与 P-DB（原 P-D3/D5/D6）。归档 T0～T5 仍待明确批准，不移动/删除 tmp、日志、备份、根 VCSOP 历史文档、真实库或 vault。
+- 文档维护 P-D0、P-DA、P-DB 已完成；T0 只读冻结与 T1 文档归档已按 2026-12-29 授权完成。T1 仅迁移 `docs/archive/README.md` 索引列明的 11 份文档；T2～T5 仍需分别批准。不得借此清理 tmp、日志、备份、其他根 VCSOP 文档、真实库、vault、缓存或发布产物。
 - Slide 新架构暂缓；长 c 多段合并待决策；Ollama 待开发灰卡。DeckScript 预览手风琴、拖拽比例、放大时大模型区 60% 三项已确认永久取消，不恢复。
 - 14729 由用户管理，测试用独立端口和数据根；没有并发进程检查不要重写共享 dist，不用 Stop-Process 打断用户服务。
+
 
 ## 数据安全
 
@@ -21,8 +22,8 @@
 
 ## 版本与缓存
 
-- `package.json.version` 是唯一用户维护源，Obsidian manifest 必须一致。VS Code 源原生标题/安装版本枚举可滞后，打包暂存由构建同步，当前 1.0.45 包已同步；不手改枚举、不把旧源标题当安装版本失败。
-- 当前用户包：`release/vibecodingsop-1.0.45.vsix`，404 条目，14248248 B，SHA256 `CD3DBDBE7DD3DAAF130BBF3ECE92B586C25C4FB898C5A0AE438A44B98008830F3`。`release/vibecodingsop/` 是 Obsidian 完整目录；`release/vibecodingsop.zip` 是旧 Obsidian 形式，不是 VSIX。
+- `package.json.version` 是唯一用户维护源，Obsidian manifest 必须一致。T0 只读检查记录源码 `1.0.56`、Obsidian manifest `1.0.55` 不一致，未经授权未修复。VS Code 源原生标题/安装版本枚举可滞后，打包暂存由构建同步；不手改枚举、不以旧源标题判断当前安装包。
+- P-DB 核验的 `release/vibecodingsop-1.0.45.vsix`（404 条目，14248248 B，SHA256 `CD3BDBE7DD3DAAF130BBF3ECE92B586C25C4FB898C5A0AE438A44B98008830F3`）是历史包证据，不冒称当前包。`release/vibecodingsop/` 是 Obsidian 完整目录；`release/vibecodingsop.zip` 是旧 Obsidian 形式，不是 VSIX。
 - 改 `js/parser.js`、`js/deck-framework.js`、`js/framework-instantiate.js`、`assets/marked.min.js` 或页面引用的 `styles/*.css`，同步所有页面 `?v=` 与测试。`js/deck-html.js` 仅服务端 require，改后重启服务，不需要页面版本标记。
 - `npm run build` 只前端构建；`build:vscode/obsidian` 只对应包；`build:release` 双端正式包。不要用 `npm run package` 代正式打包。`package-lock.json` 1.0.10 是元数据审计项，未经授权不升级依赖。
 - Mac 选择目录原样且不追加后缀问题仍未获用户实机验收；Windows 自动测试不能写成 Mac 已通过。
@@ -59,10 +60,10 @@
 ## 历史索引
 
 - [逐字历史原文与迁移清单](docs/HISTORY.md)：P-D0 前的 README/EN/Config/MetadataLogic/Design/Changelog/归档计划原文。
-- [文档维护与归档计划](docs/superpowers/plans/2026-12-29-archive-cleanup-plan.md)：P-DA/P-DB 已实施；T0～T5 未执行。
-- [剩余开发计划](VCSOP-剩余开发计划整理（2026-12-27）.md) 与 [三项需求方案](VCSOP-三项需求方案（待决策，未实施）.md)：历史路线和决策材料，文件名字旧不代表内容未实施，按正文状态与现行规则核对。
+- [文档维护与归档计划](docs/superpowers/plans/2026-12-29-archive-cleanup-plan.md)：P-DA/P-DB、T0 与 T1 已完成各自授权范围；T2～T5 未执行。
+- [剩余开发计划（历史归档）](docs/archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)、[当前状态路线（历史归档）](docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) 与 [三项需求方案](VCSOP-三项需求方案（待决策，未实施）.md)：旧路线只作追溯；待决策方案仍保留原处，不凭文件名或旧勾选推断实施状态。
 - [长 c 与 Slide 深入评估](docs/superpowers/plans/2026-12-29-deckscript-length-slide-fit-solution.md)：长 c 策略、Slide 暂缓范围保留，未做自动注入日期天气。
 
 ## 待决策
 
-长 c 多段合并策略；Mac 实机验收；Ollama 后续计划；package-lock 版本元数据维护；T0 起归档清理需逐阶段批准。不得将“待决策”文件当已批准任务，也不能自行扩大权限。
+长 c 多段合并策略；Mac 实机验收；Ollama 后续计划；package-lock 版本元数据维护；T2～T5 归档后续阶段需逐阶段批准。T1 完成不构成其他归档、tmp 清理或数据处理授权。不得将“待决策”文件当已批准任务，也不能自行扩大权限。

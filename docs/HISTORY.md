@@ -1,6 +1,6 @@
 # 历史索引
 
-> 根文档在 2026-12-29 两阶段交接维护中改为当前入口；修改前全文已逐字复制到本目录，源文件未移动、未删除。T1 归档历史文件仍需用户批准。原文哈希清单见 [manifest.json](history/manifest.json)；校验 `node scripts/check-docs.js`。
+> 根维护文档在 2026-12-29 两阶段交接维护中改为当前入口；修改前全文已逐字复制到本目录。T1 已按单独授权迁移 11 份历史计划/记录，范围和哈希见 [归档索引](archive/README.md)。原文哈希清单见 [manifest.json](history/manifest.json)；校验 `node scripts/check-docs.js`。
 
 ## 索引
 
@@ -15,8 +15,9 @@
 | CHANGELOG.md | [CHANGELOG-original.md](history/CHANGELOG-original.md) | [CHANGELOG.md](../CHANGELOG.md) | 1.0.31 未发布段与 1.0.30 以前记录 |
 | docs/MAINTENANCE.md | 仅修改前备份 | [MAINTENANCE.md](MAINTENANCE.md) | P-D0 初始入口；无此前版本，Git/本地备份可追溯 |
 | 归档清理计划 | [archive-cleanup-plan-original.md](history/docs__superpowers__plans__2026-12-29-archive-cleanup-plan-original.md) | [归档清理计划](superpowers/plans/2026-12-29-archive-cleanup-plan.md) | 原 P-D1～P-D6 与历史 P-D0 基线；T0～T5 原文继续保留 |
+| T1 选定的 11 份历史文档 | 保留在归档批次 | [2026-12-pre-1.0 归档索引](archive/2026-12-pre-1.0/README.md) | 来源/目标/哈希见批次 `manifest.json`；未纳入 T1 的待验收与待决策材料继续留在原位 |
 
-其他根 `VCSOP-*.md`、`docs/PP Module old Requirements/`、`docs/superpowers/plans/` 和历史实现笔记没有移动。它们的链接、旧版本/旧命令需逐份确认；当前入口不回链它们的失效局部路径。T1 必须保留原文并修正当前入口链接。
+除归档索引列出的 11 份外，其他根 `VCSOP-*.md`、`docs/PP Module old Requirements/`、`docs/superpowers/plans/` 和历史实现笔记没有移动。含待 Mac 验收、用户操作或未决事项的文档继续留在原位；其链接与旧版本/旧命令仍需逐份确认。
 
 ## 批次记录格式
 
@@ -36,4 +37,4 @@
 
 `docs/history/manifest.json` 保存修改前路径、迁移副本路径、字节、SHA256 和 Git HEAD。历史原文里可能仍有当时真实账户占位/截图路径，不能当生产配置，也不能发布账户内容。恢复某一原文前先备份当前入口，明确是“历史复刻”还是“回滚”并告知用户；不直接用历史覆盖场景、Library、框架或 vault。
 
-本维护轮只复制原文并更新当前入口，未创建归档目录、未使用 `git mv`、未删除 tmp/日志/备份或根 VCSOP 文档。T0 清单冻结、T1 归档、T2 tmp 清理、T3 真实测试数据审查、T4 依赖/发布、T5 实现工具均待批准。
+T0 只读清单冻结与 T1 文档归档已分别按用户授权完成；T1 使用 `git mv`，未删除 tmp/日志/备份、用户数据、vault 或发布产物。T2 tmp 清理、T3 真实测试数据审查、T4 依赖/发布、T5 归档工具审查/实施仍未执行，须另行授权。

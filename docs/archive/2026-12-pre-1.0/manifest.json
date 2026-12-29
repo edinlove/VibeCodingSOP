@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "task": "T1 文档归档与入口收敛",
+  "recordedAt": "2026-12-29T10:11:47.475Z",
+  "gitHeadBeforeT1": "b3b7d55741126ef54d85f2b2d70e3d08f6a7a45e",
+  "scope": "仅归档用户明确批准的 11 份文档；不包含 T2–T5、用户数据、vault、缓存、tmp 清理或发布产物。",
+  "archiveRoot": "docs/archive/2026-12-pre-1.0/original/",
+  "sourceManifests": [
+    "tmp/t1-prearchive-manifest-20261229.json",
+    "tmp/t1-route-backup-manifest-20261229.json",
+    "tmp/t1-d18d19-backup-manifest-20261229.json"
+  ],
+  "moveJournals": [
+    "tmp/t1-move-journal-20261229.json",
+    "tmp/t1-move-addendum-20261229.json"
+  ],
+  "entries": [
+    {
+      "sourcePath": "VCSOP-阶段A中的阶段B功能排查清单.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-阶段A中的阶段B功能排查清单.md",
+      "backupPath": "tmp/t1-prearchive-20261229/VCSOP-阶段A中的阶段B功能排查清单.md",
+      "migration": "git mv",
+      "sourceBytes": 11528,
+      "archiveBytes": 11528,
+      "sourceSha256": "CC8D3D8B50F19CDA9BF9E7E7462E26F6C0F1E5A50D802F3B36AFF1F160C38CA2",
+      "archiveSha256": "CC8D3D8B50F19CDA9BF9E7E7462E26F6C0F1E5A50D802F3B36AFF1F160C38CA2",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Builder输出与Deck内容框架衔接设计方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案.md",
+      "backupPath": "tmp/t1-prearchive-20261229/VCSOP-Builder输出与Deck内容框架衔接设计方案.md",
+      "migration": "git mv",
+      "sourceBytes": 34560,
+      "archiveBytes": 34584,
+      "sourceSha256": "652A28069644AE827B51D07C627D6302030846DB0222D3F70C0065EFE53CF7E9",
+      "archiveSha256": "841BA8CA781C9F125E7379F7E9D6A64A01251E9086B781C3511AEDDB3F0B1079",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        "将指向仍保留在仓库根目录的 Deck 分层集成方案、框架模板说明的相对路径由 ./ 改为从归档层级回到根目录；同批归档的 V2、D3 链接保持同目录相对路径。"
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md",
+      "backupPath": "tmp/t1-prearchive-20261229/VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md",
+      "migration": "git mv",
+      "sourceBytes": 35546,
+      "archiveBytes": 35562,
+      "sourceSha256": "96359B4726A60CF0941BD949850D1EA52F52DD886080BB5CC0F67436921427BA",
+      "archiveSha256": "C2D9784D3FB75C21E3FBC719CCF7A7065ACA65B4230E85D5646FFB954BAFAD8A",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        "将指向仍保留在仓库根目录的 V3、Deck 分层集成方案和框架模板说明的相对路径改为从归档层级回到根目录；V1、D3 同批链接保持同目录相对路径。"
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-整合qflab方案评估.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-整合qflab方案评估.md",
+      "backupPath": "tmp/t1-prearchive-20261229/VCSOP-整合qflab方案评估.md",
+      "migration": "git mv",
+      "sourceBytes": 25035,
+      "archiveBytes": 25035,
+      "sourceSha256": "3F9980AFF26B834D9EAAE96F1EC32537FE2A58E3CEB235135FC75F6F288447CD",
+      "archiveSha256": "3F9980AFF26B834D9EAAE96F1EC32537FE2A58E3CEB235135FC75F6F288447CD",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-风险登记（归档）.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md",
+      "backupPath": "tmp/t1-prearchive-20261229/VCSOP-风险登记（归档）.md",
+      "migration": "git mv",
+      "sourceBytes": 35153,
+      "archiveBytes": 35226,
+      "sourceSha256": "EC93EB5E4F973402C0FF8FE2DC8D03502C0C6854C934280CF38BE5499FF8D286",
+      "archiveSha256": "9BC94D8520E580D0031444924B9F7FDDC4768745D24EA7CD58F9B009579C8196",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        "将指向仍保留在仓库根目录的数据存储评估与数据迁移方案的多处 Markdown 相对链接改为从归档层级回到根目录。"
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-D3其余页面模块化验证.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-D3其余页面模块化验证.md",
+      "backupPath": "tmp/t1-prearchive-20261229/VCSOP-D3其余页面模块化验证.md",
+      "migration": "git mv",
+      "sourceBytes": 19395,
+      "archiveBytes": 19395,
+      "sourceSha256": "87B855977AAE28E074C11580ED3BE1CA0AF0CBD090FC6F65877C47F692F20DB6",
+      "archiveSha256": "87B855977AAE28E074C11580ED3BE1CA0AF0CBD090FC6F65877C47F692F20DB6",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "docs/superpowers/plans/2026-12-28-deckscript-live-generation.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/docs/superpowers/plans/2026-12-28-deckscript-live-generation.md",
+      "backupPath": "tmp/t1-prearchive-20261229/docs/superpowers/plans/2026-12-28-deckscript-live-generation.md",
+      "migration": "git mv",
+      "sourceBytes": 5312,
+      "archiveBytes": 5312,
+      "sourceSha256": "ECBBD8B40F095386BFBAFA3CFA4BA63DCC0F68B1598F6AE4CCBC988C4A974FBA",
+      "archiveSha256": "ECBBD8B40F095386BFBAFA3CFA4BA63DCC0F68B1598F6AE4CCBC988C4A974FBA",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-当前状态与后续开发路线.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md",
+      "backupPath": "tmp/t1-prearchive-20261229/VCSOP-当前状态与后续开发路线.md",
+      "migration": "git mv",
+      "sourceBytes": 10945,
+      "archiveBytes": 10965,
+      "sourceSha256": "5ABD1C4D77B040A4DE93E34D9AF28A00F050A47D2259E12559FF8BBE51C5C88C",
+      "archiveSha256": "4F8E4F4E36E2C80B9C4A091DC9DEC0606579E9283AF0BEC261E34F077C019D71",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        "将指向仍保留在仓库根目录的 Deck 验证清单和三阶段开发计划的相对链接改为从归档层级回到根目录。"
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-剩余开发计划整理（2026-12-27）.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md",
+      "backupPath": "tmp/t1-prearchive-20261229/VCSOP-剩余开发计划整理（2026-12-27）.md",
+      "migration": "git mv",
+      "sourceBytes": 9412,
+      "archiveBytes": 9445,
+      "sourceSha256": "D775DFD2BD3C3E53C1E36FE0BF13C27A55A1E052EF8BF616813A4E68256495B0",
+      "archiveSha256": "81B5431312E397604C8CC90B0AAC5FD96D161153D756AB2E919EDA05E2A6C1B3",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        "将旧 HTML 单文件方案引用更新为当前重命名后的方案与实施记录，并使用可点击的仓库相对链接。"
+      ]
+    },
+    {
+      "sourcePath": "docs/superpowers/plans/2026-12-28-deckscript-slide-structure.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/docs/superpowers/plans/2026-12-28-deckscript-slide-structure.md",
+      "backupPath": "tmp/t1-prearchive-20261229/docs/superpowers/plans/2026-12-28-deckscript-slide-structure.md",
+      "migration": "git mv",
+      "sourceBytes": 4914,
+      "archiveBytes": 4914,
+      "sourceSha256": "FB313ED14556B0A3099E3E39682076CC58C9A9A0A2FF2BBF34E94E2951F2B1B8",
+      "archiveSha256": "FB313ED14556B0A3099E3E39682076CC58C9A9A0A2FF2BBF34E94E2951F2B1B8",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "docs/superpowers/plans/2026-12-28-deckscript-truncation-save-recovery.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/docs/superpowers/plans/2026-12-28-deckscript-truncation-save-recovery.md",
+      "backupPath": "tmp/t1-prearchive-20261229/docs/superpowers/plans/2026-12-28-deckscript-truncation-save-recovery.md",
+      "migration": "git mv",
+      "sourceBytes": 7010,
+      "archiveBytes": 7010,
+      "sourceSha256": "DD8CA902DBCDCBEE506D994B452CB988CB43E5A89BD73A0BE6AC52BD9722B11C",
+      "archiveSha256": "DD8CA902DBCDCBEE506D994B452CB988CB43E5A89BD73A0BE6AC52BD9722B11C",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    }
+  ],
+  "entryLinkRepairs": [
+    {
+      "file": "AGENTS.md",
+      "summary": "当前状态路线与剩余开发路线入口指向归档批次中的原文。"
+    },
+    {
+      "file": "VCSOP-审查总览与整改清单.md; VCSOP-开发计划-任务明细.md",
+      "summary": "风险登记入口改为归档路径。"
+    },
+    {
+      "file": "VCSOP-整合plab方案评估.md",
+      "summary": "qflab 历史提案入口改为归档路径；plab 方案继续保留在原处。"
+    },
+    {
+      "file": "VCSOP-Deck三阶段内容框架开发计划.md; VCSOP-Deck内容框架验证.md; VCSOP-Obsidian手动启动与本地开发评估.md; VCSOP-三项需求方案（待决策，未实施）.md",
+      "summary": "旧状态路线入口改为归档路径。"
+    },
+    {
+      "file": "VCSOP-Builder输出与Deck内容框架衔接设计方案-V3.md; VCSOP-Prompt库与HistoryLog整改方案.md",
+      "summary": "V3 对 V1/V2 的引用及 Prompt/HistoryLog 方案中两处 D3 验收引用改为归档路径；共修复 5 处指向已迁移文档的链接。"
+    },
+    {
+      "file": "docs/HISTORY.md; docs/archive/README.md; docs/archive/2026-12-pre-1.0/README.md",
+      "summary": "新增当前归档索引及批次 manifest 入口。"
+    }
+  ],
+  "statusDocumentRetitles": [
+    {
+      "from": "VCSOP-DeckScript产物格式（HTML单文件）方案（待决策，未实施）.md",
+      "to": "VCSOP-DeckScript产物格式（HTML单文件）方案与实施记录.md",
+      "status": "第 14、15 批已实施"
+    },
+    {
+      "from": "VCSOP-DeckScript生成记录与模型选择方案（待决策，未实施）.md",
+      "to": "VCSOP-DeckScript生成记录与模型选择方案与实施记录.md",
+      "status": "已决策；第 11–13 批已实施"
+    },
+    {
+      "from": "VCSOP-voice2md三期方案（待决策，未实施）.md",
+      "to": "VCSOP-voice2md三期方案与实施记录.md",
+      "status": "第 1–8 项已实施；第 9 项已取消"
+    }
+  ],
+  "historyCopiesModified": false,
+  "versionsChanged": false,
+  "committed": false,
+  "published": false
+}

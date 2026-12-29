@@ -1,29 +1,28 @@
 # VCSOP 维护与交接入口
 
-> 文档维护阶段 P-DA 与 P-DB 覆盖原 P-D1～P-D6。这里是当前接手入口；历史批次原文见 [AGENTS 历史原文](history/agents-original.md)。归档移动、tmp 清理和真实数据处理仍属 T0～T5，尚未获准执行。
+> 文档维护阶段 P-DA 与 P-DB 覆盖原 P-D1～P-D6。这里是当前接手入口；历史批次原文见 [AGENTS 历史原文](history/agents-original.md)。T0 只读冻结与 T1 文档归档已分别按授权完成；T2～T5 及 tmp 清理、真实数据处理仍未获准。
 
 ## 当前状态
 
 <!-- BEGIN:CURRENT-BASELINE -->
-采集与验证结果来自本轮实际日志/只读包核验；未运行项保留未执行，不沿用上次成功结果。
+以下为 2026-12-29 T1 文档归档与入口收敛的实际结果；P-DB 的历史基线见 `docs/HISTORY.md`，不作为本轮测试数据。
 
 | 项目 | 实测值 | 边界/证据 |
 | --- | --- | --- |
-| 采集时间（Asia/Shanghai） | 2026/12/29 04:12:24 | 自动记录，不代表 Mac 实机 |
-| Git HEAD | `b723529` | 执行前工作区；本维护轮不提交 |
-| 用户源版本 / Obsidian manifest | 1.0.45 / 1.0.45 | 一致 |
-| VS Code 源标题 / 安装版本枚举 | VibeCodingSOP 1.0.44 / 1.0.44 | 源滞后由打包暂存同步，不手改 |
-| Node / npm | v26.15.1 / 11.21.3 | 最近验证环境，非最低要求 |
-| 当前全量测试 | 452/452，失败 0，文件 41 | 执行退出码 0；日志 `tmp/pdab-full-test.log` |
-| 当前 VSIX | 1.0.45，404 条目，14,248,248 B | SHA256 `CD3BDBE7DD3DAAF130BBF3ECE92B586C25C4FB898C5A0AE438A44B98008830F3` |
-| VSIX 三宿主模块 | hosts/server.js=源码一致；hosts/extension.js=源码一致；hosts/deckscript-c-tasks.js=源码一致 | 本轮只读源/包字节比较 |
-| Obsidian 安装目录 | 403 文件，19,768,008 B | 只读核验，未替换 |
-| 隔离服务 | 9页与各模块入口HTTP200；7项状态GET200 | 独立端口 + tmp 数据根，不调用真实模型 |
-| 文档检查 | 阻断 0，警告 3，历史副本 8 | PASS；历史原文哈希已核对 |
-| 当前实现边界 | Mac 实机未取得；真实模型未调用；发布包未重建 | 冷启动证据 `tmp/docs-coldstart.json`；历史 `docs/HISTORY.md` |
+| 采集时间（Asia/Shanghai） | 2026/12/29 | T1 最终定向验证；非实机/产品验收，具体时间见验证汇总 |
+| Git HEAD | `b3b7d55741126ef54d85f2b2d70e3d08f6a7a45e` | T1 起始 HEAD；未提交 |
+| package / Obsidian manifest / lock | 1.0.56 / 1.0.55 / 1.0.10 | 版本不一致；T1 未修改版本或依赖 |
+| T1 归档 | 11 项；6 项逐字一致；5 项只修相对链接 | 来源/目标字节与 SHA256 见[批次 manifest](archive/2026-12-pre-1.0/manifest.json) |
+| 当前文档状态 | 3 份已实施方案文件名/标题已校正 | 状态区分已实施与取消；14729 未重启或验收 |
+| 文档质量检查 | errors 2；warnings 3；退出码 1 | 阻断：manifest 1.0.55 与源 1.0.56 不一致；VSIX 快照仍是旧版 1.0.45 |
+| 文档质量定向测试 | 5/6 通过、1 失败；退出码 1 | 唯一失败由上述两项既有版本阻断触发 |
+| 归档完整性与链接审计 | 11 项哈希不匹配 0；归档 13 份 Markdown/40 个本地链接无缺失；已迁移目标入链 33 处无断链 | 汇总见 [`T1 最终验证`](../tmp/t1-final-validation-20261229.json)；入链范围为根 Markdown 与 `docs/`（排除 `docs/history/`） |
+| `git diff --check` | 退出码 0 | Git 对部分 LF/CRLF 文件给出转换提示，无空白错误 |
+| 全量产品测试/构建/打包 | 未执行 | 超出 T1 文档归档范围；没有生成或改动包 |
+| 数据范围 | 未修改、移动或删除用户数据、vault、缓存、发布产物 | 一次早期宽泛搜索误读了 `vcsop/backups/testdata/` 下一份 Markdown；只读，随后停止，不再访问 `vcsop/` |
 <!-- END:CURRENT-BASELINE -->
 
-当前代码由用户维护版本；本维护轮不升版本、不提交、不发布、不改真实库或 vault。Slide 新架构暂缓，长 c 多段合并待决策，Ollama 待开发。Windows 自动验收不代替 Mac 实机验收。
+当前代码由用户维护版本；本维护轮不升版本、不提交、不发布、不改真实库或 vault。T1 已完成；T2～T5 仍需单独批准。Slide 新架构暂缓，长 c 多段合并待决策，Ollama 待开发。Windows 自动验收不代替 Mac 实机验收。
 
 ## 快速开始
 
@@ -95,12 +94,11 @@
 
 ## 验证与恢复
 
-当前快照见 [基线](history/baseline.md) 和 [冷启动记录](../tmp/docs-coldstart.json)。证据日志只证明日志实际记录的版本；历史 1.0.44 的 446/446 不等于当前源码成功。当前用户构建的 1.0.45 VSIX 本轮做包结构/模块/哈希与隔离服务核验；本轮未替用户重新安装到 Mac 或重建交付包。
-
+P-DB 的 1.0.45 VSIX 结构/模块/哈希与隔离服务核验是历史记录，不代表当前包。本轮 T1 未构建、检查或安装 VSIX；文档质量门报告的 `tmp/docs-baseline.json` VSIX 1.0.45 快照已过期。T1 归档清单见 [manifest](archive/2026-12-pre-1.0/manifest.json)，实际验证结果见 [T1 执行记录](superpowers/plans/2026-12-29-archive-cleanup-plan.md)。
 不把写入成功当生成完整；不把 Windows 模拟当 Mac 实机通过；不把测试计划勾选当用户验收成功。本轮尚未实测的界面交互保留现有自动回归证据边界，不伪造浏览器截图。
 
 ## 历史与下一步
 
-历史索引见 [HISTORY.md](HISTORY.md)。文档维护已按两阶段执行；尚未移动/删除任何 tmp、backups、根 VCSOP 历史文档、真实 vault 或用户库。T0 先冻结真实清单，T1～T5 每个阶段均需另行批准。
+历史索引见 [HISTORY.md](HISTORY.md)。P-DA/P-DB、T0 与 T1 已在各自授权范围内完成；T1 只归档索引列明的 11 份文档。未清理 tmp/备份，未处理 vault、缓存或发布产物；T2～T5 仍需分别批准。
 
-本轮证据：`tmp/pdab-*.log/json`、`tmp/docs-coldstart.json`、`tmp/docs-history-migration.json`。待用户决定项：Mac 实机安装验收；长 c 多段策略；Ollama 后续开发；依赖锁元数据审计。Slide 新架构与 DeckScript 预览手风琴/拖拽三项仍按已确认决定暂缓/取消，不自动恢复。
+本轮 T1 证据：`docs/archive/2026-12-pre-1.0/manifest.json`、`tmp/t1-*-20261229.json`、`tmp/t1-*20261229.log`；结果限于文档归档、哈希、链接与质量门，不代表产品功能验收。仍待决定：Mac 实机验收；长 c 多段策略；Ollama 后续开发；依赖锁元数据审计。Slide 新架构与 DeckScript 预览手风琴/拖拽三项仍按已确认决定暂缓/取消，不自动恢复。

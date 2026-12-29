@@ -8,7 +8,7 @@ VCSOP 是本地思维导图、Prompt Library、DeckScript 内容提示词/脚本
 
 需要 Node/npm 与本地依赖。本项目最近验证环境为 Node v26.15.1 / npm 11.21.3，未在 `engines` 声明最低 Node 版本，不虚构版本门槛。
 
-```powershell
+```
 npm ci
 npm test
 npm run serve:dist:watch
@@ -24,7 +24,7 @@ npm run serve:dist:watch
 | 用途 | 命令 |
 | --- | --- |
 | 源码模式 | `node hosts\server.js`（macOS：`node hosts/server.js`；根目录没有 `server.js`） |
-| 构建后单次预览 | `npm run serve:dist` |
+| 构建后单次预览 | `npm run serve:dist<br>`npm run serve:dist:watch |
 | 前端构建 | `npm run build`（只 Vite，不含全部资产自检） |
 | 全量测试 | `npm test` |
 | 文档质量 | `node scripts/check-docs.js` |
@@ -52,7 +52,7 @@ npm run serve:dist:watch
 以下经典资源不经过 Vite hash 重命名；改变内容后，必须同步所有引用页面的 `?v=`，否则浏览器仍用旧文件。只改服务端文件不会通过刷新自动加载新代码。
 
 | 经典资源 | 被哪些页面引用（改它就要改这些页面的 `?v=`） |
-|---|---|
+| --- | --- |
 | `js/parser.js` | `index.html`、`prompt-optimization.html` |
 | `js/framework-instantiate.js` | `index.html` |
 | `js/deck-framework.js` | `prompt-library.html`、`prompt-optimization.html` |
@@ -64,8 +64,11 @@ npm run serve:dist:watch
 ## 维护文档
 
 - [维护与交接入口](docs/MAINTENANCE.md)：工具链、命令、隔离、故障恢复、版本与下一步。
+
 - [架构](docs/ARCHITECTURE.md)、[数据契约](docs/DATA-CONTRACTS.md)、[配置矩阵](docs/CONFIG-MATRIX.md)。
+
 - [现行规则 AGENTS](AGENTS.md) 与 [历史索引](docs/HISTORY.md)；旧原文全部可逐字追溯。
+
 - [英文入口](README-EN.md)、[配置入口](README-Config.md)、[设计入口](DESIGN.md)、[变更记录](CHANGELOG.md)。
 
 ## 故障排查日志
@@ -83,9 +86,10 @@ npm run serve:dist:watch
 **排查步骤：**
 
 1. 确认当前安装的版本和构建标识。重载 VS Code 并重新启动服务后，再检查 Network，避免读取旧安装包或旧响应头。
-2. 在 VS Code Developer Tools 的 Console 中选择实际的 Webview 文档执行上下文，而不是主 Workbench 或 Plab iframe。运行：
 
-   ```js
+1. 在 VS Code Developer Tools 的 Console 中选择实际的 Webview 文档执行上下文，而不是主 Workbench 或 Plab iframe。运行：
+
+   ```
    ({
      href: location.href,
      origin: location.origin,
@@ -94,8 +98,10 @@ npm run serve:dist:watch
    ```
 
    在 Webview 文档上下文，`location.origin` 应显示该实例的 `vscode-webview://<authority>`。若在 Plab iframe 上下文，`location.origin` 会是 `http://localhost:14729`；`ancestorOrigins` 可用于核对上层 Webview 和 Workbench 来源。若看到 `vscode-file://vscode-app`，确认当前执行上下文是否误选为主 Workbench。
-3. 在 Network 中检查 `/plab/` 请求的 URL、状态、`Sec-Fetch-Dest` 和完整的 `Content-Security-Policy` 响应头。`Sec-Fetch-Dest: iframe` 可确认该请求来自 iframe 导航。
-4. 分别核对两层策略：父 Webview 的 `frame-src` 是否允许 Plab 地址；Plab 响应的 `frame-ancestors` 是否允许当前运行时的 Webview 及实际存在的上层来源。只允许已核实且受控的来源，不用宽泛通配值替代来源核验。
+
+1. 在 Network 中检查 `/plab/` 请求的 URL、状态、`Sec-Fetch-Dest` 和完整的 `Content-Security-Policy` 响应头。`Sec-Fetch-Dest: iframe` 可确认该请求来自 iframe 导航。
+
+1. 分别核对两层策略：父 Webview 的 `frame-src` 是否允许 Plab 地址；Plab 响应的 `frame-ancestors` 是否允许当前运行时的 Webview 及实际存在的上层来源。只允许已核实且受控的来源，不用宽泛通配值替代来源核验。
 
 **结果判读：** `200 OK` 只说明服务器返回了 HTTP 响应，不保证浏览器允许将页面嵌入 iframe。浏览器仍会根据响应 CSP 检查嵌入来源，因此 Network 中有响应与页面被 CSP 阻止可以同时发生。Console 中的 `frame-ancestors` 违规指向嵌入策略拦截；Chromium 关于 `document.write()` 的警告，以及旧路径的数据安全告警，属于不同问题，应按各自消息和触发场景分别排查。
 
@@ -106,3 +112,4 @@ npm run serve:dist:watch
 ## 许可
 
 MIT，见 [LICENSE](LICENSE)。
+

@@ -1,6 +1,6 @@
 # VCSOP Builder 输出与 Deck 内容框架衔接设计方案（V2 修订）
 
-日期：2026-12-18 23:55。状态：**已被 V3 取代**（V3 见 [VCSOP-Builder输出与Deck内容框架衔接设计方案-V3](./VCSOP-Builder输出与Deck内容框架衔接设计方案-V3.md)）。V1 见 [VCSOP-Builder输出与Deck内容框架衔接设计方案](./VCSOP-Builder输出与Deck内容框架衔接设计方案.md)（其 Q1～Q9 已被本文修订，1B 已确定；其余问题重新解释）。
+日期：2026-12-18 23:55。状态：**已被 V3 取代**（V3 见 [VCSOP-Builder输出与Deck内容框架衔接设计方案-V3](../../../../VCSOP-Builder输出与Deck内容框架衔接设计方案-V3.md)）。V1 见 [VCSOP-Builder输出与Deck内容框架衔接设计方案](./VCSOP-Builder输出与Deck内容框架衔接设计方案.md)（其 Q1～Q9 已被本文修订，1B 已确定；其余问题重新解释）。
 
 ## 0. 你这次回复的整理与我先核实的三个事实
 
@@ -440,8 +440,8 @@ B1 Deck 输出（本功能）  →  Mac 验证  →  D4（Vite 构建/三宿主�
 
 ## 8. 参考
 
-- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](./VCSOP-Deck分层集成方案.md)（outline v1、L2 编译、Q7A/8A/9A、P0–P5）。
-- [VCSOP Deck 框架模板说明](./VCSOP-Deck框架模板说明.md)（4 套框架、`vcsop-framework/1`）。
+- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](../../../../VCSOP-Deck分层集成方案.md)（outline v1、L2 编译、Q7A/8A/9A、P0–P5）。
+- [VCSOP Deck 框架模板说明](../../../../VCSOP-Deck框架模板说明.md)（4 套框架、`vcsop-framework/1`）。
 - [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)（D3 已通过）。
 - `README-MetadataLogic.md`（R/F/P、status、priority、mainline 语义）。
 - 代码核实：`js/parser.js`（META_KEYS）、`src/pages/main/tree.js`（getLevel/getLevelOrder）、`src/pages/prompt-optimization/workspace.js`、`prompt/promptTemplateConfig.json`。

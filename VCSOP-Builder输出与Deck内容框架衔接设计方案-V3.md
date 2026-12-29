@@ -1,7 +1,7 @@
 # VCSOP Builder / Deck 输出设计方案（V3：内容框架与 LLM 指令块）
 
 日期：2026-12-19 01:30。状态：**设计提案（未实现代码）**。
-V1、V2 见 [V1](./VCSOP-Builder输出与Deck内容框架衔接设计方案.md)、[V2](./VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md)；**V3 以本文为准**（V2 的 brief/narrative/readingMode/slideBudget/vcsop-deck 块方案被你否定，见第 3 节）。
+V1、V2 见 [V1](docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案.md)、[V2](docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md)；**V3 以本文为准**（V2 的 brief/narrative/readingMode/slideBudget/vcsop-deck 块方案被你否定，见第 3 节）。
 
 > **2026-12-19 03:03 更新**：Q0=F1、Q1=1C、Q2=2C-3、Q3=3C-S+P1、Q4=W1、Q7=7W1、Q8=8B、C1/F1 已确认；**A1 框架实例化为思维导图、B1 模板用途、G2 未选节点禁止生成** 已确认。Q5/Q6 的最终设计、框架交互和三阶段实施范围以 [VCSOP-Deck三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md) 为准；本文“Library 默认全选”“固定全局 LLM 指令块”和“框架作为 Deck 规则”的提案均已废止。
 
@@ -429,4 +429,4 @@ var sortedChildren = node.children.slice().sort(function(a, b) {
 - [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](./VCSOP-Deck分层集成方案.md)（L2/L3、P0–P5）。
 - [VCSOP Deck 框架模板说明](./VCSOP-Deck框架模板说明.md)（4 套框架；本阶段只作“规则层”，不作章节）。
 - `src/pages/prompt-optimization/builder.js`、`metadata.js`（dfsSort）、`template.js`、`workspace.js`；`src/pages/main/tree.js`（getLevel/getLevelOrder）、`panel.js`（biLevel/biLevelOrder）。
-- [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)（D3 已通过）。
+- [VCSOP-D3其余页面模块化验证](docs/archive/2026-12-pre-1.0/original/VCSOP-D3其余页面模块化验证.md)（D3 已通过）。

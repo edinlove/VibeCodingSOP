@@ -2,7 +2,7 @@
 
 日期：2026-12-18。状态：**设计提案（未实现代码）**。
 
-> **2026-12-18 23:55 修订（V2）**：用户选择 1B（保留旧 Builder，新增 Deck 按钮）；其余问题已重新解释，见 [VCSOP-Builder输出与Deck内容框架衔接设计方案-V2](./VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md)。本文第 7 节 Q1～Q9 中除“1B”外已被 V2 取代。相关文档：[Deck 分层融合方案](./VCSOP-Deck分层集成方案.md)、[Deck 框架模板说明](./VCSOP-Deck框架模板说明.md)、[D3 验证（已 Mac 通过）](./VCSOP-D3其余页面模块化验证.md)。
+> **2026-12-18 23:55 修订（V2）**：用户选择 1B（保留旧 Builder，新增 Deck 按钮）；其余问题已重新解释，见 [VCSOP-Builder输出与Deck内容框架衔接设计方案-V2](./VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md)。本文第 7 节 Q1～Q9 中除“1B”外已被 V2 取代。相关文档：[Deck 分层融合方案](../../../../VCSOP-Deck分层集成方案.md)、[Deck 框架模板说明](../../../../VCSOP-Deck框架模板说明.md)、[D3 验证（已 Mac 通过）](./VCSOP-D3其余页面模块化验证.md)。
 
 > 2026-12-18 22:31 用户确认：D3 验证（D3-01～D3-32 + R1～R5）全部通过。用户同时提出：Builder-md / Builder-json 目前生成的内容，结构上无法直接用于 Deck Studio（内容框架 → 展示页面）与框架模板体系，需要先解决这个衔接问题，再做下一阶段开发。本文给出深度分析、详细方案与需要你确认的选项（第 7 节）。
 
@@ -461,8 +461,8 @@ Builder 的输出必须带 brief，否则 L2 无法决定密度与页数。三�
 
 ## 9. 参考
 
-- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](./VCSOP-Deck分层集成方案.md)：L0–L7、outline v1、L2 编译、Q7A/8A/9A、P0–P5。
-- [VCSOP Deck 框架模板说明](./VCSOP-Deck框架模板说明.md)：4 套框架（generic/academic-research/paper-reading/book-reading）、`vcsop-framework/1`、骨架字段与实例化规则。
+- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](../../../../VCSOP-Deck分层集成方案.md)：L0–L7、outline v1、L2 编译、Q7A/8A/9A、P0–P5。
+- [VCSOP Deck 框架模板说明](../../../../VCSOP-Deck框架模板说明.md)：4 套框架（generic/academic-research/paper-reading/book-reading）、`vcsop-framework/1`、骨架字段与实例化规则。
 - [VCSOP-D3其余页面模块化验证](./VCSOP-D3其余页面模块化验证.md)：D3 已 Mac 通过（2026-12-18 22:31）。
 - `README-MetadataLogic.md`：R/F/P、status、priority、mainline 的语义。
 - 真实产物：`prompt/.historylog/A2-*-Builder.*`（见第 2.2 节）。
