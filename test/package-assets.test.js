@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const zlib = require('node:zlib');
 const A = require('../scripts/check-package-assets.js');
 const H = require('../scripts/host-runtime.js');
@@ -76,6 +77,17 @@ test('真实项目源码资产可发布（默认库 p-15 + 两个内置片段，
   // 2026-12-24：默认库剔除测试模板 p-1～p-14，只保留 p-15、snip-1、snip-2
   assert.equal(report.libraries, 3);
 });
+test('Plab 发布资产必须同时携带 KaTeX MIT 与字体 OFL 许可', () => {
+  const root = fixture(), mit = 'plab/assets/vendor/katex/LICENSE', ofl = 'plab/assets/vendor/katex/dist/fonts/OFL.txt';
+  put(root, 'plab/index.html', '<!doctype html>');
+  let report = A.scanSource(root);
+  assert.ok(report.required.includes(mit) && report.missing.includes(mit));
+  assert.ok(report.required.includes(ofl) && report.missing.includes(ofl));
+  put(root, mit, 'MIT notice'); report = A.scanSource(root);
+  assert.ok(!report.missing.includes(mit)); assert.ok(report.missing.includes(ofl));
+  put(root, ofl, 'OFL notice'); report = A.scanSource(root);
+  assert.ok(!report.missing.includes(mit)); assert.ok(!report.missing.includes(ofl));
+});
 test('缺模板/库/README 任一被检出，不能只凭“复制目录”判定通过', () => {
   const root = fixture();
   fs.unlinkSync(path.join(root, 'seeds/library/general/main.md'));
@@ -107,6 +119,38 @@ test('Obsidian 产物检查：按清单逐个文件核对，缺一个就失败',
   assert.equal(A.checkRequired(installed, report.required).ok, true);
   fs.unlinkSync(path.join(installed, 'seeds/frameworks/research/framework.json'));
   assert.deepEqual(A.checkRequired(installed, report.required).missing, ['seeds/frameworks/research/framework.json']);
+});
+test('Obsidian 目录 CLI 按打包路径检查 hostRuntime，并报告真实缺项', () => {
+  const root = fixture();
+  put(root, 'hosts/server.js', "require('./deckscript-c-tasks.js');\n");
+  put(root, 'hosts/extension.js', 'module.exports = {};\n');
+  put(root, 'hosts/deckscript-c-tasks.js', 'module.exports = {};\n');
+  const source = A.scanSource(root), installed = path.join(TEMP, 'obsidian-cli-install');
+  const packagePaths = H.packageRequired(source.required, source.hostRuntime);
+  for (const rel of packagePaths) {
+    const hostIndex = source.hostRuntime.packagePaths.indexOf(rel);
+    const sourceRel = hostIndex >= 0 ? source.hostRuntime.sourcePaths[hostIndex] : rel;
+    const from = path.join(root, ...sourceRel.split('/'));
+    const to = path.join(installed, ...rel.split('/'));
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+  }
+  const script = path.join(ROOT, 'scripts/check-package-assets.js');
+  const reportFile = 'tmp/obsidian-cli-assets.json';
+  const run = () => spawnSync(process.execPath, [script, '--root=' + root, '--assets=' + installed, '--report=' + reportFile], { cwd: ROOT, encoding: 'utf8' });
+  let result = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  let checked = json(root, reportFile);
+  assert.equal(checked.ok, true);
+  assert.ok(checked.required.includes('server.js'));
+  assert.ok(!checked.required.includes('hosts/server.js'));
+  assert.deepEqual(checked.missing, []);
+  fs.unlinkSync(path.join(installed, 'server.js'));
+  result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  checked = json(root, reportFile);
+  assert.deepEqual(checked.missing, ['server.js']);
+  assert.match(result.stdout, /缺少：[\s\S]*server\.js/);
 });
 test('vsce ls 清单：extension/ 路径存在且不包含 todo/logs/.historylog/.bak', () => {
   const root = fixture(), report = A.scanSource(root);

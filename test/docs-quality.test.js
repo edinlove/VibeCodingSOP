@@ -45,6 +45,16 @@ test('缺必需章节阻断；版本源不一致阻断；锁差异仅警告', t 
   assert.ok(r.warnings.some(w => w.code === 'lock-version-metadata'));
   assert.deepEqual(required, ['快速开始', '常用命令', '维护文档', '开发约束']);
 });
+test('VSIX 版本快照接受匹配版本的构建标识并拒绝版本偏差', t => {
+  const snapshot = { sourceVersion: '9.8.7', vsix: { version: '9.8.7', settingsTitle: 'VibeCodingSOP 9.8.7 [B20261229T122429169Z]', installedVersion: { default: '9.8.7' } } };
+  const dir = fixture(t, { 'tmp/docs-baseline.json': JSON.stringify(snapshot) });
+  let r = run(dir, { versionCheck: true, sourcePaths: [] });
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  snapshot.vsix.settingsTitle = 'VibeCodingSOP 9.8.6 [B20261229T122429169Z]';
+  fs.writeFileSync(path.join(dir, 'tmp/docs-baseline.json'), JSON.stringify(snapshot));
+  r = run(dir, { versionCheck: true, sourcePaths: [] });
+  assert.ok(r.errors.some(e => e.code === 'vsix-version'));
+});
 test('历史副本被改动时阻断；源文件迁移前哈希独立记录', t => {
   const original = '# 历史\r\n原文\r\n'; const changed = '# 历史\n原文\n'; const b = Buffer.from(original, 'utf8');
   const dir = fixture(t, { 'docs/history/manifest.json': JSON.stringify({ entries: [{ original: 'README.md', preserved: 'README-original.md', originalSha256: sha256(b), originalBytes: b.length }] }), 'docs/history/README-original.md': changed });

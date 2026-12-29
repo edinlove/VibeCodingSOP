@@ -14,6 +14,9 @@ plab/assets/vendor/docsify/dist/plugins/**
 !plab/assets/vendor/katex/dist/
 plab/assets/vendor/katex/dist/**
 !plab/assets/vendor/katex/dist/katex.min.js
+!plab/assets/vendor/katex/dist/fonts/
+plab/assets/vendor/katex/dist/fonts/**
+!plab/assets/vendor/katex/dist/fonts/OFL.txt
 .DS_Store
 *.swp
 .git/*
@@ -30,6 +33,10 @@ __pycache__/
 /.env
 .env
 .cozeproj/reduction
+
+# 工具生成的本地结果缓存；已跟踪的 .manus 文件仍保持跟踪。
+/.manus/mcp-results/
+/.mcp-results/
 
 # JS/TS bundlers & build outputs
 .next

@@ -107,7 +107,9 @@ function checkDocs(opts = {}) {
       const snapshotPath = path.join(root, 'tmp/docs-baseline.json');
       if (fs.existsSync(snapshotPath)) {
         const b = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
-        if (b.sourceVersion !== pkg.version || b.vsix.version !== pkg.version || b.vsix.installedVersion.default !== pkg.version || b.vsix.settingsTitle !== 'VibeCodingSOP ' + pkg.version) add('error', 'vsix-version', 'tmp/docs-baseline.json', '实测 VSIX 与源版本不同步');
+        const baseTitle = 'VibeCodingSOP ' + pkg.version;
+        const snapshotTitle = typeof b.vsix.settingsTitle === 'string' ? b.vsix.settingsTitle.replace(/ \[B\d{8}T\d{9}Z\]$/, '') : '';
+        if (b.sourceVersion !== pkg.version || b.vsix.version !== pkg.version || b.vsix.installedVersion.default !== pkg.version || snapshotTitle !== baseTitle) add('error', 'vsix-version', 'tmp/docs-baseline.json', '实测 VSIX 与源版本不同步');
       } else add('warning', 'vsix-not-observed', 'tmp/docs-baseline.json', '本轮未取得实际 VSIX 只读核验；不声称当前包已验收');
     } catch (e) { add('error', 'version-read', 'package.json', '版本清单无法读取：' + e.message); }
   }

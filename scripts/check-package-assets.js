@@ -157,6 +157,7 @@ function scanSource(root) {
   // 2026-12-26 plab 一期（B1）：docsify 站点模板 plab/（请求时注入 namespace/paths）、Node 后端 hosts/plab/、
   // 工具栏图标 assets/icon-plab.png；三端都随包分发（Obsidian 平铺到包根，VS Code 放 extension/hosts/plab）。
   const plabRequired = ['plab/index.html', 'plab/assets/style.css', 'plab/assets/vendor/docsify/dist/docsify.min.js', 'assets/icon-plab.png',
+    'plab/assets/vendor/katex/LICENSE', 'plab/assets/vendor/katex/dist/fonts/OFL.txt',
     'hosts/plab/index.js', 'hosts/plab/compat.js', 'hosts/plab/dir-index.js', 'hosts/plab/preview-data.js', 'hosts/plab/site-config.js'];
   const plabDirs = ['plab'];
   if (fileAt(root, 'plab/index.html')) {
@@ -320,6 +321,7 @@ function writeExpected(root, rel) { return writeReport(root, rel, scanSource(roo
 function formatReport(report) {
   return '资产检查：' + (report.ok ? '通过' : '失败') + '；应有 ' + (report.required || []).length + ' 个文件；Library ' + (report.libraries || 0) + ' 条 / 引用模板 ' + (report.templates || 0) + '；框架 ' + (report.frameworks || []).length +
     (report.missing && report.missing.length ? '\n缺少：\n' + report.missing.join('\n') : '') +
+    (report.sourceMissing && report.sourceMissing.length ? '\n源码缺少：\n' + report.sourceMissing.join('\n') : '') +
     (report.forbidden && report.forbidden.length ? '\n不应打包：\n' + report.forbidden.join('\n') : '') +
     (report.errors && report.errors.length ? '\n错误：\n' + report.errors.join('\n') : '');
 }
@@ -331,8 +333,9 @@ function main(argv) {
   let ok = source.ok;
   const assetRoot = arg('assets');
   if (assetRoot) {
-    const installed = checkRequired(assetRoot, source.required);
-    result = { ...source, ...installed, errors: source.errors, missing: source.missing };
+    const installedRequired = packageRequired(source.required, source.hostRuntime);
+    const installed = checkRequired(assetRoot, installedRequired);
+    result = { ...source, ...installed, required: installedRequired, sourceMissing: source.missing, errors: source.errors, missing: installed.missing };
     ok = ok && installed.ok;
   }
   const listFile = arg('vsce-list');
