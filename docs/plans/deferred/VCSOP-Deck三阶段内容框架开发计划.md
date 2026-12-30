@@ -1,8 +1,8 @@
 # Deck 三阶段内容框架开发计划
 
-> **状态：决策已全部确认；B1、布局A/C整子树及Obsidian手动启动维护已实现。2026-12-22 Windows本机开发根为 `D:\github-code\vcsop\VibeCodingSOP`，Node26.15.1下真实十文件自动回归133/133、fail0、退出码0，Vite构建退出0；1.0.22 VSIX记录保留为历史。Mac当前源码V-01～V-05与R-A/H仍待验收，尚未宣称B1通过。** 历史路线与证据见 [当前状态与后续开发路线](./docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md)，当前状态以 AGENTS.md 与 docs/MAINTENANCE.md 为准；界面按 [VCSOP-Deck内容框架验证](docs/archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md)，全部通过后才进入D4/D5。A1将框架改为思维导图画布入口；B1为Library新增用途字段；G2要求未选节点禁止生成Deck。D/E/G3因A1自动取消。V3中关于规则默认全选、固定全局LLM指令块、框架作为Deck规则的部分均以本计划为准。C节点整子树排除已由用户确认并实施。
+> **状态：决策已全部确认；B1、布局A/C整子树及Obsidian手动启动维护已实现。2026-12-22 Windows本机开发根为 `D:\github-code\vcsop\VibeCodingSOP`，Node26.15.1下真实十文件自动回归133/133、fail0、退出码0，Vite构建退出0；1.0.22 VSIX记录保留为历史。Mac当前源码V-01～V-05与R-A/H仍待验收，尚未宣称B1通过。** 历史路线与证据见 [当前状态与后续开发路线](../../archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md)，当前状态以 AGENTS.md 与 docs/MAINTENANCE.md 为准；界面按 [VCSOP-Deck内容框架验证](../../archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md)，全部通过后才进入D4/D5。A1将框架改为思维导图画布入口；B1为Library新增用途字段；G2要求未选节点禁止生成Deck。D/E/G3因A1自动取消。V3中关于规则默认全选、固定全局LLM指令块、框架作为Deck规则的部分均以本计划为准。C节点整子树排除已由用户确认并实施。
 >
-> **2026-12-23 规划变更（讨论稿，待确认）：** 项目为 1.0、无旧用户，运行数据与日志可整体重置，不再考虑历史兼容。新增本文件第 25 节“1.0 终极架构与开发顺序”，**代码结构整理（P1）前移为 Deck 修复之前**；单一 `library/` 按用途分 `llm-instructions/rules/general/snippets`（命名选项见诊断 10.3a）、宿主入口迁 `hosts/`、“归档/交付包分离”（`historylog/` → `exports/`）、`backups/` 归位，根 md、`tmp/`、`logs/` 原地不动。Module 专题片段化（P2b，含前端界面与模板 Demo）见第 25.4b 节与诊断 10.3a–10.5。依据见 [规则选择与交付产物诊断](docs/archive/2026-12-pre-1.0/original/VCSOP-Deck规则选择与交付产物诊断.md) 第 8、9、10 节。确认前不实施、不清理数据。
+> **2026-12-23 规划变更（讨论稿，待确认）：** 项目为 1.0、无旧用户，运行数据与日志可整体重置，不再考虑历史兼容。新增本文件第 25 节“1.0 终极架构与开发顺序”，**代码结构整理（P1）前移为 Deck 修复之前**；单一 `library/` 按用途分 `llm-instructions/rules/general/snippets`（命名选项见诊断 10.3a）、宿主入口迁 `hosts/`、“归档/交付包分离”（`historylog/` → `exports/`）、`backups/` 归位，根 md、`tmp/`、`logs/` 原地不动。Module 专题片段化（P2b，含前端界面与模板 Demo）见第 25.4b 节与诊断 10.3a–10.5。依据见 [规则选择与交付产物诊断](../../archive/2026-12-pre-1.0/original/VCSOP-Deck规则选择与交付产物诊断.md) 第 8、9、10 节。确认前不实施、不清理数据。
 
 **目标：** 在不改变 todo v2、parser、旧 Builder-md/json 的前提下，新增“从框架新建导图”，并让 Optimization 的 Deck 按钮生成一对可交给任意大模型使用的“中性内容框架包”；后续再由 Deck Studio 将完整底稿转换为面向具体场合的汇报脚本，最后编译为 PPT 或网页等最终产物。
 
@@ -536,10 +536,10 @@ C1 已确认：新增一份可编辑的内置 Library 模板“内容框架→�
 
 确认第 8 节后，实施前先将以下已有文档对齐为本计划的三阶段定义：
 
-- [VCSOP-Builder输出与Deck内容框架衔接设计方案-V3](./VCSOP-Builder输出与Deck内容框架衔接设计方案-V3.md)：将默认全选和固定指令块标为废止。
-- [VCSOP-Deck框架模板说明](./VCSOP-Deck框架模板说明.md)：将受众/页数/阅读模式/视觉模板移到阶段 B/C；删除“向节点正文写 `vcsop-deck` 围栏”的提案。
-- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](docs/archive/2026-12-pre-1.0/original/VCSOP-Deck分层集成方案.md)：将旧 `outline.json` 明确归为阶段 B；阶段 A 使用内容框架包；修正文档中的过期决策引用。
-- [README](./README.md)：只记录已实现功能和当前开发状态；不提前宣称 Deck 已完成。
+- [VCSOP-Builder输出与Deck内容框架衔接设计方案-V3](../../architecture/VCSOP-Builder输出与Deck内容框架衔接设计方案-V3.md)：将默认全选和固定指令块标为废止。
+- [VCSOP-Deck框架模板说明](../../reference/VCSOP-Deck框架模板说明.md)：将受众/页数/阅读模式/视觉模板移到阶段 B/C；删除“向节点正文写 `vcsop-deck` 围栏”的提案。
+- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](../../archive/2026-12-pre-1.0/original/VCSOP-Deck分层集成方案.md)：将旧 `outline.json` 明确归为阶段 B；阶段 A 使用内容框架包；修正文档中的过期决策引用。
+- [README](../../../README.md)：只记录已实现功能和当前开发状态；不提前宣称 Deck 已完成。
 
 ---
 
@@ -593,7 +593,7 @@ D（主指令/Library/框架规则谁优先）和 E（框架规则快照）不�
 | 4 | D5：全量回归 | 旧 Builder、保存/暂存/备份、Library、HistoryLog、消息链与三种宿主回归 |
 | 5 | Deck Studio P0 及以后 | 阶段 B 才引入受众/意图/叙事/阅读密度/页数；阶段 C 才编译 PPT/网页等；不在本轮范围 |
 
-**下一阶段你要做什么：** 先按 [历史状态与后续路线](./docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) 中保留的检查步骤核对本机3.1测试树；当前决策和验收状态以 AGENTS.md 与 docs/MAINTENANCE.md 为准。Mac同步当前源码后按 [B1 验证清单](docs/archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md) 重跑V-01～V-05，重新构建并验证Obsidian、VS Code和独立服务；未完成的 Mac 验收仍待用户实机确认，不因路线文档归档而视为通过。
+**下一阶段你要做什么：** 先按 [历史状态与后续路线](../../archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) 中保留的检查步骤核对本机3.1测试树；当前决策和验收状态以 AGENTS.md 与 docs/MAINTENANCE.md 为准。Mac同步当前源码后按 [B1 验证清单](../../archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md) 重跑V-01～V-05，重新构建并验证Obsidian、VS Code和独立服务；未完成的 Mac 验收仍待用户实机确认，不因路线文档归档而视为通过。
 
 ## 18. 已确认：框架新建界面
 
@@ -636,9 +636,9 @@ B1 用 **M2 只读管理 + 外部编辑源文件**：文件面板入口、左列
 
 ## 21. 2026-12-19 12:45：布局确认与复测文档
 
-**已确认并实施布局A+C整子树（2026-12-19）：** 正常流滚动、四区域默认展开可折叠、Deck双列/窄屏单列，折叠只保留会话状态。C及后代清空body/journal，保留结构定位；不进入汇总/行动项/逾期诊断。底栏正常流 sticky 占位后九文件129/129、源码83/83、重点22/22通过；实际1.0.22 VSIX本轮重建，188条目/33资产/源码一致性检查退出0（验证2.6）。Mac视觉/宿主待验证，不commit/发布/D4。[布局方案](docs/archive/2026-12-pre-1.0/original/VCSOP-Optimization布局优化方案.md)。
+**已确认并实施布局A+C整子树（2026-12-19）：** 正常流滚动、四区域默认展开可折叠、Deck双列/窄屏单列，折叠只保留会话状态。C及后代清空body/journal，保留结构定位；不进入汇总/行动项/逾期诊断。底栏正常流 sticky 占位后九文件129/129、源码83/83、重点22/22通过；实际1.0.22 VSIX本轮重建，188条目/33资产/源码一致性检查退出0（验证2.6）。Mac视觉/宿主待验证，不commit/发布/D4。[布局方案](../../archive/2026-12-pre-1.0/original/VCSOP-Optimization布局优化方案.md)。
 
-[B1验证清单](docs/archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md)已补自动测试的运行/退出码/日志/失败输出解释、Deck预览机器快照及已保存JSON `structure.nodes` 查看方法，R-A01～A18/H01～H07均写准备、点击/输入、预期与证据。自动测试使用夹具，不是手工画布验收的替代；Mac仍须本轮重跑V-01～V-05及实际宿主。C整子树已确认并实现，R-A03按B验收；不commit、不发布、未进入D4/D5。
+[B1验证清单](../../archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md)已补自动测试的运行/退出码/日志/失败输出解释、Deck预览机器快照及已保存JSON `structure.nodes` 查看方法，R-A01～A18/H01～H07均写准备、点击/输入、预期与证据。自动测试使用夹具，不是手工画布验收的替代；Mac仍须本轮重跑V-01～V-05及实际宿主。C整子树已确认并实现，R-A03按B验收；不commit、不发布、未进入D4/D5。
 
 **实现落点（底栏修复后）：** 新增 `src/pages/prompt-optimization/layout.js` 和 `test/optimization-layout.test.js`；`prompt-optimization.html` 四标题可点击折叠、Deck主指令/Module/范围在左，规则/已选在右；底栏是 `.opt-container` 最后一个子元素、紧跟 Deck，正常流 `position:sticky;bottom:0;flex:0 0 auto;margin-top:3px` 占位，长页面滚动可见且不覆盖末项；容器移除 `min-height:100vh`，短内容不再被强制撑满视口产生大空白。CSS正常流滚动、宽屏（>860px）双列/`≤860px`单列，缓存 `v=2026121903`。`deck-framework.js` 保留C子树结构记录，后代 `cancelledBy` 指向C根，`excludedFromContent=true`；验证JSON写入正文或Journal会阻止。当前证据：`tmp/vcsop-footer-full-test.log`（九文件129/129、fail0、退出0、146714.5995ms）、`tmp/vcsop-footer-targeted-test.log`（22/22）、`tmp/vcsop-layout-a-node-check.log`（83/83）、`tmp/vcsop-layout-a-build-vscode.log`。Mac重构建/强制刷新/实际iframe待验证；所有日志在tmp。
 
@@ -661,7 +661,7 @@ Mac 第二轮附件 `npm test` 为125/125、fail0，但实际 `package.json.scri
 Obsidian 加载/重载不再启动服务、不自动创建视图；Ribbon 与打开命令在 stopped/error 时只提示用户到设置页点击“启动服务”，不重试。设置页启动按钮及状态卡按钮仍是显式手动入口。保留关闭视图不停服务、并发启动去重、停止确认、只关闭自有实例。VS Code 独立生命周期与 todo v2/parser/数据目录不变。
 
 
-新增 `test/obsidian-lifecycle.test.js` 4项，真实 npm 入口纳入十文件；专项4/4、语法退出0。完整十文件结果、Mac验收步骤与本地开发环境/迁移方案见 [VCSOP-Obsidian手动启动与本地开发评估](docs/archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md)。旧1.0.22包不包含此改动，Mac必须重构建。尚未Obsidian实机验收、未commit/发布、未迁移源码或真实数据、未进入D4/D5。
+新增 `test/obsidian-lifecycle.test.js` 4项，真实 npm 入口纳入十文件；专项4/4、语法退出0。完整十文件结果、Mac验收步骤与本地开发环境/迁移方案见 [VCSOP-Obsidian手动启动与本地开发评估](../../archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md)。旧1.0.22包不包含此改动，Mac必须重构建。尚未Obsidian实机验收、未commit/发布、未迁移源码或真实数据、未进入D4/D5。
 
 Windows 按真实 scripts.test 参数直接 Node 执行十文件 **133/133、fail0、退出0、101.4秒**，日志 `tmp/vcsop-obsidian-full-test.log`，入口检查 `tmp/vcsop-obsidian-entry-check.log` 退出0。Windows UNC npm CLI 的 CMD 不支持当前目录，此限制不代表项目测试失败；Mac 正常路径仍使用 npm test 复测。本轮证据不替代 Mac 宿主、视觉和 B1 R-A/H 验收。
 
@@ -669,13 +669,13 @@ Windows 按真实 scripts.test 参数直接 Node 执行十文件 **133/133、fai
 
 用户已将开发副本迁至 `D:\github-code\vcsop\VibeCodingSOP`（所选父目录 `D:\github-code\vcsop`），并确认 Obsidian 手动启动实机验收通过。实际工具链为 Node26.15.1、npm11.21.3、Git2.56.1；npm ci退出0、195个开发依赖、npm ls退出0、Vite8.4.4/vsce2.32.0。按lockfile安装，项目根tmp仅用于日志及npm缓存。
 
-初次全量为131/133：迁移源码CRLF与Node26 VM更严格解析共同导致framework-modal测试2项失败。只在测试加载器统一CRLF/LF后剥离import/export，生产模块未改；框架弹窗2项+生命周期4项复测6/6，完整真实 `npm test` **133/133、fail0、退出0、3.59秒**，Vite build退出0，源码33资产退出0。日志本机 `tmp/vcsop-local-env-full-test.log`、`tmp/vcsop-local-env-vite-build.log` 等，详见 [手动启动与本地开发评估](docs/archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md)。
+初次全量为131/133：迁移源码CRLF与Node26 VM更严格解析共同导致framework-modal测试2项失败。只在测试加载器统一CRLF/LF后剥离import/export，生产模块未改；框架弹窗2项+生命周期4项复测6/6，完整真实 `npm test` **133/133、fail0、退出0、3.59秒**，Vite build退出0，源码33资产退出0。日志本机 `tmp/vcsop-local-env-full-test.log`、`tmp/vcsop-local-env-vite-build.log` 等，详见 [手动启动与本地开发评估](../../archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md)。
 
 服务`/api/config`、localhost及局域网 `http://192.168.0.37:5501` 只读检查HTTP200，WORK_DIR为实际本机项目根；未启动第二个服务、未重启用户服务。Git中两项用户todo修改保留，仅新增测试兼容修复，未commit/发布/生成新的插件包。下一步B1清单3.1使用本机项目根todo下的唯一测试树；Mac B1、R-A/H和D4/D5门槛不变。
 
 ## 25. 2026-12-23 10:51：终极架构与开发顺序（1.0，无兼容包袱）
 
-> 本节为讨论稿，用户确认后才进入实施。依据：[规则选择与交付产物诊断](docs/archive/2026-12-pre-1.0/original/VCSOP-Deck规则选择与交付产物诊断.md) 第 8 节（8.1 统一选择、8.2 角色可见性、8.3 Module 来源、8.4 开发顺序、8.5 交付包、8.6 备份/日志、8.7 终极目录、8.8 决策清单）。第 17 节的“B1 → Mac → D4 → D5”顺序由本节取代；R-A/H 验收内容保留，执行时机调整到 P4/P5。
+> 本节为讨论稿，用户确认后才进入实施。依据：[规则选择与交付产物诊断](../../archive/2026-12-pre-1.0/original/VCSOP-Deck规则选择与交付产物诊断.md) 第 8 节（8.1 统一选择、8.2 角色可见性、8.3 Module 来源、8.4 开发顺序、8.5 交付包、8.6 备份/日志、8.7 终极目录、8.8 决策清单）。第 17 节的“B1 → Mac → D4 → D5”顺序由本节取代；R-A/H 验收内容保留，执行时机调整到 P4/P5。
 
 ### 25.1 前提
 

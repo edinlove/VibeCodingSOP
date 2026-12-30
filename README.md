@@ -66,6 +66,8 @@ npm run serve:dist:watch
 
 - [维护与交接入口](docs/MAINTENANCE.md)：工具链、命令、隔离、故障恢复、版本与下一步。
 
+- [文档导航](docs/README.md)：按用途查找架构、参考资料、实施记录、示例与暂缓/待决策方案。
+
 - [架构](docs/ARCHITECTURE.md)、[数据契约](docs/DATA-CONTRACTS.md)、[配置矩阵](docs/CONFIG-MATRIX.md)。
 
 - [现行规则 AGENTS](AGENTS.md) 与 [历史索引](docs/HISTORY.md)；旧原文全部可逐字追溯。

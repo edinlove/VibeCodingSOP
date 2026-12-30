@@ -85,7 +85,7 @@ T4 新增根级 `.gitignore` 规则 `/.manus/mcp-results/` 与 `/.mcp-results/`�
 
 - [逐字历史原文与迁移清单](docs/HISTORY.md)：P-D0 前的 README/EN/Config/MetadataLogic/Design/Changelog/归档计划原文。
 - [文档维护与归档计划](docs/superpowers/plans/2026-12-29-archive-cleanup-plan.md)：P-DA/P-DB、T0/T1、T3/T4按各自范围完成；T2 2026-12-30 全量 478/478 通过，按授权永久删除 202/202 项。T5 工具/许可验证、源对象类型 Bug 修复及本轮36份历史文档可逆归档已完成；其他开发路线全部暂缓，见[维护入口](docs/MAINTENANCE.md)。
-- [剩余开发计划（历史归档）](docs/archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)、[当前状态路线（历史归档）](docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) 与 [三项需求方案](VCSOP-三项需求方案（待决策，未实施）.md)：旧路线只作追溯；待决策方案仍保留原处，不凭文件名或旧勾选推断实施状态。
+- [剩余开发计划（历史归档）](docs/archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)、[当前状态路线（历史归档）](docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) 与 [三项需求方案](./docs/plans/decisions/VCSOP-三项需求方案（待决策，未实施）.md)：旧路线只作追溯；待决策方案仍保留原处，不凭文件名或旧勾选推断实施状态。
 - [长 c 与 Slide 深入评估](docs/superpowers/plans/2026-12-29-deckscript-length-slide-fit-solution.md)：长 c 策略、Slide 暂缓范围保留，未做自动注入日期天气。
 
 ## 待决策

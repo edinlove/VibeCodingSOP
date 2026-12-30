@@ -1,9 +1,9 @@
 # VCSOP Builder / Deck 输出设计方案（V3：内容框架与 LLM 指令块）
 
 日期：2026-12-19 01:30。状态：**设计提案（未实现代码）**。
-V1、V2 见 [V1](docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案.md)、[V2](docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md)；**V3 以本文为准**（V2 的 brief/narrative/readingMode/slideBudget/vcsop-deck 块方案被你否定，见第 3 节）。
+V1、V2 见 [V1](../archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案.md)、[V2](../archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md)；**V3 以本文为准**（V2 的 brief/narrative/readingMode/slideBudget/vcsop-deck 块方案被你否定，见第 3 节）。
 
-> **2026-12-19 03:03 更新**：Q0=F1、Q1=1C、Q2=2C-3、Q3=3C-S+P1、Q4=W1、Q7=7W1、Q8=8B、C1/F1 已确认；**A1 框架实例化为思维导图、B1 模板用途、G2 未选节点禁止生成** 已确认。Q5/Q6 的最终设计、框架交互和三阶段实施范围以 [VCSOP-Deck三阶段内容框架开发计划](./VCSOP-Deck三阶段内容框架开发计划.md) 为准；本文“Library 默认全选”“固定全局 LLM 指令块”和“框架作为 Deck 规则”的提案均已废止。
+> **2026-12-19 03:03 更新**：Q0=F1、Q1=1C、Q2=2C-3、Q3=3C-S+P1、Q4=W1、Q7=7W1、Q8=8B、C1/F1 已确认；**A1 框架实例化为思维导图、B1 模板用途、G2 未选节点禁止生成** 已确认。Q5/Q6 的最终设计、框架交互和三阶段实施范围以 [VCSOP-Deck三阶段内容框架开发计划](../plans/deferred/VCSOP-Deck三阶段内容框架开发计划.md) 为准；本文“Library 默认全选”“固定全局 LLM 指令块”和“框架作为 Deck 规则”的提案均已废止。
 
 ## 0. 你的回复整理与我的更正
 
@@ -368,7 +368,7 @@ var sortedChildren = node.children.slice().sort(function(a, b) {
 **Q5 规则范围（已由三阶段计划修订）**：
 - Library 模板默认**不选**；框架模板默认**不选**；两者均可多选、可排序。
 - 不提供默认全选或批量加入 Deck；用户仍可逐项明确选择多个规则。
-- 主 LLM 指令必须来自 Library 中一份明确标记的模板；具体字段与交互见 [三阶段开发计划 §5](./VCSOP-Deck三阶段内容框架开发计划.md#5-library-模板主-llm-指令与补充规则)。
+- 主 LLM 指令必须来自 Library 中一份明确标记的模板；具体字段与交互见 [三阶段开发计划 §5](../plans/deferred/VCSOP-Deck三阶段内容框架开发计划.md#5-library-模板主-llm-指令与补充规则)。
 
 **Q7 知识库（已确认 7W1）**：
 - 7W1：**文件清单**（路径/大小）+ 提示“请把文件内容一并上传给 LLM”；不把本地文件内容写进输出（体积小、安全）；
@@ -399,7 +399,7 @@ var sortedChildren = node.children.slice().sort(function(a, b) {
 | **Q7** 知识库 | 7W1：清单+提示上传 | **已确认 7W1** |
 | **Q8** 文件 | 8B：1 个 Deck 按钮 → md+json 一对 | **已确认 8B** |
 
-**已确认组合**：`F1 1C 2C-3 3C-S+P1 W1 7W1 8B`；剩余实现前确认项见 [三阶段开发计划 §8](./VCSOP-Deck三阶段内容框架开发计划.md#8-待最终确认的设计契约)。
+**已确认组合**：`F1 1C 2C-3 3C-S+P1 W1 7W1 8B`；剩余实现前确认项见 [三阶段开发计划 §8](../plans/deferred/VCSOP-Deck三阶段内容框架开发计划.md#8-待最终确认的设计契约)。
 
 ## 12. 验证清单（实现后；Mac 验证前不宣称通过）
 
@@ -426,7 +426,7 @@ var sortedChildren = node.children.slice().sort(function(a, b) {
 
 ## 14. 参考
 
-- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](docs/archive/2026-12-pre-1.0/original/VCSOP-Deck分层集成方案.md)（L2/L3、P0–P5）。
-- [VCSOP Deck 框架模板说明](./VCSOP-Deck框架模板说明.md)（4 套框架；本阶段只作“规则层”，不作章节）。
+- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](../archive/2026-12-pre-1.0/original/VCSOP-Deck分层集成方案.md)（L2/L3、P0–P5）。
+- [VCSOP Deck 框架模板说明](../reference/VCSOP-Deck框架模板说明.md)（4 套框架；本阶段只作“规则层”，不作章节）。
 - `src/pages/prompt-optimization/builder.js`、`metadata.js`（dfsSort）、`template.js`、`workspace.js`；`src/pages/main/tree.js`（getLevel/getLevelOrder）、`panel.js`（biLevel/biLevelOrder）。
-- [VCSOP-D3其余页面模块化验证](docs/archive/2026-12-pre-1.0/original/VCSOP-D3其余页面模块化验证.md)（D3 已通过）。
+- [VCSOP-D3其余页面模块化验证](../archive/2026-12-pre-1.0/original/VCSOP-D3其余页面模块化验证.md)（D3 已通过）。

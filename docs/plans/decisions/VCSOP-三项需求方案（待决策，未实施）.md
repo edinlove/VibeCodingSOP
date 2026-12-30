@@ -369,7 +369,7 @@ CDP（`tmp/b3-cdp.js`，14797 dist + `tmp/b3-work` 伪数据，0 页面错误）
 | V-3 跨服务重启 | 完成 | 批次元数据落盘 `tasks.json.batches`（最近 50 个，`reportWritten` 防重复）；任务带 `batch`；`_maybeFinishBatch` 统一收尾（`_settled` / `_queryOnce` 终态 / `_fail` / `check` / `cancel` / `_recover`）；标准版 submitted/polling 视为未结束，闲时版 submitted 为终点；轮询超时按 `submittedAt` 绝对计算；全部缓存命中的批次也写报告 | voice2md.test.js V-3（新实例加载即补写、只写一次） |
 | L-5 vault 默认目录三端一致 | 完成 | `resolveVault` / `/api/plab/status` 增加 `defaultDir`；网页设置“开发期默认位置；恢复默认写回 …”；Obsidian 卡片新增“恢复默认”（浏览… / 保存 / 恢复默认）；VS Code `md2mind.plabVaultDir` 描述写清留空、`~`、`%环境变量%`、项目外；侧边栏提示同步 | plab.test.js 2 项 |
 | L-3 旧 `D:\github-code\qflab` | 只读核对完成，未删除 | qf-vault 991 个文件与现 vault 逐文件 md5 一致（零缺失、零差异）；scripts/*.py 已由 hosts/plab/{audit,dir-index,collection,preview-data,site-config}.js 替代；assets → `plab/` 站点模板。**删除需用户明确确认**（含旧 .git 约 300 MB） | — |
-| Q-4 过时文档 | 完成 | README 顶部“当前进度（2026-12-27）”；README 第 69/70 行历史条目加“验收并入 Q-1”；[《VCSOP-当前状态与后续开发路线.md》历史原文](./docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md)顶部 4 行过时说明（原文保留） | — |
+| Q-4 过时文档 | 完成 | README 顶部“当前进度（2026-12-27）”；README 第 69/70 行历史条目加“验收并入 Q-1”；[《VCSOP-当前状态与后续开发路线.md》历史原文](../../archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md)顶部 4 行过时说明（原文保留） | — |
 
 **取消（用户 2026-12-27 12:31 决策）**：C-1 PPTX 导出、C-2 多模板对比、C-3 字段修改写回 c、C-6 封面选图、C-7 Marp/Slidev 等渲染器；D-3 余额/用量/费用估算/日志脱敏；E-1 拆分 index.html。仍保留：C-4 按字段编辑、C-5 SlideLibrary 分组/标签、D-1/D-2/D-4、Q-1 三宿主 + Mac 总验收、Q-2 提交/发布、Q-3 根目录文档整理（等指令）。
 

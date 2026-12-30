@@ -2,7 +2,7 @@
 
 > 适用版本：1.0（2026-12-24 文件系统/服务分离与第二轮框架管理之后）。本文是**框架（frameworks）与 Library 模板“每个值存在哪个文件、谁覆盖谁、来源徽标怎么判定”的唯一说明文档**。以后改动种子目录、meta.json、framework-config.json、promptTemplateConfig.json 等数据结构，请同步更新本文。
 >
-> 相关文档：[数据目录与框架管理方案（第三轮）](archive/2026-12-pre-1.0/original/VCSOP-数据目录与框架管理方案-第三轮.md)（设计决策与实施记录）；[Deck 框架模板说明](../VCSOP-Deck框架模板说明.md)（框架内容介绍，**路径写法已过时**，以本文为准）；[README](../README.md)（构建、打包、部署）。
+> 相关文档：[数据目录与框架管理方案（第三轮）](archive/2026-12-pre-1.0/original/VCSOP-数据目录与框架管理方案-第三轮.md)（设计决策与实施记录）；[Deck 框架模板说明](./reference/VCSOP-Deck框架模板说明.md)（框架内容介绍，**路径写法已过时**，以本文为准）；[README](../README.md)（构建、打包、部署）。
 
 ---
 

@@ -1,6 +1,6 @@
 # 节点元数据业务逻辑分析文档
 
-> **历史分析入口（2026-12-29 文档维护）：** 下文保留修改前原文，不逐段删除。现行节点保存、正文/journal/挂载分界与数据契约见 [DATA-CONTRACTS.md](docs/DATA-CONTRACTS.md) 和 [ARCHITECTURE.md](docs/ARCHITECTURE.md)；修改前逐字副本见 [README-MetadataLogic-original.md](docs/history/README-MetadataLogic-original.md)。旧行号、旧 Mac file:// 链接和旧缺陷结论不作现行契约。
+> **历史分析入口（2026-12-29 文档维护）：** 下文保留修改前原文，不逐段删除。现行节点保存、正文/journal/挂载分界与数据契约见 [DATA-CONTRACTS.md](../DATA-CONTRACTS.md) 和 [ARCHITECTURE.md](../ARCHITECTURE.md)；修改前逐字副本见 [README-MetadataLogic-original.md](../history/README-MetadataLogic-original.md)。旧行号、旧 Mac file:// 链接和旧缺陷结论不作现行契约。
 
 原始问题：
 

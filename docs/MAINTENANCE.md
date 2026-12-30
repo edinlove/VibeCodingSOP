@@ -112,14 +112,14 @@
 
 | 原顺序 | 暂缓事项 | 当前状态与边界 | 对应计划 |
 | --- | --- | --- | --- |
-| #4 | V-2v 真实签名链接验收 | 待验收/未证实；原文未标优先级等级。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)；[DeckScript HTML 单文件方案/实施记录](../VCSOP-DeckScript产物格式（HTML单文件）方案与实施记录.md) |
+| #4 | V-2v 真实签名链接验收 | 待验收/未证实；原文未标优先级等级。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)；[DeckScript HTML 单文件方案/实施记录](./implementation-records/VCSOP-DeckScript产物格式（HTML单文件）方案与实施记录.md) |
 | #5 | Q-1a Windows 网页端总验收 | 历史计划待验收；原文未标等级；不得用本轮自动回归替代。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)、[当前状态与后续路线](archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) |
 | #6 | Q-2 提交/版本/CHANGELOG/tag 准备 | 暂缓；原文未标等级。当前无提交、改版本或 tag 授权。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)、[审查总览与整改清单](archive/2026-12-pre-1.0/original/VCSOP-审查总览与整改清单.md) |
 | #7 | Q-1b Obsidian、Q-1c VS Code 实机验收 | 待实机证据；保持 Q-2 之后，且先 Obsidian 再 VS Code；原文未标等级。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md) |
 | #8 | Q-1d Mac 总验收 | 待用户实机验证；Windows 自动测试不代表 Mac 通过；原文未标等级。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)、[当前状态与后续路线](archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) |
 | #9 | 发布 | 暂缓；渠道待定且无发布/推送授权；原文未标等级。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md) |
 | #10 | Q-3 根 Markdown 整理 | 暂缓；与已完成的 P-D0/P-DA/P-DB 文档维护是否重叠待核，避免重复整理；原文未标等级。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)、[当前状态与后续路线](archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) |
-| #11（可选） | D-Ollama、本地模型与新增 model type | Ollama 仍是 `available:false` 灰卡、功能待开发；可选、无日期；原文未标等级。类型登记不等于支持实现。 | [API 重设计方案](../VCSOP-大模型API重设计方案（待决策，未实施）.md)、[生成记录与模型选择方案](../VCSOP-DeckScript生成记录与模型选择方案与实施记录.md) |
+| #11（可选） | D-Ollama、本地模型与新增 model type | Ollama 仍是 `available:false` 灰卡、功能待开发；可选、无日期；原文未标等级。类型登记不等于支持实现。 | [API 重设计方案](./implementation-records/VCSOP-大模型API重设计方案（待决策，未实施）.md)、[生成记录与模型选择方案](./implementation-records/VCSOP-DeckScript生成记录与模型选择方案与实施记录.md) |
 
 以上 `#4–#11` 是历史执行顺序，不代表新的优先级评估。三宿主/网页及 Mac 手动验收具体缺口见对应 Q 项与下方 D6；不重复计数。
 
@@ -127,13 +127,13 @@
 
 | 原阶段/顺序 | 暂缓事项 | 当前状态与前置条件 | 对应计划 |
 | --- | --- | --- | --- |
-| B-1 | 方案纳入 1.0 的范围映射与采纳决定 | 待核：较晚路线宽泛称 A/B 剩余工作已完成，未逐项映射；先核对，不重复实施。历史建议纳入 1.0 不是当前批准。 | [三阶段内容框架计划](../VCSOP-Deck三阶段内容框架开发计划.md)、[当前状态与后续路线](archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) |
-| B-2（可选） | B 阶段可选项 | B-1 范围确认后再决定；原建议为 1.0 后/若时间允许，原文未标优先级等级。 | [三阶段内容框架计划](../VCSOP-Deck三阶段内容框架开发计划.md) |
+| B-1 | 方案纳入 1.0 的范围映射与采纳决定 | 待核：较晚路线宽泛称 A/B 剩余工作已完成，未逐项映射；先核对，不重复实施。历史建议纳入 1.0 不是当前批准。 | [三阶段内容框架计划](./plans/deferred/VCSOP-Deck三阶段内容框架开发计划.md)、[当前状态与后续路线](archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md) |
+| B-2（可选） | B 阶段可选项 | B-1 范围确认后再决定；原建议为 1.0 后/若时间允许，原文未标优先级等级。 | [三阶段内容框架计划](./plans/deferred/VCSOP-Deck三阶段内容框架开发计划.md) |
 | B-3 | 应用内 LLM | 原文明确不纳入 1.0；后续另行立项，原文未标等级。 | [阶段 B 汇报脚本方案](archive/2026-12-pre-1.0/original/VCSOP-Deck阶段B汇报脚本方案.md) |
-| B→C | schema / file contract 对齐 | 已发现契约不一致，待对齐；先于依赖该契约的 C 阶段交付，不扩展为本轮代码任务。 | [三阶段内容框架计划](../VCSOP-Deck三阶段内容框架开发计划.md)、[阶段 C-Slide 交付设计](../VCSOP-Deck阶段C-Slide演示交付设计方案.md) |
-| C-1 | 代码功能跨网页、Obsidian、VS Code 实机验收 | 代码有实施记录；三宿主实机验收状态不明，不将代码实施等同验收通过。 | [阶段 C-Slide 交付设计](../VCSOP-Deck阶段C-Slide演示交付设计方案.md) |
-| C-2（后续） | PPTX、多模板、封面选图、字段写回 c | C-1 验收及契约边界确认后再评估；原文未标等级。 | [阶段 C-Slide 交付设计](../VCSOP-Deck阶段C-Slide演示交付设计方案.md) |
-| C-3（后续） | Marp/Slidev 等渲染扩展 | 另行决策技术路线与范围；原文未标等级。 | [阶段 C-Slide 交付设计](../VCSOP-Deck阶段C-Slide演示交付设计方案.md) |
+| B→C | schema / file contract 对齐 | 已发现契约不一致，待对齐；先于依赖该契约的 C 阶段交付，不扩展为本轮代码任务。 | [三阶段内容框架计划](./plans/deferred/VCSOP-Deck三阶段内容框架开发计划.md)、[阶段 C-Slide 交付设计](./plans/deferred/VCSOP-Deck阶段C-Slide演示交付设计方案.md) |
+| C-1 | 代码功能跨网页、Obsidian、VS Code 实机验收 | 代码有实施记录；三宿主实机验收状态不明，不将代码实施等同验收通过。 | [阶段 C-Slide 交付设计](./plans/deferred/VCSOP-Deck阶段C-Slide演示交付设计方案.md) |
+| C-2（后续） | PPTX、多模板、封面选图、字段写回 c | C-1 验收及契约边界确认后再评估；原文未标等级。 | [阶段 C-Slide 交付设计](./plans/deferred/VCSOP-Deck阶段C-Slide演示交付设计方案.md) |
+| C-3（后续） | Marp/Slidev 等渲染扩展 | 另行决策技术路线与范围；原文未标等级。 | [阶段 C-Slide 交付设计](./plans/deferred/VCSOP-Deck阶段C-Slide演示交付设计方案.md) |
 
 ### C. 长 c 与 Slide（保留原数字顺序）
 
@@ -154,18 +154,18 @@
 | #6 | C6 合并/发布准备 | 历史待核；旧计划依赖 C1–C4 复测通过。当前禁止未授权提交、发布、推送。 | [任务明细](archive/2026-12-pre-1.0/original/VCSOP-开发计划-任务明细.md)、[审查总览与整改清单](archive/2026-12-pre-1.0/original/VCSOP-审查总览与整改清单.md)、[C2–C4 用户配合清单](archive/2026-12-pre-1.0/original/VCSOP-C2到C4用户配合清单.md) |
 | #7，批次 1：D1→D2 | 运行/浏览器功能验收 | 历史待验收；核实已有证据和范围后再执行；与 Q 总验收不重复计数。 | [D1/D2 模块化验证](archive/2026-12-pre-1.0/original/VCSOP-D1D2主页面模块化验证.md) |
 | #7，批次 2：D3→D4→D5 | 第二批模块化路线 | 仅在批次 1 通过后；旧状态待核。 | [任务明细](archive/2026-12-pre-1.0/original/VCSOP-开发计划-任务明细.md)、[审查总览与整改清单](archive/2026-12-pre-1.0/original/VCSOP-审查总览与整改清单.md) |
-| P1→P4 | DeckScript 面向对象内容脚本方案 | 原方案推荐顺序保留；方案未实施的旧记录需先核需求是否仍有效，不自动立项。 | [面向对象内容脚本设计方案](../VCSOP-DeckScript面向对象内容脚本设计方案.md) |
+| P1→P4 | DeckScript 面向对象内容脚本方案 | 原方案推荐顺序保留；方案未实施的旧记录需先核需求是否仍有效，不自动立项。 | [面向对象内容脚本设计方案](./plans/deferred/VCSOP-DeckScript面向对象内容脚本设计方案.md) |
 | 原 P-DB / D6 | 冷启动最终交接与实机/交互验收 | 文档交接主体完成不关闭 D6；浏览器 UI/CDP、真实 mock 交互、双端安装/重载、Mac 实机仍无本轮通过证据。 | [D6 交接验收计划](superpowers/plans/2026-12-29-archive-cleanup-plan.md)、[维护入口](MAINTENANCE.md) |
 
 ### E. 决策与维护待办
 
 | 事项 | 当前状态 | 对应计划/入口 |
 | --- | --- | --- |
-| 其他模型类型支持 | 无原优先级/日期；仅在出现实际需求后决策，不与 Ollama 灰卡重复立项。 | [API 重设计方案](../VCSOP-大模型API重设计方案（待决策，未实施）.md)、[生成记录与模型选择方案](../VCSOP-DeckScript生成记录与模型选择方案与实施记录.md) |
+| 其他模型类型支持 | 无原优先级/日期；仅在出现实际需求后决策，不与 Ollama 灰卡重复立项。 | [API 重设计方案](./implementation-records/VCSOP-大模型API重设计方案（待决策，未实施）.md)、[生成记录与模型选择方案](./implementation-records/VCSOP-DeckScript生成记录与模型选择方案与实施记录.md) |
 | `package-lock.json` 版本元数据 | 待用户决策；未经授权不升级依赖、不改锁文件掩盖差异。 | [维护入口配置与版本](MAINTENANCE.md) |
 | Mac 与三宿主真实手动验收 | 按历史 Q 顺序处理；本轮自动测试、只读包核验、文档交接均不能替代实际安装、交互和用户数据根验收。 | [剩余开发计划](archive/2026-12-pre-1.0/original/VCSOP-剩余开发计划整理（2026-12-27）.md)、[D6 交接验收计划](superpowers/plans/2026-12-29-archive-cleanup-plan.md) |
 
-**不重新列为待办：**Legacy roadmap 第 14/15 批、Deck Studio 阶段 A、API 页面 Q1–Q10 与账户灰卡 UI、三项需求中的 P4/README `?v=`/M2/M3、大模块懒加载 B1/B2/B3 均有完成记录；大模块懒加载 B1/B2/B3 不等于 Deck Studio 阶段 B。B4 TodoList、打印样式、明确取消的 C 系列/D-3，以及预览手风琴 Q11-B、拖拽比例 Q11-D、放大时大模型区 60% Q11-6 均不恢复、不列待办。对应历史方案见[三项需求方案](../VCSOP-三项需求方案（待决策，未实施）.md)。
+**不重新列为待办：**Legacy roadmap 第 14/15 批、Deck Studio 阶段 A、API 页面 Q1–Q10 与账户灰卡 UI、三项需求中的 P4/README `?v=`/M2/M3、大模块懒加载 B1/B2/B3 均有完成记录；大模块懒加载 B1/B2/B3 不等于 Deck Studio 阶段 B。B4 TodoList、打印样式、明确取消的 C 系列/D-3，以及预览手风琴 Q11-B、拖拽比例 Q11-D、放大时大模型区 60% Q11-6 均不恢复、不列待办。对应历史方案见[三项需求方案](./plans/decisions/VCSOP-三项需求方案（待决策，未实施）.md)。
 
 ## 快速开始
 
@@ -244,6 +244,8 @@ P-DB 的 1.0.45 VSIX 结构/模块/哈希与隔离服务核验是历史记录，
 不把写入成功当生成完整；不把 Windows 模拟当 Mac 实机通过；不把测试计划勾选当用户验收成功。本轮尚未实测的界面交互保留现有自动回归证据边界，不伪造浏览器截图。
 
 ## 历史与下一步
+
+当前文档分类导航见[文档导航](README.md)；2026-12-30 根目录 Markdown 结构整理的 16 项迁移映射、链接维护与验证结果见[结构整理执行记录](superpowers/plans/2026-12-30-root-markdown-reorganization-proposal.md)。此分类不改变开发计划状态。
 
 历史索引见 [HISTORY.md](HISTORY.md)。P-DA/P-DB、T0/T1及T3/T4均按各自授权完成；T2 当前全量 **478/478、42文件、退出码0**，原202项候选均经哈希核验并按授权永久删除（147,222文件、8,509,354,868 B）。此前唯一 `EPERM` 项经追加明确授权后单次复核、暂存并删除成功；源路径不存在，外部候选目录为空。T5归档工具审计修复源对象类型Bug；真实清理计划未应用，因为T0冻结计划全 `keep`、0操作、没有现行精确目标。其余所有原定开发计划均暂缓/延期，路线、原顺序、优先级边界及计划链接见上方“暂缓/延期开发路线”。T2/T3/T4证据见[本轮计划记录](superpowers/plans/2026-12-29-archive-cleanup-plan.md)、[T2末项最终报告](../tmp/t2-remainder-authorized-20261230-final.json)、[T3/T4执行汇总](../tmp/t3-t4-execution-20261229.json)及[T4最终验证](../tmp/t4-final-validation-20261229.json)。
 
