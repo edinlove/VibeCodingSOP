@@ -1,0 +1,763 @@
+{
+  "schema": "vcsop-t5-cleanup-archive/1",
+  "task": "T5 经授权的历史文档可逆归档与必要链接维护",
+  "recordedAt": "2026-12-30T01:50:53.979Z",
+  "projectRoot": "D:/github-code/vcsop/VibeCodingSOP",
+  "gitHeadBeforeMove": "3d4431769c239fc8671455a42425fd68370681a3",
+  "sourcePlan": "tmp/t5-cleanup-plan-20261230T0943.json",
+  "dryRunReport": "tmp/t5-cleanup-dryrun-20261230T0943.json",
+  "moveReport": "tmp/t5-cleanup-execution-20261230T0943.json",
+  "moveJournal": "tmp/t5-cleanup-execution-20261230T0943-journal.json",
+  "correctedVerification": "tmp/t5-cleanup-corrected-verification-20261230T0943.json",
+  "supersededVerification": {
+    "path": "tmp/t5-cleanup-content-verification-20261230T0943.json",
+    "status": "superseded-invalid-hash-domain-comparison",
+    "note": "初次核验误将工具 sha256-content-tree-v2 与逐文件字节 SHA256 直接比较；不是内容错误。以 correctedVerification 为准。"
+  },
+  "archiveRoot": "docs/archive/2026-12-pre-1.0/original/",
+  "externalBackupRoot": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/",
+  "movedCount": 36,
+  "totalOriginalBytes": 823228,
+  "permanentDeletions": 0,
+  "reversibleMoves": true,
+  "entries": [
+    {
+      "sourcePath": "VCSOP-A阶段验证清单.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-A阶段验证清单.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-A阶段验证清单.md",
+      "sourceBytes": 15937,
+      "archiveBytesAfterLinkRepair": 15937,
+      "sourceSha256": "330E7B58DB4B06CE235DA75C7CB9385A1F0751CD102605965AB744CF08485490",
+      "externalBackupSha256": "330E7B58DB4B06CE235DA75C7CB9385A1F0751CD102605965AB744CF08485490",
+      "archiveSha256AfterLinkRepair": "330E7B58DB4B06CE235DA75C7CB9385A1F0751CD102605965AB744CF08485490",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-B6实现笔记.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-B6实现笔记.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-B6实现笔记.md",
+      "sourceBytes": 8559,
+      "archiveBytesAfterLinkRepair": 8559,
+      "sourceSha256": "99DC1267D8209D8AF041CC8A771838A8D15E3C2E8515E2A3F4514E92E7C42B0B",
+      "externalBackupSha256": "99DC1267D8209D8AF041CC8A771838A8D15E3C2E8515E2A3F4514E92E7C42B0B",
+      "archiveSha256AfterLinkRepair": "99DC1267D8209D8AF041CC8A771838A8D15E3C2E8515E2A3F4514E92E7C42B0B",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-B阶段实现笔记.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-B阶段实现笔记.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-B阶段实现笔记.md",
+      "sourceBytes": 11233,
+      "archiveBytesAfterLinkRepair": 11243,
+      "sourceSha256": "7BAC0A8F873EDF538C7A5DA4AB33AE75673E0E12272C6A367957D7CFB494B00F",
+      "externalBackupSha256": "7BAC0A8F873EDF538C7A5DA4AB33AE75673E0E12272C6A367957D7CFB494B00F",
+      "archiveSha256AfterLinkRepair": "C6681063DB0D0624328EF5CFC23D48BC76F9C02AAA22113A02E86DCDB91F2120",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./VCSOP-数据迁移方案.md",
+          "to": "../../../../VCSOP-数据迁移方案.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-B阶段自动测试修复记录.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-B阶段自动测试修复记录.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-B阶段自动测试修复记录.md",
+      "sourceBytes": 5119,
+      "archiveBytesAfterLinkRepair": 5119,
+      "sourceSha256": "C5C065E61410AA2A27F399B6713C9649A9A32BBCB7788DCC24547ED526245966",
+      "externalBackupSha256": "C5C065E61410AA2A27F399B6713C9649A9A32BBCB7788DCC24547ED526245966",
+      "archiveSha256AfterLinkRepair": "C5C065E61410AA2A27F399B6713C9649A9A32BBCB7788DCC24547ED526245966",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-B阶段验证清单.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-B阶段验证清单.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-B阶段验证清单.md",
+      "sourceBytes": 30870,
+      "archiveBytesAfterLinkRepair": 30870,
+      "sourceSha256": "9488506392E47DC85510CA297F7788FDE02647D21A5A8055BDF66B72AD9A151D",
+      "externalBackupSha256": "9488506392E47DC85510CA297F7788FDE02647D21A5A8055BDF66B72AD9A151D",
+      "archiveSha256AfterLinkRepair": "9488506392E47DC85510CA297F7788FDE02647D21A5A8055BDF66B72AD9A151D",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-C1格式v2执行计划.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-C1格式v2执行计划.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-C1格式v2执行计划.md",
+      "sourceBytes": 13833,
+      "archiveBytesAfterLinkRepair": 13833,
+      "sourceSha256": "E581A876F0441B0F6E34DD99DDDB627168AEC158426DC7B769CB25E7E01057BD",
+      "externalBackupSha256": "E581A876F0441B0F6E34DD99DDDB627168AEC158426DC7B769CB25E7E01057BD",
+      "archiveSha256AfterLinkRepair": "E581A876F0441B0F6E34DD99DDDB627168AEC158426DC7B769CB25E7E01057BD",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-C1格式v2验证清单.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-C1格式v2验证清单.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-C1格式v2验证清单.md",
+      "sourceBytes": 18982,
+      "archiveBytesAfterLinkRepair": 18992,
+      "sourceSha256": "BDD68F07E52163117691980C85FA2DE5E0006C0895FB07410EFB53418EC1EF43",
+      "externalBackupSha256": "BDD68F07E52163117691980C85FA2DE5E0006C0895FB07410EFB53418EC1EF43",
+      "archiveSha256AfterLinkRepair": "CB4BD8DC072AD00E99A63100CDA834EF3414F1A69663571041028C4E8695535A",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./README.md",
+          "to": "../../../../README.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-C2到C4用户配合清单.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-C2到C4用户配合清单.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-C2到C4用户配合清单.md",
+      "sourceBytes": 17924,
+      "archiveBytesAfterLinkRepair": 17934,
+      "sourceSha256": "61090AF32881F5DE5469E2884791595611E412F4FED04E3339E2C385FE1D1C04",
+      "externalBackupSha256": "61090AF32881F5DE5469E2884791595611E412F4FED04E3339E2C385FE1D1C04",
+      "archiveSha256AfterLinkRepair": "6CAE2FDCAA1FFE519C6889803F1B72357B3283611ADE768AA6A067C6CA671A9F",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./README.md",
+          "to": "../../../../README.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-D1D2主页面模块化验证.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-D1D2主页面模块化验证.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-D1D2主页面模块化验证.md",
+      "sourceBytes": 35132,
+      "archiveBytesAfterLinkRepair": 35132,
+      "sourceSha256": "A73E2AF31BA583FF9B0D47EF28B86A98C1F026E68FD54CE50DFCC7719C6877D0",
+      "externalBackupSha256": "A73E2AF31BA583FF9B0D47EF28B86A98C1F026E68FD54CE50DFCC7719C6877D0",
+      "archiveSha256AfterLinkRepair": "A73E2AF31BA583FF9B0D47EF28B86A98C1F026E68FD54CE50DFCC7719C6877D0",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Deck内容框架验证.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Deck内容框架验证.md",
+      "sourceBytes": 57489,
+      "archiveBytesAfterLinkRepair": 57449,
+      "sourceSha256": "754BC02A50C90D1660611A0C314177C0C2FD3F9C33DE0FC9FF44FE128B50B55E",
+      "externalBackupSha256": "754BC02A50C90D1660611A0C314177C0C2FD3F9C33DE0FC9FF44FE128B50B55E",
+      "archiveSha256AfterLinkRepair": "D249FC40A685313CF7B2AA5A53D18620D51D509CBDDAFCA4218F0889877AC553",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md",
+          "to": "VCSOP-当前状态与后续开发路线.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-Deck分层集成方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Deck分层集成方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Deck分层集成方案.md",
+      "sourceBytes": 56472,
+      "archiveBytesAfterLinkRepair": 56512,
+      "sourceSha256": "2F0E688D398A30A75B469658879A5C2420E2BDBED5E85304965D66E4ADAECF71",
+      "externalBackupSha256": "2F0E688D398A30A75B469658879A5C2420E2BDBED5E85304965D66E4ADAECF71",
+      "archiveSha256AfterLinkRepair": "03B49736FEEBF3624FF9CA35F242E79FD27A35C6A75079AAAF629D96E8160890",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./VCSOP-Deck三阶段内容框架开发计划.md",
+          "to": "../../../../VCSOP-Deck三阶段内容框架开发计划.md",
+          "count": 2
+        },
+        {
+          "from": "./VCSOP-Deck框架模板说明.md",
+          "to": "../../../../VCSOP-Deck框架模板说明.md",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-Deck规则选择与交付产物诊断.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Deck规则选择与交付产物诊断.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Deck规则选择与交付产物诊断.md",
+      "sourceBytes": 83713,
+      "archiveBytesAfterLinkRepair": 83713,
+      "sourceSha256": "C3928E1604806C8449250823C3E7E5FCBC0D48870BA3657A2BD2953002572B43",
+      "externalBackupSha256": "C3928E1604806C8449250823C3E7E5FCBC0D48870BA3657A2BD2953002572B43",
+      "archiveSha256AfterLinkRepair": "C3928E1604806C8449250823C3E7E5FCBC0D48870BA3657A2BD2953002572B43",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Deck阶段B汇报脚本方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Deck阶段B汇报脚本方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Deck阶段B汇报脚本方案.md",
+      "sourceBytes": 19902,
+      "archiveBytesAfterLinkRepair": 19902,
+      "sourceSha256": "891B60EE3CA1E7ABCCC523A75FD6AF88A232C70427E50F29E89C02AFD1089F78",
+      "externalBackupSha256": "891B60EE3CA1E7ABCCC523A75FD6AF88A232C70427E50F29E89C02AFD1089F78",
+      "archiveSha256AfterLinkRepair": "891B60EE3CA1E7ABCCC523A75FD6AF88A232C70427E50F29E89C02AFD1089F78",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-D阶段前置检查清单.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-D阶段前置检查清单.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-D阶段前置检查清单.md",
+      "sourceBytes": 11466,
+      "archiveBytesAfterLinkRepair": 11466,
+      "sourceSha256": "E59A55764040AE8412E879A4DC87C6E51673426B2776C9FFCFF5D03E2742AB37",
+      "externalBackupSha256": "E59A55764040AE8412E879A4DC87C6E51673426B2776C9FFCFF5D03E2742AB37",
+      "archiveSha256AfterLinkRepair": "E59A55764040AE8412E879A4DC87C6E51673426B2776C9FFCFF5D03E2742AB37",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Obsidian手动启动与本地开发评估.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Obsidian手动启动与本地开发评估.md",
+      "sourceBytes": 15402,
+      "archiveBytesAfterLinkRepair": 15362,
+      "sourceSha256": "2B6FEF893190E4D286977BD297178931637F7F4998D6AD2869A7BFA26E9BC8AA",
+      "externalBackupSha256": "2B6FEF893190E4D286977BD297178931637F7F4998D6AD2869A7BFA26E9BC8AA",
+      "archiveSha256AfterLinkRepair": "30A46C89FDFF960891CC0B23F7BC7842B99B1C45230DB1EB59F286A24CE00163",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md",
+          "to": "VCSOP-当前状态与后续开发路线.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-Obsidian服务控制方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Obsidian服务控制方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Obsidian服务控制方案.md",
+      "sourceBytes": 22378,
+      "archiveBytesAfterLinkRepair": 22378,
+      "sourceSha256": "C95B036B89DE61D4E2BD2D25B7A43BAABFC4A37554FE92EAA7E6FCA7AD8AD2FF",
+      "externalBackupSha256": "C95B036B89DE61D4E2BD2D25B7A43BAABFC4A37554FE92EAA7E6FCA7AD8AD2FF",
+      "archiveSha256AfterLinkRepair": "C95B036B89DE61D4E2BD2D25B7A43BAABFC4A37554FE92EAA7E6FCA7AD8AD2FF",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Optimization布局优化方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Optimization布局优化方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Optimization布局优化方案.md",
+      "sourceBytes": 7870,
+      "archiveBytesAfterLinkRepair": 7870,
+      "sourceSha256": "51366D15AF740159EF98083230604A1614166E0A2E275CF7528993DC87515650",
+      "externalBackupSha256": "51366D15AF740159EF98083230604A1614166E0A2E275CF7528993DC87515650",
+      "archiveSha256AfterLinkRepair": "51366D15AF740159EF98083230604A1614166E0A2E275CF7528993DC87515650",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Optimization窄区与生成按钮归类方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Optimization窄区与生成按钮归类方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Optimization窄区与生成按钮归类方案.md",
+      "sourceBytes": 6578,
+      "archiveBytesAfterLinkRepair": 6578,
+      "sourceSha256": "74D97FD2780F1ECBC823A78E0C562B4871C42D4FFB4285A0601CF0A551704668",
+      "externalBackupSha256": "74D97FD2780F1ECBC823A78E0C562B4871C42D4FFB4285A0601CF0A551704668",
+      "archiveSha256AfterLinkRepair": "74D97FD2780F1ECBC823A78E0C562B4871C42D4FFB4285A0601CF0A551704668",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Prompt常用标签同步修复.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Prompt常用标签同步修复.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Prompt常用标签同步修复.md",
+      "sourceBytes": 7330,
+      "archiveBytesAfterLinkRepair": 7330,
+      "sourceSha256": "1EB76ECE2DC29092913DD54D1FE2AAB169AD54FEFC435EAE7AACA41926B1C624",
+      "externalBackupSha256": "1EB76ECE2DC29092913DD54D1FE2AAB169AD54FEFC435EAE7AACA41926B1C624",
+      "archiveSha256AfterLinkRepair": "1EB76ECE2DC29092913DD54D1FE2AAB169AD54FEFC435EAE7AACA41926B1C624",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Prompt库与HistoryLog整改方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Prompt库与HistoryLog整改方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Prompt库与HistoryLog整改方案.md",
+      "sourceBytes": 32382,
+      "archiveBytesAfterLinkRepair": 32306,
+      "sourceSha256": "7B5CA34C23A2822E9AFAA180BA17CF71149EF7D823347A6C8EDB316C6DA373C9",
+      "externalBackupSha256": "7B5CA34C23A2822E9AFAA180BA17CF71149EF7D823347A6C8EDB316C6DA373C9",
+      "archiveSha256AfterLinkRepair": "FD1D52F47FBA93FBC31935F5EDEF1B6B3C89A84FA11566F4C4194919988B5C75",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "docs/archive/2026-12-pre-1.0/original/VCSOP-D3其余页面模块化验证.md",
+          "to": "VCSOP-D3其余页面模块化验证.md",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-Prompt面板交互整改方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Prompt面板交互整改方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Prompt面板交互整改方案.md",
+      "sourceBytes": 10822,
+      "archiveBytesAfterLinkRepair": 10822,
+      "sourceSha256": "198A42D9651A1C1B7F5EECB7F3C7B30A57AECEEF0CE4754D756EA8443EE5234F",
+      "externalBackupSha256": "198A42D9651A1C1B7F5EECB7F3C7B30A57AECEEF0CE4754D756EA8443EE5234F",
+      "archiveSha256AfterLinkRepair": "198A42D9651A1C1B7F5EECB7F3C7B30A57AECEEF0CE4754D756EA8443EE5234F",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Table视图只读与配色整改.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Table视图只读与配色整改.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Table视图只读与配色整改.md",
+      "sourceBytes": 6927,
+      "archiveBytesAfterLinkRepair": 6937,
+      "sourceSha256": "CE806088213C560B3C29D4A0C3EDF6F648CB9CA725FB806412EDB30679ED9D2B",
+      "externalBackupSha256": "CE806088213C560B3C29D4A0C3EDF6F648CB9CA725FB806412EDB30679ED9D2B",
+      "archiveSha256AfterLinkRepair": "84ABB2B826807415792C32EA1F729CCBDD0DACC9BC3371B8C485A4565C6A3A7A",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./README.md",
+          "to": "../../../../README.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-Vite环境搭建步骤.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Vite环境搭建步骤.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Vite环境搭建步骤.md",
+      "sourceBytes": 12368,
+      "archiveBytesAfterLinkRepair": 12368,
+      "sourceSha256": "DBBD1426C26B030ADEDB310BC563C8F352A06DF5CBA8134DF3E7B52AEB8E2125",
+      "externalBackupSha256": "DBBD1426C26B030ADEDB310BC563C8F352A06DF5CBA8134DF3E7B52AEB8E2125",
+      "archiveSha256AfterLinkRepair": "DBBD1426C26B030ADEDB310BC563C8F352A06DF5CBA8134DF3E7B52AEB8E2125",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-Vite首次构建报错处理.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-Vite首次构建报错处理.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-Vite首次构建报错处理.md",
+      "sourceBytes": 16255,
+      "archiveBytesAfterLinkRepair": 16255,
+      "sourceSha256": "D56389D6712B9BBB03739052AD1E03DBB134760A5458A1761375F2F4B6128A10",
+      "externalBackupSha256": "D56389D6712B9BBB03739052AD1E03DBB134760A5458A1761375F2F4B6128A10",
+      "archiveSha256AfterLinkRepair": "D56389D6712B9BBB03739052AD1E03DBB134760A5458A1761375F2F4B6128A10",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-回归测试清单.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-回归测试清单.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-回归测试清单.md",
+      "sourceBytes": 12079,
+      "archiveBytesAfterLinkRepair": 12079,
+      "sourceSha256": "B16C1B59F2711E5E4C54294CC56C6148CCAD60E173C482C0791AA1B90493BCAD",
+      "externalBackupSha256": "B16C1B59F2711E5E4C54294CC56C6148CCAD60E173C482C0791AA1B90493BCAD",
+      "archiveSha256AfterLinkRepair": "B16C1B59F2711E5E4C54294CC56C6148CCAD60E173C482C0791AA1B90493BCAD",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-审查总览与整改清单.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-审查总览与整改清单.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-审查总览与整改清单.md",
+      "sourceBytes": 36694,
+      "archiveBytesAfterLinkRepair": 36634,
+      "sourceSha256": "ADB5E233D5CC53F29528BAA6B1BA1594DCCA9DC0558839EE15030E523BE9A5DC",
+      "externalBackupSha256": "ADB5E233D5CC53F29528BAA6B1BA1594DCCA9DC0558839EE15030E523BE9A5DC",
+      "archiveSha256AfterLinkRepair": "35A4D78FDF12D50E8F106369779BFC27B8936B1AE2F8C40D041282996335DD5B",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md",
+          "to": "VCSOP-风险登记（归档）.md",
+          "count": 2
+        },
+        {
+          "from": "./VCSOP-数据迁移方案.md",
+          "to": "../../../../VCSOP-数据迁移方案.md",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-开发计划-任务明细.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-开发计划-任务明细.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-开发计划-任务明细.md",
+      "sourceBytes": 29920,
+      "archiveBytesAfterLinkRepair": 29890,
+      "sourceSha256": "B60E109BF8C6E3C2EB38C44F729CA657EAAE37BAF53EB4E05D29C0D81AF10DD9",
+      "externalBackupSha256": "B60E109BF8C6E3C2EB38C44F729CA657EAAE37BAF53EB4E05D29C0D81AF10DD9",
+      "archiveSha256AfterLinkRepair": "0BA33700E650612CD0292A48DE61DA28BFE8FE2EA9D52515E9CC2EF33454640D",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md",
+          "to": "VCSOP-风险登记（归档）.md",
+          "count": 1
+        },
+        {
+          "from": "./VCSOP-数据迁移方案.md",
+          "to": "../../../../VCSOP-数据迁移方案.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-数据存储评估与数据库建议.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-数据存储评估与数据库建议.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-数据存储评估与数据库建议.md",
+      "sourceBytes": 9455,
+      "archiveBytesAfterLinkRepair": 9465,
+      "sourceSha256": "0124D2AE0B869ED9F8B9FF06EB2FBE7CB0640E52DD7FA4F22819676439298CC0",
+      "externalBackupSha256": "0124D2AE0B869ED9F8B9FF06EB2FBE7CB0640E52DD7FA4F22819676439298CC0",
+      "archiveSha256AfterLinkRepair": "EF7DAE12106768B69FC22D80ADCE84E3CA1CF8E8ABFF4984E349816FA8BE7364",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./VCSOP-数据迁移方案.md",
+          "to": "../../../../VCSOP-数据迁移方案.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-数据目录与框架管理方案-第三轮.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-数据目录与框架管理方案-第三轮.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-数据目录与框架管理方案-第三轮.md",
+      "sourceBytes": 29042,
+      "archiveBytesAfterLinkRepair": 29042,
+      "sourceSha256": "1F3F3060AA80C3E560CE0F20AC524B67315DB017C497ED1DECCF1E8C672C24E8",
+      "externalBackupSha256": "1F3F3060AA80C3E560CE0F20AC524B67315DB017C497ED1DECCF1E8C672C24E8",
+      "archiveSha256AfterLinkRepair": "1F3F3060AA80C3E560CE0F20AC524B67315DB017C497ED1DECCF1E8C672C24E8",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-数据目录与框架管理方案-第二轮.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-数据目录与框架管理方案-第二轮.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-数据目录与框架管理方案-第二轮.md",
+      "sourceBytes": 12236,
+      "archiveBytesAfterLinkRepair": 12236,
+      "sourceSha256": "AFE82F535579D4BFA9A3A64F71EAE0DF691EC4C158BDE39E203E5DF174668B65",
+      "externalBackupSha256": "AFE82F535579D4BFA9A3A64F71EAE0DF691EC4C158BDE39E203E5DF174668B65",
+      "archiveSha256AfterLinkRepair": "AFE82F535579D4BFA9A3A64F71EAE0DF691EC4C158BDE39E203E5DF174668B65",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-整合Voice2text方案评估.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-整合Voice2text方案评估.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-整合Voice2text方案评估.md",
+      "sourceBytes": 73010,
+      "archiveBytesAfterLinkRepair": 73010,
+      "sourceSha256": "2A4B84072F19E27527A09E9E9767FD44FA82BAC3A4E4561BABFDE0AF2CE49DF6",
+      "externalBackupSha256": "2A4B84072F19E27527A09E9E9767FD44FA82BAC3A4E4561BABFDE0AF2CE49DF6",
+      "archiveSha256AfterLinkRepair": "2A4B84072F19E27527A09E9E9767FD44FA82BAC3A4E4561BABFDE0AF2CE49DF6",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-画布键盘快捷键方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-画布键盘快捷键方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-画布键盘快捷键方案.md",
+      "sourceBytes": 12322,
+      "archiveBytesAfterLinkRepair": 12322,
+      "sourceSha256": "78BC2796DD060A3733AC61F552CB2418088DBB8385618E9859A0F31231EB1045",
+      "externalBackupSha256": "78BC2796DD060A3733AC61F552CB2418088DBB8385618E9859A0F31231EB1045",
+      "archiveSha256AfterLinkRepair": "78BC2796DD060A3733AC61F552CB2418088DBB8385618E9859A0F31231EB1045",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-节点同步问题分析与修复方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-节点同步问题分析与修复方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-节点同步问题分析与修复方案.md",
+      "sourceBytes": 9598,
+      "archiveBytesAfterLinkRepair": 9598,
+      "sourceSha256": "2862BDA27E716A1E46F1195C6D162F5CA75A917982F3A4FE8E9A4E8B7E7D263A",
+      "externalBackupSha256": "2862BDA27E716A1E46F1195C6D162F5CA75A917982F3A4FE8E9A4E8B7E7D263A",
+      "archiveSha256AfterLinkRepair": "2862BDA27E716A1E46F1195C6D162F5CA75A917982F3A4FE8E9A4E8B7E7D263A",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-节点挂载参考文件与思维导图方案.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-节点挂载参考文件与思维导图方案.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-节点挂载参考文件与思维导图方案.md",
+      "sourceBytes": 32666,
+      "archiveBytesAfterLinkRepair": 32666,
+      "sourceSha256": "FFB11CCE18E1BA5A5FDAD37A00BA7CD940C29041AF6A6BDC7417DE5A214B3DF0",
+      "externalBackupSha256": "FFB11CCE18E1BA5A5FDAD37A00BA7CD940C29041AF6A6BDC7417DE5A214B3DF0",
+      "archiveSha256AfterLinkRepair": "FFB11CCE18E1BA5A5FDAD37A00BA7CD940C29041AF6A6BDC7417DE5A214B3DF0",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    },
+    {
+      "sourcePath": "VCSOP-设置与日志整改验证.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-设置与日志整改验证.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-设置与日志整改验证.md",
+      "sourceBytes": 9643,
+      "archiveBytesAfterLinkRepair": 9653,
+      "sourceSha256": "7191CA52098E78C508B6CA1382921744785A8591BBE5E3EDEB5C8769218FCEF3",
+      "externalBackupSha256": "7191CA52098E78C508B6CA1382921744785A8591BBE5E3EDEB5C8769218FCEF3",
+      "archiveSha256AfterLinkRepair": "5E3741769B7A9254CE8D983E77FD8A30A7AA46C49423CE39A493C155A8C844A2",
+      "archiveContentStatus": "necessary-relative-link-updates",
+      "linkChanges": [
+        {
+          "from": "./README.md",
+          "to": "../../../../README.md",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "sourcePath": "VCSOP-页面加载速度排查与优化建议.md",
+      "archivePath": "docs/archive/2026-12-pre-1.0/original/VCSOP-页面加载速度排查与优化建议.md",
+      "externalBackupPath": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/VCSOP-页面加载速度排查与优化建议.md",
+      "sourceBytes": 31620,
+      "archiveBytesAfterLinkRepair": 31620,
+      "sourceSha256": "9200EE21E99DFF6EF9CA25B55E553945DA2166494ADED15808DEE40F20DA480A",
+      "externalBackupSha256": "9200EE21E99DFF6EF9CA25B55E553945DA2166494ADED15808DEE40F20DA480A",
+      "archiveSha256AfterLinkRepair": "9200EE21E99DFF6EF9CA25B55E553945DA2166494ADED15808DEE40F20DA480A",
+      "archiveContentStatus": "byte-identical",
+      "linkChanges": []
+    }
+  ],
+  "linkRepairSummary": {
+    "movedArchivesInternalMarkdownLinks": 20,
+    "currentAndDeferredInboundMarkdownLinks": 27,
+    "currentAndDeferredFiles": [
+      "docs/MAINTENANCE.md",
+      "docs/VCSOP-框架与模板配置来源维护说明.md",
+      "VCSOP-Builder输出与Deck内容框架衔接设计方案-V3.md",
+      "VCSOP-Deck三阶段内容框架开发计划.md",
+      "VCSOP-数据迁移方案.md"
+    ],
+    "archiveCopiesChanged": [
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-B阶段实现笔记.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-C1格式v2验证清单.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-C2到C4用户配合清单.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-Deck分层集成方案.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-Prompt库与HistoryLog整改方案.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-Table视图只读与配色整改.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-审查总览与整改清单.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-开发计划-任务明细.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-数据存储评估与数据库建议.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-设置与日志整改验证.md"
+    ]
+  },
+  "preservedHistoricalReferences": {
+    "t1ArchiveFilesUnchanged": [
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md",
+      "docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md"
+    ],
+    "t1InboundReferencesNotRewritten": [
+      {
+        "file": "docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案-V2.md",
+        "target": "../../../../VCSOP-Deck分层集成方案.md",
+        "suggested": "VCSOP-Deck分层集成方案.md"
+      },
+      {
+        "file": "docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案.md",
+        "target": "../../../../VCSOP-Deck分层集成方案.md",
+        "suggested": "VCSOP-Deck分层集成方案.md"
+      },
+      {
+        "file": "docs/archive/2026-12-pre-1.0/original/VCSOP-Builder输出与Deck内容框架衔接设计方案.md",
+        "target": "../../../../VCSOP-Deck分层集成方案.md",
+        "suggested": "VCSOP-Deck分层集成方案.md"
+      },
+      {
+        "file": "docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md",
+        "target": "../../../../VCSOP-Deck内容框架验证.md",
+        "suggested": "VCSOP-Deck内容框架验证.md"
+      },
+      {
+        "file": "docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md",
+        "target": "../../../../VCSOP-数据存储评估与数据库建议.md",
+        "suggested": "VCSOP-数据存储评估与数据库建议.md"
+      },
+      {
+        "file": "docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md",
+        "target": "../../../../VCSOP-数据存储评估与数据库建议.md",
+        "suggested": "VCSOP-数据存储评估与数据库建议.md"
+      },
+      {
+        "file": "docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md",
+        "target": "../../../../VCSOP-数据存储评估与数据库建议.md",
+        "suggested": "VCSOP-数据存储评估与数据库建议.md"
+      },
+      {
+        "file": "docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md",
+        "target": "../../../../VCSOP-数据存储评估与数据库建议.md",
+        "suggested": "VCSOP-数据存储评估与数据库建议.md"
+      }
+    ],
+    "docsHistoryReferencesNotRewritten": [
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-Obsidian手动启动与本地开发评估.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md"
+      },
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-Obsidian服务控制方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Obsidian服务控制方案.md"
+      },
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-C1格式v2执行计划.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-C1格式v2执行计划.md"
+      },
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-C1格式v2验证清单.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-C1格式v2验证清单.md"
+      },
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-Deck内容框架验证.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md"
+      },
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-Optimization布局优化方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Optimization布局优化方案.md"
+      },
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-Deck内容框架验证.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md"
+      },
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-B阶段验证清单.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-B阶段验证清单.md"
+      },
+      {
+        "file": "docs/history/agents-original.md",
+        "target": "./VCSOP-节点同步问题分析与修复方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-节点同步问题分析与修复方案.md"
+      },
+      {
+        "file": "docs/history/README-EN-original.md",
+        "target": "./VCSOP-Obsidian服务控制方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Obsidian服务控制方案.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-节点挂载参考文件与思维导图方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-节点挂载参考文件与思维导图方案.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-Prompt常用标签同步修复.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Prompt常用标签同步修复.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-Deck内容框架验证.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-Optimization布局优化方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Optimization布局优化方案.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-Deck内容框架验证.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-Obsidian手动启动与本地开发评估.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-Obsidian服务控制方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Obsidian服务控制方案.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-D1D2主页面模块化验证.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-D1D2主页面模块化验证.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-Obsidian手动启动与本地开发评估.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Obsidian手动启动与本地开发评估.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-Deck内容框架验证.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-Deck内容框架验证.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-B阶段验证清单.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-B阶段验证清单.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-画布键盘快捷键方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-画布键盘快捷键方案.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-C1格式v2验证清单.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-C1格式v2验证清单.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-节点同步问题分析与修复方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-节点同步问题分析与修复方案.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-B阶段自动测试修复记录.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-B阶段自动测试修复记录.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-画布键盘快捷键方案.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-画布键盘快捷键方案.md"
+      },
+      {
+        "file": "docs/history/README-original.md",
+        "target": "./VCSOP-设置与日志整改验证.md",
+        "suggested": "../archive/2026-12-pre-1.0/original/VCSOP-设置与日志整改验证.md"
+      }
+    ],
+    "note": "为维持既有逐字历史与T1归档哈希，未改写旧T1归档文档或 docs/history/；其中引用如仍指向原根路径，可能保持不可点击。"
+  },
+  "recovery": {
+    "exactOriginalRecoverySource": "D:/github-code/_backup/raw-evidence/t5-cleanup-20261230T0943/original/",
+    "method": "恢复前确认原源路径不存在；逐项核对外部备份 SHA256 等于 sourceSha256 后，从备份复制回原 sourcePath，再复核哈希。",
+    "journalCaveat": "本轮已修复12份归档副本中的链接，归档目标哈希已变化；不得用移动时journal的旧目标哈希盲目自动回滚。需要逐字恢复时以外部备份为准，并按上文逐项校验。"
+  },
+  "executionBoundary": "仅移动36份历史文档并维护其必要Markdown相对链接；未永久删除、未扩展到其他延期开发计划或受保护用户数据，未改版本，未提交、发布或推送。"
+}

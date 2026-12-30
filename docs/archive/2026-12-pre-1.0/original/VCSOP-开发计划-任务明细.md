@@ -2,7 +2,7 @@
 
 > 关联：[开发计划](./VCSOP-审查总览与整改清单.md)、[回归测试清单](./VCSOP-回归测试清单.md)。每个任务给出背景、改动文件、实现要点、完成标准、回归点。估算见开发计划第 6 节。
 >
-> 约定：行号基于 HEAD `7fa030a`，改代码后以函数名为准。所有改动在干净分支上进行，先在 Mac 上测试。风险 ID（D-xx、P-xx、A-xx、C-xx、S-xx）对应[风险登记（归档）](./docs/archive/2026-12-pre-1.0/original/VCSOP-风险登记（归档）.md)。
+> 约定：行号基于 HEAD `7fa030a`，改代码后以函数名为准。所有改动在干净分支上进行，先在 Mac 上测试。风险 ID（D-xx、P-xx、A-xx、C-xx、S-xx）对应[风险登记（归档）](VCSOP-风险登记（归档）.md)。
 >
 > 已确认：Q1 = 1B（固定端口 5501，localStorage，uuid 键）；Q2 = 2A；Q3 = 3A；Q4 = 4A；Q5 = 5C；Q6 = 6B（数据格式 v2，不兼容旧格式）；Q7 = 7A。F1 = A（ES modules + Vite，不用框架）；F2 = A（全部页面统一模块化）。Node 24.21、npm 11.19。
 
@@ -149,7 +149,7 @@ function writeAtomic(file, data) {
 4. 包结构：`manifest.json` 加 `data/todo/**`、`data/prompt/**`（含 `.historylog`）；不带暂存与设置（localStorage 不可导出）；默认不带 `todo/.bak`、`.DS_Store`、`*.tmp`、`.git`。
 5. manifest：`package`、`version`（2）、`createdAt`、`appVersion`、`platform`、`files`（path、size、mtime、sha256）、`counts`、`tool`。
 6. 导入 11 步：校验包、检查目标、备份 `.migrate-backup-<ts>`、解压到临时目录、NFC 与净化、大小写冲突、原子写入、链接重写（B2）、校验、整体替换、生成报告（JSON）。
-7. 平台：Mac 为主；Windows 非法字符、保留名、长路径提示；见[迁移方案](./VCSOP-数据迁移方案.md)第 6 节。
+7. 平台：Mac 为主；Windows 非法字符、保留名、长路径提示；见[迁移方案](../../../../VCSOP-数据迁移方案.md)第 6 节。
 8. 报告字段：文件总数、成功与失败数、重命名清单、冲突清单、悬空链接清单、耗时、回滚命令。
 9. `doctor` 检查：悬空库引用、孤儿模板、缺失 uuid、重复文件名（大小写与 NFC）、非法字符、失效 journal 链接、v2 schema 字段缺失。
 

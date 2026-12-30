@@ -146,6 +146,6 @@ Mac 测试 Vault（本机）               # 完整 release/vibecodingsop 与独
 - Vite有两条 `INEFFECTIVE_DYNAMIC_IMPORT` 提示，构建退出0；模块被动态+静态同时导入属于D4构建优化事项，不能称为B1功能失败。
 - Git工作区原先有两个 `todo/*.md` 用户数据修改，已保留；本轮另有唯一一项 `test/framework-modal.test.js` 兼容修复。未commit、未发布、未改动用户真实todo/HistoryLog/备份/Library数据。
 - `tmp/`、`node_modules/`、`dist/` 均在本机项目根，依赖缓存仅放 `tmp/npm-cache`。以后日志和临时产物仍统一放本机项目根 `tmp/`。
-- 下一步 B1 清单3.1使用 `D:\github-code\vcsop\VibeCodingSOP\todo\b1-accept-<日期>.md`；现有 `b1-accept-20261219.md` 随迁移进入本机，按清单核对内容后可复用，必要时另建唯一日期文件，不覆盖用户文件。环境检查本身没有自动创建测试树。Mac验收、B1 R-A/H和D4/D5门槛均未改变；历史路线见 [VCSOP当前状态与后续开发路线](./docs/archive/2026-12-pre-1.0/original/VCSOP-当前状态与后续开发路线.md)，当前入口见 AGENTS.md 与 docs/MAINTENANCE.md。
+- 下一步 B1 清单3.1使用 `D:\github-code\vcsop\VibeCodingSOP\todo\b1-accept-<日期>.md`；现有 `b1-accept-20261219.md` 随迁移进入本机，按清单核对内容后可复用，必要时另建唯一日期文件，不覆盖用户文件。环境检查本身没有自动创建测试树。Mac验收、B1 R-A/H和D4/D5门槛均未改变；历史路线见 [VCSOP当前状态与后续开发路线](VCSOP-当前状态与后续开发路线.md)，当前入口见 AGENTS.md 与 docs/MAINTENANCE.md。
 
 证据日志均在本机 `tmp/`：`vcsop-local-env-full-test.log`、`vcsop-local-env-vite-build.log`、`vcsop-local-env-npm-ci.log`、`vcsop-local-env-npm-ls.log`、`vcsop-local-env-targeted.log`、`vcsop-local-env-assets.log`、`vcsop-local-env-vsce-version.log`。

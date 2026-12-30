@@ -426,7 +426,7 @@ var sortedChildren = node.children.slice().sort(function(a, b) {
 
 ## 14. 参考
 
-- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](./VCSOP-Deck分层集成方案.md)（L2/L3、P0–P5）。
+- [VCSOP × pku_ppt_try 分层融合方案：Deck Studio](docs/archive/2026-12-pre-1.0/original/VCSOP-Deck分层集成方案.md)（L2/L3、P0–P5）。
 - [VCSOP Deck 框架模板说明](./VCSOP-Deck框架模板说明.md)（4 套框架；本阶段只作“规则层”，不作章节）。
 - `src/pages/prompt-optimization/builder.js`、`metadata.js`（dfsSort）、`template.js`、`workspace.js`；`src/pages/main/tree.js`（getLevel/getLevelOrder）、`panel.js`（biLevel/biLevelOrder）。
 - [VCSOP-D3其余页面模块化验证](docs/archive/2026-12-pre-1.0/original/VCSOP-D3其余页面模块化验证.md)（D3 已通过）。

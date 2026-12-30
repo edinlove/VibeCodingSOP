@@ -1,6 +1,6 @@
 # VCSOP 数据迁移方案（v3）
 
-> 关联：[开发计划](./VCSOP-审查总览与整改清单.md)、[任务明细](./VCSOP-开发计划-任务明细.md)、[数据存储评估](./VCSOP-数据存储评估与数据库建议.md)。更新：2026-12-16。
+> 关联：[开发计划](docs/archive/2026-12-pre-1.0/original/VCSOP-审查总览与整改清单.md)、[任务明细](docs/archive/2026-12-pre-1.0/original/VCSOP-开发计划-任务明细.md)、[数据存储评估](docs/archive/2026-12-pre-1.0/original/VCSOP-数据存储评估与数据库建议.md)。更新：2026-12-16。
 >
 > **范围：** VSCode 与 Obsidian 在同一台 Mac 之间迁移；换 Mac 或换工作目录；版本升级（schemaVersion）。**不含**网络共享目录、数据同步、独立服务端部署、多端并发（用户已明确不考虑）。v1 零依赖脚本 `scripts/vcsop-data.js` 实现导出、导入、校验、体检，实施为 B1、B2，约 5 小时。
 >
@@ -114,7 +114,7 @@ node scripts/vcsop-data.js import --package <zip> --target <dir> [--merge] [--dr
 ### 4.4 体检 doctor
 
 - 检查：悬空库引用、孤儿模板、缺失 uuid、重复文件名（大小写与 NFC）、非法字符、失效 journal 链接、`vcsop` 块 schema 字段缺失或 JSON 无效、备份目录大小。
-- 输出 error/warn/info 列表与修复建议；**有 error 时退出码为 1**。悬空 journal/模板引用为 error；孤儿模板、缺 title 为 warn，备份统计为 info，warn/info 不使 doctor 失败。2026-12-17 首次自动测试后按此语义修复，详见 [自动测试修复记录](./VCSOP-B阶段自动测试修复记录.md)。
+- 输出 error/warn/info 列表与修复建议；**有 error 时退出码为 1**。悬空 journal/模板引用为 error；孤儿模板、缺 title 为 warn，备份统计为 info，warn/info 不使 doctor 失败。2026-12-17 首次自动测试后按此语义修复，详见 [自动测试修复记录](docs/archive/2026-12-pre-1.0/original/VCSOP-B阶段自动测试修复记录.md)。
 
 ```
 node scripts/vcsop-data.js doctor --work-dir <dir>
@@ -176,7 +176,7 @@ export、拷贝 zip、import、doctor、打开验证。新 Mac 上需重新安�
 
 ## 8. 验证清单
 
-- 回归测试 R-MIG-01 到 R-MIG-10、R-ROLL-01（见[回归测试清单](./VCSOP-回归测试清单.md)）。
+- 回归测试 R-MIG-01 到 R-MIG-10、R-ROLL-01（见[回归测试清单](docs/archive/2026-12-pre-1.0/original/VCSOP-回归测试清单.md)）。
 - 必须覆盖：文件数、sha256、链接、元数据、模板库路径、中文与 emoji 文件名、大小写冲突、schema 字段缺失。
 
 ## 9. 实施计划

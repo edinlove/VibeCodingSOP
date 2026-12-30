@@ -315,11 +315,11 @@ Builder 文件改名为"标题+时间戳"后，UUID 只在内容里（md 的 vsc
 - HistoryLog：分页条含“回到首页/回到尾页”，点击跳第 2 页/回第 1 页，请求 `page=2/1` 正确，每页条数按高度计算（22 条）。“新”标记未单独复测。
 - Optimization：选中节点→打开 Prompt→Optimization→右侧改 Title 与正文，卡片同步更新（见上表）。
 
-**状态：待 Mac 验证，未宣称通过。** Mac 端请先：停止 `node server.js` → 重新启动 → Chrome `Cmd+Shift+R` 强刷（旧模块缓存会导致新代码不生效）；Obsidian 插件需重新 `npm run build:obsidian --install=…` 后重载插件；VSCode 插件需重新打包 vsix。验证项见 [VCSOP-D3其余页面模块化验证](docs/archive/2026-12-pre-1.0/original/VCSOP-D3其余页面模块化验证.md) 第 2 节 D3-13/14/18/24/28～32。
+**状态：待 Mac 验证，未宣称通过。** Mac 端请先：停止 `node server.js` → 重新启动 → Chrome `Cmd+Shift+R` 强刷（旧模块缓存会导致新代码不生效）；Obsidian 插件需重新 `npm run build:obsidian --install=…` 后重载插件；VSCode 插件需重新打包 vsix。验证项见 [VCSOP-D3其余页面模块化验证](VCSOP-D3其余页面模块化验证.md) 第 2 节 D3-13/14/18/24/28～32。
 
 ## Mac 验证
 
-见 [VCSOP-D3其余页面模块化验证](docs/archive/2026-12-pre-1.0/original/VCSOP-D3其余页面模块化验证.md) 第 2 节 **D3-11～D3-32**（本方案全部条目），并请先运行：
+见 [VCSOP-D3其余页面模块化验证](VCSOP-D3其余页面模块化验证.md) 第 2 节 **D3-11～D3-32**（本方案全部条目），并请先运行：
 
 ```bash
 cd /Users/ed/Documents/edwin/Paucode/VibeCodingSOP
