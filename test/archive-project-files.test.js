@@ -63,6 +63,33 @@ test('真實数据/源码/越界/符号链接及 reparse 源拒绝，不生成�
   assert.throws(() => validatePlan({ schema: 'vcsop-archive-plan/1', expectedHead: head, entries: [{ source: 'tmp/archive-link-' + process.pid, destination: '.quarantine/link', action: 'quarantine', reason: '链接拒绝' }] }, root, { currentHead: () => head, stat: () => ({ isSymbolicLink: () => true }) }), /reparse/);
   assert.throws(() => rejectSymlinkPath(root, link, () => ({ isSymbolicLink: () => false, attributes: 0x400 })), /reparse/);
 });
+test('归档白名单只接受普通文件，apply期间对象类型变化也拒绝移动', t => {
+  const root = isolatedRoot(t), source = 'VCSOP-A阶段验证清单.md';
+  const destination = 'docs/archive/2026-12-pre-1.0/original/' + source;
+  const abs = path.join(root, source), dest = path.join(root, ...destination.split('/'));
+  const plan = { schema: 'vcsop-archive-plan/1', expectedHead: head, entries: [{ source, destination, action: 'archive', reason: '白名单文件类型回归夹具' }] };
+  fs.mkdirSync(abs); fs.writeFileSync(path.join(abs, 'unexpected.txt'), 'must stay');
+  assert.throws(() => validatePlan(plan, root, { currentHead: () => head }), /普通文件/);
+  assert.equal(fs.existsSync(path.join(abs, 'unexpected.txt')), true);
+  assert.equal(fs.existsSync(dest), false);
+
+  fs.rmSync(abs, { recursive: true, force: true }); fs.writeFileSync(abs, 'expected markdown file');
+  let replaced = false;
+  const metadata = (candidate, base, opts) => {
+    const value = treeMetadata(candidate, base, opts);
+    if (candidate === abs && !replaced) {
+      replaced = true; fs.unlinkSync(candidate); fs.mkdirSync(candidate);
+      fs.writeFileSync(path.join(candidate, 'unexpected.txt'), 'must stay');
+    }
+    return value;
+  };
+  const result = executePlan(plan, { root, apply: true, writeReport: false, currentHead: () => head, metadata });
+  assert.equal(replaced, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.entries[0].status, 'skipped');
+  assert.equal(fs.existsSync(path.join(abs, 'unexpected.txt')), true);
+  assert.equal(fs.existsSync(dest), false);
+});
 test('受保护目标、journal伪造源和报告越界/现存报告均拒绝且不覆盖', t => {
   const root = isolatedRoot(t), protectedFile = path.join(root, 'vcsop', 'sentinel.txt'), quarantineFile = path.join(root, '.quarantine', 'sentinel.txt');
   fs.mkdirSync(path.dirname(protectedFile), { recursive: true }); fs.mkdirSync(path.dirname(quarantineFile), { recursive: true });

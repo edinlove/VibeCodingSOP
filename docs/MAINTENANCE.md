@@ -1,6 +1,6 @@
 # VCSOP 维护与交接入口
 
-> 文档维护阶段 P-DA 与 P-DB 覆盖原 P-D1～P-D6。这里是当前接手入口；历史批次原文见 [AGENTS 历史原文](history/agents-original.md)。T0/T1 已按授权完成。2026-12-30 T2 当前全量在隔离 worktree 对 42 个测试文件 **477/477 通过、退出码 0**；原 202 项当前树哈希预检 202/202 匹配后，按原范围永久删除 201 项，1 项因 `EPERM` 跳过并保留，未停止进程、未扩大路径。T5 工具/许可验证已完成，但真实清理未执行：T0 冻结计划 4,036 项全 `keep`、0 操作，没有现行精确白名单，未拿旧候选替代。T3 仅按授权永久删除 `vcsop/backups/testdata/`；T4 安全范围工作已完成。用户要求其余原定开发计划全部暂缓/延期，执行时间等后续通知，路线及文档链接见下方“暂缓/延期开发路线”。WMI 查询受限，14 个 `Code.exe` 用途仍未知；没有停止进程。
+> 文档维护阶段 P-DA 与 P-DB 覆盖原 P-D1～P-D6。这里是当前接手入口；历史批次原文见 [AGENTS 历史原文](history/agents-original.md)。T0/T1 已按授权完成。2026-12-30 T2 最新隔离全量对 42 个测试文件 **478/478 通过、退出码 0**；原 202 项树哈希逐项匹配并按用户明确授权全部永久删除（147,222 文件、8,509,354,868 B）。此前 `EPERM` 保留的唯一对象后经用户追加授权，仅尝试一次，复核后成功删除。T5 归档工具审计修复源对象类型校验 Bug；真实 T5 清理仍未执行：T0 冻结计划 4,036 项全 `keep`、0 操作，没有现行精确白名单，未拿旧候选替代。T3 仅按授权永久删除 `vcsop/backups/testdata/`；T4 安全范围工作已完成。用户要求其余原定开发计划全部暂缓/延期，执行时间等后续通知，路线及文档链接见下方“暂缓/延期开发路线”。WMI 查询受限，14 个 `Code.exe` 用途仍未知；没有停止进程。
 
 ## 当前状态
 
@@ -34,12 +34,13 @@
 
 | 项目 | 当前实测 | 边界、证据与后续 |
 | --- | --- | --- |
-| T2 全量回归 | HEAD `a3143c9508060662aba2045ff61cd88bb45bb9f1`；隔离 detached worktree；`core.autocrlf=false` 并覆写 234 个 tracked 文件为主工作区字节、镜像 33 个文档检查证据；Node 官方汇总 **477/477、0 失败、42 文件、退出码 0** | 日志 [`T2 当前全量日志`](../tmp/t2-full-recheck-exact2-20261229.log)，官方 JSON [`回归汇总`](../tmp/t2-full-recheck-exact2-20261229.json)。构建锁在隔离副本；没有重写共享 `dist/`、调用真实模型或执行 Mac/浏览器 UI 实机验收。 |
-| 原 202 项核验与处置 | 删除前只读树哈希 202/202 匹配；逐项同卷暂存后对所有可处置项再哈希。最终 **201/202 永久删除**：145,758 文件、8,416,693,080 B；外部 `candidate-dirs` 为空 | [`当前候选预检`](../tmp/t2-current-candidate-preflight-20261229.json)、[`暂存树核验`](../tmp/t2-final-cleanup-skip-locked-20261230-stage.json)、[`最终逐项报告`](../tmp/t2-final-cleanup-skip-locked-20261230.json)、[`事件 journal`](../tmp/t2-final-cleanup-skip-locked-20261230.journal.jsonl)。最终 JSON 另存 `D:\github-code\_backup\raw-evidence\t2-final-cleanup-skip-locked-20261230.json`；本地/外部字节一致，SHA256 `FC7E87764A0AA73F4F29D0F3667A6C73AB866916B5C018B04470669CC0BEBBAE`。 |
-| T2 唯一跳过项 | `tmp/chrome-d14-1798436024258` 因 `fs.renameSync` 返回 `EPERM` 而跳过并保留：1,464 文件、92,661,788 B；没有停止任何进程。无法进一步确认是文件锁还是权限限制 | 不重试该项、不扩大路径；源路径仍在、外部无对应副本。若以后要处理，先由用户决定并排除占用/权限原因。首次尝试曾暂存并核验 51 项后遇 `EPERM`，51 项全部回滚、永久删除 0；见 [`首次停止报告`](../tmp/t2-final-cleanup-20261230.json)。 |
-| 用户未提交锁文件 | 主工作区仅见 `M package-lock.json`；SHA256 `69ECFD0FAFCDE9562FDB3E93A1C2938D494AA66E0C77C4EB34CAC908B74D3F83`，执行前后保持一致 | 不覆盖、不改写、不提交。当前 HEAD 与用户未提交改动边界保持不变。 |
+| T2 全量回归 | HEAD `d4b961ef6cf709b197cd21d19d111fef5e8ea6cc`；隔离 detached worktree；`core.autocrlf=false`，覆写 236 个 tracked 文件为当前工作区字节并镜像 41 份文档检查证据；Node 官方汇总 **478/478、0 失败、42 文件、退出码 0** | 日志 [`本轮T5审计全量日志`](../tmp/t5-audit-full-recheck-20261230.log)，官方 JSON [`全量汇总`](../tmp/t5-audit-full-recheck-20261230.json)。构建锁和数据根在隔离副本；未重写共享 `dist/`、未调用真实模型或执行 Mac/浏览器 UI 实机验收。 |
+| 原 202 项核验与处置 | 原清单预检及本轮重算树哈希均匹配；逐项同卷暂存并复核后，最终 **202/202 永久删除**：147,222 文件、8,509,354,868 B；源及外部 `candidate-dirs` 均为空 | 原 [`候选预检`](../tmp/t2-current-candidate-preflight-20261229.json)；已删 201 项报告见 [`阶段报告`](../tmp/t2-final-cleanup-skip-locked-20261230.json)。最后一项本轮 [`新预检`](../tmp/t2-remainder-authorized-20261230-preflight.json)、[`暂存复核`](../tmp/t2-remainder-authorized-20261230-stage.json)、[`最终报告`](../tmp/t2-remainder-authorized-20261230-final.json)、[`journal`](../tmp/t2-remainder-authorized-20261230.journal.jsonl)。最后报告外部副本位于 `D:\github-code\_backup\raw-evidence\`，本地/外部一致，SHA256 `F0DE387CFB7E98B8C66794B46B958AD0AE4B4983AAE9D90D1D0D97C1E0AAC845`。 |
+| 原唯一 `EPERM` 项 | `tmp/chrome-d14-1798436024258` 此前因 `fs.renameSync` 返回 `EPERM` 暂留；用户于 2026-12-30 明确授权后单次重验及处置成功。移前、移后及删除前树哈希均为 `6e59c61eef366aff6a632c263b4d3971aecf5d5d46a20dd7c8d1223f51512012`，逐文件清单 1,464/1,464 匹配 | 1,464 文件、92,661,788 B；最终源/暂存路径均不存在，外部候选目录为空。只执行一次暂存和一次删除，没有重试、停止进程或扩大路径；本地/外部证据副本一致。首次失败尝试 51 项回滚、永久删除0，见 [`首次停止报告`](../tmp/t2-final-cleanup-20261230.json)。 |
+| `package-lock.json` | SHA256 `69ECFD0FAFCDE9562FDB3E93A1C2938D494AA66E0C77C4EB34CAC908B74D3F83` | 本轮未编辑或覆盖，不升级依赖。 |
 | T5 真实清理 | **未执行** | 冻结 T0 计划 [`archive-cleanup-plan-20261229T1629.json`](../tmp/archive-cleanup-plan-20261229T1629.json) 为 4,036 条全 `keep`、`operationCount=0`，没有当前可执行的 T5 精确清理白名单。未使用旧 `tmp/archive-cleanup-plan.json` 候选代替授权；T5 工具与许可材料验证仍按 2026-12-29 记录完成。 |
-| 测试 worktree 清理 | 本轮 3 个重验 worktree 中 2 个已注销并删除；第 3 个 Git 登记已注销，残留空目录因 `EBUSY` 未能删除；共享主 `node_modules` 保持存在。旧 `t2-regression-worktree-20261229` 未触碰 | 未停止进程；被占用的空壳留待后续处理。无提交、打包、发布或推送。 |
+| T5 归档源类型 Bug | 归档白名单原先只按路径约束；目录若替代白名单文件，曾可能被接受并递归移入归档。现计划预检及 apply 均要求 `lstat` 普通文件，执行元数据比较也包括类型 | 新增原目录与 apply 期间类型变化测试；定向测试 25/25，全量 478/478。`node --check` 与 `git diff --check` 通过；本轮未对真实归档目标 apply。 |
+| 测试 worktree | 原三个重验 worktree 的清理状态保持历史记录；本轮新增隔离 `tmp/t5-audit-full-recheck-20261230/`，目前保留，构建锁/数据根仅在副本内 | 未停止进程或删除工作树；共享主 `node_modules` 保持存在。没有提交、打包、发布或推送。 |
 
 ### T3/T4 当期执行摘要（2026-12-29；按本轮授权）
 
@@ -52,7 +53,7 @@
 | 当前现存发布物（只读；22:00 复核） | 工作区源码、Obsidian manifest 与当前 VSIX 均为 1.0.57；VSIX 406 ZIP 条目、14,216,887 B，SHA256 `35DC3ED1196ABAC6D9724521EB2444982F1A2D00A94E4CA1FB59948D81976C63`；Obsidian 目录 405 文件、19,778,272 B | VSIX 标题 `VibeCodingSOP 1.0.57 [B20261229T135253317Z]`，安装枚举 1.0.57。T4 初始 1.0.56 快照及哈希保留；最终 1.0.57 资产只读报告见[VSIX](../tmp/t4-final-vsix-assets-1.0.57-20261229.json)和[Obsidian](../tmp/t4-final-obsidian-assets-current-20261229.json)。不代表用户设备已安装/验收 |
 | 质量门与定向测试 | 包资产测试 13/13、文档质量测试 7/7；更新快照后文档质量门 errors 0、warnings 3 | 三项警告为源设置标题、安装枚举滞后及 `package-lock` 元数据 1.0.10。更新前因版本基线仍为1.0.56曾出现1个 `vsix-version` 错误；旧1.0.56快照逐字备份及哈希见 [`historical-1.0.56`](../tmp/docs-baseline-historical-1.0.56-20261229.json)，1.0.45旧快照也保留。最终运行记录见[T4最终验证](../tmp/t4-final-validation-20261229.json) |
 
-**2026-12-29 T4/T5 时点记录（历史状态）：**T4 时间点尚未处理 KaTeX vendor 许可证；其后 T5 已按官方来源及本地字体元数据分别补齐 MIT/OFL，未删除旧 release、根 `.DS_Store`、`dist/` 或 `node_modules/`。前端构建只写 `tmp/t4-build-output-20261229/`；Vite 有经典 `<script>` 缺 `type=module` 的非阻断提示。当时未运行全量测试；此后 2026-12-30 T2 全量重验已 477/477 通过，条件清理结果见上方当前结果表。Mac 实机、浏览器 UI/CDP、真实模型验收仍未执行。
+**2026-12-29 T4/T5 时点记录（历史状态）：**T4 时间点尚未处理 KaTeX vendor 许可证；其后 T5 已按官方来源及本地字体元数据分别补齐 MIT/OFL，未删除旧 release、根 `.DS_Store`、`dist/` 或 `node_modules/`。前端构建只写 `tmp/t4-build-output-20261229/`；Vite 有经典 `<script>` 缺 `type=module` 的非阻断提示。当时未运行全量测试；此后 2026-12-30 T2 最新全量重验为42文件、478/478通过，条件清理结果见上方当前结果表。Mac 实机、浏览器 UI/CDP、真实模型验收仍未执行。
 
 **最终只读复核补充（22:00）：** T4 执行证据形成时的 1.0.56 源码/包核验仍保留为当时快照。之后观察到工作区 `package.json` 与 Obsidian manifest 的版本字段变为未提交 1.0.57，并出现 1.0.57 VSIX、更新的 Obsidian 目录和 `vibecodingsop.zip`；来源无法从当前证据判定。本任务没有运行打包/发布命令，也没有修改这些 release 文件。只读核对当前 VSIX 内版本/标题/枚举及资产通过；刷新当前基线前，已将 1.0.56 快照逐字备份并核验 SHA256。该快照调整不是版本批准或安装验收。逐项结果见[T3/T4执行证据](../tmp/t3-t4-execution-20261229.json)与[最终验证](../tmp/t4-final-validation-20261229.json)。
 
@@ -64,29 +65,31 @@
 
 **许可证结论：**“许可文本待核”是指仓库 vendored KaTeX 代码与字体没有各自随附的许可文件，并非已发现侵权或可直接归为同一许可证。KaTeX 项目/JavaScript 代码随 MIT 许可；字体文件 nameID 13 独立声明 SIL OFL 1.1。现已加入 [KaTeX MIT 文本](../plab/assets/vendor/katex/LICENSE) 与 [字体 OFL 1.1 文本](../plab/assets/vendor/katex/dist/fonts/OFL.txt)。检查本地 20 个 WOFF2，nameID 1/13/14 得到 12 个字体家族/Reserved Font Names 和版权行：KaTeX_AMS、KaTeX_Caligraphic、KaTeX_Fraktur、KaTeX_Main、KaTeX_Math、KaTeX_SansSerif、KaTeX_Script、KaTeX_Size1、KaTeX_Size2、KaTeX_Size3、KaTeX_Size4、KaTeX_Typewriter；OFL 文件头保留这些名称及 Design Science 2009–2010、Khan Academy 2014–2018 版权。上游依据及 SRI 版本边界见[核对记录](../tmp/t5-katex-license-sources-20261229.md)，含 KaTeX MIT、KaTeX 字体许可讨论、SIL 官方 OFL 和字体元数据来源链接。本地 JS 的 SHA384 与 vendored README 的 0.16.22 示例 SRI 相同，但 CSS SHA384 不同，因此不声称整棵 vendored 树全部同版。
 
-**工具与资产门：**审计原 `scripts/archive-project-files.js` 后修复了 journal 回滚保护白名单、报告覆盖/reparse、内容树哈希、apply HEAD、锁定项处理、移动后日志失败恢复与 journal complete/partial 状态；新哈希确定性纳入文件内容、空目录与路径。`delete-candidate` 只会进入 `.quarantine/`；工具不提供最终删除入口，隔离报告标出七天 `quarantineUntil`，到期也不会自动清除。仅本地 `tmp/` 测试夹具实际移动并验证可逆回滚，未执行真实归档计划。末审阅另修正旧 `sha256-tree-metadata-v1` 目录 journal：其哈希不含内容字节，当前拒绝自动回滚；旧 `sha256-bytes-v1` 文件 journal 仍可按字节哈希校验。报告与 journal 分别原子写入但不是跨文件事务；若进程/系统在移动与 journal 更新之间崩溃，须先人工核对源/目标与内容哈希，不能盲目重试或宣称自动恢复。资产检查器显式要求两份许可证；`.gitignore` 仅放行 `OFL.txt`，不放行其余 KaTeX dist 构建物；VS Code/Obsidian 构建脚本现有范围包含 Plab 目录，但本轮未构建或核验新包。
+**工具与资产门：**审计原 `scripts/archive-project-files.js` 后修复了 journal 回滚保护白名单、报告覆盖/reparse、内容树哈希、apply HEAD、锁定项处理、移动后日志失败恢复与 journal complete/partial 状态；新哈希确定性纳入文件内容、空目录与路径。2026-12-30 复审另发现明确 Bug：`archive` 白名单仅验证源路径，未约束对象类型，若同一路径被目录替换，可能越界归档其子树。现计划校验时要求 `lstat` 为普通文件，apply 时重查对象类型并拒绝变化，`sameMeta()` 也比较类型；新增原始目录及 apply 前目录替换回归。`delete-candidate` 只会进入 `.quarantine/`；工具不提供最终删除入口，隔离报告标出七天 `quarantineUntil`，到期也不会自动清除。只在本地 `tmp/` 测试夹具实际移动并验证可逆回滚，未执行真实 T5 归档计划。末审阅另修正旧 `sha256-tree-metadata-v1` 目录 journal：其哈希不含内容字节，当前拒绝自动回滚；旧 `sha256-bytes-v1` 文件 journal 仍可按字节哈希校验。报告与 journal 分别原子写入但不是跨文件事务；若进程/系统在移动与 journal 更新之间崩溃，须先人工核对源/目标与内容哈希，不能盲目重试或宣称自动恢复。资产检查器显式要求两份许可证；`.gitignore` 仅放行 `OFL.txt`，不放行其余 KaTeX dist 构建物；VS Code/Obsidian 构建脚本现有范围包含 Plab 目录，但本轮未构建或核验新包。
 
-**最终验证：**T4 差异独立审计未发现其他明确缺陷；遗漏的许可证随包门禁已补。归档与包资产定向测试 **24/24**（10 项归档工具、14 项资产），文档定向测试 **7/7**；`node scripts/check-docs.js` 为 PASS、errors 0、warnings 3；`npm run check:package-assets` 的 232 项通过；`node --check` 与 `git diff --check` 退出码 0。日志：[定向测试](../tmp/t5-final-targeted-tests-20261229.log)、[文档测试](../tmp/t5-final-docs-test-20261229.log)、[文档质量门](../tmp/t5-final-check-docs-20261229.log)、[资产门](../tmp/t5-final-assets-20261229.log)；汇总[最终验证 JSON](../tmp/t5-final-validation-20261229.json)。OFL 在 `.gitignore` 中明确放行；MIT/OFL 文件正文均复核完整。测试/源代码修改前参考副本位于 `tmp/t5-before-20261229/`，本轮交接文档修改前副本与 SHA256 位于 `tmp/t5-docs-before-final-20261229/`。
+**2026-12-29 历史验证：**T4 差异独立审计当时未发现其他明确缺陷；遗漏的许可证随包门禁已补。归档与包资产定向测试24/24（10项归档工具、14项资产），文档定向测试7/7；文档质量门errors 0、warnings 3；资产232项通过。完整历史日志与汇总见 `tmp/t5-final-*-20261229.log` 和 `tmp/t5-final-validation-20261229.json`。OFL 在 `.gitignore` 中明确放行；MIT/OFL 文件正文均复核完整。
 
-**未执行与当前边界：**未运行 `npm test` 全量（T2 原 462/427/35 失败仍未重验，完整回归仍需另行授权），未构建/打包/安装/发布/推送，未触碰共享 `dist/`、`release/`、真实 `vcsop/`、vault、账户、正式 c/HTML 或用户数据；没有归档/隔离真实文件，也没有永久删除。工作区 `package.json.version` 与 Obsidian manifest 目前均读为 1.0.57，本轮未编辑版本字段；其出现来源仍无法由本轮证据判定。`scripts.test` 只追加了归档测试入口。真实清理须另有明确授权。
+**2026-12-29 时点未执行与边界：**当时未运行 `npm test` 全量、未构建/打包/安装/发布/推送；没有应用真实 T5 归档计划。版本字段 1.0.57 的来源仍无法由当时证据判定，T5 未编辑版本字段。`scripts.test` 只追加了归档测试入口。以下为本轮补充结果。
 
-**2026-12-30 状态更正：**上一段是 2026-12-29 T5 执行时点记录，不代表当前 T2 状态。当前全量重验为 477/477 通过；按原 T2 条件处置时 201 项已永久删除、1 项因 `EPERM` 跳过。T5 本身仍未应用真实清理计划，原因是 T0 冻结计划全 `keep`、零操作、没有现行精确目标；详见上方当前结果表及本计划末尾更新。
+**2026-12-30 本轮补充：**用户原话：“授权T2没有永久删除的，可以执行。”“实施T5，完成之后做审计，把审计出来的问题能够处理的都处理好。如果是Bug，就修复。”T2 在当前 HEAD `d4b961ef6cf709b197cd21d19d111fef5e8ea6cc` 的隔离全量回归为42文件、478/478通过、退出码0；唯一此前 `EPERM` 对象经再次明确授权后，单次复核、同卷暂存、移后和删除前逐文件/树哈希复核，永久删除成功。现原202项已全部永久删除，共147,222文件、8,509,354,868 B；删除报告本地/外部副本一致。证据见下方 T2 记录及维护入口。
+
+T5 审计发现并修复归档白名单源对象类型 Bug：白名单仅限制路径，目录替换普通文件时原校验未拒绝；现计划校验与 apply 再检均要求普通文件，类型变化归入 `ESTALE` 并安全 `skipped`，元数据一致性比较纳入类型。定向归档/资产测试25/25、当前全量478/478、资产232项通过；真实 T5 清理仍未执行，因为冻结 T0 计划4,036项全 `keep`、无现行精确白名单。没有对 `vcsop/`、vault、真实 c/HTML、release 或共享 `dist/` 执行清理/构建/发布。
 
 ## T2 故障诊断与回归记录（历史排障线索）
 
-本节保留 2026-12-29 T2 隔离回归失败时的可复用故障线索，不表示当前回归未完成。该次 Node 官方汇总为 **462 tests / 427 pass / 35 fail，退出码 1**；旧后处理器漏认 `ℹ` 汇总行而误报“summary 缺失”。`✔`/`✖` 输出标记数不是测试用例数。2026-12-30 当前重验已 42 文件、477/477 通过；排查历史失败先看原始日志与真实退出码，再使用[汇总纠正记录](../tmp/t2-regression-summary-correction-20261229.json)，不要把旧分析 JSON 当作官方汇总。
+本节保留 2026-12-29 T2 隔离回归失败时的可复用故障线索，不表示当前回归未完成。该次 Node 官方汇总为 **462 tests / 427 pass / 35 fail，退出码 1**；旧后处理器漏认 `ℹ` 汇总行而误报“summary 缺失”。`✔`/`✖` 输出标记数不是测试用例数。2026-12-30 当前重验已 42 文件、478/478 通过；排查历史失败先看原始日志与真实退出码，再使用[汇总纠正记录](../tmp/t2-regression-summary-correction-20261229.json)，不要把旧分析 JSON 当作官方汇总。
 
 | 症状/失败域 | 已确认原因与修复 | 后续排障/未完成项 |
 | --- | --- | --- |
-| Slide 在 CRLF 输入下丢页、字段或渲染/保存断言连锁失败（13项） | `js/slide-c.js` 的换行归一表达式因优先级问题返回原文；已先统一 CRLF/CR 为 LF 再做 NFC。 | 2026-12-30 当前全量42文件、477/477通过。若再现，优先比对 LF/CRLF 等价用例与 `normLines()`。 |
-| Windows CRLF 模板下 `/plab/` 首页注入、CSP、HEAD/gzip 或重启测试失败（9项） | `hosts/plab/preview-data.js` 注入规则只匹配 LF；已兼容 CRLF 并保留模板行尾。 | 当前全量42文件、477/477通过。若再现，检查真实模板行尾及注入后的响应，不以单项首页断言推断所有服务行为。 |
+| Slide 在 CRLF 输入下丢页、字段或渲染/保存断言连锁失败（13项） | `js/slide-c.js` 的换行归一表达式因优先级问题返回原文；已先统一 CRLF/CR 为 LF 再做 NFC。 | 2026-12-30 当前全量42文件、478/478通过。若再现，优先比对 LF/CRLF 等价用例与 `normLines()`。 |
+| Windows CRLF 模板下 `/plab/` 首页注入、CSP、HEAD/gzip 或重启测试失败（9项） | `hosts/plab/preview-data.js` 注入规则只匹配 LF；已兼容 CRLF 并保留模板行尾。 | 当前全量42文件、478/478通过。若再现，检查真实模板行尾及注入后的响应，不以单项首页断言推断所有服务行为。 |
 | 恢复场景默认后文件格式/字节改变（1项） | `hosts/server.js` 原先解析 seed 后 JSON stringify；现改为原子写回 seed 原始 UTF-8 文本。 | 用原始 seed 字节哈希验证恢复保真；不要把格式重排误当内容等价。 |
 | DeckScript/P13 静态源码断言仅在特定行尾失败（4项） | 测试读取层假设 LF；已在读取/断言层统一行尾，未改产品文本。 | 若只在 Windows/CRLF 失败，先核对测试输入字节与标准化边界。 |
 | framework catalog 在干净 worktree 缺省失败（1项）；Plab VM 找不到相对模块（1项） | catalog 测试曾依赖默认用户 catalog，VM 测试按测试文件目录解析模块；已改独立 `tmp/` 数据根/受跟踪 seeds 与 `createRequire(extPath)`。 | 检查环境变量是否在加载服务模块前设置、测试是否误用用户数据根，以及 require 的基准入口。 |
 | 干净 checkout 资产检查/构建失败，继发静态服务失败（4项） | 失败时三个 Plab vendor 文件未跟踪，未进入 detached worktree；服务失败为资产缺失级联。当前 HEAD 已跟踪这三个文件。 | 这是 T2 失败审计时的历史状态；本轮 T5 已补齐 KaTeX MIT/OFL，并把两份许可证列为资产门禁必需项。若未来复制到新 worktree，先确认跟踪资产已包含。 |
 | 文档/版本质量门有两个阻断（2项） | T2失败时观测到 `package.json` 1.0.56、Obsidian manifest 1.0.55，质量门 VSIX 快照为历史 1.0.45。 | 属于 T2 原失败时的历史基线，不是 T2 修复；T4 后刷新快照并修复构建标识标题识别。本轮文档质量门实测 errors 0、warnings 3，不把历史包说成当前包。 |
 
-上述确认修复后的定向测试为 **106/106** 与 Slide 补跑 **20/20**，共126项通过；证据见[定向摘要](../tmp/t2-fix-targeted-20261229.json)和[Slide补跑摘要](../tmp/t2-slide-followup-20261229.json)。这是 2026-12-29 时点的历史记录。2026-12-30 已另在隔离 worktree 完成 42 文件、477/477 全量重验，并按原授权条件处理原 202 项中的 201 项；唯一 `EPERM` 项保留。当前结果与证据见上方 T2 当前结果表，不能再把历史 462/427/35 写成当前全量结果。
+上述确认修复后的定向测试为 **106/106** 与 Slide 补跑 **20/20**，共126项通过；证据见[定向摘要](../tmp/t2-fix-targeted-20261229.json)和[Slide补跑摘要](../tmp/t2-slide-followup-20261229.json)。这是 2026-12-29 时点的历史记录。2026-12-30 已另在隔离 worktree 完成 42 文件、478/478 全量重验，并经用户追加授权处理此前唯一暂留项；原202项现全部永久删除。当前结果与证据见上方 T2 当前结果表，不能再把历史 462/427/35 写成当前全量结果。
 
 详细分类、修改入口和边界见[T2审计报告](../tmp/t2-audit-report-20261229.md)。KaTeX MIT/OFL 来源已由 T5 核实补齐。不得通过改版本、覆盖 manifest 或忽略缺失资产来“消除”失败。
 
@@ -171,7 +174,7 @@
 
 | 用途 | 命令 | 检查点 |
 | --- | --- | --- |
-| 全量测试 | `npm test` | 以真实日志的最后汇总计数为准；当前脚本共 42 个测试文件，最近全量实测 477/477 通过、退出码 0，证据见上方 T2 当前结果表 |
+| 全量测试 | `npm test` | 以真实日志的最后汇总计数为准；当前脚本共 42 个测试文件，最近全量实测 478/478 通过、退出码 0，证据见上方 T2 当前结果表 |
 | 文档质量 | `node scripts/check-docs.js` | 阻断错误必须为 0；历史链接与版本边界作为警告 |
 | 源码预检 | `npm run check:package-assets` | 必需种子、宿主模块、库正文齐全 |
 | 前端构建 | `npm run build` | `vite build`，不包含全部资产检查 |
@@ -231,6 +234,6 @@ P-DB 的 1.0.45 VSIX 结构/模块/哈希与隔离服务核验是历史记录，
 
 ## 历史与下一步
 
-历史索引见 [HISTORY.md](HISTORY.md)。P-DA/P-DB、T0/T1及T3/T4均按各自授权完成；T2 当前全量 **477/477、42文件、退出码0**。原202项哈希预检202/202通过后，201项已永久删除，1项 `chrome-d14-1798436024258` 因 `EPERM` 保留；不停止进程、不扩大范围。T5工具/许可验证完成，但真实清理计划未应用，因为T0冻结计划全 `keep`、0操作、没有现行精确目标。其余所有原定开发计划均暂缓/延期，路线、原顺序、优先级边界及计划链接见上方“暂缓/延期开发路线”。T3/T4证据见[本轮计划记录](superpowers/plans/2026-12-29-archive-cleanup-plan.md)、[T3/T4执行汇总](../tmp/t3-t4-execution-20261229.json)及[T4最终验证](../tmp/t4-final-validation-20261229.json)。
+历史索引见 [HISTORY.md](HISTORY.md)。P-DA/P-DB、T0/T1及T3/T4均按各自授权完成；T2 当前全量 **478/478、42文件、退出码0**，原202项候选均经哈希核验并按授权永久删除（147,222文件、8,509,354,868 B）。此前唯一 `EPERM` 项经追加明确授权后单次复核、暂存并删除成功；源路径不存在，外部候选目录为空。T5归档工具审计修复源对象类型Bug；真实清理计划未应用，因为T0冻结计划全 `keep`、0操作、没有现行精确目标。其余所有原定开发计划均暂缓/延期，路线、原顺序、优先级边界及计划链接见上方“暂缓/延期开发路线”。T2/T3/T4证据见[本轮计划记录](superpowers/plans/2026-12-29-archive-cleanup-plan.md)、[T2末项最终报告](../tmp/t2-remainder-authorized-20261230-final.json)、[T3/T4执行汇总](../tmp/t3-t4-execution-20261229.json)及[T4最终验证](../tmp/t4-final-validation-20261229.json)。
 
-本轮T1/T2证据：`docs/archive/2026-12-pre-1.0/manifest.json`、`tmp/t1-final-validation-20261229.json`、`tmp/t1-*-20261229.log`、[`T2分类报告`](../tmp/t2-classification-20261229.md)、[`T2元数据JSON`](../tmp/t2-inventory-20261229.json)、[`T2初始提议快照`](../tmp/t2-cleanup-proposal-20261229.json)、[`T2只读候选预检`](../tmp/t2-current-candidate-preflight-20261229.json)、[`T2当前全量日志`](../tmp/t2-full-recheck-exact2-20261229.log)、[`T2当前全量汇总`](../tmp/t2-full-recheck-exact2-20261229.json)、[`T2首次停止/回滚报告`](../tmp/t2-final-cleanup-20261230.json)、[`T2最终暂存哈希与跳过记录`](../tmp/t2-final-cleanup-skip-locked-20261230-stage.json)、[`T2最终处置报告`](../tmp/t2-final-cleanup-skip-locked-20261230.json)、[`T2事件 journal`](../tmp/t2-final-cleanup-skip-locked-20261230.journal.jsonl)、[`T2原始失败恢复报告`](../tmp/t2-restore-after-regression-20261229.json)。T2失败审计与旧回归证据仍见前述旧链接；T3/T4证据：[`执行汇总`](../tmp/t3-t4-execution-20261229.json)、[`T3删除报告`](../tmp/t3-delete-testdata-20261229-2137.json)、[`T3元数据快照`](../tmp/t3-metadata-inventory-20261229-2129.json)、[`T4文档质量报告`](../tmp/t4-docs-quality-20261229.json)、[`Obsidian资产报告`](../tmp/t4-obsidian-assets-postfix-20261229.json)、[`VSIX资产报告`](../tmp/t4-vsix-assets-postfix-20261229.json)。外部 `D:\github-code\_backup\raw-evidence` 保留原转移清单、哈希、事件、恢复报告、T2重验汇总与最终清理报告/journal；候选归档子目录为空，只有 `tmp/chrome-d14-1798436024258` 留在原位。T5真实计划未应用；其他延期事项不自动启动。
+本轮T1/T2证据：`docs/archive/2026-12-pre-1.0/manifest.json`、`tmp/t1-final-validation-20261229.json`、`tmp/t1-*-20261229.log`、[`T2分类报告`](../tmp/t2-classification-20261229.md)、[`T2元数据JSON`](../tmp/t2-inventory-20261229.json)、[`T2初始提议快照`](../tmp/t2-cleanup-proposal-20261229.json)、[`T2只读候选预检`](../tmp/t2-current-candidate-preflight-20261229.json)、[`T2最新全量日志`](../tmp/t5-audit-full-recheck-20261230.log)、[`T2最新全量汇总`](../tmp/t5-audit-full-recheck-20261230.json)、[`T2首次停止/回滚报告`](../tmp/t2-final-cleanup-20261230.json)、[`T2此前201项处置报告`](../tmp/t2-final-cleanup-skip-locked-20261230.json)、[`T2末项最终预检`](../tmp/t2-remainder-authorized-20261230-preflight.json)、[`T2末项暂存复核`](../tmp/t2-remainder-authorized-20261230-stage.json)、[`T2末项最终报告`](../tmp/t2-remainder-authorized-20261230-final.json)、[`T2末项事件 journal`](../tmp/t2-remainder-authorized-20261230.journal.jsonl)、[`T2原始失败恢复报告`](../tmp/t2-restore-after-regression-20261229.json)。T2失败审计与旧回归证据仍见前述旧链接；T3/T4证据：[`执行汇总`](../tmp/t3-t4-execution-20261229.json)、[`T3删除报告`](../tmp/t3-delete-testdata-20261229-2137.json)、[`T3元数据快照`](../tmp/t3-metadata-inventory-20261229-2129.json)、[`T4文档质量报告`](../tmp/t4-docs-quality-20261229.json)、[`Obsidian资产报告`](../tmp/t4-obsidian-assets-postfix-20261229.json)、[`VSIX资产报告`](../tmp/t4-vsix-assets-postfix-20261229.json)。外部 `D:\github-code\_backup\raw-evidence` 保留原转移清单、哈希、事件、恢复报告、T2重验汇总与最终清理报告/journal；候选归档子目录为空，原 `tmp/chrome-d14-1798436024258` 已不存在。T5真实计划未应用；其他延期事项不自动启动。

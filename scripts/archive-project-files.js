@@ -116,6 +116,8 @@ function validateMovePaths(action, sourceRel, destinationRel, root) {
   if (PROTECTED.has(top)) throw fail('保护路径不能归档/隔离：' + top);
   if (action === 'archive') {
     if (!APPROVED_ARCHIVE.has(posix(sourceRel))) throw fail('归档源不在本轮文档白名单：' + sourceRel);
+    const sourceStat = fs.lstatSync(source);
+    if (!sourceStat.isFile() || isReparse(sourceStat)) throw fail('文档归档仅接受白名单中的普通文件：' + sourceRel);
     if (!posix(destinationRel).startsWith('docs/archive/2026-12-pre-1.0/original/')) throw fail('文档归档必须在本轮冻结 original 目录');
   } else if (action === 'quarantine') {
     const sr = posix(sourceRel), tail = sr.startsWith('tmp/') ? sr.slice(4) : '';
@@ -175,7 +177,7 @@ function journalFrom(report, head) {
   const status = failures ? (moved ? 'partial' : 'failed') : operations.length && moved === operations.length ? 'complete' : 'planned';
   return { schema: 'vcsop-archive-journal/2', createdAt: report.createdAt, head, status, operations };
 }
-function sameMeta(a, b) { return a.count === b.count && a.bytes === b.bytes && a.hash === b.hash; }
+function sameMeta(a, b) { return a.type === b.type && a.count === b.count && a.bytes === b.bytes && a.hash === b.hash; }
 function writePair(writer, reportFile, journalFile, report, head, root) {
   writer(reportFile, report, root);
   writer(journalFile, journalFrom(report, head), root);
@@ -203,6 +205,10 @@ function executePlan(plan, opts = {}) {
       if (getHead(root) !== plan.expectedHead) throw fail('Git HEAD 在执行过程中发生变化', 'ESTALE');
       const src = resolveRelative(root, e.source, '源路径'), dst = resolveRelative(root, e.destination, '目标路径');
       rejectSymlinkPath(root, src); rejectSymlinkPath(root, dst, fs.lstatSync, true);
+      if (e.action === 'archive') {
+        const sourceStat = fs.lstatSync(src);
+        if (!sourceStat.isFile() || isReparse(sourceStat)) throw fail('文档归档源不再是普通文件：' + e.source, 'ESTALE');
+      }
       const before = metadata(src, root, opts);
       if (!sameMeta(before, e)) throw fail('源内容/元数据已变化，跳过：' + e.source, 'ESTALE');
       fs.mkdirSync(path.dirname(dst), { recursive: true }); rejectSymlinkPath(root, dst, fs.lstatSync, true);
