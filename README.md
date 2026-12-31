@@ -15,7 +15,7 @@ npm run serve:dist:watch
 # 浏览器打开 http://localhost:14729/
 ```
 
-已有匹配依赖可跳过 `npm ci`。`serve:dist:watch` 仅开发预览，多个 watch/构建禁止并发写共享 dist。14729 由用户管理，验收用 14797/14798 和 tmp 实际数据根。`npm test` 在部分本机终端会话会触发重启，改用 `scripts.test` 参数直接 `node --test`，日志写到 tmp，UTF-16LE BOM 必须正确解码。
+已有匹配依赖可跳过 `npm ci`。`serve:dist:watch` 仅开发预览，多个 watch/构建禁止并发写共享 dist。14729 由用户管理，验收用 14797/14798 和 tmp 实际数据根。`npm test` 在部分本机终端会话会触发重启，建议按 `package.json.scripts.test` 参数直接 `node --test`，经 `scripts/run-test-evidence.js` 把日志与运行身份写入 tmp；UTF-16LE BOM 必须正确解码。最新完整隔离全量为 **44 个测试文件、502/502 通过、退出码 0**。
 
 性能与缓存说明见「性能与缓存」节末「经典脚本 `?v=` 版本号维护」。
 
@@ -35,8 +35,22 @@ npm run serve:dist:watch
 | Obsidian 打包 | `npm run build:obsidian` |
 | 双端正式包 | `npm run build:release` |
 | 独立测试实例 | `node scripts\serve-dist.js 14797 --skip-build` |
+| 文档与工具专项回归 | `node --test test/docs-quality.test.js test/archive-index.test.js test/run-test-evidence.test.js` |
+| 归档恢复身份只读预检 | `node scripts\archive-index.js --preflight=docs/archive/archive-index.json` |
 
 发布前由用户维护 `package.json.version`。VS Code 包输出 `release/vibecodingsop-<version>.vsix`；Obsidian 输出完整目录 `release/vibecodingsop/`。不要用 `npm run package` 代替正式打包，它不会先构建前端。安装后完全退出/Reload Window 或重载插件，查看原生设置标题末尾的安装版本，不以包文件名代替实际包内清单。
+
+## 当前验证状态
+
+**2026-12-31 归档审计高、中等级问题 A-01～A-06 已全部处理，A-07/A-08 未扩大处理。** 最新完整隔离全量为 44 个测试文件 **502/502、失败 0、退出码 0**，日志 72,922 B，SHA256 `FE9D34D57D9C811ACC99E56D6A41CEE0593733FCF719008F8436105EC772BFB3`，见[全量日志](tmp/archive-audit-final-full-20261231.log)与[运行身份](tmp/archive-audit-final-full-20261231.json)。最终验收汇总、隔离源码范围、共享 dist 前后指纹及未验证项见[最终验收报告](tmp/archive-audit-final-validation-20261231.json)。
+
+文档定稿后的专项回归为 **32/32、退出码 0**；文档质量门为 **errors 0、warnings 3**，三项警告仍是源 VS Code 原生标题、安装版本枚举和依赖锁元数据，不是产品测试失败。最终完整交付源码快照覆盖 **578 个文件、20,303,442 B**，覆盖指纹 `F86A649ED8192F1C3EC12433DD5F012B1024A20CBF2403B565B562D6F8C774BE`。README 与维护入口的本次状态更新不改变产品/工具字节，之后单独运行文档专项与质量门。
+
+归档状态：T1/T2/T3/T4/T5 已按各自明确授权完成；T2 原 202 项已永久删除，T5 为 36 份历史文档可逆归档、永久删除 0；T0 冻结计划 4,036 项仍全 `keep`、0 操作。T1/T5 合计 47 份原件、归档和外部/本地备份由[统一恢复索引](docs/archive/archive-index.json)覆盖，只读预检 47/47 通过。**预检不等于执行恢复**：工具不恢复、不移动、不删除；真实恢复须另行明确授权、人工核对来源与哈希。tmp 中的 T1 原件不是永久外部备份，清理前必须先核验和保全。
+
+当前源码与 Obsidian manifest 均为用户维护的 **1.0.58**。现存 1.0.58 VSIX 的只读观测为 406 extension 文件、14,220,218 B，SHA256 `8B024F8C25ED49FB16D2731C6757E76F87472BC4F24684022D71A5157D85F62A`，**不含本轮新增 PKU 红流式资产**；源 `package.json` 的原生标题/安装枚举仍为 1.0.44。未重打包、安装、提交、发布或推送，不手改枚举掩盖差异。PKU 红流式分页已修复，但原用户 Slide 需重新生成，共享 dist 未重建，14729 需用户以后构建、重启并刷新。
+
+外部完整源码/文档备份、交付清单及原始证据在 `D:\github-code\_backup\raw-evidence\archive-audit-remediation-20261231T154749Z\`；最终清单为该目录 `final-delivery-v2\manifest-v2.json`，SHA256 `52D60CED07D73AD93C7558FBC1B9C92AB610CAEEF704603ABE9485725D454FDF`，项目内副本见[交付清单](tmp/archive-audit-final-delivery-manifest-v2-20261231.json)。以上是 Windows 自动回归，**不代替 Mac/三宿主实机、真实模型费用、安装重载及浏览器鼠标键盘全交互验收**。
 
 ## 数据与约束
 
@@ -110,7 +124,7 @@ npm run serve:dist:watch
 
 ## 开发约束
 
-临时文件、测试日志和截图只放 `tmp/`；无授权不删 tmp/日志/备份，不移动根 VCSOP 历史文档。T0/T1 已完成；T2 获批的202项曾逐文件记录SHA256并可恢复转移。隔离全量回归于2026-12-29退出码1，随后按manifest恢复202/202项，恢复后树哈希全部匹配（147,222文件、8,509,354,868 B），永久删除0；失败原因尚未诊断，因此T2未通过，不能据此清理。14个 `Code.exe` 命令行无法检查，不停止进程。T3～T5仍需单独批准。不提交、不发布、不升级依赖、不改真实数据或14729。Slide新架构暂缓，长c多段合并待决策，Ollama待开发；Mac实机验收由用户完成。
+临时文件、测试日志和截图只放 `tmp/`；无授权不删 tmp/日志/备份，不移动根 VCSOP 历史文档。2026-12-29 T2 的 462/427/35 与后来 478/478、488/488 日志均保留为历史证据，不能写成当前基线；当前全量身份以上方 502/502 记录为准。不得从归档工具或恢复预检自行扩展出真实恢复、删除、数据迁移权限。14 个 `Code.exe` 命令行无法检查，不停止用户进程。不提交、不发布、不推送、不升级依赖、不改真实数据、账户、vault、真实 c/HTML、release 或 14729；验收生成使用 mock/隔离账户，明确没有真实费用。Slide 新架构暂缓，长 c 多段合并待决策，Ollama 待开发；Mac 实机验收由用户完成。暂缓开发路线、待决策事项和回滚入口统一见[维护与交接入口](docs/MAINTENANCE.md)。
 
 ## 许可
 

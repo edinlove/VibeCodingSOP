@@ -18,7 +18,7 @@ function fixture(t, extra = {}) {
   for (const [rel, content] of Object.entries(files)) { const abs = path.join(dir, rel); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, content); }
   return dir;
 }
-function run(dir, extra = {}) { return checkDocs({ root: dir, currentFiles: ['README.md'], requiredSections: {}, versionCheck: false, historyCheck: false, ...extra }); }
+function run(dir, extra = {}) { return checkDocs({ root: dir, currentFiles: ['README.md'], requiredSections: {}, versionCheck: false, historyCheck: false, statusCheck: false, archiveIndexCheck: false, ...extra }); }
 test('当前真实文档：当前入口链接与必需章节可解析，历史原文逐字保留', () => {
   const r = checkDocs({ root: ROOT });
   assert.equal(r.ok, true, JSON.stringify(r.errors));

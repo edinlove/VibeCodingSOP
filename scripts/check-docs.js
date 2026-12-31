@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
+const { validateCurrentStatus, preflightIndex } = require('./archive-index.js');
 const CURRENT_FILES = [
   'README.md', 'README-EN.md', 'README-Config.md', 'AGENTS.md', 'DESIGN.md', 'CHANGELOG.md',
   'docs/MAINTENANCE.md', 'docs/ARCHITECTURE.md', 'docs/DATA-CONTRACTS.md',
@@ -63,7 +64,10 @@ function checkDocs(opts = {}) {
   const requiredSections = opts.requiredSections === undefined ? REQUIRED_SECTIONS : opts.requiredSections;
   const versionCheck = opts.versionCheck !== false;
   const historyCheck = opts.historyCheck !== false;
+  const statusCheck = opts.statusCheck !== false;
+  const archiveIndexCheck = opts.archiveIndexCheck !== false;
   const errors = [], warnings = [], missingLinks = [], externalLinks = [];
+  let currentStatus = null, archiveIndex = null;
   const add = (type, code, file, message) => (type === 'error' ? errors : warnings).push({ code, file, message });
   let chars = 0;
   for (const rel of currentFiles) {
@@ -89,6 +93,17 @@ function checkDocs(opts = {}) {
       if (/pnpm start|localhost:5000|node server\.js\b|\.vscodeignore|todo\/\.bak/.test(line)) add('warning', 'stale-command', rel, '旧命令/路径需标明历史：' + line.trim().slice(0, 140));
     }
     if (/<!-- BEGIN:CURRENT-BASELINE -->[\s\S]*?采集与验证结果由/.test(s)) add('warning', 'baseline-pending', rel, '基线区块尚未更新为实测结果');
+  }
+  if (statusCheck) {
+    try { currentStatus = validateCurrentStatus(root); }
+    catch (error) { add('error', 'archive-current-status', 'docs/MAINTENANCE.md / archive-cleanup-plan.md', error.message); }
+  }
+  if (archiveIndexCheck && fs.existsSync(path.join(root, 'docs/archive/archive-index.json'))) {
+    try {
+      const index = JSON.parse(fs.readFileSync(path.join(root, 'docs/archive/archive-index.json'), 'utf8'));
+      archiveIndex = preflightIndex(index, root);
+      if (!archiveIndex.ok) for (const error of archiveIndex.errors) add('error', 'archive-index-' + error.code, 'docs/archive/archive-index.json', '恢复身份发生变化：' + (error.sourcePath || error.batch || '当前状态'));
+    } catch (error) { add('error', 'archive-index-read', 'docs/archive/archive-index.json', error.message); }
   }
   for (const miss of missingLinks) add('error', 'missing-local-link', miss.file, '本地链接不存在：' + miss.target);
   if (versionCheck) {
@@ -132,7 +147,7 @@ function checkDocs(opts = {}) {
       } catch (e) { add('error', 'history-read', 'docs/history/manifest.json', e.message); }
     }
   }
-  return { ok: errors.length === 0, checkedAt: new Date().toISOString(), checkedFiles: currentFiles.length, characters: chars, errors, warnings, missingLinks, externalLinks: externalLinks.length, history };
+  return { ok: errors.length === 0, checkedAt: new Date().toISOString(), checkedFiles: currentFiles.length, characters: chars, errors, warnings, missingLinks, externalLinks: externalLinks.length, history, currentStatus, archiveIndex };
 }
 function main() {
   const args = process.argv.slice(2);
