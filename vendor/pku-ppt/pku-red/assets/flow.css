@@ -1,0 +1,56 @@
+/* 2026-12-30 PKU 红流式版式：覆盖固定卡片位置，不缩单个文本框。 */
+:root { --flow-body: 29.333333px; --flow-code: 22px; --flow-line: 1.6; }
+.slide.flow-page { padding: 36px 48px 30px; background: #fff; color: #181818; overflow: hidden; }
+.slide.flow-page .flow-inner { position: relative; height: 100%; }
+.flow-header { margin-bottom: 20px; }
+.flow-crumb { color: #9a0000; font-size: 17px; line-height: 24px; letter-spacing: .04em; overflow-wrap: anywhere; }
+.flow-title { margin: 5px 0 0; color: #181818; font-size: 36px; font-weight: 700; line-height: 1.25; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-rule { height: 2px; width: 72px; margin-top: 12px; background: #9a0000; }
+.flow-body { position: relative; }
+.flow-block { margin: 0 0 18px; font-size: var(--flow-body); line-height: var(--flow-line); font-weight: 400; color: #202020; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-block:last-child { margin-bottom: 0; }
+.flow-block p { margin: 0; }
+.flow-block strong { font-weight: 700; color: #111; }
+.flow-block em { font-style: italic; }
+.flow-block code { font-family: Consolas, 'Microsoft YaHei', monospace; font-size: .78em; color: #9a0000; background: #f5eeee; border-radius: 3px; padding: 0 .2em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-block a { color: #8b0000; text-decoration: underline; text-underline-offset: .15em; }
+.flow-block.flow-heading { margin: 18px 0 12px; font-size: 30px; font-weight: 700; line-height: 1.4; color: #8b0000; }
+.flow-block.flow-list { display: grid; grid-template-columns: 30px minmax(0,1fr); column-gap: 8px; padding-left: calc(var(--flow-depth,0) * 20px); }
+.flow-marker { color: #9a0000; font-size: .9em; font-weight: 600; }
+.flow-block.flow-quote { border-left: 4px solid #9a0000; background: #fcf5f5; padding: 14px 18px; }
+.flow-block.flow-code { border: 1px solid #ded6d6; background: #f8f6f6; padding: 14px 18px; font-family: Consolas, monospace; font-size: var(--flow-code); line-height: 1.5; }
+.flow-code-label { color: #8a6a6a; font: 14px/1.4 sans-serif; margin-bottom: 8px; }
+.flow-code pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-block.flow-record-row { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid #eee; }
+.flow-record { display: flex; align-items: flex-start; gap: 18px; }
+.flow-record + .flow-record { margin-top: 10px; }
+.flow-record-key { flex: 0 0 170px; color: #8b0000; font-size: 22px; font-weight: 700; }
+.flow-record-value { flex: 1 1 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-block.flow-tablehead { color: #9a0000; font-size: 24px; font-weight: 700; padding-bottom: 8px; border-bottom: 2px solid #9a0000; }
+.flow-block.flow-hr { border-top: 1px solid #ddd; padding-top: 6px; margin: 8px 0 18px; }
+.flow-image-ref { display: block; color: #8b0000; font-size: 22px; }
+.flow-footer { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; font-size: 15px; line-height: 20px; color: #777; border-top: 1px solid #eadede; padding-top: 8px; }
+.flow-page-no { color: #9a0000; font-weight: 700; font-variant-numeric: tabular-nums; }
+.flow-page.flow-cover { background: #9a0000; color: #fff; padding: 64px 72px; }
+.flow-page.flow-cover .flow-inner { display: flex; flex-direction: column; }
+.flow-page.flow-cover .flow-title { color: #fff; font-size: 72px; line-height: 1.25; margin: 0; }
+.flow-page.flow-cover .flow-body { margin-top: 42px; }
+.flow-page.flow-cover .flow-block { color: #fff; font-size: 30px; line-height: 1.6; }
+.flow-page.flow-cover .flow-block strong { color: #fff; }
+.flow-page.flow-cover .flow-footer { color: #fff; border-color: #c46f75; bottom: 0; }
+.flow-page.flow-cover .flow-page-no { color: #fff; }
+.flow-page.flow-cover .flow-crumb { color: #fff; font-size: 18px; }
+.flow-page.flow-section { background: #9a0000; color: #fff; padding: 64px 72px; }
+.flow-page.flow-section .flow-crumb { color: #fff; }
+.flow-page.flow-section .flow-title { color: #fff; font-size: 56px; line-height: 1.3; margin-top: 150px; }
+.flow-page.flow-section .flow-footer { color: #fff; border-color: #c46f75; }
+.flow-page.flow-section .flow-page-no { color: #fff; }
+.flow-page.flow-toc .flow-title { font-size: 46px; }
+.flow-toc-list { margin: 0; padding: 0; }
+.flow-toc-item { display: grid; grid-template-columns: 54px minmax(0,1fr); gap: 16px; margin: 0 0 24px; font-size: 30px; line-height: 1.5; color: #202020; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-toc-number { color: #9a0000; font-weight: 700; }
+.flow-continuation { color: #9a0000; font-size: 18px; font-weight: 400; }
+.flow-empty { color: #777; font-size: 26px; }
+@media print {
+  .slide.flow-page { position: relative !important; display: block !important; width: 1280px !important; height: 720px !important; }
+}

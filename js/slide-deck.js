@@ -6,6 +6,7 @@
   const path = require('path');
   const R = require('./slide-renderer');
   const SlideZip = require('./slide-zip.js');
+  const SlideFlow = require('./slide-flow.js');
   const SHARED_ASSETS = ['base.css', 'fonts.css', 'runtime.js', 'jszip.min.js', 'animations/animations.css'];
   // PKU 红是独立引擎：用 vendor/pku-ppt/pku-red/assets 自己的 base.css / runtime.js（从 slides.json 渲染）/ jszip.min.js，
   // 不能混用 html-ppt 的 shared runtime.js（2026-12-25 实机发现：被覆盖后只显示 LOADING 骨架，不渲染页面）。
@@ -51,12 +52,16 @@
     const slide = input.slide;
     const options = normalizeOptions(input.options);
     const vendor = R.vendorDir(input);
+    const tpl = R.findTemplate(templateId, { vendorDir: vendor });
+    const flowDoc = tpl && tpl.engine === 'pku-red'
+      ? (input.flowDocument || (typeof input.sourceText === 'string' ? SlideFlow.compile(input.sourceText, options) : null))
+      : null;
+    if (flowDoc) flowDoc.displayTitle = options.title || flowDoc.title;
     // presenter/school/date/motto 只被 PKU 红编译使用（作者→presenter，机构→school）；其它渲染器忽略这些键
     const rendered = R.renderDeck(templateId, slide, {
       vendorDir: vendor, title: options.title || slide.title, subtitle: options.subtitle || slide.subtitle,
       presenter: options.author, school: options.org, date: options.date, motto: options.motto
     });
-    const tpl = R.findTemplate(templateId, { vendorDir: vendor });
     const files = {};
     if (tpl.engine === 'pku-red') {
       PKU_ASSETS.forEach(function (rel) { files['assets/' + rel] = readBuf(path.join(vendor, 'pku-red', 'assets', rel)); });
@@ -71,6 +76,14 @@
       files['assets/theme-pku-red.css'] = readBuf(path.join(vendor, 'pku-red', 'assets', 'theme-pku-red.css'));
       const notesJson = JSON.stringify((slide.slides || []).map(function (s) { return String(s.notes || ''); })).replace(/</g, '\\u003c');
       html = html.replace('</body>', '<script type="application/json" id="speaker-notes">' + notesJson + '</script>\n</body>');
+      if (flowDoc) {
+        ['flow.js', 'flow.css'].forEach(rel => { files['assets/' + rel] = readBuf(path.join(vendor, 'pku-red', 'assets', rel)); });
+        files['data/flow.json'] = JSON.stringify(flowDoc, null, 2) + '\n';
+        const inline = JSON.stringify(flowDoc).replace(/</g, '\\u003c');
+        const legacyInline = JSON.stringify(rendered.data && rendered.data['data/slides.json'] || {}).replace(/</g, '\\u003c');
+        html = html.replace('</head>', '<link rel="stylesheet" href="assets/flow.css">\n<script>window.__PKU_DECK_INLINE=' + legacyInline + ';window.__PKU_FLOW_INLINE=' + inline + ';</script>\n</head>');
+        html = html.replace('<script src="assets/runtime.js"></script>', '<script src="assets/runtime.js"></script>\n<script src="assets/flow.js"></script>');
+      }
     } else {
       files['style.css'] = readBuf(path.join(vendor, 'templates', templateId, 'style.css'));
       noteInfo = injectNotes(html, slide.slides || []);
@@ -91,7 +104,7 @@
       else html = '<link rel="stylesheet" href="assets/vcsop-slide.css">\n' + html;
     }
     files['index.html'] = html;
-    return { html: html, files: files, meta: { templateId: templateId, templateName: tpl.name, engine: tpl.engine, notesInjected: noteInfo.injected } };
+    return { html: html, files: files, meta: { templateId: templateId, templateName: tpl.name, engine: tpl.engine, notesInjected: noteInfo.injected, pagination: flowDoc ? 'flow' : 'fixed', flowStats: flowDoc ? SlideFlow.stats(flowDoc) : null } };
   }
   // 文件表 → zip（buildZip：store-only、UTF-8 文件名）；只收 deck 内文件
   function zipFiles(files, mtime) {

@@ -506,14 +506,14 @@
       }
     }
     NS.deck = deck;
-    renderDeck(deck, stage);
+    await NS.render(deck, stage);
     injectPdfButton();
-    injectEditPanel();
+    if (!window.PKUFlow) injectEditPanel();
     injectNavArrows();
     /* Replay persisted field-edits against the freshly-rendered slides.
-     * deck-stage rebuilds slides from JSON each load, so DOM edits don't
+     * deck-stage rebuilds slides from JSON each load, so DOM edits don'
      * survive a reload without this. */
-    replaySavedEdits();
+    if (!window.PKUFlow) replaySavedEdits();
   }
 
   function injectPdfButton() {
@@ -702,6 +702,17 @@
   }
   function serializeDeckForExport() {
     const clone = document.documentElement.cloneNode(true);
+    const stage = clone.querySelector('deck-stage');
+    const flow = window.PKUFlow && stage && stage.querySelector('.flow-page');
+    if (flow) {
+      const wrapper = document.createElement('div'); wrapper.className = 'flow-export';
+      stage.querySelectorAll(':scope > section.flow-page').forEach(section => wrapper.appendChild(section.cloneNode(true)));
+      clone.querySelector('deck-stage').replaceWith(wrapper);
+      const style = document.createElement('style');
+      style.textContent = 'body{margin:0;background:#ddd}.flow-export{padding:16px}.flow-export .slide.flow-page{position:relative!important;display:block!important;width:1280px!important;height:720px!important;margin:0 auto 16px;visibility:visible!important;opacity:1!important;pointer-events:auto!important}@page{size:1280px 720px;margin:0}@media print{.flow-export{padding:0}.flow-export .slide.flow-page{margin:0;break-after:page;page-break-after:always}}';
+      clone.querySelector('head').appendChild(style);
+      clone.querySelectorAll('script[src*="vcsop-slide.js"],script[src*="runtime.js"],script[src*="flow.js"],script[src*="deck-stage.js"]').forEach(s => s.remove());
+    }
     const dropSelectors = [
       ".edit-panel", ".edit-panel-toggle-btn",
       ".pdf-export-btn",

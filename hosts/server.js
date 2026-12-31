@@ -4263,6 +4263,11 @@ function closeAllServerConnections() {
   for (const socket of serverSockets) { socket.destroy(); closed++; }
   return closed;
 }
+function getServerConnectionStats() {
+  let activeRequests = 0;
+  for (const count of activeRequestsBySocket.values()) activeRequests += count;
+  return { connections: serverSockets.size, activeRequests };
+}
 
 // 2026-12-27 首屏卡顿排查：Node 默认 keepAliveTimeout=5s，空闲 5 秒后服务端主动断开，
 // 浏览器下次请求要重新建 TCP 连接（个别机器上每次建连/首包要 1 秒以上），冷加载 90 个左右
@@ -4359,6 +4364,7 @@ module.exports = {
   _internal: {
     closeIdleServerConnections,
     closeAllServerConnections,
+    getServerConnectionStats,
     isHashedAssetPath,
     slideScriptRoot,
     slideScriptInfo,

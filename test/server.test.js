@@ -764,23 +764,34 @@ test('服务关闭连接回收：清理空闲 keep-alive，但保留在途写请
     assert.ok(idleSocket.destroyed, '空闲 socket 已关闭');
 
     const payload = JSON.stringify({ file: 'stop-grace.md', content: 'saved' });
+    // 空闲回收后复用同一 Agent 存在 Node 客户端 close/池清理竞态，可能选中已关闭 socket。
+    // 本用例验证服务端保留在途请求，使用新 Agent，避免把客户端回收竞态误判为服务端 Bug。
+    agent.destroy();
+    const writeAgent = new http.Agent({ keepAlive: true, maxSockets: 1 });
     let activeSocket;
-    const response = new Promise((resolve, reject) => {
-      const req = http.request(base + '/api/todo/save', {
-        method: 'POST', agent,
-        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
-      }, res => { activeSocket = req.socket; res.resume(); res.on('end', () => resolve(res.statusCode)); });
-      req.on('socket', socket => { activeSocket = socket; });
-      req.on('error', reject);
-      req.write(payload.slice(0, 8));
-      setTimeout(() => req.end(payload.slice(8)), 30);
-    });
-    await new Promise(resolve => setTimeout(resolve, 10));
-    assert.ok(activeSocket && !activeSocket.destroyed, '未完成的请求仍保持连接');
-    I.closeIdleServerConnections();
-    assert.ok(!activeSocket.destroyed, '空闲回收不会中断在途写请求');
-    assert.strictEqual(await response, 200, '在途保存正常完成');
-    assert.strictEqual(fs.readFileSync(path.join(TODO, 'stop-grace.md'), 'utf8'), 'saved');
+    let request;
+    try {
+      const response = new Promise((resolve, reject) => {
+        request = http.request(base + '/api/todo/save', {
+          method: 'POST', agent: writeAgent,
+          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
+        }, res => { activeSocket = request.socket; res.resume(); res.on('end', () => resolve(res.statusCode)); });
+        request.on('socket', socket => { activeSocket = socket; });
+        request.on('error', reject);
+        // 只发请求头，服务端必须等正文，避免高负载下请求完成过快而错过在途计数。
+        request.flushHeaders();
+      });
+      const parsedBy = Date.now() + 1500;
+      while (Date.now() < parsedBy && I.getServerConnectionStats().activeRequests < 1) await new Promise(resolve => setTimeout(resolve, 5));
+      assert.ok(I.getServerConnectionStats().activeRequests >= 1, '服务端已登记在途请求（不依赖固定10ms握手时序）');
+      assert.ok(activeSocket && !activeSocket.destroyed, '未完成的请求仍保持连接');
+      I.closeIdleServerConnections();
+      assert.ok(!activeSocket.destroyed, '空闲回收不会中断在途写请求');
+      request.write(payload.slice(0, 8));
+      setTimeout(() => request.end(payload.slice(8)), 30);
+      assert.strictEqual(await response, 200, '在途保存正常完成');
+      assert.strictEqual(fs.readFileSync(path.join(TODO, 'stop-grace.md'), 'utf8'), 'saved');
+    } finally { writeAgent.destroy(); }
   } finally { agent.destroy(); }
 
   const extension = fs.readFileSync(path.join(__dirname, '..', 'hosts', 'extension.js'), 'utf8');

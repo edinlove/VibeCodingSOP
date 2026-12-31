@@ -30,6 +30,23 @@
 
 <!-- END:CURRENT-BASELINE -->
 
+### 2026-12-31 PKU红流式分页验收
+
+用户要求仅改造“PKU 红答辩（pku-red）”：纯规则、无 AI、固定 1280×720；全篇正文统一字号，溢出自动跨页，不缩字、不截断、不错位。新交付物使用 [语义解析](../js/slide-flow.js)、[真实 DOM 测量与分页](../vendor/pku-ppt/pku-red/assets/flow.js)、[固定字号样式](../vendor/pku-ppt/pku-red/assets/flow.css)。[装配入口](../js/slide-deck.js)只在 `engine === 'pku-red'` 时注入，其他模板保留原渲染；[存储入口](../js/slide-store.js)保存 `data/flow.json` 与分页统计，字段编辑时保留原交付物并返回 409。旧 PKU 交付物没有流式文档，继续固定版式。
+
+| 项目 | 实测结果 | 边界与证据 |
+| --- | --- | --- |
+| 全量回归 | 真实 c 分组修复后最新 `scripts.test` 42 文件 **488/488 通过、失败 0、退出码 0**（一次全量） | [`最终全量日志`](../tmp/flow-direct-full-test-20261231.log)。此前487/487两轮通过证据保留：`tmp/flow-full-test-20261231.log`、`tmp/flow-full-test-20261231-final-first-pass.log`，不能冒充当前488项。新增混合结构用例在 `test/slide-flow.test.js`，已在统一测试入口。 |
+| 真实 c 报错与修复 | 用户原话：“本机上测试结果，页面显示：……Cannot read properties of undefined (reading 'map')……这个文件。”实际文件在 `vcsop/deckscript/history/c/20261229-000723-ad7a32/` 子目录；50,330 B，SHA256 `538da48296b9c3f33565e8e99c0586a6157dd8f4eb711f1d6f3c93fee44c3283`，与manifest源哈希一致 | 只读复现为 `flow.js:247 undefined.map`；正文前导组与H2直接列表/段落组未保存 `blocks`。修复 [`分组生成`](../vendor/pku-ppt/pku-red/assets/flow.js) 两处，增加H3前导、H2直接内容、H3子页与子页后直接段落回归。诊断证据 `tmp/real-flow-diagnostic-report.json`、`tmp/real-flow-diagnostic-dump.html`；原用户 `vcsop/slides/20261231-084010-pku-red` 未覆盖。 |
+| 真实 c 浏览器验收 | Windows 无头 Edge 重编译108页、99正文页；缺失块0、纵向/横向溢出0、全文不一致0、字号违规0；正文29.333333px、代码22px；最大占用率0.9905748997995992；原c前后SHA256一致 | [`最终报告`](../tmp/pku-flow-browser-20261231T005523Z/report.json)、[`浏览器DOM`](../tmp/pku-flow-browser-20261231T005523Z/browser-dump.html)；截图 [`目录直接列表`](../tmp/pku-flow-real-screenshots-20261231/p11.png)、[`表格`](../tmp/pku-flow-real-screenshots-20261231/p83.png)、[`代码首页`](../tmp/pku-flow-real-screenshots-20261231/p96.png)、[`末续页`](../tmp/pku-flow-real-screenshots-20261231/p108.png)。仅tmp副本指定页截图，不是鼠标键盘全交互验收。 |
+| 扩展合成压力验收 | H2直接章节追加后103页、98正文页；7,003字符长表格单元格完整跨页；正文29.333333px、代码22px；缺失块/溢出/全文不一致/字号违规/横向裁切均为0，最大占用率0.93075；样本SHA256 `0e5d1e52d6d45d9c6af369ea7943f306ca0f678fc5008f98511b15bb468d237b` | 合成长压力样本 [`flow-layout-stress.md`](../test/fixtures/slide/flow-layout-stress.md)；[`最终报告`](../tmp/pku-flow-browser-20261231T005513Z/report.json)。验收脚本兼容真实c，不把合成长表b46当成所有输入必需块；运行时仍逐块比较全文，缺输入文件先失败，不用假报告冒充验收。旧100页报告及四张长表/代码截图为历史证据，保留不删。 |
+| 回归审计修复 | 隔离测试副本没有前端 `assets/` 时，Marked 改为编译时加载；keep-alive 用例修正客户端 Agent 复用竞态，并用只读连接计数等待服务器登记在途请求 | [客户端复用竞态说明](../test/server.test.js)；服务端测试 20 次连续 **43/43、退出码 0**，[`稳定性汇总`](../tmp/flow-server-stability-20261231.json)。产品只新增 `getServerConnectionStats()` 诊断，未改空闲回收策略。 |
+| 当前版本与既有包 | 用户维护源码/manifest 为 1.0.58；只读核验既有 VSIX 内部版本、标题和安装枚举均为 1.0.58，408 ZIP 条目（406 extension 文件）、14,220,218 B，SHA256 `8B024F8C25ED49FB16D2731C6757E76F87472BC4F24684022D71A5157D85F62A` | [`只读包报告`](../tmp/flow-vsix-readonly-20261231.json)；旧包不含新增 `flow.js/flow.css`，版本快照刷新前已逐字保存 [`1.0.57 历史快照`](../tmp/docs-baseline-historical-1.0.57-20261231.json)，旧 SHA256 `B5DA9FC8FADE592A017241F47FC19E25A0C6472267720782A86BF22F642D7558`。未重新打包、安装或发布；`release/vibecodingsop/` 的旧 Obsidian 观测没有刷新。 |
+
+消息中缺少 `20261229-000723-ad7a32` 子目录的路径确实不存在；通过用户最新Slide manifest找到实际c并已只读处理，不能用合成样本替代真实修复结论。源码修复已完成，但原 `vcsop/slides/20261231-084010-pku-red` 仍是报错版本，需用户重新生成；未获授权不覆盖现有交付物。共享前端 `dist/` 本轮未重建，14729 仍需用户以后构建、重启和刷新加载新代码。没有调用 AI/真实模型，没有修改用户数据或提交、发布、推送；tmp 排障和日志保留。Mac、三宿主实机及浏览器鼠标/键盘全交互验收未执行。流式交付物当前不开放逐页字段编辑；需要修改 c 后重新生成。
+
+最终文档更新后定向门禁32/32、退出码0，日志 `tmp/flow-real-docs-assets-20261231.log`；文档质量门errors0/warnings3（源原生标题、安装版本枚举、lock元数据），日志 `tmp/flow-real-docs-quality-20261231.log`；源码资产234项通过，日志 `tmp/flow-real-source-assets-20261231.log`；`git diff --check`退出码0。
+
 ### 2026-12-30 当前结果：T2 全量重验、条件清理与 T5 边界
 
 | 项目 | 当前实测 | 边界、证据与后续 |
@@ -185,7 +202,7 @@
 
 | 用途 | 命令 | 检查点 |
 | --- | --- | --- |
-| 全量测试 | `npm test` | 以真实日志的最后汇总计数为准；当前脚本共 42 个测试文件，最近全量实测 478/478 通过、退出码 0，证据见上方 T2 当前结果表 |
+| 全量测试 | `npm test` | 以真实日志最后汇总计数为准；当前脚本42文件，流式真实c修复后最新全量488/488、退出码0，证据见 `tmp/flow-direct-full-test-20261231.log`；T2历史478项只作追溯 |
 | 文档质量 | `node scripts/check-docs.js` | 阻断错误必须为 0；历史链接与版本边界作为警告 |
 | 源码预检 | `npm run check:package-assets` | 必需种子、宿主模块、库正文齐全 |
 | 前端构建 | `npm run build` | `vite build`，不包含全部资产检查 |

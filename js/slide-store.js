@@ -133,11 +133,13 @@
     const tpl = SlideRenderer.findTemplate(templateId, input);
     if (!tpl) throw err('未知模板：' + templateId);
     let slide = input.slide || null, source = input.source || null, parse = null;
+    let sourceText = input.sourceText || null;
     if (!slide) {
       parse = parseScript(input.dir, input.rel, { tocLevel: Number(input.options && input.options.tocLevel) === 3 ? 3 : 2 });
       if (!parse.ok) { const e = err('c 解析失败：' + parse.diagnostics.filter(d => d.level === 'blocking').map(d => d.message).join('；')); e.diagnostics = parse.diagnostics; e.status = 422; throw e; }
       slide = parse.slide;
       source = parse.source;
+      sourceText = readScript(input.dir, input.rel).text;
     } else {
       const v = SlideJson.validateSlideJson(slide);
       if (!v.ok) { const e = err('幻灯片 JSON 无效：' + v.errors.join('；')); e.diagnostics = v.errors; e.status = 422; throw e; }
@@ -151,7 +153,7 @@
     const dir = deliverableDir(workDir, id);
     const options = SlideDeck.normalizeOptions(input.options);
     const edits = input.edits || [];
-    const deck = SlideDeck.buildDeck({ id: id, templateId: templateId, slide: slide, options: options, edits: edits, vendorDir: input.vendorDir, assetsDir: input.assetsDir });
+    const deck = SlideDeck.buildDeck({ id: id, templateId: templateId, slide: slide, options: options, edits: edits, sourceText: sourceText, vendorDir: input.vendorDir, assetsDir: input.assetsDir });
     Object.keys(deck.files).forEach(rel => writeAtomic(path.join(dir, 'deck', rel), deck.files[rel]));
     const zip = SlideDeck.zipFiles(deck.files, now);
     writeAtomic(path.join(dir, 'deck.zip'), zip);
@@ -164,6 +166,7 @@
       // 2026-12-27 第 7 轮 Bug 5：题目/标题（options.title）优先，留空才用 c 中 # 后的标题；与 slide-deck.js 渲染一致
       schema: MANIFEST_SCHEMA, id: id, title: String(options.title || slide.title || ''), subtitle: String(options.subtitle || slide.subtitle || ''),
       template: { id: tpl.id, name: tpl.name, engine: deck.meta.engine, renderer: tpl.renderer },
+      pagination: deck.meta.pagination, flowStats: deck.meta.flowStats,
       pages: stats.pages, contentPages: stats.contents, layouts: stats.layouts,
       group: normalizeGroup(input.group), tags: normalizeTags(input.tags || []),
       source: source, generation: normalizeGeneration(input.generation || (parse && parse.generation)), options: options, diagnostics: diag,
@@ -331,9 +334,12 @@
     const templateId = String(m.template && m.template.id || '');
     const tpl = SlideRenderer.findTemplate(templateId, input);
     if (!tpl) throw err('交付物模板不存在：' + templateId, 409);
+    const flowPath = path.join(dir, 'deck', 'data', 'flow.json');
+    const flowDocument = tpl.engine === 'pku-red' && fs.existsSync(flowPath) ? readJson(flowPath) : null;
+    if (flowDocument && fieldOps.length) throw err('PKU 红流式版暂不支持页面字段编辑：请修改 c 后重新生成；原交付物未改动。', 409);
     const options = SlideDeck.normalizeOptions(m.options);
     const findOps = input.clearAll ? [] : doc.ops;
-    const deck = SlideDeck.buildDeck({ id: id, templateId: templateId, slide: slide, options: options, edits: findOps, vendorDir: input.vendorDir, assetsDir: input.assetsDir });
+    const deck = SlideDeck.buildDeck({ id: id, templateId: templateId, slide: slide, options: options, edits: findOps, flowDocument: flowDocument, vendorDir: input.vendorDir, assetsDir: input.assetsDir });
     const now = input.now instanceof Date ? input.now : new Date();
     const backup = backupDeck(workDir, input.backupRoot, id);
     if ((doc.ops.length || doc.fieldOps.length) && input.backupRoot) {
@@ -353,6 +359,7 @@
     m.title = String(options.title || slide.title || m.title || '');
     m.subtitle = String(options.subtitle || slide.subtitle || '');
     m.template = Object.assign({}, m.template, { engine: deck.meta.engine });
+    m.pagination = deck.meta.pagination; m.flowStats = deck.meta.flowStats;
     m.pages = stats.pages; m.contentPages = stats.contents; m.layouts = stats.layouts;
     m.updatedAt = now.toISOString();
     m.fieldEditCount = (Number(m.fieldEditCount) || 0) + 1;

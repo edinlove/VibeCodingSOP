@@ -28,6 +28,7 @@
 - 改 `js/parser.js`、`js/deck-framework.js`、`js/framework-instantiate.js`、`assets/marked.min.js` 或页面引用的 `styles/*.css`，同步所有页面 `?v=` 与测试。`js/deck-html.js` 仅服务端 require，改后重启服务，不需要页面版本标记。
 - `npm run build` 只前端构建；`build:vscode/obsidian` 只对应包；`build:release` 双端正式包。不要用 `npm run package` 代正式打包。`package-lock.json` 1.0.10 是元数据审计项，未经授权不升级依赖。
 - Mac 选择目录原样且不追加后缀问题仍未获用户实机验收；Windows 自动测试不能写成 Mac 已通过。
+- 2026-12-31 当前只读核验：用户维护源码/manifest 为 `1.0.58`；既有 `release/vibecodingsop-1.0.58.vsix` 内版本/标题/安装枚举均为 `1.0.58`，标题 `VibeCodingSOP 1.0.58 [B20261230T091258585Z]`，408 ZIP 条目（406 extension 文件）、14,220,218 B，SHA256 `8B024F8C25ED49FB16D2731C6757E76F87472BC4F24684022D71A5157D85F62A`。该包不含本轮新增 PKU 红流式资产；没有重打包、安装或发布。刷新测试基线前，1.0.57 快照已逐字保存在 `tmp/docs-baseline-historical-1.0.57-20261231.json`。
 
 ## 验证与证据
 
@@ -35,6 +36,10 @@
 - 保留真实结果及版本边界。旧 1.0.44 全量 446/446、定向 29/29 是历史证据，不能冒充当前 1.0.45；P-D0 没重跑，P-DB 的当前实测写 `tmp/docs-coldstart.json` 与 `tmp/pdab-*`。
 - 自动回归通过不等于真实模型、Mac 实机、浏览器全交互通过。生成 c 的验收必须使用 mock 或隔离账户，明确未调用真实模型、无真实费用，不修改真实场景。
 - 无证据就写“未执行/待实机验证”，不用旧成功数字填充。历史缺链接记录缺口，不猜替代文件、不删历史原文。
+
+### 2026-12-31 PKU红流式分页验收（执行记录）
+
+用户要求只改造 PKU 红答辩，固定 1280×720、全篇统一字号、纯规则无 AI、内容溢出自动续页。新增 [`slide-flow.js`](js/slide-flow.js)、[`flow.js`](vendor/pku-ppt/pku-red/assets/flow.js)、[`flow.css`](vendor/pku-ppt/pku-red/assets/flow.css)，接入 [装配](js/slide-deck.js)、[存储](js/slide-store.js)与 [PKU runtime](vendor/pku-ppt/pku-red/assets/runtime.js)；非 PKU 模板和旧 PKU 固定交付物保留原路径。用户真实 c 实际位于 `vcsop/deckscript/history/c/20261229-000723-ad7a32/`（不是消息中缺少子目录的路径），50,330 B，SHA256 `538da48296b9c3f33565e8e99c0586a6157dd8f4eb711f1d6f3c93fee44c3283`。只读诊断复现 `flow.js:247 undefined.map`；根因是正文前导组及 H2 直接列表/段落组未保存 `blocks`。修复两处分组，并增加前导、H2 直接内容与 H3 子页混合回归，`scripts.test` 最新42文件 **488/488、失败0、退出码0**，日志 `tmp/flow-direct-full-test-20261231.log`；旧487两轮记录保留。真实 c 无头 Edge 重编译108页、99正文页，缺失块/纵向/横向溢出/全文不一致/字号违规均0，正文29.333333px、代码22px，最大占用率0.990575；报告 `tmp/pku-flow-browser-20261231T005523Z/report.json`，原始 c 前后哈希不变。扩展示例含 H2 直接章节103页、98正文，报告 `tmp/pku-flow-browser-20261231T005513Z/report.json`；旧100页合成报告仅作历史。关键截图在 `tmp/pku-flow-real-screenshots-20261231/`，为 tmp 副本指定页截图，不代表鼠标键盘全交互验收。原 `vcsop/slides/20261231-084010-pku-red` 未覆盖，修复后需重新生成 Slide；共享 dist 未重建，14729需用户以后构建、重启和刷新。未调用真实模型、未提交或发布；Mac/三宿主实机、鼠标键盘全交互未验收，流式交付物暂不开放逐页字段编辑。详细证据和回滚边界见[维护入口](docs/MAINTENANCE.md#2026-12-31-pku红流式分页验收)。
 
 ### 2026-12-29 两阶段文档交接实测（执行记录，不是功能验收）
 
@@ -79,7 +84,7 @@ T4 新增根级 `.gitignore` 规则 `/.manus/mcp-results/` 与 `/.mcp-results/`�
 - Mac 上安装/重载、原生命令选择实际 vault、原生设置版本仍需用户实机确认；部分可选作用域清理失败只是尽力处理，不能阻断最后选择。
 - 长 c 超出模型上限会截断；多段合并策略仍待决策。旧正式产物不会自动追溯修复，不凭猜测改写。
 - Slide 新架构暂缓；现有模板内容区对极端多观点/长正文仍可能需要独立布局设计，不能把框架上的小修当新架构完成。
-- T2 当前状态与证据见本文件“权限边界”和[维护入口](docs/MAINTENANCE.md)：42 个测试文件 478/478 全量通过，原授权 202/202 项均按精确范围永久删除；此前 462/427/35 是 2026-12-29 的历史失败，不是当前结果。T5 工具的源对象类型 Bug 已修复并通过回归，且36份历史文档已按最新授权可逆归档、永久删除0；范围与逐项证据见权限边界。旧 v1 目录元数据 journal 不自动回滚，报告/journal 跨文件写入崩溃后须人工核对。14 个 `Code.exe` 命令行不可检查，不能判断是否引用候选；失败时 detached worktree 缺少的三个 vendor 文件当前均已跟踪。
+- T2 于2026-12-30为42文件478/478，原授权202/202项已按精确范围永久删除；2026-12-31真实 c 分组修复后最新42文件488/488、一次全量退出0，不能沿用旧478/487作为当前计数。真实c验收仅重编译tmp副本，用户旧Slide尚未重新生成；真实c共6章、混合直接列表/H3页，不能假定所有c块都有子页。T5工具源对象类型Bug已修复，36份历史文档已按授权可逆归档、永久删除0；证据见本文件“权限边界”和[维护入口](docs/MAINTENANCE.md)。旧v1目录元数据journal不自动回滚，报告/journal跨文件写入崩溃后须人工核对。14个`Code.exe`命令行不可检查；T2失败时detached worktree缺少的三个vendor文件当前均已跟踪。
 
 ## 历史索引
 
